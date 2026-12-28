@@ -326,7 +326,8 @@ Listans rader och detaljsvaret har också de fält som lägets märke behöver (
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
 en fråga till under väntan (`further`) ändrar den inte.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
-`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `genebank_name` är rasen med gemener
+`genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `waits_for_sales` är sant medan
+posten väntar på sina försäljningsbegäranden och inte på ett mejl. `genebank_name` är rasen med gemener
 (gotlandskanin, mellerudskanin; `null` utan genbank), `genebank_managers` namnen på genbankens genbanksansvariga och
 `member_name` medlemmen som en länk eller ett matchat mejl namnger. Märkena är "Pågår (namn)",
 "Väntar på svar från …" och "Hos namn · ras".
@@ -477,6 +478,8 @@ dokumentet. Andra poster har inte nyckeln.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
+- `paper_wrong`: den senaste sparningen sa att intyget är fel och Stamboken stämmer (#763).
+  En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
@@ -1765,7 +1768,7 @@ maskas men inte märkas kontrollerat.
 | `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
 | `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
-| `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde |
+| `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde. 409 också när dokumentets senaste `sparad` har `paper_wrong` (#775) |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
 en ram som saknas: en kopia som görs om utan ram är hela fotot. Det som redan står på dokumentet

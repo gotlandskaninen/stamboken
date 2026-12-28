@@ -120,7 +120,7 @@
       "stalled": "stalled",
       "skipped": "image was not saved",
       "longWait": "long wait",
-      "unsaved": "You have a note that is not saved"
+      "unsaved": "You have written something that is not saved or sent"
     },
     "states": {
       "ny": "New",

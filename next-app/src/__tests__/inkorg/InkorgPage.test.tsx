@@ -818,13 +818,25 @@ describe("Inkorg", () => {
       expect(screen.queryByText("Inget väntar på dig")).toBeNull();
     });
 
-    it("says which case has a note that is not saved, but not of the open one", async () => {
-      for (const id of [31, 32])
-        sessionStorage.setItem(`inkorg:3:prod:${id}`, '{"text":"Ringde"}');
+    it("says which case has a note or a mail that is not saved or sent, but not of the open one", async () => {
+      // 34: written while it was one's own; there is no form to go back to
+      for (const key of ["31", "32:mejl", "34:mejl", "35:mejl"])
+        sessionStorage.setItem(`inkorg:3:prod:${key}`, '{"text":"Ringde"}');
       const list = grouped([
         item(31, "folj"),
-        item(32, "nya"),
+        item(32, "nya", {
+          state: "tagen",
+          assigned_to: { id: 3, name: "Jag" },
+        }),
         item(33, "nya"),
+        item(34, "nya"),
+        // waits for a sale request that has gone on to genbanksansvarig
+        item(35, "vantar", {
+          state: "vantar_uppfodare",
+          assigned_to: { id: 3, name: "Jag" },
+          waiting_on: { to: "genbanksansvarig", herd: null },
+          waits_for_sales: true,
+        }),
       ]);
       fetchApi.mockImplementation(async (path: string) =>
         path === "/v2/inkorg/31"
@@ -832,8 +844,10 @@ describe("Inkorg", () => {
           : list,
       );
       const unsaved = () =>
-        [31, 32, 33].filter((id) =>
-          link(id).textContent?.includes("en anteckning som inte är sparad"),
+        [31, 32, 33, 34, 35].filter((id) =>
+          link(id).textContent?.includes(
+            "skrivit något som inte är sparat eller skickat",
+          ),
         );
       await show();
       expect(unsaved()).toEqual([31, 32]);

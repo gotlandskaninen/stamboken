@@ -105,7 +105,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
     turn: { rotation: number; straighten: number } | null;
     onFrame: (on: boolean) => void;
   }) => (
-    <div>
+    <div data-testid="ask">
       {turn && (
         <span data-testid="turn">{`${turn.rotation}:${turn.straighten}`}</span>
       )}
@@ -1051,6 +1051,20 @@ describe("WorkView: masking", () => {
     expect(box).toBeChecked();
     rerender(view(item({ documents: [{ ...saved, seen_correction: 22 }] })));
     expect(box).not.toBeChecked();
+  });
+
+  it("cannot say that a certificate marked as wrong agrees with Stamboken (#775)", () => {
+    const saved = doc({ status: "sparad" });
+    const { rerender } = render(view(item({ documents: [saved] })));
+    const box = () => screen.queryByLabelText(/^Jag har jämfört intyget/);
+    fireEvent.click(box()!);
+    rerender(view(item({ documents: [{ ...saved, paper_wrong: true }] })));
+    expect(box()).toBeNull();
+    expect(
+      screen.getByText(
+        "Intyget är markerat som fel, så det kan inte märkas som kontrollerat.",
+      ),
+    ).toBeVisible();
   });
 
   it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
@@ -2852,6 +2866,17 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
     // Klar stays outside the group
     const klar = screen.getByRole("button", { name: "Gör ärendet klart" });
     expect(more().contains(klar)).toBe(false);
+  });
+
+  it("keeps the mail form at another photo, and starts it anew when the case has another genebank (#773)", () => {
+    const at = (genebank_id: number) =>
+      view(item({ genebank_id, documents: [doc(), doc({ id: 32 })] }));
+    const { rerender } = render(at(1));
+    const form = screen.getByTestId("ask"); // what it sends just now is not lost
+    fireEvent.click(screen.getByRole("button", { name: /^2\. / }));
+    expect(screen.getByTestId("ask")).toBe(form);
+    rerender(at(2)); // its managers are others: AskBreeder looks at its draft again
+    expect(screen.getByTestId("ask")).not.toBe(form);
   });
 
   it("says no mail goes out when the sender cannot be mailed (Codex 2026-12-20)", () => {

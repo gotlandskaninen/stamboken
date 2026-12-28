@@ -53,6 +53,8 @@ export interface InboxItem {
   documents_done: number;
   /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
   waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
+  waits_for_sales?: boolean;
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
   genebank_name?: string | null;
   genebank_managers?: string[];
@@ -127,6 +129,8 @@ export interface InboxDocument {
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;
+  /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
+  paper_wrong?: boolean;
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
@@ -428,8 +432,6 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
   mails?: ItemMail[];
-  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
-  waits_for_sales?: boolean;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
   sale_missing?: {
     document: number;
@@ -912,7 +914,13 @@ export const answerMovedTo = (item: InboxDetail) =>
   item.events.some((e) => e.kind === "svar_flyttat") ? item.duplicate_of : null;
 
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
-export const mayAsk = (item: InboxDetail, user: QueueUser) =>
+export const mayAsk = (
+  item: Pick<
+    InboxItem,
+    "ref_type" | "assigned_to" | "state" | "waiting_on" | "waits_for_sales"
+  >,
+  user: Pick<QueueUser, "id">,
+) =>
   item.ref_type !== "kon" &&
   item.assigned_to?.id === user.id &&
   (item.state === "tagen" ||

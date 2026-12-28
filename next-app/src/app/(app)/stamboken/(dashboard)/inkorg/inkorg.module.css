@@ -151,10 +151,12 @@
 @media (min-width: 960px) {
   .work {
     grid-template-columns: minmax(20rem, 1fr) minmax(0, 2.4fr);
+    /* what the left column is taller than the cards beside it goes under them, not between them */
+    grid-template-rows: auto auto 1fr;
     gap: var(--sb-s-5);
   }
   .work > aside {
-    grid-area: 1 / 1 / span 2;
+    grid-area: 1 / 1 / span 3;
   }
   .mailThread {
     grid-column: 2 / -1;

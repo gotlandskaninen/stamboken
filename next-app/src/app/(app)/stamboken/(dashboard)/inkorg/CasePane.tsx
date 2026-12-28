@@ -112,8 +112,9 @@ export function CasePane({
           <MoveAnswer key={`move-${item.id}`} item={item} userId={user.id} />
           {asks && (
             <AskBreeder
-              key={`ask-${item.id}`}
+              key={`ask-${item.id}-${item.genebank_id}`}
               itemId={item.id}
+              userId={user.id}
               replyTo={item.reply_to ?? null}
               breederHerd={
                 (breeders.length === 1 ? breeders[0] : null) ??
@@ -121,6 +122,7 @@ export function CasePane({
                 null
               }
               managers={item.can_ask_managers === true}
+              genebank={item.genebank_id}
               // a part of the photo is framed where the photo is worked on
               documentId={null}
               crop={null}

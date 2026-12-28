@@ -618,11 +618,11 @@ def _late(item, detail):
 def state_context(items):
     """
     {item id: what the state's label names} (#599): `waiting_on`, whom the question went to that an item in
-    vantar_uppfodare has waited for the longest (never an address), and the item's genebank's `genebank_name` and
-    `genebank_managers` (names).
+    vantar_uppfodare has waited for the longest (never an address), `waits_for_sales`, that it waits for its sale
+    requests and not for a mail, and the item's genebank's `genebank_name` and `genebank_managers` (names).
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
-    asked = {}
+    asked, sales = {}, []
     if waiting:
         for item_id, questions in waited_for(waiting).items():
             first = questions and (questions[0].detail or {})  # one from before #377 has no "to"
@@ -676,6 +676,7 @@ def state_context(items):
         item.id: {
             "member_name": member_names.get(item.member_id),
             "waiting_on": asked.get(item.id),
+            "waits_for_sales": item.id in sales,
             "genebank_name": genebanks.get(item.genebank_id),
             "genebank_managers": managers.get(item.genebank_id, []),
         }
@@ -1879,6 +1880,20 @@ def _paper_corrections(item_ids):
     }
 
 
+PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontrollerat."
+
+
+def wrong_papers(item_ids):
+    """
+    The ids of the documents whose certificate was last saved as wrong (#763): never marked as checked. A sale or a
+    proof from the photo is a "sparad" too, and says nothing of the paper.
+    """
+    saves = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "sparad")
+    details = [e.detail for e in saves.order_by(InboxEvent.id) if "document" in (e.detail or {})]
+    latest = {d["document"]: d for d in details if d.get("action") not in ("overlatelse", "bevis")}
+    return {document for document, detail in latest.items() if detail.get("paper_wrong")}
+
+
 def _require_current_comparison(item, document, seen_correction, seen_individual_id):
     if seen_individual_id is None:
         # Older tabs omitted the id. Their comparison is safe only while the original binding still holds.
@@ -1971,6 +1986,8 @@ def confirm_mask(
         raise InboxError(400, "matches_registry är true eller false.")
     if matches_registry:
         _require_current_comparison(item, document, seen_correction, seen_individual_id)
+        if document.id in wrong_papers([item.id]):
+            raise InboxError(409, PAPER_WRONG)
     if matches_registry and (document.saved_certificate is None or document.saved_number is None):
         raise InboxError(
             409, "Fotot sparades innan Stamboken sparade intygets nummer, så det kan inte markeras kontrollerat."
@@ -2236,6 +2253,7 @@ def documents_json(documents, report=False, user=None):
     checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     turned = turned_since_reading(documents)
+    wrong = wrong_papers(item_ids) if individual_ids else set()
     return [
         {
             "id": d.id,
@@ -2274,6 +2292,7 @@ def documents_json(documents, report=False, user=None):
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
             "verified_at": _iso(d.verified_at),
+            "paper_wrong": d.id in wrong,
             **(
                 {"seen_correction": corrections[(d.item_id, d.individual_id)]}
                 if (d.item_id, d.individual_id) in corrections
