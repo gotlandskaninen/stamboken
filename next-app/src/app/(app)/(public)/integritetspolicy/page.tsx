@@ -515,6 +515,27 @@ export default function IntegritetspolicyPage() {
             </p>
           </Section>
 
+          <Section title="Föreningens gemensamma inkorg">
+            <p>
+              Foton av genbanksintyg som du laddar upp eller mejlar kommer till
+              föreningens gemensamma inkorg. Där ses de av genbanksansvariga och
+              deras hjälpare för båda raserna och av föreningens systemansvarig.
+              De kontrollerar uppgifterna och för in dem i Stamboken Online
+              (berättigat intresse). Fotot i inkorgen tar vi bort 12 månader
+              efter att du skickade det. Har du svarat i ärendet, eller har vi
+              bett dig om en komplettering, räknas tiden från det som hände
+              senast. En kopia av intyget, där säljarens och köparens uppgifter
+              är dolda, kan ligga kvar på kaninens sida.
+            </p>
+            <p>
+              De som arbetar i inkorgen kan skriva interna anteckningar i ett
+              ärende, till exempel om vad du eller någon annan har berättat i
+              telefon. Det gör de för att kunna sköta ärendet och lämna över det
+              till varandra (berättigat intresse). Anteckningarna ses bara av
+              dem som kan arbeta med ärendet, och de tas bort efter 12 månader.
+            </p>
+          </Section>
+
           <Section title="När du tycker till om Stamboken">
             <p>
               Med Tyck till, i kanten på webbplatsen och i Stamboken Online, kan
@@ -634,7 +655,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 27 december 2026.
+            ändrades senast den 28 december 2026.
           </p>
         </Box>
       </Box>
