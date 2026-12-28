@@ -1287,6 +1287,35 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       "G9001-2411",
     );
   });
+
+  it("Ta inläst never fills the sender's sentence about the paper's colour (#786)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      ...ANSWER,
+      rows: { color: { registry: null, status: "osaker" } },
+    });
+    const color = {
+      value: null,
+      source: "osäker" as const,
+      read: "på intyget står: Blågrå",
+      paper: "Blågrå",
+    };
+    // no list to choose from: any text would be taken as it stands
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ proposal: { fields: { color }, checks: [] } })}
+        colors={[]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    await wait(250);
+    expect(screen.getByText("på intyget står: Blågrå")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ta inläst: Färg" }),
+    ).toBeNull();
+  });
 });
 
 describe("CertificateForm saves a paper certificate as before the table", () => {
