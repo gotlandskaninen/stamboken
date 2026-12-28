@@ -309,6 +309,86 @@ export function compareTranscription(
   return { same: different.length === 0, differences: different };
 }
 
+/** A field as the registry has it, in the sender's words rather than the API's. */
+const registryText = (value: string | number) =>
+  ({ female: "Hona", male: "Hane", eunuch: "Kastrerad hane" })[value] ?? value;
+
+// Fields the server can leave unconfirmed without a check: the reason is said here.
+const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
+  paper_certificate: "Intygsnumret är för långt.",
+  name: "Namnet är för långt.",
+  sex: "Könet går inte att läsa.",
+  birth_date: "Födelsedatumet går inte att läsa.",
+  color: "Färgen finns inte i genbankens lista.",
+  litter_size: "Födda i kullen ska vara ett antal, minst 1.",
+  litter_size6w: "Levande efter 6 veckor ska vara ett antal, minst 1.",
+};
+
+/**
+ * What the sender wrote that "Fyll i avskriften" leaves empty, and what the handler should check, in the server's
+ * words where it has any (#790). A transcription may be right and still lack what the server compares with.
+ */
+export function transcriptionGaps({ fields, checks }: Proposal): {
+  reasons: Check[];
+  unfilled: string[];
+} {
+  const empty = COMPARED.flatMap(([key, label]) => {
+    const field = fields[key];
+    return field && field.value == null && field.read
+      ? [{ key, label, field }]
+      : [];
+  });
+  const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
+  // A parent filled with the very number she wrote: a doubt about it has been settled by its litter.
+  const settled = (
+    [
+      ["father", "Far: "],
+      ["mother", "Mor: "],
+    ] as const
+  ).filter(([key]) => {
+    const field = fields[key];
+    return field?.value != null && digits(field.value) === digits(field.read);
+  });
+  const numberEmpty = empty.some((e) => e.key === "paper_number");
+  const reasons = checks.filter((c) =>
+    c.ok === false
+      ? !settled.some(([, prefix]) => c.text.startsWith(prefix))
+      : // why the number is not tried against its litter is information, not a failure
+        c.ok === null && numberEmpty && c.text.startsWith("Individnumret"),
+  );
+  for (const { key, field } of empty) {
+    const text = NO_CHECK[key];
+    if (field.source !== "osäker" || !text) continue;
+    // the server has already said what is wrong with the date or the counts
+    if (
+      key === "birth_date" &&
+      reasons.some((c) => c.ok === false && /ödelsedat|född/.test(c.text))
+    )
+      continue;
+    if (
+      (key === "litter_size" || key === "litter_size6w") &&
+      reasons.some((c) => c.text.startsWith("Fler levande"))
+    )
+      continue;
+    reasons.push({ ok: null, text });
+  }
+  if (!reasons.length && empty.some((e) => e.field.registry === undefined))
+    reasons.push({
+      ok: null,
+      text: "Stamboken kan inte bekräfta uppgifterna.",
+    });
+  return {
+    reasons,
+    unfilled: empty.map(({ label, field }) => {
+      const theirs =
+        field.registry === undefined
+          ? ""
+          : ` (Stamboken har ${registryText(field.registry)})`;
+      return `${label} ${field.read}${theirs}`;
+    }),
+  };
+}
+
 /**
  * Stamboken proposes "stämmer med registret": the reading names the rabbit the document is saved on, read and
  * confirmed by the registry, and no check failed. Only a proposal: the handler ticks the box herself.

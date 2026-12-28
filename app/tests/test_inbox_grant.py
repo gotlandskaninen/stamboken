@@ -848,6 +848,17 @@ class TestWaitingForAParent(GrantTest):
         db.Individual.create(number="G1-2432", origin_herd=self.herds[0], breeding=self.breeding[0])
         self.assertEqual(self.reload(item).state, "tagen")
 
+    def test_the_reasons_of_the_senders_reading_are_worked_out_again(self):
+        item = self.waiting()
+        document = item.documents.get()
+        document.transcription = {"mor": {"genbanksnr": "G1-2431"}}
+        document.transcription_proposal = {"fields": {}, "checks": [{"ok": False, "text": "gammalt skäl"}]}
+        document.save()
+        self.register("G1-2431")
+        checks = db.InboxDocument.get_by_id(document.id).transcription_proposal["checks"]
+        self.assertNotIn("gammalt skäl", [c["text"] for c in checks])
+        self.assertNotIn("Mor: G1-2431 finns inte i Stamboken.", [c["text"] for c in checks])
+
     def test_the_legacy_form_wakes_it_too(self):
         item = self.waiting("G1-1922")
         form = {

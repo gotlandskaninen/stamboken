@@ -3758,6 +3758,8 @@ def _wake(item, numbers):
     cleared = _clear_waiting(item, numbers)
     for number in sorted(cleared):
         log_event(item, None, "foralder_inlagd", individual=number)
+    if cleared:
+        _rebuild_after_wait(item)  # the reasons for what is not filled in named the missing parent (#790)
     if not cleared or item.documents.where(InboxDocument.waiting_for.is_null(False)).exists():
         return bool(cleared)
     if item.state == "vantar_foralder":

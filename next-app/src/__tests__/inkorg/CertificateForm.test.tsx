@@ -3331,40 +3331,178 @@ it("shows a written number the register does not confirm, which the fill leaves 
       },
     }),
   );
-  expect(screen.getByText(/Avsändaren skrev: Far G9001-2412\./)).toBeTruthy();
+  expect(screen.getByText(/Fylls inte i: Far G9001-2412\./)).toBeTruthy();
 });
 
-it("says why a written number is not filled in, before anything is typed (#790)", () => {
-  const unfit =
-    "Individnumret stämmer inte med kullen. Stamboken ger G9001-2514.";
+// The server's own proposals, as app/tests/test_inbox_proposal.py (TestTranscriptionReasons) asserts them.
+const NOT_COMPARED = [
+  "Far: far- och morföräldrarna går inte att jämföra med registrets för G9003-2311.",
+  "Mor: far- och morföräldrarna går inte att jämföra med registrets för G9001-2211.",
+];
+const NOT_TRIED =
+  "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum.";
+const written = (
+  fields: Proposal["fields"] = {},
+  checks: Proposal["checks"] = [],
+) => ({
+  fields: {
+    birth_date: { value: "2025-05-10", source: "läst", read: "250510" },
+    father: { value: "G9003-2311", source: "läst", read: "G9003 2311" },
+    mother: { value: "G9001-2211", source: "läst", read: "G9001 2211" },
+    paper_number: { value: "G9001-2511", source: "läst", read: "G9001 2511" },
+    color: { value: "bleighe", source: "läst", read: "bleighe" },
+    ...fields,
+  } as Proposal["fields"],
+  checks: [
+    ...checks,
+    { ok: true, text: "Intygsnumret är ledigt." },
+  ] as Proposal["checks"],
+});
+const transcribed = (proposal: Proposal) =>
   show(
     doc({
       proposal: null,
       interpretation_status: "vantar",
-      transcription: { genbanksnr: "G9001-2524", fodelsedatum: "20 maj -25" },
-      transcription_proposal: {
-        fields: {
-          paper_number: { value: null, source: "avviker", read: "G9001-2524" },
-          birth_date: { value: null, source: "osäker", read: "20 maj -25" },
-        },
-        checks: [
-          { ok: false, text: unfit },
-          { ok: true, text: "Intygsnumret är ledigt." },
-          { ok: null, text: "Kull i Stamboken: född 2025-05-20." },
-        ],
-      },
+      transcription: { genbanksnr: "G9001" },
+      transcription_proposal: proposal,
     }),
   );
-  const why = screen.getByRole("list", {
-    name: "Det här stämmer inte i avskriften",
-  });
-  expect(why).toHaveTextContent(unfit);
-  expect(why.children).toHaveLength(1); // only what is wrong
-  expect(
-    screen.getByText(
-      /Avsändaren skrev: Individnummer G9001-2524, Födelsedatum 20 maj -25\./,
+const toCheck = () =>
+  Array.from(
+    screen.queryByRole("list", { name: "Det här behöver du kontrollera" })
+      ?.children ?? [],
+    (li) => li.textContent,
+  );
+const notFilled = () => screen.queryByText(/^Fylls inte i:/)?.textContent;
+
+it("a right transcription without grandparents is not called wrong (#790)", () => {
+  transcribed(
+    written(
+      {
+        father: { value: null, source: "osäker", read: "G9003 2311" },
+        mother: { value: null, source: "osäker", read: "G9001 2211" },
+        paper_number: { value: null, source: "osäker", read: "G9001 2511" },
+      },
+      [
+        ...NOT_COMPARED.map((text) => ({ ok: false, text })),
+        { ok: null, text: NOT_TRIED },
+      ],
     ),
-  ).toBeTruthy();
+  );
+  expect(toCheck()).toEqual([...NOT_COMPARED, NOT_TRIED]);
+  expect(notFilled()).toBe(
+    "Fylls inte i: Individnummer G9001 2511, Far G9003 2311, Mor G9001 2211. Jämför med fotot och skriv in själv.",
+  );
+  expect(screen.queryByText(/stämmer inte/)).toBeNull();
+});
+
+it("says nothing of grandparents when the litter fills the very parents written (#790)", () => {
+  transcribed(
+    written(
+      {
+        father: { value: "G9003-2311", source: "härlett", read: "G9003 2311" },
+        mother: { value: "G9001-2211", source: "härlett", read: "G9001 2211" },
+      },
+      NOT_COMPARED.map((text) => ({ ok: false, text })),
+    ),
+  );
+  expect(toCheck()).toEqual([]);
+  expect(notFilled()).toBeUndefined();
+});
+
+it("says why a number that does not fit the litter is not filled in (#790)", () => {
+  const unfit =
+    "Individnumret stämmer inte med kullen. Stamboken ger G9001-2511.";
+  transcribed(
+    written(
+      {
+        paper_number: {
+          value: null,
+          source: "avviker",
+          read: "G9001 2521",
+          registry: "G9001-2511",
+        },
+      },
+      [{ ok: false, text: unfit }],
+    ),
+  );
+  expect(toCheck()).toEqual([unfit]);
+  expect(notFilled()).toContain(
+    "Individnummer G9001 2521 (Stamboken har G9001-2511)",
+  );
+});
+
+it("gives a reason for a date and a colour the server has no check for (#790)", () => {
+  transcribed(
+    written(
+      {
+        birth_date: { value: null, source: "osäker", read: "20 maj -25" },
+        color: { value: null, source: "osäker", read: "rosa" },
+        paper_number: { value: null, source: "osäker", read: "G9001 2511" },
+      },
+      [{ ok: null, text: NOT_TRIED }],
+    ),
+  );
+  expect(toCheck()).toEqual([
+    NOT_TRIED,
+    "Födelsedatumet går inte att läsa.",
+    "Färgen finns inte i genbankens lista.",
+  ]);
+  expect(notFilled()).toContain(
+    "Individnummer G9001 2511, Födelsedatum 20 maj -25, Färg rosa.",
+  );
+});
+
+it("tells two equal counts in the litter apart (#790)", () => {
+  const counts = [
+    "Födda i kullen: Stamboken har 5, intyget säger 6.",
+    "Levande efter 6 veckor: Stamboken har 5, intyget säger 6.",
+  ];
+  const count = { value: null, source: "avviker", read: "6", registry: 5 };
+  transcribed(
+    written(
+      { litter_size: count, litter_size6w: count } as Proposal["fields"],
+      counts.map((text) => ({ ok: false, text })),
+    ),
+  );
+  expect(toCheck()).toEqual(counts);
+  expect(notFilled()).toContain(
+    "Födda i kullen 6 (Stamboken har 5), Levande efter 6 veckor 6 (Stamboken har 5)",
+  );
+});
+
+it("names what else is left out, and links the rabbit holding the certificate number (#790)", () => {
+  const held = "Intygsnumret SYN-501 finns redan på G9001-2212.";
+  transcribed(
+    written(
+      {
+        paper_certificate: {
+          value: null,
+          source: "avviker",
+          read: "SYN-501",
+        },
+        sex: {
+          value: null,
+          source: "avviker",
+          read: "Hane",
+          registry: "female",
+        },
+        name: {
+          value: null,
+          source: "avviker",
+          read: "Nina",
+          registry: "Mira",
+        },
+      },
+      [{ ok: false, text: held, rabbit: "G9001-2212" }],
+    ),
+  );
+  expect(notFilled()).toContain(
+    "Intygsnummer SYN-501, Namn Nina (Stamboken har Mira), Kön Hane (Stamboken har Hona).",
+  );
+  expect(
+    screen.getByRole("link", { name: "Öppna G9001-2212 i ny flik" }),
+  ).toHaveAttribute("href", "/stamboken/individ/G9001-2212");
 });
 
 it('a grandparent from the transcription says so, and offers "Intyget är fel" (#756 with #763)', async () => {

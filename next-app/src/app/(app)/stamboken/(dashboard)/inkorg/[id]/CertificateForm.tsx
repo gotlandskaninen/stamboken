@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import {
   RegistrationCorrectionForm,
@@ -51,6 +52,7 @@ import {
   type RowKey,
   type SaveMode,
   trialLines,
+  transcriptionGaps,
   type TrialSave,
 } from "../lib";
 import {
@@ -87,15 +89,6 @@ const asMatched = (payload: Record<string, unknown>) =>
  * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
  * is wrong and what is right is shown as she wrote it, also when she transcribed nothing.
  */
-// Rows a fill leaves empty when the register cannot confirm them: what the sender wrote there is shown instead
-const UNFILLED = [
-  ["paper_number", "Individnummer"],
-  ["birth_date", "Födelsedatum"],
-  ["color", "Färg"],
-  ["father", "Far"],
-  ["mother", "Mor"],
-] as const;
-
 function TranscriptionNote({
   proposal,
   note,
@@ -111,12 +104,7 @@ function TranscriptionNote({
   grandparents: boolean;
 }) {
   const compared = proposal && compareTranscription(proposal, reading);
-  const unfilled = UNFILLED.filter(([key]) => {
-    const field = proposal?.fields[key];
-    return field && field.value == null && field.read;
-  });
-  // Why: the server's own words, before the handler has typed anything (#790)
-  const wrong = (proposal?.checks ?? []).filter((c) => c.ok === false);
+  const gaps = proposal && transcriptionGaps(proposal);
   const fill = (
     <button
       type="button"
@@ -143,25 +131,35 @@ function TranscriptionNote({
         </blockquote>
       )}
       {proposal && note && <p>{fill}</p>}
-      {wrong.length > 0 && (
+      {gaps && gaps.reasons.length > 0 && (
         <>
-          <p>Det här stämmer inte i avskriften:</p>
-          <ul aria-label="Det här stämmer inte i avskriften">
-            {wrong.map((c) => (
-              <li key={c.text}>{c.text}</li>
+          <p>Det här behöver du kontrollera:</p>
+          <ul aria-label="Det här behöver du kontrollera">
+            {gaps.reasons.map(({ text, rabbit }, i) => (
+              <li key={`${i}-${text}`}>
+                {text}
+                {rabbit && (
+                  <>
+                    {" "}
+                    {/* A new tab: the typed form lives only in this page's state. */}
+                    <Link
+                      href={`/stamboken/individ/${encodeURIComponent(rabbit)}`}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      Öppna {rabbit} i ny flik
+                    </Link>
+                  </>
+                )}
+              </li>
             ))}
           </ul>
         </>
       )}
-      {unfilled.length > 0 && (
+      {gaps && gaps.unfilled.length > 0 && (
         <p>
-          Jämför med fotot och skriv in själv. Avsändaren skrev:{" "}
-          {unfilled
-            .map(
-              ([key, label]) => `${label} ${proposal?.fields[key]?.read ?? ""}`,
-            )
-            .join(", ")}
-          .
+          Fylls inte i: {gaps.unfilled.join(", ")}. Jämför med fotot och skriv
+          in själv.
         </p>
       )}
       {compared?.same && !grandparents && (
