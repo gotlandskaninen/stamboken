@@ -121,18 +121,15 @@ function TranscriptionNote({
       className="sb-btn sb-btn-secondary sb-btn-sm"
       onClick={onFill}
     >
-      Fyll i avskriften
+      Använd insändarens uppgifter
     </button>
   );
   return (
     <div className={styles.note}>
       <p>
-        Den som skickade in intyget{" "}
         {!proposal
-          ? "skriver:"
-          : note
-            ? "har skrivit av det och skriver:"
-            : "har skrivit av det."}
+          ? "Insändaren skriver:"
+          : `Insändaren har också skrivit av uppgifterna på intyget${note ? " och skriver:" : "."}`}
         {proposal && !note && fill && <> {fill}</>}
       </p>
       {note && (
@@ -182,13 +179,13 @@ function TranscriptionNote({
         </ul>
       )}
       {compared?.same && !grandparents && (
-        <p>Samma i avskriften och bildtolkningen.</p>
+        <p>Insändaren och datorn har fått samma uppgifter.</p>
       )}
       {compared && !compared.same && (
-        <ul aria-label="Avskriften och bildtolkningen skiljer sig">
+        <ul aria-label="Insändaren och datorn har fått olika uppgifter">
           {compared.differences.map((d) => (
             <li key={d.label}>
-              {d.label}: avskriften {d.written}, bildtolkningen{" "}
+              {d.label}: insändaren skrev {d.written}, datorn läste{" "}
               {d.read || "ingenting"}
             </li>
           ))}
@@ -316,7 +313,7 @@ function NewCertificateForm({
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
-  // offered it ("Fyll i det inlästa").
+  // offered it ("Använd det inlästa").
   const env = useMode();
   const latest = shownProposal(doc);
   const note = doc.transcription?.anteckning;
@@ -568,7 +565,7 @@ function NewCertificateForm({
       ? "på intyget"
       : isWritten(key)
         ? "i avskriften står"
-        : "tolkningen av fotot läste";
+        : "datorn läste på fotot";
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
     .map(
       (r) =>
@@ -763,13 +760,13 @@ function NewCertificateForm({
       )}
       {latest && (!applied || filledFrom === "transcription") && !buying && (
         <p className={styles.note}>
-          Bildtolkningen har läst fotot.{" "}
+          Datorn har läst av fotot och kan ha läst fel.{" "}
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             onClick={() => fill(latest)}
           >
-            Fyll i det inlästa
+            Använd det inlästa
           </button>
         </p>
       )}
@@ -778,13 +775,13 @@ function NewCertificateForm({
         filledFrom === "transcription" &&
         !buying && (
           <p className={styles.note}>
-            Formuläret har avskriften. Jämför varje rad med fotot innan du
-            sparar.
+            Formuläret har insändarens uppgifter. Jämför varje rad med fotot
+            innan du sparar.
           </p>
         )}
       {latest && applied && filledFrom === "reading" && !buying && (
         <p className={styles.note}>
-          Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
+          Jämför varje rad med fotot innan du sparar. Rader där datorn var
           osäker eller där pappret avviker från registret är tomma: skriv av dem
           från fotot.
         </p>

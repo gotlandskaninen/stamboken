@@ -165,7 +165,7 @@ const LEGEND =
   "numret passar kullen, kullen finns eller färgen finns i listan. " +
   "Orange: raden skiljer sig från registret, eller så finns numret inte, finns redan, används redan, " +
   "har använts förut, passar inte kullen, hör till en annan genbank eller ser inte ut som ett intygsnummer. " +
-  "Gul: tolkningen läste något här, men du har inte skrivit av det. " +
+  "Gul: datorn läste något här, men du har inte skrivit av det. " +
   "Grå: registret har inget att jämföra med.";
 /** #729: an optional row with nothing to say: neither counted nor given a status. */
 const quiet = (key: RowKey, row: ReconciledRow | undefined) =>
@@ -436,8 +436,8 @@ export function ReconcileTable({
   return (
     <div className={styles.reconcile}>
       <p className={styles.muted}>
-        Inläst från fotot är det bildtolkningen läste. Avskrivet skriver du av
-        från fotot. I Stamboken är det Stamboken har; för en ny kanin det nummer
+        Inläst från fotot är det datorn läste. Avskrivet skriver du av från
+        fotot. I Stamboken är det Stamboken har; för en ny kanin det nummer
         Stamboken skulle ge den.{" "}
         <HelpTooltip tooltip={LEGEND} label="Vad färgerna betyder">
           Status säger vad raden jämfördes med.

@@ -227,6 +227,8 @@ export type ProposedField = {
 export type Check = {
   ok: boolean | null;
   text: string;
+  /** The box it is about, on the sender's own reading (#799). */
+  field?: string;
   /** A button fills this row with this value; the handler decides (#348). */
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
@@ -392,17 +394,19 @@ const NUMBERS_WRITTEN = [
 
 // Fields the server can leave unconfirmed without a check: the reason is said here.
 const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
-  paper_certificate: "Intygsnumret är för långt.",
-  name: "Namnet är för långt.",
-  sex: "Könet går inte att läsa.",
-  birth_date: "Födelsedatumet går inte att läsa.",
-  color: "Färgen finns inte i genbankens lista.",
-  litter_size: "Födda i kullen ska vara ett antal, minst 1.",
-  litter_size6w: "Levande efter 6 veckor ska vara ett antal, minst 1.",
+  paper_certificate: "Insändaren skrev ett intygsnummer som är för långt.",
+  name: "Insändaren skrev ett namn som är för långt.",
+  sex: "Könet som insändaren skrev går inte att läsa.",
+  birth_date: "Födelsedatumet som insändaren skrev går inte att läsa.",
+  color: "Färgen som insändaren skrev finns inte i genbankens lista.",
+  litter_size:
+    "Insändaren skrev födda i kullen, men inte ett antal på minst 1.",
+  litter_size6w:
+    "Insändaren skrev levande efter 6 veckor, men inte ett antal på minst 1.",
 };
 
 /**
- * What the sender wrote that "Fyll i avskriften" leaves empty, and what the handler should check, in the server's
+ * What the sender wrote that "Använd insändarens uppgifter" leaves empty, and what the handler should check, in the server's
  * words where it has any (#790). A transcription may be right and still lack what the server compares with.
  */
 export function transcriptionGaps(
@@ -435,7 +439,9 @@ export function transcriptionGaps(
   const numberEmpty = empty.some((e) => e.key === "paper_number");
   const reasons = checks.filter((c) =>
     c.ok === false
-      ? !settled.some(([, prefix]) => c.text.startsWith(prefix))
+      ? !settled.some(
+          ([key, prefix]) => c.field === key || c.text.startsWith(prefix),
+        )
       : // why the number is not tried against its litter is information, not a failure
         c.ok === null && numberEmpty && c.text.startsWith("Individnumret"),
   );
@@ -447,7 +453,7 @@ export function transcriptionGaps(
     if (field?.read && theirs != null && !sameNumber(field.read, theirs))
       reasons.push({
         ok: false,
-        text: `${label}: avsändaren skrev ${field.read}, Stamboken har ${theirs}.`,
+        text: `Insändaren skrev ${field.read} som ${label.toLowerCase()}, men Stamboken har ${theirs}.`,
       });
   }
   for (const { key, field } of empty) {
@@ -455,9 +461,9 @@ export function transcriptionGaps(
     const text =
       fields[key] &&
       (fields[key].paper
-        ? "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald."
+        ? "Insändarens ord för färgen på intyget skiljer sig från listan, så ingen färg är vald."
         : key === "sex" && /^okänt$/i.test(field.read ?? "")
-          ? "Avsändaren har valt Okänt som kön."
+          ? "Insändaren har valt Okänt som kön."
           : NO_CHECK[key]);
     if (field.source !== "osäker" || !text) continue;
     // the server has already said what is wrong with the date or the counts
@@ -481,7 +487,7 @@ export function transcriptionGaps(
     reasons.push(
       checks.find((c) => c.text.includes("digitalt intyg")) ?? {
         ok: null,
-        text: "Stamboken kan inte bekräfta uppgifterna.",
+        text: "Stamboken kan inte bekräfta insändarens uppgifter.",
       },
     );
   return {

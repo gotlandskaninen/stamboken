@@ -2514,7 +2514,7 @@ def _transcription_now(document):
         return document.transcription_proposal
     try:
         with DB_PROXY.atomic():
-            return transcription.propose(document.transcription, item)
+            return transcription.propose(document.transcription, item, document.interpretation)
     except Exception:  # pylint: disable=broad-except
         logger.exception("transcription proposal of document %s not worked out", document.id)
         return document.transcription_proposal
@@ -3713,7 +3713,7 @@ def rebuild_proposals(item, documents=None):
 def _rebuild_transcriptions(item, *which):
     """Of all the item's documents, or of those that match `which`."""
     for document in item.documents.where(*which, InboxDocument.transcription.is_null(False)):
-        document.transcription_proposal = transcription.propose(document.transcription, item)
+        document.transcription_proposal = transcription.propose(document.transcription, item, document.interpretation)
         document.save(only=[InboxDocument.transcription_proposal])
 
 

@@ -76,9 +76,9 @@ def _field(source, value=None, read=None, registry=None):
     return field
 
 
-def _check(ok, text):
-    """A line under the form: ok True passed, False failed, None for information."""
-    return {"ok": ok, "text": text}
+def _check(ok, text, field=None):
+    """A line under the form: ok True passed, False failed, None for information. `field`: the box it is about."""
+    return {"ok": ok, "text": text, **({"field": field} if field else {})}
 
 
 def _one_off(a, b):
@@ -202,9 +202,10 @@ def _genebank_of_letter(raw):
 class _Registry:
     """The genebank's registry, as the checks ask it."""
 
-    def __init__(self, genebank_id, typed=False):
+    def __init__(self, genebank_id, typed=False, photo=None):
         self.genebank_id = genebank_id
         self.typed = typed  # the sender typed the numbers herself (#786): a letter in one is meant
+        self.photo = photo if isinstance(photo, dict) else {}  # what the model read, beside hers (#799)
         self.herds = {code for (code,) in Herd.select(Herd.herd).where(Herd.genebank == genebank_id).tuples()}
         self.letter = min(self.herds)[0] if self.herds else ""
         self.colors = [name for (name,) in Color.select(Color.name).where(Color.genebank == genebank_id).tuples()]
@@ -212,6 +213,27 @@ class _Registry:
     def _rabbits(self, where):
         query = Individual.select().join(Herd, on=Individual.origin_herd == Herd.id)
         return query.where(where & (Herd.genebank == self.genebank_id) & not_voided())
+
+    def say(self, ours, hers):
+        """A check's text: `ours` for what the model read, `hers` naming the sender for what she typed (#799)."""
+        return hers if self.typed else ours
+
+    def also_read(self, key, typed_text):
+        """
+        " Datorn läste … på fotot" when the model read another number there (`key`, "" the rabbit's own) that is in
+        Stamboken: only that it exists, never that it is the right one.
+        """
+        entry = _entry(self.photo, key) if key else self.photo
+        parsed = None if _elsewhere(_number_text(entry), self.letter) else _parse_number(entry, self.letter)
+        rabbit = parsed and self.rabbit(f"{self.letter}{parsed[0]}-{parsed[1]}")
+        if not rabbit or rabbit.number == re.sub(r"\s+", "-", typed_text.strip().upper()):
+            return ""
+        return f" Datorn läste {rabbit.number} på fotot, och det numret finns i Stamboken. Jämför med fotot."
+
+    def hers(self, key, label, text, why):
+        """The check for a number she typed that does not hold: who wrote it, why not, and what the photo reads."""
+        said = f"Insändaren skrev {text} som {label.lower()}, men {why}."
+        return _check(False, said + self.also_read(key, text), key and _ROLE.get(key, key))
 
     def not_ours(self, entry):
         """
@@ -264,6 +286,9 @@ class _Registry:
         if rabbit is not None:
             return how if rabbit.id == expected.id else "differs"
         return None if how == _SEVERAL else "differs"
+
+
+_ROLE = {"mor": "mother", "far": "father"}  # the transcription's key: the form's
 
 
 def _elsewhere(text, letter):
@@ -324,7 +349,12 @@ def _branch(registry, raw, struck, role, fields, checks):
         fields[role] = _field(UNSURE, read=text)
         if parsed and _elsewhere(text, registry.letter):  # never looked for there, so never "finns inte"
             how = "hör till en annan genbank"
-        checks.append(_check(False, f"{label}: {text} {how}." if parsed else f"{label}: {how}."))
+        ours = f"{label}: {text} {how}." if parsed else f"{label}: {how}."
+        why = {
+            _NONE: "numret finns inte i Stamboken",
+            _SEVERAL: "numret finns inte i Stamboken, och flera kaniner har nästan samma nummer",
+        }.get(how, how)
+        checks.append(registry.say(_check(False, ours), registry.hers(key, label, text, why) if registry.typed else None))
         return None, None
     litter = Breeding.get_or_none(Breeding.id == rabbit.breeding_id)
     boxes = [
@@ -356,9 +386,9 @@ def _branch(registry, raw, struck, role, fields, checks):
         fields[role] = _field(source, read=text)
         for gp_key, gp_text, theirs, _ in grandparents:
             fields[gp_key] = _field(source, read=gp_text or None, registry=theirs.number if theirs else None)
-        checks.append(
-            _check(False, f"{label}: far- och morföräldrarna på intyget är inte registrets för {rabbit.number}.")
-        )
+        ours = f"{label}: far- och morföräldrarna på intyget är inte registrets för {rabbit.number}."
+        hers = f"far- och morföräldrarna som insändaren skrev är inte registrets för {rabbit.number}"
+        checks.append(registry.say(_check(False, ours), _check(False, f"{label}: {hers}.", role)))
         return None, None
 
     doubts = []  # its sex and its name rule the rabbit out, also as the anchor of the registry's litters
@@ -366,7 +396,7 @@ def _branch(registry, raw, struck, role, fields, checks):
         doubts.append(f"{rabbit.number} är {'en hona' if rabbit.sex == 'female' else 'en hane'} i Stamboken")
     name = _text(entry.get("namn"))
     if name and rabbit.name and not _same_name(name, rabbit.name):
-        doubts.append(f"namnet på intyget är inte registrets ({rabbit.name})")
+        doubts.append(f"{registry.say('namnet på intyget', 'namnet insändaren skrev')} är inte registrets ({rabbit.name})")
     elif sibling := _littermate_doubt(rabbit, name):
         doubts.append(sibling)
     compared = any(result in (READ, DERIVED) for *_, result in grandparents)
@@ -380,7 +410,9 @@ def _branch(registry, raw, struck, role, fields, checks):
         for gp_key, gp_text, _, _ in grandparents:
             if gp_text:
                 fields[gp_key] = _field(UNSURE, read=gp_text)
-        checks.append(_check(False, f"{label}: {'; '.join(doubts)}."))
+        joined = "; ".join(doubts).replace("namnet på intyget", registry.say("namnet på intyget", "namnet insändaren skrev"))
+        hers = f"Insändaren skrev {text} som {label.lower()}. {joined[:1].upper()}{joined[1:]}."
+        checks.append(registry.say(_check(False, f"{label}: {joined}."), _check(False, hers, role)))
         # A branch whose boxes were misread confirms nothing, and its parent is not the registry's way in either.
         return None, rabbit if len(doubts) == 1 and not compared and not itself else None
 
@@ -443,7 +475,8 @@ def _registry_litter(registry, raw, struck, found, birth, herd_id, year, fields,
     if "clash" in verdict.values():
         for role in (role for role, v in verdict.items() if v == "clash"):
             fields[role] = _field(DEVIATES, read=fields[role].get("read"), registry=getattr(litter, role).number)
-        checks.append(_check(False, f"Kullen född {birth} i Stamboken har en annan mor eller far än intyget."))
+        than = registry.say("intyget", "insändaren skrev")
+        checks.append(_check(False, f"Kullen född {birth} i Stamboken har en annan mor eller far än {than}."))
         return None
     if "hold" in verdict.values():
         checks.append(_litter_line(litter))
@@ -482,10 +515,12 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
         theirs = check.get("stamboken_number")
         fields["paper_number"] = _field(DEVIATES, read=own_text, registry=theirs)
         given = f" Stamboken ger {theirs}." if theirs else ""
-        checks.append(_check(False, f"Individnumret stämmer inte med kullen.{given}"))
+        which = registry.say("", " som insändaren skrev")
+        checks.append(_check(False, f"Individnumret{which} stämmer inte med kullen.{given}"))
     elif check["status"] == "uncomputable":
         fields["paper_number"] = _field(UNSURE, read=own_text)
-        checks.append(_check(None, "Individnumret gick inte att pröva mot kullen."))
+        which = registry.say("", " som insändaren skrev")
+        checks.append(_check(None, f"Individnumret{which} gick inte att pröva mot kullen."))
     else:
         fields["paper_number"] = _field(DERIVED if swapped else READ, paper, read=own_text)
         checks.append(_check(True, "Numret stämmer med kullen."))
@@ -517,14 +552,16 @@ def _litter_counts(raw, struck, litter, fields, checks):
                 fields[key] = _field(READ, theirs, read=text)
             else:
                 fields[key] = _field(DEVIATES, read=text, registry=theirs)
-                checks.append(_check(False, f"{label}: Stamboken har {theirs}, intyget säger {text}."))
+                said = registry.say(f"intyget säger {text}", f"insändaren skrev {text}")
+                checks.append(_check(False, f"{label}: Stamboken har {theirs}, {said}."))
         elif text:
             fields[key] = _field(READ, counts[key][1], read=text) if counts[key][1] else _field(UNSURE, read=text)
     born, alive = counts["litter_size"][1], counts["litter_size6w"][1]
     if born is not None and alive is not None and alive > born and litter is None:
         fields["litter_size"] = _field(UNSURE, read=counts["litter_size"][0])
         fields["litter_size6w"] = _field(UNSURE, read=counts["litter_size6w"][0])
-        checks.append(_check(False, "Fler levande efter 6 veckor än födda i kullen."))
+        by = registry.say("", ", enligt insändaren")
+        checks.append(_check(False, f"Fler levande efter 6 veckor än födda i kullen{by}."))
 
 
 def _certificate(registry, raw, struck, rabbit, fields, checks):
@@ -547,10 +584,11 @@ def _certificate(registry, raw, struck, rabbit, fields, checks):
         # who keeps it now decides who may read it (a rabbit moved to the other genebank is not named)
         herd = holder.current_herd  # None for some migrated rows: no one's to read
         named = named and herd is not None and herd.genebank_id == registry.genebank_id
+        wrote = f"Insändaren skrev intygsnummer {number}, men det"
+        found = registry.say(f"Intygsnumret {number} finns redan på", f"{wrote} finns redan på")
+        taken = registry.say(f"Intygsnumret {number} används redan.", f"{wrote} används redan.")
         checks.append(
-            {**_check(False, f"Intygsnumret {number} finns redan på {holder.number}."), "rabbit": holder.number}
-            if named
-            else _check(False, f"Intygsnumret {number} används redan.")
+            {**_check(False, f"{found} {holder.number}."), "rabbit": holder.number} if named else _check(False, taken)
         )
 
 
@@ -585,12 +623,15 @@ def _existing(registry, raw, struck, rabbit, own_text, swapped, rows=True):
     doubts = []
     sex = _SEXES.get(re.sub(r"[^A-ZÅÄÖ]", "", _text(raw.get("kon")).upper()))
     if sex and rabbit.sex and sex != _sex(rabbit.sex):
-        doubts.append(f"Könet på intyget är inte registrets för {rabbit.number}.")
+        said = registry.say("Könet på intyget", "Könet som insändaren skrev")
+        doubts.append(f"{said} är inte registrets för {rabbit.number}.")
     name = _text(raw.get("namn"))
     if name and rabbit.name and not _same_name(name, rabbit.name):
-        doubts.append(f"Namnet på intyget är inte registrets för {rabbit.number} ({rabbit.name}).")
+        said = registry.say("Namnet på intyget", "Namnet som insändaren skrev")
+        doubts.append(f"{said} är inte registrets för {rabbit.number} ({rabbit.name}).")
     elif sibling := _littermate_doubt(rabbit, name):
-        doubts.append(f"{sibling}.")
+        said = registry.say("namnet på intyget", "namnet insändaren skrev")
+        doubts.append(f"{sibling}.".replace("namnet på intyget", said))
 
     fields, checks = {}, [_check(None, f"{rabbit.number} finns redan i Stamboken.")]
     checks.extend(_check(False, doubt) for doubt in doubts)
@@ -605,13 +646,19 @@ def _existing(registry, raw, struck, rabbit, own_text, swapped, rows=True):
     if "differs" in results or born_else:  # another rabbit's certificate as likely as a misread one
         source = DEVIATES
         if "differs" in results:
-            checks.append(_check(False, f"Mor eller far på intyget är inte registrets för {rabbit.number}."))
+            said = registry.say("Mor eller far på intyget", "Mor eller far som insändaren skrev")
+            checks.append(_check(False, f"{said} är inte registrets för {rabbit.number}."))
         if born_else:
-            checks.append(_check(False, f"Intyget säger född {birth}, Stamboken {litter.birth_date}."))
+            said = registry.say(
+                f"Intyget säger född {birth}, Stamboken {litter.birth_date}.",
+                f"Insändaren skrev att kaninen är född {birth}, men Stamboken har {litter.birth_date}.",
+            )
+            checks.append(_check(False, said))
     elif doubts or not any(result in (READ, DERIVED) for result in results):
         source = UNSURE
         if not doubts:
-            checks.append(_check(False, "Föräldrarna på intyget går inte att jämföra med registrets."))
+            said = registry.say("Föräldrarna på intyget", "Föräldrarna som insändaren skrev")
+            checks.append(_check(False, f"{said} går inte att jämföra med registrets."))
     else:
         source = DERIVED if swapped else READ
         checks.append(_check(True, "Föräldrarna på intyget stämmer med registret."))
@@ -724,37 +771,40 @@ def _registered(registry, raw, struck, rabbit):
     return {"fields": fields, "checks": checks}
 
 
-def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False):
+def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False, photo=None):
     """
     The proposal for a certificate in an item of `genebank_id` (sent in for the herd `herd_id`), from the
     interpreter's answer `raw` (inbox_interpreter.SCHEMA, untrusted): {"fields": {key: {value, source, read?,
     registry?}}, "checks": [{ok, text}]}. The keys are the registration form's (docs/inkorg.md, "Spara det intyget
     visar") and the grandparents': farfar, farmor, morfar, mormor. A report photo's rabbit, once registered from it
     (`registered`), is what every field is set beside. The seller and buyer are a part of their own (sale_part).
-    With `typed`, `raw` is the sender's own transcription (_Registry.not_ours).
+    With `typed`, `raw` is the sender's own transcription (_Registry.not_ours) and `photo` the model's answer for the
+    same certificate, when there is one.
     """
     raw = raw if isinstance(raw, dict) else {}
     struck = raw.get("overstruket")
     struck = {key for key in struck if isinstance(key, str)} if isinstance(struck, list) else set()
-    registry = _Registry(genebank_id if genebank_id is not None else _genebank_of_letter(raw), typed)
+    registry = _Registry(genebank_id if genebank_id is not None else _genebank_of_letter(raw), typed, photo)
     proposal = _proposal(registry, raw, struck, herd_id, registered)
-    boxes = [("Individnumret", raw)]
+    boxes = [("", "individnummer", raw)]
     for key, father_key, mother_key, _, label in _PARENTS.values():
-        boxes.append((label, _entry(raw, key)))
-        boxes += [(key.capitalize(), _entry(raw, key)) for key in (father_key, mother_key)]
-    for label, entry in boxes:
+        boxes.append((key, label, _entry(raw, key)))
+        boxes += [(key, key, _entry(raw, key)) for key in (father_key, mother_key)]
+    for key, label, entry in boxes:
         if registry.not_ours(entry):
-            why = f"{_number_text(entry)} hör till en annan genbank"
-            proposal["checks"].append(_check(False, f"{label}: {why}."))
+            why = "numret hör till en annan genbank"
+            proposal["checks"].append(registry.hers(key, label, _number_text(entry), why))
     lettered = re.match(r"([A-Za-z])\s*\d", _text(raw.get("genbanksnr")))  # "Nr 9001" has no letter to speak of
     letter = lettered[1].upper() if lettered else ""
-    if letter and registry.letter and letter != registry.letter and "genbanksnr" not in struck:
+    said = "genbanksnr" in struck or registry.not_ours(raw)  # hers of the other genebank is listed above
+    if letter and registry.letter and letter != registry.letter and not said:
         # The reading or the item's genebank is wrong; which one, the handler sees on the photo.
         proposal["checks"].insert(
             0,
             _check(
                 False,
-                f"Individnumret börjar med {letter} på intyget, men genbankens nummer börjar med {registry.letter}.",
+                f"Individnumret börjar med {letter} {registry.say('på intyget', 'enligt insändaren')}, "
+                f"men genbankens nummer börjar med {registry.letter}.",
             ),
         )
     return proposal
@@ -833,14 +883,23 @@ def _proposal(registry, raw, struck, herd_id, registered):
             paper = f"{herd if herd in registry.herds else near[0]}-{own[1]}"
             swapped = own[2] or herd not in registry.herds
         else:
-            checks.append(_check(False, f"Besättningen {herd} finns inte i Stamboken."))
+            missing = f"besättningen {herd} finns inte i Stamboken"
+            checks.append(
+                registry.hers("", "individnummer", own_text, missing)
+                if registry.typed
+                else _check(False, f"Besättningen {herd} finns inte i Stamboken.")
+            )
     elif own_text and not registry.not_ours(raw):
         reason = (
             "är överstruket eller rättat på intyget"
             if {"genbanksnr", "ar_kull_individ"} & struck
             else "går inte att läsa"
         )
-        checks.append(_check(False, f"Individnumret {reason}."))
+        checks.append(
+            registry.hers("", "individnummer", own_text, f"numret {reason}")
+            if registry.typed
+            else _check(False, f"Individnumret {reason}.")
+        )
     if own_text and paper is None:
         fields["paper_number"] = _field(UNSURE, read=own_text)
 
@@ -849,7 +908,8 @@ def _proposal(registry, raw, struck, herd_id, registered):
     if birth_text and birth is None:
         fields["birth_date"] = _field(UNSURE, read=birth_text)
     if paper and birth and paper.split("-")[1][:2] != f"{birth:%y}":
-        checks.append(_check(False, "Årssiffrorna i individnumret stämmer inte med födelsedatumet."))
+        which = registry.say("", " som insändaren skrev")
+        checks.append(_check(False, f"Årssiffrorna i individnumret{which} stämmer inte med födelsedatumet."))
         fields["paper_number"] = _field(UNSURE, read=own_text)
         fields["birth_date"] = _field(UNSURE, read=birth_text)
         paper = birth = None
@@ -883,7 +943,10 @@ def _proposal(registry, raw, struck, herd_id, registered):
             near = None if litter else same.where(Breeding.birth_date.between(birth - window, birth + window)).first()
             if near is not None:
                 fields["birth_date"] = _field(DEVIATES, read=birth_text, registry=near.birth_date.isoformat())
-                checks.append(_check(False, f"Kullen med samma mor och far är född {near.birth_date} i Stamboken."))
+                wrote = registry.say("", f" Insändaren skrev {birth_text}.")
+                checks.append(
+                    _check(False, f"Kullen med samma mor och far är född {near.birth_date} i Stamboken.{wrote}")
+                )
                 if paper:
                     fields["paper_number"] = _field(UNSURE, read=own_text)
                 paper = None
@@ -891,7 +954,8 @@ def _proposal(registry, raw, struck, herd_id, registered):
             _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks)
     if paper and "paper_number" not in fields:
         fields["paper_number"] = _field(UNSURE, read=own_text)
-        checks.append(_check(None, _untried(raw, struck, parents, birth)))
+        which = registry.say("Individnumret", "Individnumret som insändaren skrev")
+        checks.append(_check(None, _untried(raw, struck, parents, birth).replace("Individnumret", which, 1)))
 
     _litter_counts(raw, struck, litter, fields, checks)
     _certificate(registry, raw, struck, None, fields, checks)
