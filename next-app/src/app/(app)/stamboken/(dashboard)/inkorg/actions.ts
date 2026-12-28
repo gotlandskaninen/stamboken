@@ -242,8 +242,7 @@ export async function changeState(
 export async function addNote(
   id: number,
   text: string,
-  /** Null in the answer to a colleague (#409): it concerns whom the question did. */
-  about: string | null,
+  about: string,
   env: Mode,
   /** The colleague asked to look at the case (#409). */
   ask: number | null = null,
@@ -251,7 +250,7 @@ export async function addNote(
   if (
     !isId(id) ||
     typeof text !== "string" ||
-    (about !== null && typeof about !== "string") ||
+    typeof about !== "string" ||
     (ask !== null && !isId(ask))
   )
     return refused("Ogiltig anteckning.");
@@ -259,6 +258,21 @@ export async function addNote(
     text,
     about,
     ask,
+  });
+}
+
+/** The answer to a colleague's question, the note `question` (#409). It concerns whom the question did. */
+export async function answerColleague(
+  id: number,
+  question: number,
+  text: string,
+  env: Mode,
+) {
+  if (!isId(id) || !isId(question) || typeof text !== "string")
+    return refused("Ogiltigt svar.");
+  return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
+    text,
+    answers: question,
   });
 }
 

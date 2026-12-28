@@ -254,11 +254,13 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   namn och annars ”okänd avsändare”. Avsändaradressen finns i detaljsvaret.
 - `news` (#743, i kölistans rader, också i svaren från `ta`, `ta-over`, `slapp` och `tilldela`): vad som har
   kommit på läsarens eget öppna ärende sedan hen fick det eller senast öppnade det: `{"kind": "svar" | "kollega" | "anteckning" | "kanske_svar", "at": …}`,
-  annars `null`. Ett svar går före en kollegas svar på **Be någon titta** (`kollega`), det före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
+  annars `null`. Ett svar går före en kollegas svar på **Be en kollega titta** (`kollega`), det före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
   Säljarens svar på en försäljningsbegäran (`forsaljning_slut`) räknas som `svar`. Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
   gång i timmen per konto och post, men alltid när det fanns något nytt.
-- `asked` (#409, i kölistans rader): `true` när postens handläggare har bett läsaren titta på posten och inte har fått
-  svar. Raden ligger då i gruppen `nytt`, också när läsaren har öppnat posten.
+- `asked` (#409, i kölistans rader): anteckningens id när postens handläggare har bett läsaren titta på posten och inte
+  har fått svar, annars `null`. Raden ligger då i gruppen `nytt`, också när läsaren har öppnat posten.
+- `has_asked` (#409, i kölistans rader): namnen på dem som läsaren, som handläggare, har bett titta och som inte har
+  svarat.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.
@@ -1040,12 +1042,15 @@ listform. **Fel:** 400 för tom eller för lång text (2000 tecken) eller ett `a
 en annan genbanks post.
 
 `ask` (#409, valfritt) är kollegan som handläggaren ber titta på posten, ett `id` ur detaljsvarets `ask_choices`
-(`[{"id": 9, "name": "Test Kollega"}]`: de andra som arbetar i postens genbank, tom för den som inte är handläggare).
-Kollegan får notisen `titta`. **Fel:** 409 för den som inte är handläggare eller när posten är stängd, 400 för någon
-som inte finns i listan. Frågan är öppen tills kollegan skriver en anteckning på posten: den blir svaret, gäller samma
-person som frågan (`about` behövs inte) och ger handläggaren notisen `svar`. Den slutar också gälla när posten stängs
-eller byter handläggare, när kollegan inte längre arbetar i genbanken och när anteckningen gallras. Öppna frågor står i
-detaljsvarets `asks`: `[{"to": {"id": 9, "name": "Test Kollega"}, "event": 412}]`.
+(`[{"id": 9, "name": "Test Kollega"}]`: de andra som posten kan tilldelas och som inte redan har en obesvarad fråga; tom
+för den som inte är handläggare). Kollegan får notisen `titta`. **Fel:** 409 för den som inte är handläggare, när posten
+är stängd och för någon som inte finns i listan. Frågan är öppen tills kollegan svarar på den. Den slutar också gälla
+när posten stängs eller byter handläggare, när någon av dem inte längre arbetar i genbanken och när anteckningen
+gallras. Öppna frågor står i detaljsvarets `asks`: `[{"to": {"id": 9, "name": "Test Kollega"}, "event": 412}]`. Dagens
+sammandrag tar inte med notisen för en fråga som inte längre är öppen.
+
+Svaret skickas på samma väg med `{"text": "Ja, det är G1", "answers": 412}`: frågans id i stället för `about`, eftersom
+svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fel:** 409 när frågan inte längre är öppen.
 
 ## Dokument
 
@@ -2403,7 +2408,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
 | `foralder_inlagd` | Föräldern är inlagd, och posten väntar inte längre | handläggaren |
-| `svar` | Ett svar har kommit in | handläggaren, också för en kollegas svar på **Be någon titta** (#409); genbanksansvariga i postens genbank när posten saknar handläggare |
+| `svar` | Ett svar har kommit in | handläggaren, också för en kollegas svar på **Be en kollega titta** (#409); genbanksansvariga i postens genbank när posten saknar handläggare |
 | `titta` | En kollega vill att du tittar på ett ärende | den som handläggaren har bett titta (#409) |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |

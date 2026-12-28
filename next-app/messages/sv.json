@@ -279,7 +279,8 @@
       "toLookAt": "{{who}} vill att du tittar",
       "answered": "Du har svarat {{who}}",
       "kollega": "En kollega har svarat dig",
-      "answer": "Svara"
+      "answer": "Svara",
+      "hasAsked": "Du har bett {{who}} titta"
     },
     "groups": {
       "nytt": {
@@ -1778,18 +1779,25 @@
     },
     "save": "Spara anteckningen",
     "cancel": "Avbryt",
-    "ask": "Be någon titta",
-    "nobody": "Ingen särskild",
-    "asks": "{{name}} ser ärendet under Nytt till dig tills frågan är besvarad. Ärendet ligger kvar hos dig.",
+    "ask": "Be en kollega titta",
+    "asks": "Din kollega ser ärendet under Nytt till dig tills frågan är besvarad. Ärendet ligger kvar hos dig.",
     "wants": "{{name}} vill att du tittar",
     "stays": "Ärendet ligger kvar hos {{name}}.",
     "answer": "Svara {{name}}",
     "answerTo": "Svar till {{name}}",
-    "noAnswer": "Inget svar behövs",
-    "nothing": "Har tittat. Inget svar behövs.",
     "saveAnswer": "Spara svaret",
     "waiting": "Du har bett {{who}} titta. Inget svar än.",
-    "othersWaiting": "{{name}} har bett {{who}} titta. Inget svar än."
+    "othersWaiting": "{{name}} har bett {{who}} titta. Inget svar än.",
+    "who": "Vem ska titta?",
+    "choose": "Välj person",
+    "question": "Vad vill du fråga?",
+    "questionAbout": "Vem gäller frågan?",
+    "askName": "Fråga {{name}}",
+    "haveLooked": "Jag har tittat",
+    "looked": "Jag har tittat på ärendet.",
+    "answerPrivate": "Svaret mejlas aldrig och syns inte under Mina inskick.",
+    "theyAnswered": "{{name}} svarade",
+    "youAnswered": "Du har svarat {{name}}"
   },
   "photos": {
     "title": "Bilder",

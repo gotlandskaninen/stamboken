@@ -18,6 +18,14 @@ export const draftKey = (
 export const noteKey = (account: number, host: Mode, item: number) =>
   `inkorg:${account}:${host}:${item}`;
 
+/** An answer to a colleague's question, by the note that asked (#409). */
+export const answerKey = (
+  account: number,
+  host: Mode,
+  item: number,
+  question: number,
+) => `inkorg:${account}:${host}:${item}:svar${question}`;
+
 /** A question or an answer to be mailed about a case in the inbox (#773). */
 export const askKey = (account: number, host: Mode, item: number) =>
   `inkorg:${account}:${host}:${item}:mejl`;

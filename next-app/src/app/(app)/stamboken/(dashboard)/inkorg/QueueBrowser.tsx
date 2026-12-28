@@ -10,7 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { askKey, noteKey, recallDraft } from "@/components/marknad/draft";
+import {
+  answerKey,
+  askKey,
+  noteKey,
+  recallDraft,
+} from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
@@ -314,6 +319,9 @@ export function QueueBrowser({
             (item) =>
               item.id !== selected &&
               (recallDraft(noteKey(user.id, mode, item.id)) ??
+                (item.asked
+                  ? recallDraft(answerKey(user.id, mode, item.id, item.asked))
+                  : null) ??
                 // a mail only while its form is there to go back to
                 (mayAsk(item, user) &&
                   recallDraft(askKey(user.id, mode, item.id)))),

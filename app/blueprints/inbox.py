@@ -914,7 +914,14 @@ def add_note(item_id):
     body = _body()
 
     def change(item):
-        inbox.add_note(item, current_user, body.get("text"), body.get("about"), body.get("ask"))
+        inbox.add_note(
+            item,
+            current_user,
+            body.get("text"),
+            body.get("about"),
+            ask=body.get("ask"),
+            answers=body.get("answers"),
+        )
 
     return _locked(item_id, _then_item(change))
 

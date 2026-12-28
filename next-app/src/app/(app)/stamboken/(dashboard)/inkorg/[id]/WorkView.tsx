@@ -1561,7 +1561,11 @@ export function WorkView({
                       <button
                         key={a}
                         type="button"
-                        className="sb-btn"
+                        className={
+                          askOf(item, user.id) // the answer is the step (#409)
+                            ? "sb-btn sb-btn-secondary"
+                            : "sb-btn"
+                        }
                         disabled={pending}
                         onClick={() => doAction(a)}
                       >

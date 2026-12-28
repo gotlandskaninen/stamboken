@@ -685,7 +685,7 @@ def state_context(items):
 def open_asks(items):
     """
     {item id: {user id: the note}} (#409): whom the item's handler has asked to look at it, in a note, and who has not
-    answered. An ask lasts as long as the handler who made it, and only for one who still works the item's genebank.
+    answered that note. An ask lasts as long as the handler who made it, and while both work the item's genebank.
     """
     held = {i.id: i for i in items if i.assigned_to_id and i.state in OPEN_STATES}
     if not held:
@@ -695,18 +695,20 @@ def open_asks(items):
         InboxEvent.kind == NOTE_EVENT,
         SQL("detail ?| %s::text[]", [["ask", "answers"]]),
     )
+    notes = list(notes.order_by(InboxEvent.id))
+    answered = {note.detail.get("answers") for note in notes}
+    asks = []
+    for note in notes:
+        item = held[note.item_id]
+        since = item.assigned_at is None or note.at >= item.assigned_at
+        if "ask" in note.detail and note.id not in answered and note.user_id == item.assigned_to_id and since:
+            asks.append((item, note.detail["ask"], note))
+    people = {u.id: u for u in User.select().where(User.id.in_({i for a in asks for i in (a[1], a[2].user_id)}))}
     found = {}
-    for note in notes.order_by(InboxEvent.id):
-        item, asks = held[note.item_id], found.setdefault(note.item_id, {})
-        if "answers" in note.detail:
-            asks.pop(note.user_id, None)
-        elif note.user_id == item.assigned_to_id and (item.assigned_at is None or note.at >= item.assigned_at):
-            asks[note.detail["ask"]] = note
-    asked = {u.id: u for u in User.select().where(User.id.in_({u for asks in found.values() for u in asks}))}
-    return {
-        item_id: {u: n for u, n in asks.items() if u in asked and can_handle(asked[u], held[item_id].genebank_id)}
-        for item_id, asks in found.items()
-    }
+    for item, asked, note in asks:
+        if all(i in people and can_handle(people[i], item.genebank_id) for i in (asked, note.user_id)):
+            found.setdefault(item.id, {})[asked] = note
+    return found
 
 
 def asked_to_look(items, user):
@@ -715,9 +717,12 @@ def asked_to_look(items, user):
 
 
 def has_answered(item, user):
-    """Whether the user has answered a colleague who asked them to look at the item (#409)."""
-    answers = item.events.where(InboxEvent.kind == NOTE_EVENT, InboxEvent.user == user.id)
-    return answers.where(SQL("detail ? 'answers'")).exists()
+    """Whether the user has answered the item's handler, who asked them to look at it (#409)."""
+    notes = item.events.where(InboxEvent.kind == NOTE_EVENT, InboxEvent.user == user.id)
+    answered = {n.detail.get("answers") for n in notes} - {None}
+    return bool(answered) and (
+        item.events.where(InboxEvent.id.in_(answered), InboxEvent.user == item.assigned_to_id).exists()
+    )
 
 
 def news(items, user):
@@ -855,11 +860,14 @@ def queue_items_json(items, user, fresh=None):
     listed = items_json(items)
     context = state_context(items)
     fresh = news(items, user) if fresh is None else fresh
-    to_look_at = asked_to_look(items, user)
+    asks = open_asks(items)
+    names = person_names({i for asked in asks.values() for i in asked})
     by_id = {row["id"]: row for row in listed}
     for row, item in zip(listed, items, strict=True):
         row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
-        row["asked"] = item.id in to_look_at
+        asked = asks.get(item.id, {})
+        row["asked"] = asked[user.id].id if user.id in asked else None
+        row["has_asked"] = [names[i] for i in asked] if item.assigned_to_id == user.id else []
     if by_id:
         detail = InboxEvent.detail
         skipped = fn.jsonb_extract_path_text(detail, "not_saved", "0").is_null(False) | fn.jsonb_extract_path_text(
@@ -1033,7 +1041,8 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     if previous not in (None, user.id) and not over:
         name = person_names([previous])[previous]
         raise InboxError(409, f"{name} har posten. Ta över den för att arbeta med den.")
-    item.assigned_to, item.assigned_at = user, now()
+    if previous != user.id:  # still theirs: whom they have asked to look at it is still asked (#409)
+        item.assigned_to, item.assigned_at = user, now()
     if previous in (None, user.id):
         _set_state(item, "tagen")
     item.save()
@@ -1346,20 +1355,24 @@ def note_choices(item):
 
 
 def ask_choices(item, user):
-    """Whom the item's handler may ask to look at it (#409): the others who work its genebank, by name."""
+    """
+    Whom the item's handler may ask to look at it (#409), by name: the others it may be given to, but not one who has
+    been asked and has not answered.
+    """
     if item.assigned_to_id != user.id or item.state not in OPEN_STATES or not can_handle(user, item.genebank_id):
         return []
-    workers = [w.id for w in queue_workers(item.genebank_id) if w.id != user.id]
+    asked = open_asks([item]).get(item.id, {})
+    workers = [w.id for w in queue_workers(None) if w.id not in (user.id, *asked) and can_handle(w, item.genebank_id)]
     names = person_names(workers)
     return sorted((_person(w, names) for w in workers), key=lambda p: p["name"].casefold())
 
 
-def add_note(item, user, text, about, ask=None):
+def add_note(item, user, text, about, *, ask=None, answers=None):
     """
     An internal note (#403) by anyone who works the item's genebank, whatever its state, under the item's lock. The
     person it concerns is stored by id, so that an erasure finds it; the ids come from the item, never the request.
-    `ask`: the colleague the handler wants to look at it (#409). A note by one who is asked is the answer, and concerns
-    whom the question did.
+    `ask`: the colleague the handler wants to look at it (#409). `answers`: the id of the note in which the user was
+    asked; the answer concerns whom the question did.
     """
     require_worker_of(item, user)
     text = text.strip() if isinstance(text, str) else ""
@@ -1367,8 +1380,10 @@ def add_note(item, user, text, about, ask=None):
         raise InboxError(400, "Skriv anteckningen.")
     if len(text) > MAX_NOTE:
         raise InboxError(400, f"Anteckningen får vara högst {MAX_NOTE} tecken.")
-    question = open_asks([item]).get(item.id, {}).get(user.id)
-    if question is not None:
+    if answers is not None:
+        question = open_asks([item]).get(item.id, {}).get(user.id)
+        if question is None or question.id != answers:
+            raise InboxError(409, "Frågan gäller inte längre. Vill du ändå spara texten väljer du vem den gäller.")
         same = {key: value for key, value in question.detail.items() if key.startswith("about") or key == "herd"}
         notify(item.assigned_to, "svar", item)
         return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), answers=question.id, **same)
@@ -1378,7 +1393,7 @@ def add_note(item, user, text, about, ask=None):
             raise InboxError(409, "Bara den som har ärendet kan be någon titta på det.")
         asked = next((p["id"] for p in ask_choices(item, user) if type(ask) is int and p["id"] == ask), None)
         if asked is None:
-            raise InboxError(400, "Den du valde arbetar inte i ärendets genbank. Välj någon annan.")
+            raise InboxError(409, "Den du valde går inte att fråga nu. Välj någon annan.")
     chosen = next((c for c in note_choices(item) if c["about"] == about), None)
     if chosen is None:
         raise InboxError(400, "Välj vem anteckningen gäller.")
@@ -3493,7 +3508,12 @@ def rebuild_proposals(item, documents=None):
 
 
 MOVE_SAVED = "Något är redan sparat genom ärendet, så det kan inte flyttas."
-QUEUE_NOTICES = ("ny_post", "svar", "lamnad")  # to those who work the genebank, not to a person: they follow a move
+QUEUE_NOTICES = (
+    "ny_post",
+    "svar",
+    "lamnad",
+    "titta",
+)  # to those who work the genebank, not to a person: they follow a move
 MOVE_WAITING = "Ärendet väntar på svar. Arbeta vidare med det innan du flyttar det."
 MOVE_OTHER = "Ärendet kan inte flyttas."
 
@@ -4194,6 +4214,8 @@ def _digest_mail(params):
         )  # each has its own mail, or never one
         .order_by(Notice.created_at, Notice.id)
     )
+    to_look_at = asked_to_look({n.item for n in notices if n.kind == "titta" and n.item_id}, user)
+    notices = [n for n in notices if n.kind != "titta" or n.item_id in to_look_at]  # answered or over since
     numbers = _notice_rabbit_numbers(user, notices)
     rows = [
         {

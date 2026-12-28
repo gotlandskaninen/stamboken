@@ -83,15 +83,15 @@ for (const width of [375, 1280]) {
 
     await asker.goto(`/stamboken/inkorg?arende=${id}`);
     await write(
-      asker.getByRole("button", { name: "Skriv anteckning" }),
-      asker.getByRole("textbox", { name: "Anteckning" }),
+      asker.getByRole("button", { name: "Be en kollega titta" }),
+      asker.getByRole("textbox", { name: "Vad vill du fråga?" }),
       "Är det samma kanin?",
     );
     await asker.getByRole("radio", { name: "Ingen särskild person" }).check();
     await asker
-      .getByRole("combobox", { name: "Be någon titta" })
+      .getByRole("combobox", { name: "Vem ska titta?" })
       .selectOption({ label: manager });
-    await asker.getByRole("button", { name: "Spara anteckningen" }).click();
+    await asker.getByRole("button", { name: `Fråga ${manager}` }).click();
     await expect(
       asker.getByText(`Du har bett ${manager} titta. Inget svar än.`),
     ).toBeVisible();
@@ -119,7 +119,7 @@ for (const width of [375, 1280]) {
       .analyze();
     expect(violations).toEqual([]);
     await asked.getByRole("button", { name: "Spara svaret" }).click();
-    await expect(asked.getByText("Du svarade")).toBeVisible();
+    await expect(asked.getByText(`Du har svarat ${helper}:`)).toBeVisible();
     await expect(answer).toHaveCount(0);
     await asked.goto("/stamboken/inkorg");
     await expect(
@@ -132,7 +132,9 @@ for (const width of [375, 1280]) {
     await asker.goto("/stamboken/inkorg");
     await expect(mine).toContainText("En kollega har svarat dig");
     await mine.click();
-    await expect(asker.getByText("Ja, det är det.")).toBeVisible();
+    await expect(
+      asker.locator("p", { hasText: `${manager} svarade:` }),
+    ).toContainText("Ja, det är det.");
     await expect(asker.getByText(/Inget svar än/)).toHaveCount(0);
 
     run(

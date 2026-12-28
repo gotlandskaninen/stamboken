@@ -279,7 +279,8 @@
       "toLookAt": "{{who}} wants you to take a look",
       "answered": "You have answered {{who}}",
       "kollega": "A colleague has answered you",
-      "answer": "Answer"
+      "answer": "Answer",
+      "hasAsked": "You have asked {{who}} to take a look"
     },
     "groups": {
       "nytt": {
@@ -1636,18 +1637,25 @@
     },
     "save": "Save the note",
     "cancel": "Cancel",
-    "ask": "Ask someone to take a look",
-    "nobody": "No one in particular",
-    "asks": "{{name}} sees the case under New to you until the question is answered. The case stays with you.",
+    "ask": "Ask a colleague to take a look",
+    "asks": "Your colleague sees the case under New to you until the question is answered. The case stays with you.",
     "wants": "{{name}} wants you to take a look",
     "stays": "The case stays with {{name}}.",
     "answer": "Answer {{name}}",
     "answerTo": "Answer to {{name}}",
-    "noAnswer": "No answer needed",
-    "nothing": "Have looked. No answer needed.",
     "saveAnswer": "Save the answer",
     "waiting": "You have asked {{who}} to take a look. No answer yet.",
-    "othersWaiting": "{{name}} has asked {{who}} to take a look. No answer yet."
+    "othersWaiting": "{{name}} has asked {{who}} to take a look. No answer yet.",
+    "who": "Who should take a look?",
+    "choose": "Choose a person",
+    "question": "What do you want to ask?",
+    "questionAbout": "Who is the question about?",
+    "askName": "Ask {{name}}",
+    "haveLooked": "I have looked",
+    "looked": "I have looked at the case.",
+    "answerPrivate": "The answer is never mailed and does not show under My uploads.",
+    "theyAnswered": "{{name}} answered",
+    "youAnswered": "You have answered {{name}}"
   },
   "photos": {
     "title": "Photos",

@@ -11,136 +11,138 @@ import {
 import { useMode } from "@/lib/mode-context";
 import { addNote } from "./actions";
 import type { NoteChoice, Person } from "./lib";
-import { focusCaseHeading } from "./QueueUndo";
 import styles from "./inkorg.module.css";
 
 /**
  * #403: an internal note on the item, by anyone who works its genebank. Never mailed. What is typed stays in the tab
  * until it is saved or cancelled, so that one can look at another case in between (#743). Its handler may ask one of
- * `people` to look at the case; `asker` is the colleague who has asked the reader, whose note is then the answer (#409).
+ * `people` to look at the case, in the same form (#409).
  */
 export function WriteNote({
   itemId,
   userId,
   choices,
   people = [],
-  asker = null,
 }: {
   itemId: number;
   userId: number;
   choices: NoteChoice[];
   people?: Person[];
-  asker?: string | null;
 }) {
   const { t } = useTranslation();
   const mode = useMode();
   const key = noteKey(userId, mode, itemId);
-  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<"note" | "ask" | null>(null);
+  const [ask, setAsk] = useState("");
   const [text, setText] = useState("");
   const [about, setAbout] = useState("");
-  const [ask, setAsk] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   useEffect(() => {
-    const kept = recallDraft<{ text: string; about: string; ask?: string }>(
-      key,
-    );
+    const kept = recallDraft<{
+      text: string;
+      about: string;
+      ask?: string | null; // null: not a question
+      why?: string; // an answer to a question that was over (AskedToLook)
+    }>(key);
     if (!kept?.text) return;
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setText(kept.text);
     setAbout(kept.about ?? "");
     setAsk(kept.ask ?? "");
-    setOpen(true);
+    setError(kept.why ?? "");
+    setForm(typeof kept.ask === "string" ? "ask" : "note");
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
-  const keep = (changed: { text?: string; about?: string; ask?: string }) => {
-    const note = { text, about, ask, ...changed };
+  const asking = form === "ask" && people.length > 0;
+  // one kept from before may have left the genebank
+  const asked = asking ? people.find((p) => String(p.id) === ask) : undefined;
+  const draft = { text, about, ask: asking ? ask : null };
+  const keep = (changed: Partial<typeof draft>) => {
+    const note = { ...draft, ...changed };
     setText(note.text);
     setAbout(note.about);
-    setAsk(note.ask);
+    setAsk(note.ask ?? "");
     if (note.text.trim()) keepDraft(key, note);
     else forgetDraft(key);
   };
   const close = () => {
-    setOpen(false);
+    setForm(null);
     setText("");
     setAbout("");
     setAsk("");
     setError("");
   };
-  // one kept from before may have left the genebank
-  const asked = people.find((p) => String(p.id) === ask);
-  const send = (text: string) => {
-    setError("");
-    start(async () => {
-      // One who leaves the case and comes back before the answer does not find it there to send again, and may
-      // have begun a new note, which the answer leaves alone.
-      forgetDraft(key);
-      const res = await (asker
-        ? addNote(itemId, text, null, mode)
-        : addNote(itemId, text, about, mode, asked?.id ?? null));
-      // the form stays on an error, with what was typed
-      if (res.ok) {
-        close();
-        if (asker) focusCaseHeading(); // the question and its buttons are gone
-      } else {
-        if (open && !recallDraft(key)) keepDraft(key, { text, about, ask });
-        setError(res.problem.detail);
-      }
-    });
-  };
-  const problem = error && (
-    <p role="alert" className={styles.error}>
-      {error}
-    </p>
-  );
 
-  if (!open && asker)
+  if (!form)
     return (
       <>
-        {problem}
-        <div className={styles.row}>
-          <button
-            type="button"
-            className="sb-btn"
-            disabled={pending}
-            onClick={() => setOpen(true)}
-          >
-            {t("inboxNote.answer", { name: asker })}
-          </button>
+        {people.length > 0 && (
           <button
             type="button"
             className="sb-btn sb-btn-secondary"
-            disabled={pending}
-            onClick={() => send(t("inboxNote.nothing"))}
+            onClick={() => setForm("ask")}
           >
-            {t("inboxNote.noAnswer")}
+            {t("inboxNote.ask")}
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          onClick={() => setForm("note")}
+        >
+          {t("inboxNote.write")}
+        </button>
       </>
-    );
-  if (!open)
-    return (
-      <button
-        type="button"
-        className="sb-btn sb-btn-secondary"
-        onClick={() => setOpen(true)}
-      >
-        {t("inboxNote.write")}
-      </button>
     );
   return (
     <form
       className={styles.ask}
       onSubmit={(e) => {
         e.preventDefault();
-        send(text);
+        setError("");
+        start(async () => {
+          // One who leaves the case and comes back before the answer does not find it there to send again, and may
+          // have begun a new note, which the answer leaves alone.
+          forgetDraft(key);
+          const res = await addNote(
+            itemId,
+            text,
+            about,
+            mode,
+            asked?.id ?? null,
+          );
+          // the form stays on an error, with what was typed
+          if (res.ok) close();
+          else {
+            if (!recallDraft(key)) keepDraft(key, draft);
+            setError(res.problem.detail);
+          }
+        });
       }}
     >
+      {asking && (
+        <label className="sb-label">
+          {t("inboxNote.who")}
+          <select
+            className="sb-input"
+            value={asked ? ask : ""}
+            onChange={(e) => keep({ ask: e.target.value })}
+            disabled={pending}
+            required
+            autoFocus={!text}
+          >
+            <option value="">{t("inboxNote.choose")}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="sb-label">
-        {asker
-          ? t("inboxNote.answerTo", { name: asker })
-          : t("inboxNote.label")}
+        {t(asking ? "inboxNote.question" : "inboxNote.label")}
         <textarea
           className="sb-input"
           rows={3}
@@ -151,61 +153,45 @@ export function WriteNote({
           data-tyck-till="dolj"
           readOnly={pending}
           required
-          autoFocus={!text} // opening a case does not take one to an old draft
+          autoFocus={!text && !asking} // opening a case does not take one to an old draft
         />
       </label>
       <p id={`note-hint-${itemId}`} className={styles.muted}>
         {t("inboxNote.hint")} {t("inboxNote.private")}
       </p>
-      {!asker && (
-        <fieldset className={styles.noteAbout} disabled={pending}>
-          <legend>{t("inboxNote.about")}</legend>
-          {choices.map((c) => (
-            <label key={c.about}>
-              <input
-                type="radio"
-                name={`note-about-${itemId}`}
-                value={c.about}
-                checked={about === c.about}
-                onChange={() => keep({ about: c.about })}
-                required
-              />
-              {t(`inboxNote.choice.${c.about}`, { herd: c.herd })}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {people.length > 0 && !asker && (
-        <label className="sb-label">
-          {t("inboxNote.ask")}
-          <select
-            className="sb-input"
-            value={asked ? ask : ""}
-            onChange={(e) => keep({ ask: e.target.value })}
-            disabled={pending}
-          >
-            <option value="">{t("inboxNote.nobody")}</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {asked && (
-        <p className={styles.muted}>
-          {t("inboxNote.asks", { name: asked.name })}
+      <fieldset className={styles.noteAbout} disabled={pending}>
+        <legend>
+          {t(asking ? "inboxNote.questionAbout" : "inboxNote.about")}
+        </legend>
+        {choices.map((c) => (
+          <label key={c.about}>
+            <input
+              type="radio"
+              name={`note-about-${itemId}`}
+              value={c.about}
+              checked={about === c.about}
+              onChange={() => keep({ about: c.about })}
+              required
+            />
+            {t(`inboxNote.choice.${c.about}`, { herd: c.herd })}
+          </label>
+        ))}
+      </fieldset>
+      {asking && <p className={styles.muted}>{t("inboxNote.asks")}</p>}
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
         </p>
       )}
-      {problem}
       <div className={styles.row}>
         <button
           type="submit"
-          className={asker ? "sb-btn" : "sb-btn sb-btn-secondary"}
+          className="sb-btn sb-btn-secondary"
           disabled={pending}
         >
-          {t(asker ? "inboxNote.saveAnswer" : "inboxNote.save")}
+          {asked
+            ? t("inboxNote.askName", { name: asked.name })
+            : t(asking ? "inboxNote.ask" : "inboxNote.save")}
         </button>
         <button
           type="button"

@@ -27,6 +27,7 @@ import {
   namesSender,
   queueStatus,
   askOf,
+  lastAnswer,
   caseSort,
   queueSubject,
   queueWait,
@@ -213,7 +214,8 @@ export function CasePane({
           item={item}
           user={user}
           myGenebanks={myGenebanks}
-          plain={ask !== null} // the answer is the step
+          // the answer is the step, and after it nothing is
+          plain={ask !== null || lastAnswer(item, user.id)?.by === null}
         />
         <div className={styles.caseSteps}>
           <Step href={nextHref} label={t("queueDetail.next")} />
