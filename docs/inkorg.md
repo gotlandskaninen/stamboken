@@ -427,7 +427,7 @@ dokumentet. Andra poster har inte nyckeln.
   som `build_proposal` gör av det, med samma form som `proposal`. Förslaget räknas om mot registret varje gång
   ett öppet ärende visas (#790), tills dokumentet är sparat; båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
   "Fyll i avskriften"; skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
-  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Visas inte i Registrera kanin (`take`).
+  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Ett nummer avsändaren skrivit med den andra genbankens bokstav matchas aldrig mot registret (tolkningens läsning matchas som förut, bokstaven kan vara felläst). Ett skrivet nummer som inte går att slå upp (annan genbank, äldre form) räknas aldrig som att inget är skrivet: det bekräftar inget, och rutan fylls inte ur någon kull. Färgen skriven som listans etikett ("11 Svart") räknas som listans färg. I Köpt kanin visas allt avsändaren skrev, skrivskyddat och utan knappen Fyll i avskriften. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
@@ -560,6 +560,27 @@ När postens text gallras försvinner `text`, `subject`, `note`, `not_saved`, `n
 
 ## Ladda upp
 
+### `GET /api/v2/inkorg/intygskontroll`
+
+Föräldrarna som avsändaren skriver av, uppslagna innan intyget skickas in (#786). Samma åtkomst som
+uppladdningen för besättningen `herd`. Årsrapporten har samma uppslag på
+`GET /api/v2/arsrapport/besattning/<herd>/<år>/intygskontroll`, också för länken i mejlet.
+
+**Parametrar:** `herd` (bara inkorgens), `individ` (kaninens eget nummer), `far`, `mor`, `farfar`,
+`farmor`, `morfar` och `mormor`. Bara hela nummer slås upp, i besättningens genbank. Ett inloggat
+konto får inte besked om en kanin det inte får läsa; länken har genbanken, som `kanin-sok`.
+
+En registrerad förälder som inte får visas eller är makulerad ersätts aldrig av den skrivna. Far- och morföräldrar jämförs genom kaninens (`individ`) registrerade föräldrar (`annan`); är de
+inte kända, genom den skrivna fadern eller modern (`annan_foralder`).
+
+**Svar:** `{"rows": {"farfar": "annan", …}}`, en rad per ruta med nummer: `stammer` (jämförd med den
+förälder Stamboken har), `finns`, `saknas`, `annan`, `annan_foralder`, `hona`, `hane` eller `annan_genbank` (numret har den andra genbankens bokstav och slås
+inte upp). Ett nummer som inte går att läsa ger `saknas`. Inga namn eller nummer ur registret.
+
+Vid inskicket gör servern om uppslaget med samma behörighet och sparar det som inte stämde i avskriften,
+under `svar`. Det avsändaren själv skickar som `svar` tas bort. `svar` lämnas ut bara till den som får arbeta i postens
+genbank, som `transcription_proposal`. Byter posten genbank tas `svar` bort.
+
 ### `POST /api/v2/inkorg/upload`
 
 **Vem:** inloggad ägare eller skötare av besättningen (den finns bland användarens besättningar),
@@ -576,7 +597,7 @@ nekade också, räknas i en andra gräns på 60 i timmen per användare.
 | `files` | krävs, upprepas | 1–10 filer: JPEG, PNG, WebP, HEIC eller PDF, högst 25 MB styck och 50 MB allt som allt (se nedan) |
 | `message` | valfritt | uppladdarens meddelande, högst 2000 tecken |
 | `accept_warnings` | valfritt | `1` eller `true`: spara också när någon bild har en varning |
-| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
+| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `farg_pa_intyget` (intygets egna ord när de inte är listans; då lämnas färgen tom i förslaget och båda visas), `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
 | `take` | valfritt | `1` eller `true`: posten blir avsändarens direkt, i läget `tagen`, och kön får ingen notis om den (Registrera kanin). Bara för den som arbetar i besättningens genbank |
 
 Filtypen avgörs av filens innehåll, inte av namnet. Varje bild avkodas, vrids efter telefonens

@@ -16,6 +16,7 @@ from functools import partial, wraps
 
 import pillow_heif
 import pypdfium2
+import utils.certificate_check as certificate_check
 import utils.data_access as da
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
@@ -283,6 +284,21 @@ def certificate_upload_refusal():
     return None
 
 
+# [Next.js] The parents written off a certificate, looked up before it is sent in (#786).
+@inbox_bp.route("/inkorg/intygskontroll", methods=["GET"])
+@json_login_required
+def certificate_lookup():
+    if (refused := certificate_upload_refusal()) is not None:
+        return refused
+    herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
+    if herd is None:
+        return problem(400, "Bad Request", "Välj besättning.")
+    if not (inbox.works_in_queue(current_user) or herd.id in current_user.effective_herd_ids()):
+        return problem(403, "Forbidden", "Du kan bara skicka in för dina egna besättningar.")
+    sees = inbox_reconcile.View(current_user).sees  # no more than the rabbit pages show the account
+    return jsonify({"rows": certificate_check.check(request.args, herd.genebank_id, sees)})
+
+
 # [Next.js] Upload photos of certificates from the phone (docs/inkorg.md).
 @inbox_bp.route("/inkorg/upload", methods=["POST"])
 @json_login_required
@@ -362,8 +378,10 @@ def upload():
             for index, reading in transcribed.items():
                 if index not in first:  # a PDF with no page made no document
                     continue
-                first[index].transcription = reading
                 first[index].transcription_proposal = transcription.propose(reading, item)
+                first[index].transcription = certificate_check.with_answers(
+                    reading, item.genebank_id, inbox_reconcile.View(current_user).sees
+                )
                 first[index].save(only=[InboxDocument.transcription, InboxDocument.transcription_proposal])
             if take:
                 inbox.take(item, current_user, over=False)

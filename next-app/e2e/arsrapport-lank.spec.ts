@@ -375,6 +375,27 @@ test("9. A kit and its mother from their certificates, then the report", async (
     "M9201-2599",
   );
   await bought.getByLabel("Ögonfärg").fill("Röd");
+  // #786: the parents are looked up through the link when a number is left
+  await bought.locator('input[name="far-genbanksnr"]').fill("M9202-2412");
+  await bought.locator('input[name="mor-genbanksnr"]').fill("M9202-9999");
+  await bought.locator('input[name="mor-genbanksnr"]').blur();
+  await expect(bought.getByText("Finns i Stamboken.")).toBeVisible();
+  await expect(
+    bought.getByText("Hittades inte. Kontrollera numret."),
+  ).toBeVisible();
+  // #786: the link has its genebank's list too, without the atlas, which needs a login
+  await bought.getByLabel("Kön", { exact: true }).selectOption("Okänt");
+  await expect(
+    bought.getByRole("group", { name: "Födelsedatum" }),
+  ).toBeVisible();
+  await bought.getByRole("combobox", { name: "Färg", exact: true }).click();
+  // the list's options, not those of the Kön select
+  const listed = page.getByRole("listbox").getByRole("option").first();
+  await expect(listed).toBeVisible();
+  await listed.click();
+  await expect(
+    bought.getByRole("button", { name: /Visa färgen|Hjälp mig/ }),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
