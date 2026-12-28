@@ -108,6 +108,12 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       buffer: await syntheticCertificate(page),
     });
     await expect(page.getByLabel("Valda filer")).toContainText("Bild 1");
+    // #756: the certificate written off, closed until asked for
+    await expect(page.getByLabel("Ögonfärg")).toBeHidden();
+    await page.getByRole("button", { name: "Skriv av intyget" }).click();
+    await page.getByLabel("Ögonfärg").fill("Brun");
+    await page.getByLabel("Klofärg").fill("Mörk");
+    await page.getByLabel("Färg på buken").fill("Vit");
     await page.getByRole("button", { name: "Skicka", exact: true }).click();
     // One upload: the API either stores the photo or answers 409 with warnings
     // and stores nothing, and then "Skicka ändå" sends the same photo again.
@@ -284,6 +290,13 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       expect(spare).toBeGreaterThanOrEqual(0);
       await desk.getByRole("button", { name: "Ny kanin" }).click();
       await desk.setViewportSize({ width: 1280, height: 900 });
+    });
+
+    await test.step("3c. Avskriften fyller formuläret med de tre färgerna (#756)", async () => {
+      await desk.getByRole("button", { name: "Fyll i avskriften" }).click();
+      await expect(desk.getByLabel("Ögonfärg")).toHaveValue("Brun");
+      await expect(desk.getByLabel("Klofärg")).toHaveValue("Mörk");
+      await expect(desk.getByLabel("Färg på buken")).toHaveValue("Vit");
     });
 
     await test.step("4. Hjälparen lägger in en ny kanin från intyget", async () => {

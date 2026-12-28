@@ -41,9 +41,6 @@ vi.mock("@/components/shell/NotificationBell", () => ({
 vi.mock("@/components/shell/AvatarMenu", () => ({ AvatarMenu: () => null }));
 vi.mock("@/components/shell/AdminMenu", () => ({ AdminMenu: () => null }));
 vi.mock("@/components/shell/MobileMenu", () => ({ MobileMenu: () => null }));
-vi.mock("@/components/shell/LanguageToggle", () => ({
-  LanguageToggle: () => null,
-}));
 
 beforeAll(async () => {
   await import("@/i18n");

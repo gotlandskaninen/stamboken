@@ -149,9 +149,9 @@ for (const width of [375, 1280]) {
         await as(taker);
         const taken = await page.request.post(`/api/v2/inkorg/${item}/ta-over`);
         expect(taken.ok()).toBeTruthy();
-        await page.reload();
+        await page.goto(`/stamboken/inkorg/${item}`);
       }
-      // retried: a click before the reloaded page has hydrated does nothing
+      // retried: a click before the page has hydrated does nothing
       const existing = page.getByRole("button", {
         name: "Pappersintyg på en kanin som finns",
       });
