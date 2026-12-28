@@ -620,6 +620,8 @@ class TestCertificateLookup(InboxTest):
         )
         self.assertNotIn("svar", db.InboxDocument.get().transcription)
         self.assertEqual(self.look(mor="M9-211A").get_json()["rows"], {"mor": "annan_genbank"})
+        for text in ("M-9-2001", "M.9-2001"):
+            self.assertEqual(self.look(mor=text).get_json()["rows"], {"mor": "annan_genbank"}, text)
 
     def test_the_kept_answer_is_the_one_the_account_was_given(self):
         db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)

@@ -729,6 +729,17 @@ class TestRegistryOnly(ProposalTest):
                 field = proposal["fields"]["father"]
                 self.assertEqual((field["source"], field["value"]), ("osäker", None))
 
+    def test_a_typed_grandparent_of_the_other_genebank_holds_its_branch(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
+        nobody, grandparent = ancestor(), ancestor("M9004-2011")
+        for parent, key, gp in (("mor", "mother", "morfar"), ("far", "father", "farmor")):
+            for entry in (nobody, ancestor(name="Någon")):
+                with self.subTest((parent, entry["namn"])):
+                    raw = reading(**{parent: entry, gp: grandparent})
+                    proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+                    field = proposal["fields"].get(key)
+                    self.assertIsNone(field and field["value"])
+
     def test_a_parent_read_against_the_litter_is_not_overridden(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
         proposal = self.propose(reading(far=ancestor("G9002", "2011"), farfar=ancestor(), farmor=ancestor()))

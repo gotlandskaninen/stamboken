@@ -125,8 +125,11 @@ describe("MailThread: who wrote what to whom (#758)", () => {
   });
 
   it("says whom a colleague was asked to look, and that the reply is an answer (#800)", () => {
-    const note = (id: number, detail: object, rest: object) =>
-      event(id, "anteckning", { anteckning: "Text", ...detail }, rest);
+    const note = (
+      id: number,
+      detail: Record<string, unknown>,
+      rest: Record<string, unknown>,
+    ) => event(id, "anteckning", { anteckning: "Text", ...detail }, rest);
     show(
       item([
         note(1, { ask: 9 }, { user: you, to: "Seed Admin" }),

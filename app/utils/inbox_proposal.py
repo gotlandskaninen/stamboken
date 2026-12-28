@@ -478,10 +478,12 @@ def _registry_litter(registry, raw, struck, found, birth, herd_id, year, fields,
     litter = picked[0]
     verdict = {}
     for role in ("mother", "father"):
-        theirs, key = getattr(litter, role), _PARENTS[role][0]
+        theirs, (key, father_key, mother_key, *_) = getattr(litter, role), _PARENTS[role]
+        # her number for a grandparent that cannot be looked up holds the branch, with or without the parent's
+        blocked = any(registry.parse(_entry(raw, gp)) == UNREADABLE for gp in (father_key, mother_key))
         if found[role] is not None:
             verdict[role] = "fits" if found[role].id == theirs.id else "clash"
-        elif key in struck:
+        elif key in struck or blocked:
             verdict[role] = "hold"
         else:
             parsed = registry.parse(_entry(raw, key))
