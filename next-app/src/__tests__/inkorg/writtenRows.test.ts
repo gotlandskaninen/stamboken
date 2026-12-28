@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { compareTranscription } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import { writtenRows } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/TranscriptionFields";
 
 it("lists what the sender wrote, in the paper's order (#756)", () => {
@@ -19,4 +20,18 @@ it("lists what the sender wrote, in the paper's order (#756)", () => {
     ["Farfar, individnummer", "G9001-2401"],
     ["Anteckning", "Farfar står fel"],
   ]);
+});
+
+it("compares the paper's own words for a colour, not the sentence about them (#786)", () => {
+  const colour = (field: object) => ({ fields: { color: field }, checks: [] });
+  expect(
+    compareTranscription(
+      colour({
+        source: "osäker",
+        read: "Svart (på intyget står: Kolsvart)",
+        paper: "Kolsvart",
+      }) as never,
+      colour({ source: "osäker", read: "Kolsvart" }) as never,
+    )?.same,
+  ).toBe(true);
 });

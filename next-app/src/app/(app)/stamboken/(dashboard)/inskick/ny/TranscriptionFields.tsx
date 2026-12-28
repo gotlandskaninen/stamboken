@@ -232,7 +232,12 @@ export function TranscriptionFields({
         />
       );
     }
-    return input(key, caption, text, (t) => set(key, t), mode);
+    const change = (t: string) => {
+      // what the plain field now holds is what the list shows when it comes back
+      if (key === "farg") setTypedColour(null);
+      set(key, t);
+    };
+    return input(key, caption, text, change, mode);
   };
   return (
     <div className={styles.read}>

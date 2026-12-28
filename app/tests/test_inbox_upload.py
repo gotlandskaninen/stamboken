@@ -363,18 +363,21 @@ class TestTranscription(InboxTest):
         self.assertEqual(document.transcription, {"farg": "Viltgrå", "farg_pa_intyget": "Blågrå"})
         self.assertEqual(
             document.transcription_proposal["fields"]["color"],
-            {"value": None, "source": "osäker", "read": "Viltgrå (på intyget står: Blågrå)"},
+            {"value": None, "source": "osäker", "read": "Viltgrå (på intyget står: Blågrå)", "paper": "Blågrå"},
         )
 
     def test_the_papers_colour_alone_or_like_the_lists(self):
         item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
         alone = transcription.propose({"farg_pa_intyget": "Blågrå"}, item)["fields"]["color"]
         self.assertEqual((alone["value"], alone["read"]), (None, "på intyget står: Blågrå"))
-        db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
+        grey = db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
         same = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": "viltgrå"}, item)["fields"]["color"]
         self.assertEqual(same["value"], "Viltgrå")
-        labelled = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": "2 Viltgrå"}, item)["fields"]["color"]
-        self.assertEqual(labelled["value"], "Viltgrå")
+        labelled = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": f"{grey.id} Viltgrå"}, item)
+        self.assertEqual(labelled["fields"]["color"]["value"], "Viltgrå")
+        wrong = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": f"{grey.id + 1} Viltgrå"}, item)
+        self.assertIsNone(wrong["fields"]["color"]["value"])
+        self.assertEqual(wrong["fields"]["color"]["paper"], f"{grey.id + 1} Viltgrå")
 
     def test_the_papers_colour_keeps_what_the_register_says_differs(self):
         item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)

@@ -1,8 +1,8 @@
 """What the sender read off a certificate herself (#463), in the form of the interpreter's reading."""
 
 import json
-import re
 
+from utils.database import Color
 from utils.inbox_interpreter import ANCESTORS, SCHEMA
 from utils.inbox_proposal import DEVIATES, UNSURE, build_proposal
 from utils.log_masking import mask_cut
@@ -82,6 +82,14 @@ def by_file(raw, files):
     return cleaned
 
 
+def _labels(picked, genebank_id):
+    """The ways the paper may say the picked colour: its name, and the list's own label "11 Svart"."""
+    if not picked:
+        return ()
+    colour = Color.get_or_none((Color.name == picked) & (Color.genebank == genebank_id))
+    return (picked.casefold(), *([f"{colour.id} {picked}".casefold()] if colour else []))
+
+
 def propose(reading, item):
     """
     The proposal from the sender's reading, built as the interpreter's is, for the item's genebank and herd; None
@@ -96,12 +104,11 @@ def propose(reading, item):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}
     # The paper says something else than the list: nothing is chosen for the handler, who sees both.
     picked, wording = fields.get("farg"), fields.get(WORDING)
-    # "11 Svart" beside the picked Svart is the list's own label, not another colour.
-    if wording and re.sub(r"^\d+\s+", "", wording).casefold() != (picked or "").casefold():
+    if wording and wording.casefold() not in _labels(picked, item.genebank_id):
         read = f"{picked} (på intyget står: {wording})" if picked else f"på intyget står: {wording}"
         # What the register has of an existing rabbit, and that it differs, stays beside it.
         old = proposal["fields"].get("color", {})
         source = DEVIATES if old.get("source") == DEVIATES else UNSURE
         registry = {"registry": old["registry"]} if "registry" in old else {}
-        proposal["fields"]["color"] = {"value": None, "source": source, "read": read, **registry}
+        proposal["fields"]["color"] = {"value": None, "source": source, "read": read, "paper": wording, **registry}
     return proposal

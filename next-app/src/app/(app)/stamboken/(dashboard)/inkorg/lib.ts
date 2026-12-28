@@ -194,6 +194,8 @@ export type ProposedField = {
   source: Source;
   /** What the reading saw on the certificate. */
   read?: string;
+  /** The sender's own words for a colour the list does not say (#786) */
+  paper?: string;
   /** The registry's value, where it differs. */
   registry?: string | number;
 };
@@ -296,7 +298,8 @@ export function compareTranscription(
   const text = (p: Proposal, key: string) => {
     const f = p.fields[key];
     // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
-    return String(f?.read ?? f?.value ?? "").trim();
+    // `paper`: her own words, where `read` is a sentence about them (#786)
+    return String(f?.paper ?? f?.read ?? f?.value ?? "").trim();
   };
   const differences = COMPARED.map(([key, label]) => ({
     label,

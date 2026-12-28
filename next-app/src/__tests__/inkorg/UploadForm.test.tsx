@@ -483,6 +483,23 @@ describe("UploadForm", () => {
       expect(await sent()).toEqual({ farg: "x".repeat(60) });
     });
 
+    it("shows what it sends after the list has been gone and come back", async () => {
+      open(["G9001", "M9001"]);
+      const herd = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Besättning"), {
+          target: { value },
+        });
+      herd("G9001");
+      const box = () => screen.getByRole("combobox", { name: "Färg" });
+      fireEvent.change(box(), { target: { value: "Blågrå" } });
+      herd("");
+      fireEvent.change(screen.getByLabelText("Färg"), {
+        target: { value: "Vit" },
+      });
+      herd("G9001");
+      expect(box()).toHaveValue("Vit");
+    });
+
     it("lists the herd's own genebank", () => {
       open(["M9001"]);
       fireEvent.mouseDown(screen.getByRole("combobox", { name: "Färg" }));
