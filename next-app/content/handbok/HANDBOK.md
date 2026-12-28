@@ -1070,7 +1070,8 @@ på dess sida och svara medlemmen från ärendet.
 densamma som i listan, med ärendets nummer ovanför:
 
 - **Anmält köp** – en medlem har anmält ett köp i årsrapporten. Kortet visar **Kanin**,
-  **Säljare**, **Köpare** och **Datum**. **Registrera försäljningen** öppnar kaninens sida
+  **Säljare**, **Köpare** och **Datum**. Har medlemmen skrivit av intyget står det ovanför
+  fotot, under **Avskriften, som medlemmen skrev den**. **Registrera försäljningen** öppnar kaninens sida
   med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
   godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**. En genbankshjälpare
   har varken knappen eller länken.

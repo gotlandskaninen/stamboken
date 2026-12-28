@@ -8,6 +8,7 @@ The files live under PRIVATE_UPLOAD_FOLDER, never under UPLOAD_FOLDER, which ngi
 import hashlib
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -68,6 +69,8 @@ from utils.mail import (
     user_address,
 )
 from utils.registration_post import posts_of
+
+logger = logging.getLogger(__name__)
 
 OPEN_STATES = ("ny", "tagen", "vantar_uppfodare", "vantar_foralder", "hos_genbanksansvarig", "ofullstandig")
 CLOSED_STATES = ("klar", "dubblett", "skrap")
@@ -2371,6 +2374,9 @@ def registered_rabbit(item):
         "sex": rabbit.sex,
         "birth_date": _iso(litter.birth_date) if litter else None,
         "color": rabbit.color.name if rabbit.color_id else None,
+        "eye_color": rabbit.eye_color,
+        "claw_color": rabbit.claw_color,
+        "belly_color": rabbit.belly_color,
         "mother": mother.number if mother else None,
         "father": father.number if father else None,
         "litter_size": litter.litter_size if litter else None,
@@ -3304,6 +3310,10 @@ def _rebuild_proposals(item):
         document.proposal = proposal
         document.save(only=[InboxDocument.proposal])
     # The sender's own readings were built against the same register: built again as well.
+    _rebuild_transcriptions(item)
+
+
+def _rebuild_transcriptions(item):
     for document in item.documents.where(InboxDocument.transcription.is_null(False)):
         document.transcription_proposal = transcription.propose(document.transcription, item)
         document.save(only=[InboxDocument.transcription_proposal])
@@ -3780,9 +3790,22 @@ def kit_ready(pending):
     )
 
 
+def _rebuild_after_wait(item):
+    """
+    What the sender wrote, checked against the register again: the mother and litter it waited for are there now
+    (#756). A failure keeps the old proposal and never stops the transfer, the litter or the sweep that got here.
+    """
+    try:
+        with DB_PROXY.atomic():  # a savepoint: the caller's transaction survives
+            _rebuild_transcriptions(item)
+    except Exception:  # pylint: disable=broad-except
+        logger.exception("transcription proposal of item %s not rebuilt", item.id)
+
+
 def _wake_kit(item):
     _set_state(item, "ny")
     item.save()
+    _rebuild_after_wait(item)
     log_event(item, None, "lage", **{"from": WAITING_FOR_LITTER, "to": "ny"})
     _notify_workers(item, None)
 
@@ -3821,6 +3844,7 @@ def _move_kit_items(pending, *, breeding=None, replacement=None):
             _wake_kit(item)
         else:
             item.save(only=[InboxItem.ref_data])
+            _rebuild_after_wait(item)  # released earlier by the transfer: the litter is new to it
 
 
 def finish_pending_litter(pending, breeding):

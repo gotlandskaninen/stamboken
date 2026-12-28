@@ -271,6 +271,15 @@ med anmälan.
   besättningen daterad under året, och `kopanmalningar: [{id, number, from_herd, date, state}]` med
   besättningens anmälningar daterade under året.
 
+### Skriv av intyget (#756)
+
+Ett intygsfoto i `documents` (`…/kop/inskick`) och i `…/kull/vantande/<id>/unge` kan ha
+`transcription`, ett objekt med samma nycklar som uppladdningens fält `transcription`
+(docs/inkorg.md). Ett fält som inte går att spara tas bort utan att anropet avvisas. Ett
+försäljningsbevis får ingen avskrift. Den sparas, visas och gallras som uppladdningens.
+Också en köpanmälan (`…/kop`) tar `transcription` för ett intyg. Den har inget formulär att fylla i,
+så inkorgen visar det skrivna som en lista vid fotot.
+
 ### Köpt kanin som Stamboken saknar (S7)
 
 `POST …/besattning/<besättning>/<år>/kop/inskick` med `{"number", "from_herd", "date", "documents":

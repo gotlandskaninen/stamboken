@@ -16,6 +16,7 @@ from herdbook import APP
 from peewee import IntegrityError
 from utils.individual_commands import record_sale
 
+from tests.arsrapport_fixtures import TRANSCRIPTIONS
 from tests.concurrency import in_thread, lock_waiter, until
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import _void, ht_row
@@ -906,6 +907,32 @@ class TestPurchaseItemLitters(ReportRequestTest):
             (409, f"Du har redan lämnat intyget för {number} (ärende {item.id})."),
         )
         return item
+
+    def assert_kit_transcriptions_kept(self):
+        pending = self.pending()
+        for index, (case, (sent, kept)) in enumerate(TRANSCRIPTIONS.items()):
+            with self.subTest(case):
+                extra = {} if sent is None else {"transcription": sent}
+                item = self.send_kit(pending, f"{self.h.herd}-25{index + 1:02}", **extra)
+                stored = item.documents.get()
+                self.assertEqual(stored.transcription, kept)
+                fields = (stored.transcription_proposal or {}).get("fields", {})
+                self.assertEqual(fields.get("eye_color", {}).get("value"), (kept or {}).get("ogonfarg"))
+
+    def test_an_accounts_transcription_goes_with_a_kits_certificate(self):
+        self.login("owner")
+        self.assert_kit_transcriptions_kept()
+
+    def test_a_waiting_kits_proposal_is_built_again_as_it_is_released(self):
+        item = self.send_kit(self.pending(), f"{self.h.herd}-2501", transcription={"namn": "Lotta"})
+        self.assertEqual(item.state, inbox.WAITING_FOR_LITTER)
+        db.InboxDocument.update(transcription_proposal=None).execute()
+        with db.DB_PROXY.atomic():
+            inbox._wake_kit(item)  # pylint: disable=protected-access
+        self.assertEqual(item.documents.get().transcription_proposal["fields"]["name"]["value"], "Lotta")
+
+    def test_a_links_transcription_goes_with_a_kits_certificate(self):
+        self.assert_kit_transcriptions_kept()
 
     def queue_ids(self):
         response = self.client.get("/api/v2/inkorg", query_string={"mode": "nya"})
