@@ -2436,7 +2436,7 @@ För räknaren vid Notiser i menyn: `{"unread": 3, "works_in_queue": true}`.
 ### `GET /api/v2/inkorg/behover-dig`
 
 För siffran vid Inkorg i menyn (#743): `{"needs_you": 2}`, samma tal som i den grupperade listan. 403 som för kön.
-Menyn läser den för varje sida man går till, och när en åtgärd har läst om sidan.
+Menyn läser den för varje sida man går till, när en åtgärd har läst om sidan och när man trycker på Inkorg.
 
 ### `POST /api/v2/inkorg/notiser/las`
 

@@ -46,7 +46,7 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   const tourAfterClose = useRef(false);
   const { t } = useTranslation();
   // on the phone: what needs the user in the Inkorg before what they have not read
-  const needsYou = useNeedsYou(inbox);
+  const [needsYou, askAgain] = useNeedsYou(inbox);
   const pip = badgeLabel(needsYou === null ? 0 : needsYou || inbox.unread);
   // From WIDE_NAV the top links show and the menu button hides; a drawer left open closes.
   const wide = useMediaQuery(WIDE_NAV);
@@ -59,7 +59,17 @@ export function Topbar({ inbox = NO_INBOX }: { inbox?: InboxCount }) {
   }, [pathname]);
 
   return (
-    <header className={styles.topbar}>
+    <header
+      className={styles.topbar}
+      // Inkorg pressed on the Inkorg itself reads the list again, with the same address
+      onClickCapture={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('a[href="/stamboken/inkorg"]')
+        )
+          askAgain();
+      }}
+    >
       <div className={styles.inner}>
         <div className={styles.left}>
           <button

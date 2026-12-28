@@ -1,20 +1,30 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  beforeEach,
+} from "vitest";
 import {
   cleanup,
   render,
   screen,
   waitFor,
   within,
+  fireEvent,
 } from "@testing-library/react";
 import { Topbar } from "@/components/shell/Topbar";
 
 const mocks = vi.hoisted(() => ({
   user: {} as Record<string, unknown>,
   search: "",
+  path: "",
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/stamboken/alla-kaniner",
+  usePathname: () => mocks.path,
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 vi.mock("@/components/shell/useAccount", () => ({
@@ -38,6 +48,9 @@ vi.mock("@/components/shell/LanguageToggle", () => ({
 beforeAll(async () => {
   await import("@/i18n");
 });
+beforeEach(() => {
+  mocks.path = "/stamboken/inkorg";
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -56,10 +69,10 @@ describe("Topbar", () => {
     expect(!!within(nav).queryByRole("link", { name: "Genetik" })).toBe(sees);
   });
 
-  const asks = (needs_you: number | null) => {
+  const asks = (needs_you: number | null, status = 500) => {
     const fetched = vi.fn(async (_url: string, _init: RequestInit) =>
       needs_you === null
-        ? new Response(null, { status: 500 })
+        ? new Response(null, { status })
         : Response.json({ needs_you }),
     );
     vi.stubGlobal("fetch", fetched);
@@ -108,6 +121,25 @@ describe("Topbar", () => {
     asks(0);
     rerender(<Topbar inbox={inbox()} />); // after an action, on the same page
     await says("Inkorg");
+    asks(4);
+    fireEvent.click(screen.getByRole("link", { name: /^Inkorg/ })); // the page one is on
+    await says("Inkorg4");
+    asks(null, 403); // the role is taken away while the page is open
+    rerender(<Topbar inbox={inbox()} />);
+    await says("Inkorg");
+  });
+
+  it("does not ask for each letter in another page's search field", async () => {
+    mocks.path = "/stamboken/min-besattning";
+    const fetched = asks(2);
+    const layout = inbox();
+    const { rerender } = render(<Topbar inbox={layout} />);
+    await screen.findByRole("link", { name: /^Inkorg 2/ });
+    for (const q of ["G", "G1", "G12"]) {
+      mocks.search = `q=${q}`;
+      rerender(<Topbar inbox={layout} />);
+    }
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
 
   it("does not let a slow answer from the page before win", async () => {
