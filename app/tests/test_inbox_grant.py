@@ -854,10 +854,19 @@ class TestWaitingForAParent(GrantTest):
         document.transcription = {"mor": {"genbanksnr": "G1-2431"}}
         document.transcription_proposal = {"fields": {}, "checks": [{"ok": False, "text": "gammalt skäl"}]}
         document.save()
+
+        def reasons():
+            shown = inbox.documents_json([db.InboxDocument.get_by_id(document.id)], user=self.helper)[0]
+            return [c["text"] for c in shown["transcription_proposal"]["checks"]]
+
+        self.assertIn("Mor: G1-2431 finns inte i Stamboken.", reasons())
         self.register("G1-2431")
-        checks = db.InboxDocument.get_by_id(document.id).transcription_proposal["checks"]
-        self.assertNotIn("gammalt skäl", [c["text"] for c in checks])
-        self.assertNotIn("Mor: G1-2431 finns inte i Stamboken.", [c["text"] for c in checks])
+        self.assertNotIn("Mor: G1-2431 finns inte i Stamboken.", reasons())
+        self.assertNotIn("gammalt skäl", reasons())
+        db.InboxDocument.update(individual=db.Individual.get(number="G1-2431")).where(
+            db.InboxDocument.id == document.id
+        ).execute()  # saved: what was stored stays
+        self.assertEqual(reasons(), ["gammalt skäl"])
 
     def test_the_legacy_form_wakes_it_too(self):
         item = self.waiting("G1-1922")

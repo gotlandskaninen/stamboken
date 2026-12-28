@@ -406,8 +406,8 @@ dokumentet. Andra poster har inte nyckeln.
   med samma ram för ett foto som aldrig maskerats, oavsett format.
 - `waiting_for`: `null` eller en lista med de föräldranummer dokumentet väntar på.
 - `transcription`, `transcription_proposal`: `null`, eller det avsändaren skrev av på intyget (#463) och förslaget
-  som `build_proposal` gör av det, med samma form som `proposal`. Förslaget byggs om när handläggaren väljer
-  besättning, och båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
+  som `build_proposal` gör av det, med samma form som `proposal`. Förslaget räknas om mot registret varje gång
+  ett öppet ärende visas (#790), tills dokumentet är sparat; båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
   "Fyll i avskriften"; skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
   två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är

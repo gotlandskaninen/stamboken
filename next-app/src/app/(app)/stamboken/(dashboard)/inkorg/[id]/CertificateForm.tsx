@@ -91,20 +91,23 @@ const asMatched = (payload: Record<string, unknown>) =>
  */
 function TranscriptionNote({
   proposal,
+  raw,
   note,
   reading,
   onFill,
   grandparents,
 }: {
   proposal: Proposal | null;
+  /** What she wrote, without what the register added to the proposal. */
+  raw: InboxDocument["transcription"];
   note: string | null;
   reading: Proposal | null;
   onFill: () => void;
   /** #756: she wrote grandparents, which the comparison below does not cover. */
   grandparents: boolean;
 }) {
-  const compared = proposal && compareTranscription(proposal, reading);
-  const gaps = proposal && transcriptionGaps(proposal);
+  const compared = proposal && compareTranscription(proposal, reading, raw);
+  const gaps = proposal && transcriptionGaps(proposal, raw);
   const fill = (
     <button
       type="button"
@@ -724,6 +727,7 @@ function NewCertificateForm({
       {(doc.transcription_proposal || senderNote) && !buying && (
         <TranscriptionNote
           proposal={doc.transcription_proposal ?? null}
+          raw={doc.transcription}
           note={senderNote}
           reading={latest}
           grandparents={["farfar", "farmor", "morfar", "mormor"].some(

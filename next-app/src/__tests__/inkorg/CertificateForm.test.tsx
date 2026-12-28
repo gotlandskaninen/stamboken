@@ -1960,7 +1960,13 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       checks: [],
     };
     const reading: Proposal = { fields: {}, checks: [] };
-    show(doc({ proposal: reading, transcription_proposal: written }));
+    show(
+      doc({
+        proposal: reading,
+        transcription: { mor: { genbanksnr: "G1-2211" } },
+        transcription_proposal: written,
+      }),
+    );
     expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
     expect(screen.getByText(/Mor: avskriften G1-2211/)).toBeInTheDocument();
   });
@@ -3358,14 +3364,40 @@ const written = (
     { ok: true, text: "Intygsnumret är ledigt." },
   ] as Proposal["checks"],
 });
-const transcribed = (proposal: Proposal) =>
+// All the member wrote; a test where she wrote less gives its own.
+const ALL_WRITTEN = {
+  genbanksnr: "G9001",
+  ar_kull_individ: "2511",
+  intygsnummer: "SYN-501",
+  namn: "Nina",
+  kon: "Hane",
+  fodelsedatum: "250510",
+  farg: "bleighe",
+  fodda_i_kullen: "6",
+  levande_efter_6_veckor: "6",
+  far: { genbanksnr: "G9003", ar_kull_individ: "2311" },
+  mor: { genbanksnr: "G9001", ar_kull_individ: "2211" },
+};
+const WROTE = {
+  genbanksnr: "G9001",
+  ar_kull_individ: "2511",
+  fodelsedatum: "250510",
+  farg: "bleighe",
+  far: ALL_WRITTEN.far,
+  mor: ALL_WRITTEN.mor,
+};
+const transcribed = (
+  proposal: Proposal,
+  transcription: Record<string, unknown> = WROTE,
+  reading: Proposal | null = null,
+) =>
   show(
     doc({
-      proposal: null,
-      interpretation_status: "vantar",
-      transcription: { genbanksnr: "G9001" },
+      proposal: reading,
+      interpretation_status: reading ? "klar" : "vantar",
+      transcription,
       transcription_proposal: proposal,
-    }),
+    } as Parameters<typeof doc>[0]),
   );
 const toCheck = () =>
   Array.from(
@@ -3465,11 +3497,83 @@ it("tells two equal counts in the litter apart (#790)", () => {
       { litter_size: count, litter_size6w: count } as Proposal["fields"],
       counts.map((text) => ({ ok: false, text })),
     ),
+    { ...WROTE, fodda_i_kullen: "6", levande_efter_6_veckor: "6" },
   );
   expect(toCheck()).toEqual(counts);
   expect(notFilled()).toContain(
     "Födda i kullen 6 (Stamboken har 5), Levande efter 6 veckor 6 (Stamboken har 5)",
   );
+});
+
+it("another genebank's number, or another rabbit's, is named beside the one filled in (#790)", () => {
+  transcribed(
+    written(
+      {
+        father: { value: "G9003-2311", source: "härlett", read: "M9003 2311" },
+        mother: { value: "G9001-2211", source: "härlett", read: "G9002 2211" },
+      },
+      NOT_COMPARED.map((text) => ({ ok: false, text })),
+    ),
+  );
+  expect(toCheck()).toEqual([
+    ...NOT_COMPARED,
+    "Far: avsändaren skrev M9003 2311, Stamboken har G9003-2311.",
+    "Mor: avsändaren skrev G9002 2211, Stamboken har G9001-2211.",
+  ]);
+});
+
+it("names a grandparent that is not the registered rabbit's, which no check says (#790)", () => {
+  transcribed(
+    written({
+      individual: { value: "G9001-2511", source: "läst", read: "G9001 2511" },
+      farfar: {
+        value: null,
+        source: "avviker",
+        read: "G9002-2011",
+        registry: "G9003-2011",
+      },
+      farmor: { value: "G9003-2012", source: "läst", read: "G9003 2012" },
+    }),
+  );
+  expect(toCheck()).toEqual([
+    "Farfar: avsändaren skrev G9002-2011, Stamboken har G9003-2011.",
+  ]);
+});
+
+it("compares and lists only what the member wrote, not what the register added (#790)", () => {
+  transcribed(
+    written({
+      father: { value: null, source: "osäker", read: "G9003 2311" },
+      litter_size: { value: 5, source: "härlett" },
+    }),
+    { fodelsedatum: "250510" },
+    {
+      fields: {
+        birth_date: { value: "2025-05-10", source: "läst", read: "250510" },
+      },
+      checks: [],
+    },
+  );
+  expect(
+    screen.getByText("Samma i avskriften och bildtolkningen."),
+  ).toBeInTheDocument();
+  expect(notFilled()).toBeUndefined();
+});
+
+it("lists what is left out when the server answers only with the rabbit (#790)", () => {
+  const digital = "G9001-2511 finns redan med digitalt intyg.";
+  transcribed(
+    {
+      fields: {
+        individual: { value: "G9001-2511", source: "läst", read: "G9001 2511" },
+      },
+      checks: [{ ok: true, text: digital }],
+    },
+    ALL_WRITTEN,
+  );
+  expect(toCheck()).toEqual([digital]);
+  expect(notFilled()).toContain("Namn Nina, Kön Hane, Födelsedatum 250510");
+  expect(notFilled()).toContain("Far G9003 2311");
 });
 
 it("names what else is left out, and links the rabbit holding the certificate number (#790)", () => {
@@ -3497,6 +3601,7 @@ it("names what else is left out, and links the rabbit holding the certificate nu
       },
       [{ ok: false, text: held, rabbit: "G9001-2212" }],
     ),
+    { ...WROTE, intygsnummer: "SYN-501", namn: "Nina", kon: "Hane" },
   );
   expect(notFilled()).toContain(
     "Intygsnummer SYN-501, Namn Nina (Stamboken har Mira), Kön Hane (Stamboken har Hona).",
