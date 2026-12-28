@@ -531,14 +531,16 @@ export default function IntegritetspolicyPage() {
               räknas från det som hände sist: att fotot kom in, att någon
               svarade i ärendet eller att vi noterade att något saknas. Hör
               fotot till en kull som väntar i årsrapporten sparas det längre,
-              som längst i 12 månader efter att väntan eller rapportperioden är
-              slut.
+              normalt i högst 12 månader efter att väntan eller rapportperioden
+              är slut.
             </p>
             <p>
               På kaninens sida kan vi spara en kopia av intyget så länge
               stamboken finns. Vi döljer säljarens och köparens uppgifter i den,
-              men uppfödarens kan synas. Kopian ses av den som har kaninen, av
-              uppfödaren, av genbanksansvariga för rasen och av systemansvarig.
+              men uppfödarens kan synas. Kopian ses av den som har kaninen och
+              av uppfödaren, av dem som har fått tillgång till deras
+              besättningar, av genbanksansvariga för rasen och av
+              systemansvarig.
             </p>
             <p>
               De som arbetar i inkorgen kan skriva interna anteckningar i ett
