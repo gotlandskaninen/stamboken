@@ -173,27 +173,11 @@
   color: var(--sb-ink);
 }
 
-.langBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 8px;
-  background: none;
-  border: 0;
-  border-radius: var(--sb-r-2);
-  color: var(--sb-ink-2);
-  cursor: pointer;
-  font-family: var(--sb-mono);
-  font-size: 12px;
-}
-
 /* ADR-0010, 375-px-kravet: 44px tap targets on touch screens. */
 @media (pointer: coarse) {
   .wordmark,
   .menuBtn,
-  .bellBtn,
-  .langBtn {
+  .bellBtn {
     min-height: 44px;
   }
 
@@ -384,18 +368,6 @@
   .emblem {
     width: 28px;
     height: 28px;
-  }
-}
-
-/* Below 480px the 44px targets leave no room, so the language toggle gives up
-   4px of padding on each side to keep 8px between the topbar buttons. */
-@media (pointer: coarse) and (max-width: 480px) {
-  .right {
-    gap: 8px;
-  }
-
-  .langBtn {
-    padding: 0 4px;
   }
 }
 

@@ -5598,7 +5598,7 @@ def send_kit(herd, round_, access, actor, pending_id, body, photos):
 
     def write(_grant, locked_round):
         _require_pending_litter_write(herd, locked_round, access)
-        _keys(body, ("number", "answer", "weight", "buyer_herd", "sold_on", "document_id"), "unge")
+        _keys(body, ("number", "answer", "weight", "buyer_herd", "sold_on", "document_id", "transcription"), "unge")
         parts = parse_number(body.get("number"))
         if parts is None or parts[0] != herd.herd:
             raise _bad("number", f"Skriv ungens individnummer från intyget, med {herd.herd}- först.")
@@ -5650,6 +5650,7 @@ def send_kit(herd, round_, access, actor, pending_id, body, photos):
             photos,
             {inbox.WAITING_KIT: kit},
             state="ny" if inbox.kit_ready(pending) else inbox.WAITING_FOR_LITTER,
+            readings={body["document_id"]: body.get("transcription")},
         )
         return {"id": item.id, "vantande_kullar": pending_litters(herd, locked_round)}
 

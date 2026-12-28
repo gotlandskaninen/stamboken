@@ -55,12 +55,11 @@ describe("i18n configuration", () => {
 });
 
 describe("translation file structure", () => {
-  it("all three files have matching top-level keys", () => {
+  // New texts are not translated to German (#768)
+  it("sv and en have matching top-level keys", () => {
     const svKeys = Object.keys(sv).sort();
     const enKeys = Object.keys(en).sort();
-    const deKeys = Object.keys(de).sort();
     expect(enKeys).toEqual(svKeys);
-    expect(deKeys).toEqual(svKeys);
   });
 
   it("all files have required sections", () => {
