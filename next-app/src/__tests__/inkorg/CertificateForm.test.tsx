@@ -3515,6 +3515,26 @@ it("gives a reason for a date and a colour the server has no check for (#790)", 
   );
 });
 
+// inbox_transcription.propose: a colour chosen in the list beside other words, and the words alone.
+it.each([
+  ["Svart (på intyget står: Kolsvart)", { farg: "Svart" }],
+  ["på intyget står: Kolsvart", {}],
+])(
+  "does not call a colour unlisted when the paper's words leave it empty: %s (#786)",
+  (read, chosen) => {
+    transcribed(
+      written({
+        color: { value: null, source: "osäker", read, paper: "Kolsvart" },
+      }),
+      { ...chosen, farg_pa_intyget: "Kolsvart" },
+    );
+    expect(toCheck()).toEqual([
+      "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald.",
+    ]);
+    expect(notFilled()).toContain(`Färg ${read}.`);
+  },
+);
+
 it("tells two equal counts in the litter apart (#790)", () => {
   const counts = [
     "Födda i kullen: Stamboken har 5, intyget säger 6.",

@@ -445,7 +445,12 @@ export function transcriptionGaps(
       });
   }
   for (const { key, field } of empty) {
-    const text = fields[key] && NO_CHECK[key];
+    // `paper`: her own words for the colour stand against the list, whatever she chose there (#786)
+    const text =
+      fields[key] &&
+      (fields[key].paper
+        ? "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald."
+        : NO_CHECK[key]);
     if (field.source !== "osäker" || !text) continue;
     // the server has already said what is wrong with the date or the counts
     if (
