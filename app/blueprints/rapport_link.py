@@ -107,8 +107,7 @@ def open_link():
     # Logged out, or rotated by another tab's exchange, while this request ran (#154): neither carry the login on
     # nor send a cookie over the newer one. The page offers "Försök igen", which sends the browser's current one.
     if login_ended(session):
-        session.clear()
-        session.modified = False
+        session.clear()  # _drop_ended_session deletes a saved copy and sends no cookie, so the next try gets in
         return _answer(problem(409, "Försök igen", "Det gick inte att öppna länken. Försök igen."))
     old_sid = session.sid
     had_codes = "rapport" in session

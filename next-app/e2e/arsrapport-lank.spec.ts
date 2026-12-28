@@ -9,7 +9,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { changeReport } from "../e2e-shared/arsrapport";
-import { loginInline } from "../e2e-shared/auth";
+import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 import { shortWait } from "../e2e-shared/newVersion";
 
 // The yearly report through the personal link /rapport#<token> (step 3), on the Mellerud herds M9201, M9202 and M9203
@@ -600,3 +600,60 @@ test("12. The open report gets the new version and keeps the answers", async ({
   await expect(kvar(third)).toBeChecked();
   await context.close();
 });
+
+// #154: the exchange gives a signed-in member a new session id. None of this may sign them out or leave the link
+// stuck on "Försök igen".
+async function opened(page: Page) {
+  const again = page.getByRole("button", { name: "Försök igen" });
+  await expect(rows(page).first().or(again)).toBeVisible({ timeout: 60_000 });
+  if (await again.isVisible()) await again.click();
+  await expect(rows(page).first()).toBeVisible({ timeout: 60_000 });
+}
+
+for (const width of [375, 1280]) {
+  test(`10. Signed in, two tabs open the link at once, at ${width} px`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await loginInline(page, context, TEST_USERS.owner);
+    const other = await context.newPage();
+    await other.setViewportSize({ width, height: 812 });
+    await Promise.all([page.goto(links["M9203"]), other.goto(links["M9203"])]);
+    await opened(page);
+    await opened(other);
+    expect((await page.request.get("/api/user")).status()).toBe(200);
+
+    await hydrated(page);
+    const row = rows(page).filter({ hasText: "M9203-2411" });
+    const value = width === 375 ? "2,6" : "2,7";
+    await kvar(row).check();
+    await weight(row).fill(value);
+    await weight(row).blur();
+    await expect(page.getByText(/Sparat \d/).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.reload();
+    await expect(weight(row)).toHaveValue(value, { timeout: 60_000 });
+    expect((await page.request.get("/api/user")).status()).toBe(200);
+  });
+
+  test(`11. A browser with the cookie of an ended login gets in, at ${width} px`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await loginInline(page, context, TEST_USERS.owner);
+    const ended = (await context.cookies()).filter((c) => c.name === "session");
+    await page.goto("/stamboken/min-besattning");
+    expect(
+      await page.evaluate(() =>
+        fetch("/auth/logga-ut", { method: "POST" }).then((res) => res.status),
+      ),
+    ).toBe(204);
+    await context.clearCookies();
+    await context.addCookies(ended);
+    await page.goto(links["M9203"]);
+    await expect(rows(page).first()).toBeVisible({ timeout: 60_000 });
+  });
+}

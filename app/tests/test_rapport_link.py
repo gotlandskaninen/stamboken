@@ -270,6 +270,20 @@ class RapportLinkTest(ArsrapportTest):
         self.assertEqual(second.headers.getlist("Set-Cookie"), [])
         self.assertEqual(tab.get("/api/user").status_code, 200)
 
+    def test_an_ended_session_that_was_saved_again_is_cleared_by_the_first_try(self):
+        """#154: the page says "Försök igen"; the next press must get in, not be refused for as long as the key lives."""
+        self.login("owner")
+        store = APP.config["SESSION_REDIS"]
+        name = APP.config["SESSION_COOKIE_NAME"]
+        old = self.client.get_cookie(name).value
+        stored = store.get("session:" + old)
+        tab = APP.test_client(use_cookies=True)
+        tab.set_cookie(name, old)
+        self.assertEqual(tab.get("/api/logout").status_code, 200)
+        store.set("session:" + old, stored, ex=60)
+        self.assertEqual(self.exchange().status_code, 409)
+        self.assertEqual(self.exchange().status_code, 200)
+
     def test_the_old_id_of_an_exchange_is_ended(self):
         """#154: a request in flight on it would else save the login again under the old id."""
         self.login("owner")
