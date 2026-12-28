@@ -11,7 +11,7 @@ and the inbox_operation trace stay. Every rule takes `now` and is idempotent.
 
 import logging
 import os
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from peewee import SQL, Case, fn
 
@@ -30,10 +30,12 @@ from utils.database import (
     MailMessage,
     Member,
     MemberChangeRequest,
+    Notice,
     PendingLitter,
     YearlyReportRound,
 )
 from utils.herd_tracking import forget_member_buyer, sold_on
+from utils.inbox_move_answer import moved_answers
 from utils.mail import address_hash, forget_recipient
 
 logger = logging.getLogger("herdbook.inbox_purge")
@@ -199,11 +201,7 @@ def _delete_items(where):
     something on a rabbit, and loses its other originals and its text: the form's pages keep theirs until the board
     decides (#306, #568).
     """
-    form = (
-        (InboxDocument.doc_type == "arsblankett")
-        & InboxDocument.purge_after.is_null(False)
-        & InboxDocument.original_path.is_null(False)
-    )
+    form = inbox.typed_in_form()
     forms = InboxDocument.select(InboxDocument.item).where(form)
     with DB_PROXY.atomic():
         _lock(InboxItem.select(InboxItem.id).where(where))
@@ -225,9 +223,12 @@ def _older_than(items, when):
 def purge_originals(now):
     """Originals of certificates and proofs some months after their item's retention start, and its text with them."""
     eligible = InboxItem.select().where(InboxItem.id.in_(_purgeable()))
-    old = _older_than(eligible, now - inbox.months(settings.inbox.original_months))
+    limit = now - inbox.months(settings.inbox.original_months)
+    old = _older_than(eligible, limit)
     with DB_PROXY.atomic():
         ids = _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(old)))
+        # read again under the locks: an answer that came meanwhile starts the months anew
+        ids = _older_than(InboxItem.select().where(InboxItem.id.in_(ids)), limit)
         old = _purgeable().where(InboxItem.id.in_(ids))
         paths = _null_originals(InboxDocument.item.in_(old) & InboxDocument.doc_type.in_(ORIGINAL_TYPES))
         has_documents = InboxItem.id.in_(InboxDocument.select(InboxDocument.item))
@@ -417,14 +418,16 @@ def purge_held(now):
 def purge_messages(now):
     """
     A closed mail, message, purchase notice (#543), sex request (#368) or sale request (#374) without documents
-    13 months after it closed.
+    13 months after it closed. One whose mail was moved into another item (#412) stays while that one has a photo's
+    original: by it an erasure finds whose the photo is, once the answer has lost its sender with its text.
     """
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
     closed = InboxItem.state.in_(inbox.CLOSED_STATES) & (InboxItem.closed_at < now - inbox.months(MESSAGE_MONTHS))
     kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(
         (*inbox.DECIDED_ELSEWHERE, "kopanmalan")  # a notice's receipt invites a text answer (#543)
     )
-    return _delete_items(kinds & closed & no_documents)
+    photos = InboxDocument.select(InboxDocument.item).where(InboxDocument.original_path.is_null(False))
+    return _delete_items(kinds & closed & no_documents & InboxItem.id.not_in(inbox.came_as(photos)))
 
 
 def purge_sex_reasons(now):
@@ -507,6 +510,44 @@ def purge_change_requests(now):
     return len(ids)
 
 
+def _not_planned(now):
+    """The items whose handler has chosen no day to be reminded, or let a week pass since it (#743)."""
+    # not NULL for an item without a day: mark_stalled negates it
+    return InboxItem.follow_up_on.is_null() | (
+        fn.COALESCE(InboxItem.follow_up_on, SQL("'infinity'::date")) <= inbox.stockholm_day(now) - inbox.WAITED_LONG
+    )
+
+
+def remind_follow_up(now):
+    """
+    "Påminn mig" (#743): a notice to the handler on the day they chose, once. One who no longer works the genebank
+    has no plan for the item: its managers are told at once, the day goes, and the rules below see it again.
+    """
+    today = inbox.stockholm_day(now)
+    reminded = 0
+    with DB_PROXY.atomic():
+        for item in InboxItem.select().where(InboxItem.follow_up_on.is_null(False)).order_by(InboxItem.id).for_update():
+            handler = item.assigned_to if item.assigned_to_id else None
+            if handler is None or not inbox.can_handle(handler, item.genebank_id):
+                managers = inbox.queue_workers(item.genebank_id, managers_only=True)
+                for manager in managers:
+                    inbox.notify(manager, "folj_upp", item)
+                if managers:  # else tried again the next night
+                    InboxItem.update(follow_up_on=None).where(InboxItem.id == item.id).execute()
+                    reminded += 1
+                continue
+            told = Notice.select().where(
+                Notice.item == item.id,
+                Notice.user == handler.id,
+                Notice.kind == "folj_upp",
+                Notice.created_at >= datetime.combine(item.follow_up_on, time.min, inbox.STOCKHOLM),
+            )
+            if item.follow_up_on <= today and not told.exists():
+                inbox.notify(handler, "folj_upp", item)
+                reminded += 1
+    return reminded
+
+
 def mark_stalled(now):
     """
     "Står still": an item "tagen" for 14 days with no event since (a view is none) gets the flag, and its genebank's
@@ -516,6 +557,7 @@ def mark_stalled(now):
     active = InboxEvent.kind.not_in(inbox.QUIET_EVENTS)
     recent = InboxEvent.select(InboxEvent.item).where((InboxEvent.at > since) & active)
     still = (InboxItem.state == "tagen") & (InboxItem.state_changed_at < since) & InboxItem.id.not_in(recent)
+    still &= _not_planned(now)
     with DB_PROXY.atomic():
         InboxItem.update(stalled=False).where(InboxItem.stalled & ~still).execute()
         stalled = InboxItem.update(stalled=True).where(~InboxItem.stalled & still)
@@ -536,6 +578,7 @@ def remind_waiting(now):
             InboxItem.state.in_(WAITING_STATES)
             & (InboxItem.state_changed_at <= now - REMIND_WAITING_AFTER)
             & inbox.not_held()
+            & _not_planned(now)
         )
         reminded = 0
         for item in query.order_by(InboxItem.id).for_update():
@@ -582,6 +625,7 @@ RULES = (
     purge_opened,
     purge_gmail_processed,
     purge_change_requests,
+    remind_follow_up,  # before the two below
     mark_stalled,
     remind_waiting,
     remove_orphans,
@@ -664,12 +708,19 @@ def erase_user_from_inbox(user_id):
 
 def _erase_sent(sent, replies, user_id):
     """The items matching `sent` and the reply events matching `replies`; returns the paths of the deleted files."""
+    ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
+    # An answer moved into another item (#412) lies there with its photos, which are the sender's all the same. Every
+    # item locked before anything on them changes, in the queue's order.
+    events, photos = moved_answers(replies, ids)
+    lies_in = InboxEvent.select(InboxEvent.item).where(InboxEvent.id.in_(events))
+    _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids) | InboxItem.id.in_(lies_in)))
+    _clear_event_text(InboxEvent.id.in_(events))
+    paths = _null_originals(InboxDocument.id.in_(photos)) if photos else []
     _clear_event_text((InboxEvent.kind == "svar") & replies)
     if user_id is not None:
         _erase_notes(InboxEvent.detail.contains({"about_user": user_id}))
-    ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
     if not ids:
-        return []
+        return paths
     to_sender = (MailMessage.recipient_kind == "inbox_sender") & MailMessage.recipient_id.in_(ids)
     if user_id is not None:
         to_sender |= (MailMessage.recipient_kind == "user") & (MailMessage.recipient_id == user_id)
@@ -686,7 +737,7 @@ def _erase_sent(sent, replies, user_id):
     InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id.in_(kept)).execute()
     for item_id in kept:
         forget_recipient("inbox_sender", item_id)
-    return more
+    return paths + more
 
 
 def erase_document(item, document, user):
@@ -750,7 +801,9 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
     if whole_items:
         items = InboxDocument.select(InboxDocument.item).where(shown)
         buyer = sale.holder_contact
-        senders = InboxItem.select().where(InboxItem.id.in_(items), InboxItem.sender_address.is_null(False))
+        # also the item the proof's mail came in as, before it was moved here (#412)
+        came_in = InboxItem.id.in_(items) | InboxItem.id.in_(inbox.came_as(items))
+        senders = InboxItem.select().where(came_in, InboxItem.sender_address.is_null(False))
         for item in senders:
             sender = item.sender_address.strip().lower()
             if buyer.email:

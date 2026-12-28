@@ -1,7 +1,7 @@
 // The intake queue ("Inkorgen"): types, labels and the rules the two pages
 // share. The API contract is docs/inkorg.md; Flask decides, this only chooses
 // what to offer.
-import type { SexChange } from "@/lib/inkorg";
+import { formatDate, formatDay, type SexChange } from "@/lib/inkorg";
 import type { TFunction } from "i18next";
 import type {
   NumberCheck,
@@ -53,11 +53,26 @@ export interface InboxItem {
   documents_done: number;
   /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
   waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** #743: the newest question or sale request of a waiting item, by id. */
+  last_asked?: number | null;
+  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
+  waits_for_sales?: boolean;
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
   genebank_name?: string | null;
   genebank_managers?: string[];
   /** #743: what came on the reader's own item since they last had it open; in the list only. */
-  news?: { kind: "svar" | "anteckning" | "kanske_svar"; at: string } | null;
+  news?: {
+    kind: "svar" | "kollega" | "anteckning" | "kanske_svar";
+    at: string;
+  } | null;
+  /** #409: its handler waits for the reader to look at it; in the list only. */
+  asked?: boolean;
+  /** #409: whom the reader, its handler, has asked to look at it and who has not answered; in the list only. */
+  has_asked?: string[];
+  /** #410: the colleague who last opened a case that nobody has, within the hour. */
+  opened?: { name: string; at: string } | null;
+  /** "Påminn mig" (#743): the day (YYYY-MM-DD) its handler wants it back. */
+  follow_up_on?: string | null;
   /** #743: where the grouped list puts the item for the reader. */
   group?: QueueGroup;
 }
@@ -67,6 +82,7 @@ export const QUEUE_GROUPS = [
   "nytt",
   "beslut",
   "folj",
+  "liggande",
   "mina",
   "nya",
   "vantar",
@@ -74,7 +90,13 @@ export const QUEUE_GROUPS = [
 ] as const;
 export type QueueGroup = (typeof QUEUE_GROUPS)[number];
 /** The groups whose rows say what to do; the others tell what there is. */
-export const YOUR_GROUPS: QueueGroup[] = ["nytt", "beslut", "folj", "mina"];
+export const YOUR_GROUPS: QueueGroup[] = [
+  "nytt",
+  "beslut",
+  "folj",
+  "liggande",
+  "mina",
+];
 
 export type AskTarget = "innehavaren" | "avsandaren" | "genbanksansvarig";
 
@@ -127,6 +149,8 @@ export interface InboxDocument {
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;
+  /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
+  paper_wrong?: boolean;
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
@@ -258,37 +282,39 @@ const COMPARED: [keyof CertForm, string][] = [
  * The sender's transcription against the image reading, over the fields she wrote. Never a confirmation: two
  * equal readings may both be wrong, and the handler compares with the photo all the same.
  */
+const RAW_KEYS: Record<string, keyof CertForm> = {
+  genbanksnr: "paper_number",
+  ar_kull_individ: "paper_number",
+  intygsnummer: "paper_certificate",
+  fodelsedatum: "birth_date",
+  kon: "sex",
+  namn: "name",
+  farg: "color",
+  farg_pa_intyget: "color",
+  ogonfarg: "eye_color",
+  klofarg: "claw_color",
+  bukfarg: "belly_color",
+  fodda_i_kullen: "litter_size",
+  levande_efter_6_veckor: "litter_size6w",
+  far: "father",
+  mor: "mother",
+};
+
 /** The form's rows the sender filled in, from her own transcription (not from what the register added to it). */
 export function enteredKeys(
   raw: Record<string, unknown> | null | undefined,
 ): (keyof CertForm)[] {
-  const map: Record<string, keyof CertForm> = {
-    genbanksnr: "paper_number",
-    ar_kull_individ: "paper_number",
-    intygsnummer: "paper_certificate",
-    fodelsedatum: "birth_date",
-    kon: "sex",
-    namn: "name",
-    farg: "color",
-    farg_pa_intyget: "color",
-    ogonfarg: "eye_color",
-    klofarg: "claw_color",
-    bukfarg: "belly_color",
-    fodda_i_kullen: "litter_size",
-    levande_efter_6_veckor: "litter_size6w",
-    far: "father",
-    mor: "mother",
-  };
   const keys = new Set<keyof CertForm>();
   for (const [k, v] of Object.entries(raw ?? {}))
-    if (map[k] && v && (typeof v === "string" || Object.keys(v).length))
-      keys.add(map[k]);
+    if (RAW_KEYS[k] && v && (typeof v === "string" || Object.keys(v).length))
+      keys.add(RAW_KEYS[k]);
   return [...keys];
 }
 
 export function compareTranscription(
   transcription: Proposal,
   reading: Proposal | null,
+  raw: Record<string, unknown> | null | undefined,
 ): {
   same: boolean;
   differences: { label: string; written: string; read: string }[];
@@ -301,16 +327,165 @@ export function compareTranscription(
     // `paper`: her own words, where `read` is a sentence about them (#786)
     return String(f?.paper ?? f?.read ?? f?.value ?? "").trim();
   };
-  const differences = COMPARED.map(([key, label]) => ({
-    label,
-    written: text(transcription, key),
-    read: text(reading, key),
-  })).filter((d) => d.written !== "");
+  // Only what she wrote: the register adds parents and counts of its own to the proposal (#790).
+  const entered = enteredKeys(raw);
+  const differences = COMPARED.filter(([key]) => entered.includes(key))
+    .map(([key, label]) => ({
+      label,
+      written: text(transcription, key),
+      read: text(reading, key),
+    }))
+    .filter((d) => d.written !== "");
   if (differences.length === 0) return null; // nothing was compared
   // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
   const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
   const different = differences.filter((d) => bare(d.written) !== bare(d.read));
   return { same: different.length === 0, differences: different };
+}
+
+/** A field as the registry has it, in the sender's words rather than the API's. */
+const registryText = (value: string | number) =>
+  ({ female: "Hona", male: "Hane", eunuch: "Kastrerad hane" })[value] ?? value;
+
+/** What she wrote for a row, for a field the server sent nothing about. */
+const rawText = (
+  raw: Record<string, unknown> | null | undefined,
+  key: keyof CertForm,
+) =>
+  Object.entries(raw ?? {})
+    .filter(([k]) => RAW_KEYS[k] === key)
+    .flatMap(([, v]) => (v && typeof v === "object" ? Object.values(v) : [v]))
+    .filter((v) => typeof v === "string" && v)
+    .join(" ");
+
+/** The same number, however it is spaced; a letter left out is no difference, another letter is another genebank. */
+const sameNumber = (written: unknown, theirs: unknown) => {
+  const parts = (value: unknown) =>
+    /^\s*([a-z]?)\s*(\d+)\D+(\d+)\s*$/i.exec(String(value ?? ""));
+  const [a, b] = [parts(written), parts(theirs)];
+  if (!a || !b) return false;
+  return (
+    a[2] === b[2] &&
+    a[3] === b[3] &&
+    (!a[1] || !b[1] || a[1].toUpperCase() === b[1].toUpperCase())
+  );
+};
+
+const GRANDPARENTS = {
+  farfar: "Farfar",
+  farmor: "Farmor",
+  morfar: "Morfar",
+  mormor: "Mormor",
+};
+const NUMBERS_WRITTEN = [
+  ["paper_number", "Individnummer"],
+  ["father", "Far"],
+  ["mother", "Mor"],
+  ...Object.entries(GRANDPARENTS),
+];
+
+// Fields the server can leave unconfirmed without a check: the reason is said here.
+const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
+  paper_certificate: "Intygsnumret är för långt.",
+  name: "Namnet är för långt.",
+  sex: "Könet går inte att läsa.",
+  birth_date: "Födelsedatumet går inte att läsa.",
+  color: "Färgen finns inte i genbankens lista.",
+  litter_size: "Födda i kullen ska vara ett antal, minst 1.",
+  litter_size6w: "Levande efter 6 veckor ska vara ett antal, minst 1.",
+};
+
+/**
+ * What the sender wrote that "Fyll i avskriften" leaves empty, and what the handler should check, in the server's
+ * words where it has any (#790). A transcription may be right and still lack what the server compares with.
+ */
+export function transcriptionGaps(
+  { fields, checks }: Proposal,
+  raw: Record<string, unknown> | null | undefined,
+): {
+  reasons: Check[];
+  unfilled: string[];
+} {
+  const entered = enteredKeys(raw);
+  const empty = COMPARED.flatMap(([key, label]) => {
+    if (!entered.includes(key) || fields[key]?.value != null) return [];
+    // the server sends only the rabbit for one with a digital certificate: the rest is then hers as she wrote it
+    const field: ProposedField = fields[key] ?? {
+      value: null,
+      source: "osäker",
+    };
+    return [{ key, label, field, read: field.read || rawText(raw, key) }];
+  });
+  // A parent filled with the very number she wrote: a doubt about it has been settled by its litter.
+  const settled = (
+    [
+      ["father", "Far: "],
+      ["mother", "Mor: "],
+    ] as const
+  ).filter(([key]) => {
+    const field = fields[key];
+    return field?.value != null && sameNumber(field.read, field.value);
+  });
+  const numberEmpty = empty.some((e) => e.key === "paper_number");
+  const reasons = checks.filter((c) =>
+    c.ok === false
+      ? !settled.some(([, prefix]) => c.text.startsWith(prefix))
+      : // why the number is not tried against its litter is information, not a failure
+        c.ok === null && numberEmpty && c.text.startsWith("Individnumret"),
+  );
+  // Another number than she wrote, filled in or on the rabbit's own page: both are named.
+  for (const [key, label] of NUMBERS_WRITTEN) {
+    const field = fields[key];
+    const theirs =
+      field?.value ?? (key in GRANDPARENTS ? field?.registry : null);
+    if (field?.read && theirs != null && !sameNumber(field.read, theirs))
+      reasons.push({
+        ok: false,
+        text: `${label}: avsändaren skrev ${field.read}, Stamboken har ${theirs}.`,
+      });
+  }
+  for (const { key, field } of empty) {
+    // `paper`: her own words for the colour stand against the list, whatever she chose there (#786)
+    const text =
+      fields[key] &&
+      (fields[key].paper
+        ? "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald."
+        : NO_CHECK[key]);
+    if (field.source !== "osäker" || !text) continue;
+    // the server has already said what is wrong with the date or the counts
+    if (
+      key === "birth_date" &&
+      reasons.some(
+        (c) =>
+          (c.ok === false && /ödelsedat|född/.test(c.text)) ||
+          c.text.includes("födelsedatumet"),
+      )
+    )
+      continue;
+    if (
+      (key === "litter_size" || key === "litter_size6w") &&
+      reasons.some((c) => c.text.startsWith("Fler levande"))
+    )
+      continue;
+    reasons.push({ ok: null, text });
+  }
+  if (!reasons.length && empty.some((e) => e.field.registry === undefined))
+    reasons.push(
+      checks.find((c) => c.text.includes("digitalt intyg")) ?? {
+        ok: null,
+        text: "Stamboken kan inte bekräfta uppgifterna.",
+      },
+    );
+  return {
+    reasons,
+    unfilled: empty.map(({ label, field, read }) => {
+      const theirs =
+        field.registry === undefined
+          ? ""
+          : ` (Stamboken har ${registryText(field.registry)})`;
+      return `${label} ${read}${theirs}`;
+    }),
+  };
 }
 
 /**
@@ -368,6 +543,8 @@ export interface InboxEvent {
     /** The status of the copies that may arrive, although `status` says that another did not. */
     reached?: string | null;
   } | null;
+  /** The colleague a note asks to look at the case (#409). */
+  to?: string | null;
   /** An answer's (`svar`) sender, by name, when it is a member or an account; null otherwise. */
   from?: string | null;
 }
@@ -401,6 +578,14 @@ export type MaybeReply = { id: number; state: ItemState; unverified: boolean };
 
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
   maybe_replies?: MaybeReply[];
+  /** #412: the case this mail may be an answer in, and why it cannot move there when it cannot. */
+  answer_to?:
+    | (InboxItem & {
+        refusal: string | null;
+        /** The question it waits for, and the address it went to when that was its sender's. */
+        asked?: { text: string | null; address: string | null };
+      })
+    | null;
   other_cases?: OtherCases | null;
   message: string | null;
   mentioned_individuals?: string[];
@@ -418,14 +603,15 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   can_ask_managers?: boolean;
   /** "Skriv anteckning" (#403); null for a reader who does not work the item's genebank. */
   note_choices?: NoteChoice[] | null;
+  /** #409: whom its handler, the reader, may ask to look at it, and who is asked and has not answered. */
+  ask_choices?: Person[];
+  asks?: { to: Person; event: number }[];
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
   documents: InboxDocument[];
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
   mails?: ItemMail[];
-  /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
-  waits_for_sales?: boolean;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
   sale_missing?: {
     document: number;
@@ -798,12 +984,48 @@ export function queueWait(from: string, now: number, t: TFunction) {
   return t("queue.days", { count: Math.floor(minutes / 1440) });
 }
 
+/** #409: the note in which the case's handler asks the reader to look at it, while it has no answer. */
+export function askOf(item: InboxDetail, userId: number) {
+  const ask = item.asks?.find(({ to }) => to.id === userId);
+  const note = ask && item.events.find(({ id }) => id === ask.event);
+  return note?.user
+    ? {
+        event: note.id,
+        by: note.user.name,
+        text: String(note.detail?.anteckning ?? ""),
+      }
+    : null;
+}
+
+/** #409: the last answer to what the case's handler asked, for the handler and the one who answered. */
+export function lastAnswer(item: InboxDetail, userId: number) {
+  const handler = item.assigned_to?.id;
+  const answer =
+    !item.closed_at &&
+    item.events.findLast(
+      (e) =>
+        e.detail?.answers &&
+        (handler === userId || e.user?.id === userId) &&
+        item.events.some(
+          (asked) =>
+            asked.id === e.detail?.answers && asked.user?.id === handler,
+        ),
+    );
+  return answer
+    ? {
+        by: answer.user?.id === userId ? null : (answer.user?.name ?? null),
+        text: String(answer.detail?.anteckning ?? ""),
+      }
+    : null;
+}
+
 /** #743: what a row of the reader's groups asks for, and the word on its button. `named`: it names the sender. */
 export function queueTodo(
   item: InboxItem,
   userId: number,
   now: number,
   t: TFunction,
+  lang = "sv",
 ) {
   const time = queueWait(item.state_changed_at, now, t);
   const say = (key: string, action: string, who?: string | null) => ({
@@ -814,13 +1036,17 @@ export function queueTodo(
     action: t(`queue.todo.${action}`),
     named: Boolean(who),
   });
-  if (item.group === "nytt")
+  if (item.group === "nytt") {
+    if (item.asked) return say("toLookAt", "answer", item.assigned_to?.name);
+    if (item.assigned_to && item.assigned_to.id !== userId)
+      return say("answered", "open", item.assigned_to.name);
     return item.news
       ? say(
           item.news.kind,
           item.news.kind === "kanske_svar" ? "compare" : "read",
         )
       : say("seen", "open"); // read by opening it, which the reader is doing
+  }
   if (item.group === "beslut") {
     if (item.sex_change) return say("sex", "open");
     if (item.ref_type === "kopanmalan") return say("bought", "open");
@@ -831,10 +1057,26 @@ export function queueTodo(
       "open",
     );
   }
+  if (
+    item.group === "folj" &&
+    item.follow_up_on &&
+    item.assigned_to?.id === userId
+  )
+    return {
+      ...say("waited", "chase"),
+      text:
+        item.follow_up_on === formatDate(new Date(now).toISOString())
+          ? t("queue.todo.followUpToday")
+          : t("queue.todo.followUp", {
+              day: formatDay(item.follow_up_on, lang),
+            }),
+    };
   if (item.state === "tagen")
-    return item.group === "folj"
+    return item.group === "folj" || item.group === "liggande"
       ? say("stalled", item.assigned_to?.id === userId ? "goOn" : "chase")
-      : say("started", "goOn");
+      : item.has_asked?.length
+        ? say("hasAsked", "goOn", item.has_asked.join(", "))
+        : say("started", "goOn");
   if (item.state === "vantar_uppfodare") {
     // an escalated sale waits for them only since the escalation, not since the state began
     if (item.waiting_on?.to === "genbanksansvarig")
@@ -848,6 +1090,13 @@ export function queueTodo(
 }
 
 const WAITED_LONG = 7 * 86_400_000; // as the first reminder (app/utils/inbox_purge.py REMIND_WAITING_AFTER)
+
+/** The day still to come that the handler has chosen (#743). */
+export const plannedDay = (item: InboxItem, now: number) =>
+  item.follow_up_on &&
+  item.follow_up_on > formatDate(new Date(now).toISOString())
+    ? item.follow_up_on
+    : null;
 
 /**
  * #743: how long the row's state has lasted: a new item since it came, any other since it got there. `late` when it
@@ -867,6 +1116,7 @@ export function queueSince(item: InboxItem, now: number, t: TFunction) {
         : "waited";
   const late =
     !item.closed_at &&
+    !plannedDay(item, now - WAITED_LONG) && // nor in the week after the day, as in queue_groups
     (item.stalled ||
       (item.state !== "tagen" && now - Date.parse(from) >= WAITED_LONG));
   return { text: t(`queue.age.${key}`, { time }), late };
@@ -903,8 +1153,18 @@ export function senderText(item: InboxDetail): string | null {
   );
 }
 
+/** #412: the case where this one's mail now lies as an answer, or null. */
+export const answerMovedTo = (item: InboxDetail) =>
+  item.events.some((e) => e.kind === "svar_flyttat") ? item.duplicate_of : null;
+
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
-export const mayAsk = (item: InboxDetail, user: QueueUser) =>
+export const mayAsk = (
+  item: Pick<
+    InboxItem,
+    "ref_type" | "assigned_to" | "state" | "waiting_on" | "waits_for_sales"
+  >,
+  user: Pick<QueueUser, "id">,
+) =>
   item.ref_type !== "kon" &&
   item.assigned_to?.id === user.id &&
   (item.state === "tagen" ||
@@ -986,10 +1246,22 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
 const DECIDED_ELSEWHERE = ["kon", "forsaljningsbegaran"];
 
 export const shownAssignment = (
-  item: Pick<InboxItem, "assigned_to" | "assigned_at">,
+  item: Pick<
+    InboxItem,
+    | "assigned_to"
+    | "assigned_at"
+    | "state"
+    | "state_changed_at"
+    | "follow_up_on"
+    | "last_asked"
+  >,
 ) => ({
   assigned_to: item.assigned_to?.id ?? null,
   assigned_at: item.assigned_at,
+  state: item.state,
+  state_changed_at: item.state_changed_at,
+  follow_up_on: item.follow_up_on,
+  last_asked: item.last_asked,
 });
 
 const isMine = (item: ItemFacts, user: QueueUser) =>

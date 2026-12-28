@@ -120,7 +120,7 @@
       "stalled": "stalled",
       "skipped": "image was not saved",
       "longWait": "long wait",
-      "unsaved": "You have a note that is not saved"
+      "unsaved": "You have written something that is not saved or sent"
     },
     "states": {
       "ny": "New",
@@ -210,6 +210,7 @@
     "handler": "Handler {{name}}",
     "onlyPurchases": "Showing reported purchases only. A request the buyer made themselves and that waits for the seller has no case yet.",
     "showAllCases": "Show all cases",
+    "leaveAway": "Back to the whole inbox",
     "cases": {
       "individual": {
         "title": "Compare the certificate with {{number}}",
@@ -274,12 +275,19 @@
       "bought": "A purchase has been reported",
       "sold": "A sale is to be approved",
       "managerSilent": "The gene bank manager has not answered yet",
-      "noAnswer": "No answer for {{time}}"
+      "noAnswer": "No answer for {{time}}",
+      "toLookAt": "{{who}} wants you to take a look",
+      "answered": "You have answered {{who}}",
+      "kollega": "A colleague has answered you",
+      "answer": "Answer",
+      "hasAsked": "You have asked {{who}} to take a look",
+      "followUpToday": "The case was to be followed up today",
+      "followUp": "The case was to be followed up on {{day}}"
     },
     "groups": {
       "nytt": {
         "name": "New to you",
-        "why": "Unread answers and notes in your cases"
+        "why": "Unread answers and notes in your cases, and what a colleague wants you to look at"
       },
       "beslut": {
         "name": "You decide",
@@ -287,7 +295,11 @@
       },
       "folj": {
         "name": "Needs following up",
-        "why": "Has waited a week or more, or stalled"
+        "why": "Has waited a week or more, stalled, or was to be followed up"
+      },
+      "liggande": {
+        "name": "Left waiting with others",
+        "why": "Has waited or stood still for two weeks"
       },
       "mina": {
         "name": "You are working on"
@@ -298,7 +310,7 @@
       },
       "vantar": {
         "name": "Waiting",
-        "why": "Comes back when the answer has come"
+        "why": "Comes back when the answer has come, or on the chosen day"
       },
       "andra": {
         "name": "Handled by others"
@@ -321,7 +333,26 @@
     "photosFrom_one": "1 photo from {{herd}}",
     "photosFrom_other": "{{count}} photos from {{herd}}",
     "noneFound": "Nothing that was found needs you",
-    "elsewhere": "What needs you belongs to another gene bank"
+    "elsewhere": "What needs you belongs to another gene bank",
+    "opened": "{{name}} opened the case at {{time}}",
+    "followUp": {
+      "remind": "Remind me",
+      "when": "When do you want to be reminded?",
+      "week": "In a week ({{day}})",
+      "twoWeeks": "In two weeks ({{day}})",
+      "month": "In a month ({{day}})",
+      "other": "Another day",
+      "save": "Save the day",
+      "cancel": "Cancel",
+      "how": "Until then the case is under Waiting, unless something new comes. On that day it is under Needs following up, and you get a notice.",
+      "on": "You will be reminded on {{day}}.",
+      "today": "The case was to be followed up today.",
+      "passed": "The case was to be followed up on {{day}}.",
+      "change": "Choose another day",
+      "remove": "Remove the reminder",
+      "theirs": "{{name}} will follow up the case on {{day}}.",
+      "lost": "The server could not be reached. Try again."
+    }
   },
   "queueDetail": {
     "back": "Back to list",
@@ -395,7 +426,9 @@
       "partly": "The mail to one of them did not arrive.",
       "rest": "About what is missing",
       "wasSent": "Sent",
-      "part": "With a part of the photo"
+      "part": "With a part of the photo",
+      "noteTo": "To {{name}}",
+      "colleagueAnswer": "{{name}} answered"
     },
     "wait": {
       "since": "since {{since}}",
@@ -457,6 +490,22 @@
       "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
       "showPhoto": "Show the photo",
       "backToForm": "Back to the question"
+    },
+    "move": {
+      "label": "Maybe an answer in another case",
+      "maybe": "This may be an answer in",
+      "case": "case {{id}}",
+      "from": "The answer came from",
+      "unknown": "Unknown address",
+      "button": "Move the answer to case {{id}}",
+      "what": "The text and the photos go along, and this case closes. You can undo the move in the other case.",
+      "undo": "Undo the move",
+      "unsure": "The connection was lost. Reload the page and see whether the answer was moved.",
+      "moved": "The answer has been moved to",
+      "askedAddress": "The question went to",
+      "question": "The question was",
+      "movedFrom": "Moved from",
+      "undoThere": "You can undo the move there."
     }
   },
   "common": {
@@ -474,6 +523,8 @@
   "sidebar": {
     "minaInskick": "My submissions",
     "inkorg": "Inbox",
+    "needsYou_one": "1 case needs you",
+    "needsYou_other": "{{count}} cases need you",
     "arsrapport": "Annual report",
     "minBesattning": "My Herd",
     "genetik": "Genetics",
@@ -1161,7 +1212,18 @@
     "assignCount_other": "Assign {{count}} cases",
     "assignedCount_one": "{{count}} case assigned to {{name}}.",
     "assignedCount_other": "{{count}} cases assigned to {{name}}.",
-    "assignedItem": "Case {{id}} assigned to {{name}}."
+    "assignedItem": "Case {{id}} assigned to {{name}}.",
+    "notAssigned": "Case {{id}} was not assigned. {{detail}}",
+    "awayTitle": "Is someone away?",
+    "awayWhy": "Choose the person to see the cases they have. You can give them to someone else.",
+    "awayLoading": "Fetching the cases…",
+    "awayHas_one": "{{name}} has {{count}} open case",
+    "awayHas_other": "{{name}} has {{count}} open cases",
+    "awayNone": "{{name}} has no open cases",
+    "awayOthers_one": "{{count}} of them belongs to a genebank where you cannot assign cases.",
+    "awayOthers_other": "{{count}} of them belong to a genebank where you cannot assign cases.",
+    "giveAll": "Give all to",
+    "giveTo": "Give to"
   },
   "addRabbit": {
     "title": "Register rabbit",
@@ -1595,7 +1657,29 @@
       "innehavaren": "About the holder of {{herd}}"
     },
     "save": "Save the note",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "ask": "Ask a colleague to take a look",
+    "asks": "Your colleague sees the case under New to you until the question is answered. The case stays with you.",
+    "wants": "{{name}} wants you to take a look",
+    "stays": "The case stays with {{name}}.",
+    "answer": "Answer {{name}}",
+    "answerTo": "Answer to {{name}}",
+    "saveAnswer": "Save the answer",
+    "waiting": "You have asked {{who}} to take a look. No answer yet.",
+    "othersWaiting": "{{name}} has asked {{who}} to take a look. No answer yet.",
+    "who": "Who should take a look?",
+    "choose": "Choose a person",
+    "question": "What do you want to ask?",
+    "questionAbout": "Who is the question about?",
+    "askName": "Ask {{name}}",
+    "haveLooked": "I have looked",
+    "looked": "I have looked at the case.",
+    "answerPrivate": "The answer is never mailed and does not show under My uploads.",
+    "theyAnswered": "{{name}} answered",
+    "youAnswered": "You have answered {{name}}",
+    "over": "The question no longer applies, so the answer is not saved. If you still want to save the text, choose who it is about.",
+    "ended": "The question no longer applies.",
+    "lost": "The server could not be reached. Check whether the text is already among the messages before you try again."
   },
   "photos": {
     "title": "Photos",

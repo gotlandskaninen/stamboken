@@ -134,6 +134,30 @@
   gap: 8px;
   align-items: center;
 }
+.rowAssign {
+  padding: 0 12px 12px;
+}
+.giveAll {
+  display: grid;
+  gap: 8px;
+}
+.giveAll + .listFilter {
+  margin: 12px 0 28px;
+}
+.giveAll > *,
+.away > * {
+  margin: 0;
+}
+.away {
+  scroll-margin-top: var(--sticky-top);
+  display: grid;
+  gap: 6px;
+  max-width: 320px;
+}
+.giveAll h2,
+.away h2 {
+  font-size: 17px;
+}
 .rowActions select {
   width: auto;
   min-width: 140px;
@@ -151,10 +175,12 @@
 @media (min-width: 960px) {
   .work {
     grid-template-columns: minmax(20rem, 1fr) minmax(0, 2.4fr);
+    /* what the left column is taller than the cards beside it goes under them, not between them */
+    grid-template-rows: auto auto 1fr;
     gap: var(--sb-s-5);
   }
   .work > aside {
-    grid-area: 1 / 1 / span 2;
+    grid-area: 1 / 1 / span 3;
   }
   .mailThread {
     grid-column: 2 / -1;
@@ -377,6 +403,30 @@
 }
 .messageActions form {
   flex: 1 1 100%;
+}
+/* #412: who wrote beside whom the other case waits for, before the button that moves the answer */
+.moveAnswer {
+  flex: 1 1 100%;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--sb-line);
+}
+.moveAnswer > * {
+  margin: 0 0 8px;
+}
+.moveAnswer > :last-child {
+  margin-bottom: 0;
+}
+.moveAnswer dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+}
+.moveAnswer dt {
+  color: var(--sb-ink-2);
+}
+.moveAnswer dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .ask textarea {
   width: 100%;
@@ -1247,7 +1297,11 @@
   color: color-mix(in srgb, var(--sb-info) 75%, var(--sb-ink));
   background: var(--sb-info-soft);
 }
-:is(.groupCount, .rowIcon):is([data-group="folj"], [data-group="vantar"]) {
+:is(.groupCount, .rowIcon):is(
+  [data-group="folj"],
+  [data-group="liggande"],
+  [data-group="vantar"]
+) {
   color: color-mix(in srgb, var(--sb-warning) 50%, var(--sb-ink));
   background: var(--sb-warning-soft);
 }
@@ -1537,6 +1591,23 @@
 .caseActions > :last-child {
   margin-left: auto;
 }
+/* the undo's live region takes no gap between the buttons while it is empty */
+.caseActions > [role="status"]:empty {
+  position: absolute;
+}
+
+/* the chosen day, and the days to choose from: below the buttons, on a phone before the steps to other cases */
+.followUp {
+  flex-basis: 100%;
+}
+@media (width >= 1100px) {
+  .followUp {
+    order: 1;
+  }
+}
+.followUp p {
+  margin: 0;
+}
 
 .caseSteps {
   display: flex;
@@ -1600,8 +1671,18 @@
   font-family: var(--sb-mono);
 }
 /* #697: its own class, so the step button keeps the button's colour and stands apart from the actions below */
+.opened {
+  margin-bottom: 16px;
+  color: var(--sb-ink-2);
+}
 .caseTask {
   margin: 20px 0 var(--sb-s-4);
+}
+.caseTask .said {
+  white-space: pre-wrap;
+}
+.caseTask .muted {
+  margin-bottom: var(--sb-s-3);
 }
 .listFilter {
   grid-column: 1 / -1;
@@ -1622,6 +1703,7 @@
 .caseSkipped form {
   margin-top: var(--sb-s-2);
 }
+.caseTask .ask,
 .caseSkipped .ask {
   border: 0;
   padding: 0;

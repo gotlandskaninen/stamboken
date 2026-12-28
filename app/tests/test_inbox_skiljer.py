@@ -4,6 +4,7 @@ for (`compared` + `registry_kept`); a differing row not kept is a 409, from …/
 """
 
 from datetime import date
+from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
@@ -51,6 +52,28 @@ class TestSave(ReconcileTest):
         resp = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=["farfar"])
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.sparad()["paper_wrong"], {"farfar": WRONG["farfar"]})
+
+    def test_a_paper_said_to_be_wrong_is_never_marked_as_checked(self):
+        rects = [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}]
+        for wrong, status in ((["farfar"], 409), ([], 200)):  # saved again without it, the latest save counts
+            with self.subTest(wrong=wrong):
+                fresh = db.InboxDocument.update(individual=None, done_at=None, herd_tracking_id=None)
+                fresh.where(db.InboxDocument.id == self.document.id).execute()
+                saved = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=wrong)
+                self.assertEqual(saved.status_code, 200, saved.get_json())
+                self.assertIs(saved.get_json()["document"]["paper_wrong"], bool(wrong))
+                # the sale is registered before the masking, and says nothing of the paper
+                document = db.InboxDocument.get_by_id(self.document.id)
+                row = db.HerdTracking.select().order_by(db.HerdTracking.id.desc()).first()
+                inbox.transferred(inbox.lock_item(self.queue_item.id), document, self.manager, document.individual, row)
+                path = f"/{self.queue_item.id}/dokument/{self.document.id}/maskning"
+                with mock.patch.object(inbox, "make_copy"):  # the photo has no file here
+                    resp = self.post(path, rotation=0, mask_rects=rects, matches_registry=True)
+                self.assertEqual(resp.status_code, status, resp.get_json())
+                self.assertEqual(db.InboxDocument.get_by_id(self.document.id).verified_at is None, bool(wrong))
+                if wrong:  # without the tick the masking goes on
+                    with mock.patch.object(inbox, "make_copy"):
+                        self.assertEqual(self.post(path, rotation=0, mask_rects=rects).status_code, 200)
 
     def test_a_kept_row_alone_says_nothing_of_the_paper(self):
         self.assertEqual(self.save(compared=WRONG, registry_kept=KEPT).status_code, 200)

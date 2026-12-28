@@ -32,6 +32,7 @@ it("compares the paper's own words for a colour, not the sentence about them (#7
         paper: "Kolsvart",
       }) as never,
       colour({ source: "osäker", read: "Kolsvart" }) as never,
+      { farg_pa_intyget: "Kolsvart" },
     )?.same,
   ).toBe(true);
 });

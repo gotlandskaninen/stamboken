@@ -10,7 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { noteKey, recallDraft } from "@/components/marknad/draft";
+import {
+  answerDrafts,
+  askKey,
+  noteKey,
+  recallDraft,
+} from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutlineOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
@@ -25,6 +30,7 @@ import {
   kindLabel,
   queueHref,
   namesSender,
+  plannedDay,
   queueSince,
   queueStatus,
   queueSubject,
@@ -32,10 +38,15 @@ import {
   queueWait,
   uploadTitle,
   type InboxItem,
+  type Person,
   type QueueGroup,
   type QueueList,
+  mayAsk,
 } from "./lib";
-import { formatTime } from "@/lib/inkorg";
+import { formatDay, formatTime } from "@/lib/inkorg";
+import { AssignItem } from "./QueueControls";
+import { QueueUndoStatus } from "./QueueUndo";
+import { JustOpened } from "./JustOpened";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
@@ -114,8 +125,8 @@ function TodoRow({
   now: number;
   first: boolean;
 }) {
-  const { t } = useTranslation();
-  const todo = queueTodo(item, userId, now, t);
+  const { t, i18n } = useTranslation();
+  const todo = queueTodo(item, userId, now, t, i18n.language);
   const { late } = queueSince(item, now, t);
   // the sentence says it of a case to follow up, and the line under it of one with news
   const flags = rowFlags(item, late).filter(
@@ -161,6 +172,7 @@ function TodoRow({
             })}
           </div>
         )}
+        <JustOpened item={item} className={styles.rowMeta} />
         <Flags flags={flags} />
       </div>
       <span className={styles.rowGo} data-first={first}>
@@ -181,8 +193,9 @@ function QueueRow({
   userId: number;
   now: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const since = queueSince(item, now, t);
+  const planned = item.assigned_to?.id === userId && plannedDay(item, now);
   // a waiting case's label says for whom it waits, not who has it
   const handler =
     item.group === "andra" && item.state !== "tagen" && item.assigned_to?.name;
@@ -228,6 +241,12 @@ function QueueRow({
             </span>
           )}
         </div>
+        <JustOpened item={item} className={styles.rowMeta} />
+        {planned && (
+          <div className={styles.rowMeta}>
+            {t("queue.followUp.on", { day: formatDay(planned, i18n.language) })}
+          </div>
+        )}
       </div>
       <div className={styles.rowSide}>
         {/* the heading "Nya att ta" says it */}
@@ -261,6 +280,8 @@ export function QueueBrowser({
   now,
   alarms,
   assignment,
+  people,
+  away,
   children,
 }: {
   data: QueueList;
@@ -272,6 +293,10 @@ export function QueueBrowser({
   now: number;
   alarms: ReactNode;
   assignment: ReactNode;
+  /** Whom the reader may give a case to; empty for one who may not. */
+  people: Person[];
+  /** Above one person's cases ("Är någon borta?"). */
+  away: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -283,8 +308,11 @@ export function QueueBrowser({
   // the case may have moved or been closed since: "Nästa ärende" goes on from where it stood
   const openGroup =
     stood ?? data.items.find((item) => item.id === selected)?.group ?? null;
-  const searched = Boolean(params.get("herd") || params.get("bought"));
+  const searched = ["herd", "bought", "ansvarig"].some((key) =>
+    params.get(key),
+  );
   const herd = params.get("herd") || "";
+  const ofOne = Boolean(params.get("ansvarig")); // "Är någon borta?": what one person has
   const [searchText, setSearchText] = useState(herd);
   const offset = Number(params.get("offset")) || 0;
   const input = useRef<HTMLInputElement>(null);
@@ -297,13 +325,19 @@ export function QueueBrowser({
     setUnsaved(
       new Set(
         data.items
-          .map((item) => item.id)
           .filter(
-            (id) => id !== selected && recallDraft(noteKey(user.id, mode, id)),
-          ),
+            (item) =>
+              item.id !== selected &&
+              (recallDraft(noteKey(user.id, mode, item.id)) ??
+                (answerDrafts(user.id, mode, item.id).length > 0 || null) ??
+                // a mail only while its form is there to go back to
+                (mayAsk(item, user) &&
+                  recallDraft(askKey(user.id, mode, item.id)))),
+          )
+          .map((item) => item.id),
       ),
     );
-  }, [data.items, selected, user.id, mode]);
+  }, [data.items, selected, user, mode]);
   const list = useRef<HTMLElement>(null);
   // where the page stood when the case was opened from the list; null: it was not
   const scrolled = useRef<number | null>(null);
@@ -390,7 +424,7 @@ export function QueueBrowser({
     }
   }
 
-  const row = (item: InboxItem, content: ReactNode) => (
+  const row = (item: InboxItem, content: ReactNode, below?: ReactNode) => (
     <li key={item.id}>
       <Link
         href={queueHref(query, { arende: item.id, grupp: item.group ?? null })}
@@ -402,6 +436,7 @@ export function QueueBrowser({
       >
         {content}
       </Link>
+      {below}
     </li>
   );
   const plainRow = (item: InboxItem) =>
@@ -476,13 +511,27 @@ export function QueueBrowser({
                       unsaved={unsaved.has(item.id)}
                       userId={user.id}
                       now={now}
-                      // one green button on the page: the first thing to do, or the open case's own
+                      // one green button on the page: the first thing to do, the open case's own, or "Ge alla till"
                       first={
+                        !ofOne &&
                         selected === null &&
                         index === 0 &&
                         groups?.[0].group === group
                       }
                     />,
+                    group === "liggande" &&
+                      selected === null &&
+                      people.length > 0 && (
+                        <div className={styles.rowAssign}>
+                          <AssignItem
+                            item={item}
+                            people={people.filter(
+                              (person) => person.id !== item.assigned_to?.id,
+                            )}
+                            location="list"
+                          />
+                        </div>
+                      ),
                   ),
                 )
               : rows.map(plainRow)}
@@ -493,10 +542,13 @@ export function QueueBrowser({
     );
   }
 
-  const some = (names: QueueGroup[], inside: boolean) =>
-    (groups ?? []).filter((g) => names.includes(g.group) === inside);
-  const yourGroups = some(YOUR_GROUPS, true);
-  const otherGroups = some(YOUR_GROUPS, false);
+  // what someone who is away has stands together, also what has not waited long
+  const some = (inside: boolean) =>
+    (groups ?? []).filter(
+      (g) => (ofOne || YOUR_GROUPS.includes(g.group)) === inside,
+    );
+  const yourGroups = some(true);
+  const otherGroups = some(false);
   const needsYou = data.needs_you ?? 0;
   const firstName = user.name?.trim().split(/\s+/)[0];
   const reading = data.interpretation;
@@ -511,6 +563,7 @@ export function QueueBrowser({
           herd: null,
           bought: null,
           exact: null,
+          ansvarig: null,
         })}
         className="sb-btn sb-btn-secondary"
         prefetch={false}
@@ -541,7 +594,8 @@ export function QueueBrowser({
               {t("queue.toOpen")}
             </Link>
           ))}
-        {data.scope && (
+        {/* what one person has is read from every genebank (#743) */}
+        {data.scope && !ofOne && (
           <Link
             href={filterHref({
               scope: data.scope === "mina" ? "alla" : "mina",
@@ -662,6 +716,11 @@ export function QueueBrowser({
                   {t(`queue.groups.${group}.name`)} ({count})
                 </Link>
               ))}
+            {people.length > 0 && (
+              <a className="sb-link" href="#borta">
+                {t("queueAssignment.awayTitle")}
+              </a>
+            )}
           </nav>
         )}
       </header>
@@ -693,26 +752,44 @@ export function QueueBrowser({
                 </Link>
               </p>
             )}
+            <QueueUndoStatus location="list" />
+            {ofOne && (
+              <>
+                {away}
+                <p className={styles.listFilter}>
+                  <Link
+                    href={filterHref({ ansvarig: null })}
+                    prefetch={false}
+                    scroll={false}
+                    className="sb-link"
+                  >
+                    {t("queue.leaveAway")}
+                  </Link>
+                </p>
+              </>
+            )}
             {groups ? (
               <>
                 {yourGroups.map(section)}
                 {searched && !groups.length && nothingHere}
-                {!yourGroups.length && !(searched && !groups.length) && (
-                  <div className={`sb-card ${styles.emptyList}`}>
-                    <h2>
-                      {t(
-                        searched
-                          ? "queue.noneFound"
-                          : needsYou
-                            ? "queue.elsewhere"
-                            : "queue.allDone",
+                {!yourGroups.length &&
+                  !ofOne &&
+                  !(searched && !groups.length) && (
+                    <div className={`sb-card ${styles.emptyList}`}>
+                      <h2>
+                        {t(
+                          searched
+                            ? "queue.noneFound"
+                            : needsYou
+                              ? "queue.elsewhere"
+                              : "queue.allDone",
+                        )}
+                      </h2>
+                      {!searched && groups.some((g) => g.group === "nya") && (
+                        <p>{t("queue.spareTime")}</p>
                       )}
-                    </h2>
-                    {!searched && groups.some((g) => g.group === "nya") && (
-                      <p>{t("queue.spareTime")}</p>
-                    )}
-                  </div>
-                )}
+                    </div>
+                  )}
               </>
             ) : (
               <>

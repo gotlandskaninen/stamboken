@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import {
   RegistrationCorrectionForm,
@@ -51,6 +52,7 @@ import {
   type RowKey,
   type SaveMode,
   trialLines,
+  transcriptionGaps,
   type TrialSave,
 } from "../lib";
 import {
@@ -91,16 +93,9 @@ const asMatched = (payload: Record<string, unknown>) =>
  * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
  * is wrong and what is right is shown as she wrote it, also when she transcribed nothing.
  */
-// Rows a fill leaves empty when the register cannot confirm them: what the sender wrote there is shown instead
-const UNFILLED = [
-  ["paper_number", "Individnummer"],
-  ["father", "Far"],
-  ["mother", "Mor"],
-  ["color", "Färg"],
-] as const;
-
 function TranscriptionNote({
   proposal,
+  raw,
   note,
   reading,
   onFill,
@@ -109,17 +104,16 @@ function TranscriptionNote({
 }: {
   answered: [string, string][];
   proposal: Proposal | null;
+  /** What she wrote, without what the register added to the proposal. */
+  raw: InboxDocument["transcription"];
   note: string | null;
   reading: Proposal | null;
   onFill: () => void;
   /** #756: she wrote grandparents, which the comparison below does not cover. */
   grandparents: boolean;
 }) {
-  const compared = proposal && compareTranscription(proposal, reading);
-  const unfilled = UNFILLED.filter(([key]) => {
-    const field = proposal?.fields[key];
-    return field && field.value == null && field.read;
-  });
+  const compared = proposal && compareTranscription(proposal, reading, raw);
+  const gaps = proposal && transcriptionGaps(proposal, raw);
   const fill = (
     <button
       type="button"
@@ -146,16 +140,35 @@ function TranscriptionNote({
         </blockquote>
       )}
       {proposal && note && <p>{fill}</p>}
-      {unfilled.length > 0 && (
+      {gaps && gaps.reasons.length > 0 && (
+        <>
+          <p>Det här behöver du kontrollera:</p>
+          <ul aria-label="Det här behöver du kontrollera">
+            {gaps.reasons.map(({ text, rabbit }, i) => (
+              <li key={`${i}-${text}`}>
+                {text}
+                {rabbit && (
+                  <>
+                    {" "}
+                    {/* A new tab: the typed form lives only in this page's state. */}
+                    <Link
+                      href={`/stamboken/individ/${encodeURIComponent(rabbit)}`}
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      Öppna {rabbit} i ny flik
+                    </Link>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {gaps && gaps.unfilled.length > 0 && (
         <p>
-          Fylls inte i eftersom registret inte bekräftar det, men avsändaren
-          skrev:{" "}
-          {unfilled
-            .map(
-              ([key, label]) => `${label} ${proposal?.fields[key]?.read ?? ""}`,
-            )
-            .join(", ")}
-          .
+          Fylls inte i: {gaps.unfilled.join(", ")}. Jämför med fotot och skriv
+          in själv.
         </p>
       )}
       {answered.length > 0 && (
@@ -729,6 +742,7 @@ function NewCertificateForm({
       {(doc.transcription_proposal || senderNote) && !buying && (
         <TranscriptionNote
           proposal={doc.transcription_proposal ?? null}
+          raw={doc.transcription}
           note={senderNote}
           reading={latest}
           answered={answeredRows((doc.transcription ?? {}) as Reading)}

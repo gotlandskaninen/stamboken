@@ -141,6 +141,22 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
     ).toBeVisible();
     await expect(page.getByText(/Stämmer det inte: läs intyget/)).toBeVisible();
     await far.fill(""); // made up: the handler's part below fills in the form from what was written
+    // on a desk the sex, date and colour stand in one row, whatever text a field has under it
+    const phone = page.viewportSize()!;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const tops = await Promise.all(
+      [
+        page.getByLabel("Kön", { exact: true }),
+        born.locator(
+          "xpath=ancestor-or-self::*[contains(@class,'InputBase-root')]",
+        ),
+        page
+          .getByRole("combobox", { name: "Färg", exact: true })
+          .locator("xpath=ancestor::*[contains(@class,'InputBase-root')]"),
+      ].map(async (field) => Math.round((await field.boundingBox())!.y)),
+    );
+    expect(Math.max(...tops) - Math.min(...tops), `${tops}`).toBeLessThan(2);
+    await page.setViewportSize(phone);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(390);
