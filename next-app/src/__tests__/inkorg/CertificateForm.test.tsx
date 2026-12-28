@@ -3552,7 +3552,9 @@ it.each([
     expect(toCheck()).toEqual([
       "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald.",
     ]);
-    expect(notFilled()).toContain(`Färg ${read}.`);
+    expect(notFilled()).toContain(
+      "farg" in chosen ? `Färg ${read}.` : `Färg (${read}).`,
+    );
   },
 );
 
@@ -3569,6 +3571,24 @@ it("says once that the date cannot be read (#786)", () => {
     ),
   );
   expect(toCheck()).toEqual([unread]);
+});
+
+it("does not call Okänt unreadable, or repeat her own number as Stamboken's (#786)", () => {
+  transcribed(
+    written({
+      sex: { value: null, source: "osäker", read: "Okänt" },
+      paper_number: {
+        value: null,
+        source: "avviker",
+        read: "G9001 2511",
+        registry: "G9001-2511",
+      },
+    }),
+    { ...WROTE, kon: "Okänt" },
+  );
+  expect(toCheck()).toEqual(["Avsändaren har valt Okänt som kön."]);
+  expect(notFilled()).toContain("Individnummer G9001 2511, Kön Okänt.");
+  expect(notFilled()).not.toContain("Stamboken har G9001");
 });
 
 it("tells two equal counts in the litter apart (#790)", () => {

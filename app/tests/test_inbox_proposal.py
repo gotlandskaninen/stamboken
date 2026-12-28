@@ -443,8 +443,8 @@ class TestTranscriptionReasons(ProposalTest):
         for changes, why in (
             ({"fodelsedatum": "20 maj -25"}, "födelsedatumet går inte att läsa."),
             ({"fodelsedatum": ""}, "födelsedatumet är inte skrivet."),
-            ({"mor": {}}, "mor är inte skriven."),
-            ({"mor": {}, "far": {}}, "mor och far är inte skrivna."),
+            ({"mor": ancestor(name="Stina")}, "mors individnummer är inte skrivet."),
+            ({"mor": {}, "far": {}}, "mors och fars individnummer är inte skrivna."),
         ):
             with self.subTest(changes):
                 self.assertIn(start + why, self.texts(self.propose(reading(**changes))))
