@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import { Autocomplete, TextField } from "@mui/material";
+import { colorsFor } from "@/components/herd/ColorPicker";
+import type { ColorOption } from "../../min-besattning/actions";
 import type { GenebankHerd } from "@/utils/saleRules";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
@@ -85,6 +87,7 @@ export function UploadForm({
   onPending,
   intro,
   initialHerd,
+  colors = null,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
@@ -94,6 +97,8 @@ export function UploadForm({
   intro?: boolean;
   // The herd chosen on the page the member came from (?herd=), if it is one of `herds`.
   initialHerd?: string;
+  /** Every genebank's colours, for the transcription (#786) */
+  colors?: Record<string, ColorOption[]> | null;
 }) {
   const router = useRouter();
   const mode = useMode();
@@ -273,6 +278,10 @@ export function UploadForm({
     }
   };
 
+  // No herd chosen yet means no genebank: the colour is a free text then.
+  const herdCode = herd.trim().split(/\s/)[0].toUpperCase();
+  const herdColors = herdCode ? colorsFor(colors, undefined, herdCode) : [];
+
   return (
     <section className="sb-card">
       <div className={styles.cardBody}>
@@ -422,6 +431,7 @@ export function UploadForm({
                     label={label}
                     pdf={f.type === "application/pdf"}
                     value={reads.get(f)}
+                    colors={herdColors}
                     disabled={pending}
                     onChange={(next) =>
                       setReads((m) => new Map(m).set(f, next))

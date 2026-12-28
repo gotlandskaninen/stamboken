@@ -6,6 +6,7 @@ isort:skip_file
 import io
 import json
 import os
+from types import SimpleNamespace
 from unittest import mock
 
 import utils.database as db  # noqa: E402
@@ -354,6 +355,38 @@ class TestTranscription(InboxTest):
         self.assertEqual(
             [fields[key]["value"] for key in ("eye_color", "claw_color", "belly_color")], ["Brun", "Mörk", "Vit"]
         )
+
+    def test_the_papers_own_colour_leaves_the_colour_unchosen_and_shows_both(self):
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"farg": "Viltgrå", "farg_pa_intyget": "Blågrå"}}))
+        document = db.InboxDocument.get()
+        self.assertEqual(document.transcription, {"farg": "Viltgrå", "farg_pa_intyget": "Blågrå"})
+        self.assertEqual(
+            document.transcription_proposal["fields"]["color"],
+            {"value": None, "source": "osäker", "read": "Viltgrå (på intyget står: Blågrå)"},
+        )
+
+    def test_the_papers_colour_alone_or_like_the_lists(self):
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        alone = transcription.propose({"farg_pa_intyget": "Blågrå"}, item)["fields"]["color"]
+        self.assertEqual((alone["value"], alone["read"]), (None, "på intyget står: Blågrå"))
+        db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
+        same = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": "viltgrå"}, item)["fields"]["color"]
+        self.assertEqual(same["value"], "Viltgrå")
+
+    def test_an_old_tabs_free_text_is_read_as_before(self):
+        old = {"kon": "hona.", "fodelsedatum": "26/9-26", "farg": "blå grå"}
+        self.assertEqual(transcription.clean(old), old)
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        fields = transcription.propose(old, item)["fields"]
+        self.assertEqual(fields["sex"]["value"], "female")
+        self.assertEqual(fields["birth_date"]["value"], "2026-09-26")
+        self.assertEqual(fields["color"]["read"], "blå grå")
+
+    def test_an_unknown_sex_is_left_for_the_handler(self):
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        sex = transcription.propose({"kon": "Okänt"}, item)["fields"]["sex"]
+        self.assertEqual((sex["value"], sex["read"]), (None, "Okänt"))
 
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
         note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."

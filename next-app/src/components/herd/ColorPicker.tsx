@@ -36,6 +36,9 @@ interface ColorPickerProps {
   /** Gets a function that closes the colour guide or card while one is open, null when none is: Back steps back
    *  to the form (useBackStep). */
   onDialogOpen?: (close: (() => void) | null) => void;
+  /** false: the list alone, without the colour card and the colour guide */
+  atlas?: boolean;
+  disabled?: boolean;
 }
 
 /** Pick the genebank's list out of the /colors record: by name, else by herd prefix. */
@@ -74,6 +77,8 @@ export function ColorPicker({
   typed,
   onTyped,
   onDialogOpen,
+  atlas: withAtlas = true,
+  disabled,
 }: ColorPickerProps) {
   const [showColor, setShowColor] = useState(false);
   const [guide, setGuide] = useState(false);
@@ -96,8 +101,11 @@ export function ColorPicker({
   // The key covers the gotlandskanin numbers only (matched as colorsFor matches the list), and the guide is offered
   // only when the atlas package has a usable key.
   const gotland = genebank.includes("Gotland");
-  const atlas = useFargatlas(gotland && (loading || options.length > 0));
-  const medGuide = gotland && !loading && !kontrollera(atlas?.atlas.nyckel);
+  const atlas = useFargatlas(
+    withAtlas && gotland && (loading || options.length > 0),
+  );
+  const medGuide =
+    withAtlas && gotland && !loading && !kontrollera(atlas?.atlas.nyckel);
   // Free text when no official list could be loaded; the backend validates either way.
   if (options.length === 0 && !loading) {
     return (
@@ -108,6 +116,7 @@ export function ColorPicker({
         size="small"
         fullWidth
         required={required}
+        disabled={disabled}
       />
     );
   }
@@ -130,6 +139,7 @@ export function ColorPicker({
       <Autocomplete
         options={shown}
         value={selected as ColorOption}
+        disabled={disabled}
         disableClearable={!clearable}
         clearText="Ta bort färgen"
         {...(onTyped && {
@@ -180,7 +190,7 @@ export function ColorPicker({
         {paminnelser.map((p) => `Kom ihåg: ${p}`).join(" ")}
       </Typography>
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mt: 1 }}>
-        {selected?.id != null && (
+        {withAtlas && selected?.id != null && (
           <Button
             size="small"
             variant="outlined"
@@ -201,7 +211,7 @@ export function ColorPicker({
           </Button>
         )}
       </Box>
-      {selected?.id != null && (
+      {withAtlas && selected?.id != null && (
         <FargKortDialog
           id={selected.id}
           open={showColor}

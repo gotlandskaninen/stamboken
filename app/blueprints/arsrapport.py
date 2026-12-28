@@ -976,7 +976,13 @@ def add_rabbit(herd, year):
 def rabbit_form(herd, year):
     herd, _, access = _report_target(herd, year)
     actor = "-".join(map(str, actor_key(_actor(access))))
-    return jsonify({"farger": arsrapport.genebank_colors(herd), "aktor": actor})
+    return jsonify(
+        {
+            "farger": arsrapport.genebank_colors(herd),
+            "fargval": arsrapport.genebank_color_options(herd),
+            "aktor": actor,
+        }
+    )
 
 
 # [Next.js] The form's parent lookup by number, for a code session too (L10): 404 only when there is no such rabbit.

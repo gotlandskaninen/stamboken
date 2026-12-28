@@ -5,6 +5,7 @@ import { fetchApi, ApiError } from "@/lib/api";
 import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
 import type { Found } from "@/components/register/RegisterFromCertificate";
 import type { ActionResult } from "../inkorg/actions";
+import type { ColorOption } from "../min-besattning/actions";
 import { reportLinkPath } from "./lib";
 
 // Registration from the report: the certificate's photo, the registration and the form's lookups. `env` is
@@ -142,11 +143,11 @@ export async function findRabbit(
 
 /** On opening: the genebank's colour names, and the actor ("code-12", "user-5") a browser draft is kept under. */
 export async function getFormSetup(herd: string, year: number, env?: Mode) {
-  return call<{ farger: string[]; aktor: string }>(
-    env,
-    path(herd, year, "/kanin-formular"),
-    { method: "GET" },
-  );
+  return call<{
+    farger: string[];
+    fargval: ColorOption[];
+    aktor: string;
+  }>(env, path(herd, year, "/kanin-formular"), { method: "GET" });
 }
 
 /** The individual number Stamboken would give a certificate of the litter, or null when it cannot tell. */

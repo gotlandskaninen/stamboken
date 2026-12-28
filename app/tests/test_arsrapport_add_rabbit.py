@@ -659,6 +659,9 @@ class TestParentLookup(AddRabbitTest):
         setup = self.client.get(path).get_json()
         self.assertIn("viltgrå", setup["farger"])
         self.assertNotIn("svart", setup["farger"])
+        choices = {choice["name"]: choice for choice in setup["fargval"]}  # the transcription's picker (#786)
+        self.assertEqual(sorted(choices), sorted(setup["farger"]))
+        self.assertEqual(sorted(choices["viltgrå"]), ["comment", "id", "name"])
         self.assertEqual(setup["aktor"], f"code-{self.code.id}")  # a draft in the browser is the link's own
         self.login("owner")
         self.assertEqual(self.client.get(path).get_json()["aktor"], f"user-{self.owner.id}")

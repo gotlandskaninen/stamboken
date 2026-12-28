@@ -3,7 +3,7 @@
 import json
 
 from utils.inbox_interpreter import ANCESTORS, SCHEMA
-from utils.inbox_proposal import build_proposal
+from utils.inbox_proposal import UNSURE, build_proposal
 from utils.log_masking import mask_cut
 
 MAX_TEXT = 60  # characters of a field, the longest the reading's own fields allow (a name)
@@ -11,7 +11,8 @@ MAX_NOTE = 500  # characters of the sender's note, the upload form's maxLength
 NOTE = "anteckning"  # what the sender says is wrong and what is right: kept with the reading, never proposed
 # The paper's free texts, which the interpreter does not read (#731), and the form's field for each
 COLOURS = {"ogonfarg": "eye_color", "klofarg": "claw_color", "bukfarg": "belly_color"}
-_OWN = (*(key for key in SCHEMA["properties"] if key not in ANCESTORS), *COLOURS)
+WORDING = "farg_pa_intyget"  # the paper's own words for the colour, when the list's does not say them (#786)
+_OWN = (*(key for key in SCHEMA["properties"] if key not in ANCESTORS), *COLOURS, WORDING)
 _PARENT_KEYS = tuple(SCHEMA["properties"]["far"]["properties"])
 
 
@@ -92,4 +93,9 @@ def propose(reading, item):
     for key, field in COLOURS.items():
         if text := fields.get(key):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}
+    # The paper says something else than the list: nothing is chosen for the handler, who sees both.
+    picked, wording = fields.get("farg"), fields.get(WORDING)
+    if wording and wording.casefold() != (picked or "").casefold():
+        read = f"{picked} (på intyget står: {wording})" if picked else f"på intyget står: {wording}"
+        proposal["fields"]["color"] = {"value": None, "source": UNSURE, "read": read}
     return proposal
