@@ -254,6 +254,14 @@ class _Registry:
         return None if how == _SEVERAL else "differs"
 
 
+def _elsewhere(text, letter):
+    """A number written with the other genebank's letter, as its herds' codes begin."""
+    written = re.match(r"\s*([A-Za-z])\s*\d", text)
+    if not written or written[1].upper() == letter:
+        return False
+    return Herd.select().where(Herd.herd.startswith(written[1].upper()) & Herd.genebank.is_null(False)).exists()
+
+
 def _untried(raw, struck, parents, birth):
     """Why a new rabbit's number is not tried against its litter: written and not confirmed is not missing."""
     missing = {True: [], False: []}  # keyed by whether the sender wrote the parent's number
@@ -299,6 +307,8 @@ def _branch(registry, raw, struck, role, fields, checks):
     rabbit, how = registry.find(parsed) if parsed else (None, "numret går inte att läsa")
     if rabbit is None:
         fields[role] = _field(UNSURE, read=text)
+        if parsed and _elsewhere(text, registry.letter):  # never looked for there, so never "finns inte"
+            how = "hör till en annan genbank"
         checks.append(_check(False, f"{label}: {text} {how}." if parsed else f"{label}: {how}."))
         return None, None
     litter = Breeding.get_or_none(Breeding.id == rabbit.breeding_id)

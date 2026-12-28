@@ -151,7 +151,8 @@ class TestGenebank(ProposalTest):
             with self.subTest(herd):
                 proposal = self.propose(reading(far=ancestor(herd, "2399")))
                 self.assertEqual(self.source(proposal, "father"), ("osäker", None))
-                self.assertIn(f"Far: {herd} 2399 finns inte i Stamboken.", self.texts(proposal, False))
+                why = "hör till en annan genbank" if herd == "M9005" else "finns inte i Stamboken"  # #786
+                self.assertIn(f"Far: {herd} 2399 {why}.", self.texts(proposal, False))
         # And a Gotland reading on a Mellerud item finds nothing at all.
         proposal = self.propose(reading(), genebank=1, herd="M9005")
         for key in ("mother", "father", "paper_number"):
@@ -453,6 +454,12 @@ class TestTranscriptionReasons(ProposalTest):
             start + "mor och far är inte bekräftade i Stamboken, och födelsedatumet går inte att läsa.",
             self.texts(proposal),
         )
+
+    def test_the_other_genebanks_number_is_not_called_missing(self):
+        proposal = self.propose(reading(mor=ancestor("M9001", "2201")))
+        self.assertIn("Mor: M9001 2201 hör till en annan genbank.", self.texts(proposal, False))
+        proposal = self.propose(reading(mor=ancestor("G9001", "2999")))
+        self.assertIn("Mor: G9001 2999 finns inte i Stamboken.", self.texts(proposal, False))
 
     def test_right_but_without_grandparents_and_the_litter_registered(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
