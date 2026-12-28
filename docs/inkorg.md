@@ -578,7 +578,8 @@ förälder Stamboken har), `finns`, `saknas`, `annan`, `annan_foralder`, `hona` 
 registret.
 
 Vid inskicket gör servern om uppslaget med samma behörighet och sparar det som inte stämde i avskriften,
-under `svar`. Det avsändaren själv skickar som `svar` tas bort.
+under `svar`. Det avsändaren själv skickar som `svar` tas bort. `svar` lämnas ut bara till den som får arbeta i postens
+genbank, som `transcription_proposal`.
 
 ### `POST /api/v2/inkorg/upload`
 

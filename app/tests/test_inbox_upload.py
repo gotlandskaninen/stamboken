@@ -623,3 +623,16 @@ class TestCertificateLookup(InboxTest):
         self.upload(transcription=json.dumps({"0": reading}))
         saved = db.InboxDocument.get().transcription
         self.assertEqual(saved["svar"], {"far": "hona"})  # the server's own answer, never the sender's claim
+
+    def test_the_answers_stay_out_for_who_does_not_work_the_genebank(self):
+        self.login("owner")
+        reading = {"mor": {"genbanksnr": "G1-2101"}}
+        item_id = self.upload(transcription=json.dumps({"0": reading})).get_json()["item"]["id"]
+
+        def shown(user):
+            self.login(user)
+            return self.client.get(f"/api/v2/inkorg/{item_id}").get_json()["documents"][0]["transcription"]
+
+        self.assertEqual(shown("man"), {**reading, "svar": {"mor": "hane"}})
+        # works in the queue, but not in Gotland's genebank: the answers say which rabbits exist
+        self.assertEqual(shown("mhjalp"), reading)
