@@ -464,9 +464,15 @@ class TestFollowUp(NoteTest):
         self.addCleanup(clock.stop)
         self.login("hjalp")
 
-    def choose(self, item, days):
-        on = None if days is None else (self.today + timedelta(days=days)).isoformat()
-        return self.client.put(f"/api/v2/inkorg/{item.id}/paminnelse", json={"on": on})
+    def shown(self, item):
+        item = self.reload(item)
+        day = item.follow_up_on
+        return {**inbox._assignment(item), "follow_up_on": day and day.isoformat()}  # pylint: disable=protected-access
+
+    def choose(self, item, days, **shown):
+        on = days if days is None or isinstance(days, str) else (self.today + timedelta(days=days)).isoformat()
+        body = {**self.shown(item), "on": on, **shown}
+        return self.client.put(f"/api/v2/inkorg/{item.id}/paminnelse", json=body)
 
     def planned(self, days, *, user=None, state="tagen", age=0):
         item = self.taken(state, state_changed_at=NOW - timedelta(days=age), assigned_at=NOW - timedelta(days=age))
@@ -495,10 +501,41 @@ class TestFollowUp(NoteTest):
         item = self.taken()
         for days in (0, -1, 91):
             self.assertEqual(self.choose(item, days).status_code, 400, days)
+        self.assertEqual(self.choose(item, 7).status_code, 200)
         for on in ("i morgon", 5, "", ["2027-11-20"]):
-            resp = self.client.put(f"/api/v2/inkorg/{item.id}/paminnelse", json={"on": on})
-            self.assertEqual(resp.status_code, 400, on)
-        self.assertIsNone(self.reload(item).follow_up_on)
+            self.assertEqual(self.choose(item, None, on=on).status_code, 400, on)
+        path, shown = f"/api/v2/inkorg/{item.id}/paminnelse", self.shown(item)
+        self.assertEqual(self.client.put(path, json=shown).status_code, 400)  # no day named is not "no reminder"
+        self.assertEqual(self.client.put(path, data="{", content_type="application/json").status_code, 400)
+        self.assertEqual(self.reload(item).follow_up_on, self.today + timedelta(days=7))
+
+    def test_an_old_page_changes_no_day(self):
+        item = self.planned(5, state="ofullstandig")
+        old = self.shown(item)
+        self.assertEqual(self.choose(item, 9).status_code, 200)
+        self.assertEqual(self.choose(item, None, **old).status_code, 409)  # another day since
+        old = self.shown(item)
+        db.InboxItem.update(state="tagen").where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.choose(item, 20, **old).status_code, 409)  # resumed since
+        self.assertEqual(self.reload(item).follow_up_on, self.today + timedelta(days=9))
+
+    def test_an_incomplete_item_is_not_planned_past_its_deletion(self):
+        item = self.taken("ofullstandig")
+        db.InboxItem.update(received_at=NOW - inbox.months(12) + timedelta(days=10)).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        refused = self.choose(item, 10)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("Ärendet tas bort den 24 november 2027.", refused.get_json()["detail"])
+        self.assertEqual(self.choose(item, 9).status_code, 200)
+
+    def test_a_new_day_takes_back_the_unread_notices_that_it_is_late(self):
+        item = self.taken()
+        db.Notice.delete().execute()
+        for kind in ("vantat_14", "star_still", "folj_upp", "svar"):
+            inbox.notify(self.manager, kind, item)
+        self.choose(item, 7)
+        self.assertEqual([n.kind for n in db.Notice.select()], ["svar"])
 
     def test_only_the_handler_chooses(self):
         item = self.taken()
@@ -519,6 +556,7 @@ class TestFollowUp(NoteTest):
     def test_the_day_goes_when_the_handler_goes_on_puts_back_or_closes(self):
         for state, path, body in (
             ("ofullstandig", "ta", {}),
+            ("ofullstandig", "lage", {"state": "tagen"}),
             ("tagen", "slapp", {}),
             ("tagen", "lage", {"state": "skrap"}),
         ):
@@ -530,10 +568,33 @@ class TestFollowUp(NoteTest):
                 self.assertEqual(self.post("/angra", undo=undo).status_code, 200)
                 self.assertEqual(self.reload(item).follow_up_on, item.follow_up_on, path)
 
+    def test_the_day_goes_when_the_wait_ends(self):
+        item = self.planned(5, state="vantar_uppfodare")
+        inbox.add_answer(item, {"text": "Ja.", "documents": []})
+        after = self.reload(item)
+        self.assertEqual((after.state, after.follow_up_on), ("tagen", None))
+
+    def test_a_managers_own_day_goes_before_a_colleagues_question_to_them(self):
+        item = self.planned(5, user=self.manager, state="vantar_uppfodare")
+        inbox.log_event(item, self.helper, "fraga", text="Färg?", to="genbanksansvarig")
+        self.assertEqual(self.group(item, self.manager), "vantar")
+        db.InboxItem.update(follow_up_on=None).execute()
+        self.assertEqual(self.group(self.reload(item), self.manager), "beslut")
+
+    def test_undoing_a_bulk_assignment_restores_the_day(self):
+        item = self.planned(5)
+        self.login("man")
+        path = f"/api/v2/inkorg/tilldela?from_user={self.helper.id}"
+        revision = self.client.get(path).get_json()["revision"]
+        given = self.post("/tilldela", from_user=self.helper.id, user_id=self.manager.id, revision=revision).get_json()
+        self.assertEqual(self.reload(item).follow_up_on, item.follow_up_on)
+        self.assertEqual(self.post("/angra", undo=given["undo"]).status_code, 200)
+        after = self.reload(item)
+        self.assertEqual((after.assigned_to_id, after.follow_up_on), (self.helper.id, item.follow_up_on))
+
     def test_a_takeover_keeps_the_day(self):
         item = self.planned(5, user=self.manager)
-        shown = inbox._assignment(item)  # pylint: disable=protected-access
-        resp = self.client.put(f"/api/v2/inkorg/{item.id}/ta-over", json=shown)
+        resp = self.client.put(f"/api/v2/inkorg/{item.id}/ta-over", json=self.shown(item))
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.reload(item).follow_up_on, item.follow_up_on)
 
@@ -544,6 +605,9 @@ class TestFollowUp(NoteTest):
         self.assertEqual(self.told(), [(self.helper.id, item.id)])
         db.Notice.update(created_at=NOW).execute()
         self.assertIdempotent(purge.remind_follow_up)
+        midnight = NOW.replace(hour=23, minute=30) - timedelta(days=1)  # 00:30 in Stockholm
+        db.Notice.update(created_at=midnight).execute()
+        self.assertEqual(purge.remind_follow_up(midnight), 0)
 
     def test_the_usual_reminders_wait_until_a_week_after_the_day(self):
         for days, told in ((5, 0), (0, 0), (-6, 0), (-7, 1)):
@@ -558,6 +622,7 @@ class TestFollowUp(NoteTest):
     def test_one_who_lost_the_role_has_no_plan(self):
         item = self.planned(5, state="ofullstandig", age=30)
         db.User.update(is_active=False).where(db.User.id == self.helper.id).execute()
-        self.assertEqual(purge.remind_follow_up(NOW), 0)
+        self.assertEqual(purge.remind_follow_up(NOW), 1)
+        self.assertIn((self.manager.id, item.id), self.told())
         self.assertIsNone(self.reload(item).follow_up_on)
         self.assertEqual(purge.remind_waiting(NOW), 1)

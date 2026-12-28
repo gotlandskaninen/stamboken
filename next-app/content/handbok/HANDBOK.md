@@ -924,11 +924,15 @@ inget att skriva räcker det med **Jag har tittat**. Den som frågade ser ärend
 står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar överst i ärendet, och du kan spara det som en anteckning.
 
 **Påminn mig.** Vill du vänta med ett ärende som är ditt klickar du **Påminn mig** och väljer **Om en vecka**, **Om två
-veckor**, **Om en månad** eller en annan dag, högst 90 dagar fram. Ärendet ligger under **Väntar** till dess, och raden
-säger vilken dag. Den dagen står det under **Behöver följas upp** och du får en notis. Kommer det något nytt före
-dess ligger ärendet under **Nytt till dig**. Kollegorna ser i ärendet vilken dag du följer upp det. Du kan välja en
-annan dag eller ta bort påminnelsen. Dagen följer med om någon annan får ärendet, och tas bort när du klickar **Arbeta
-vidare**, **Lägg tillbaka** eller **Gör ärendet klart**.
+veckor**, **Om en månad** eller en annan dag, högst 90 dagar fram. Till dess ligger ärendet under **Väntar**, och raden
+säger vilken dag. Kollegorna ser dagen i ärendet. Den dagen står det under **Behöver följas upp** och du får en notis.
+Det står kvar där tills du väljer en annan dag, klickar **Ta bort påminnelsen** eller gör något av det som står här
+nedanför.
+
+Dagen gäller ärendet som det är nu. Den tas bort när ärendet får ett nytt läge, till exempel när svaret du väntade på
+kommer, när du ställer en fråga eller klickar **Arbeta vidare**, och när ärendet läggs tillbaka, lämnas till
+genbanksansvarig eller stängs. Den följer med om någon annan får ärendet. Kommer det något nytt utan att läget ändras står ärendet under **Nytt till
+dig** tills du har läst det.
 
 **Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
 genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen
@@ -1003,7 +1007,8 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
   genbanksansvarig, frågor från en kollega, och det bara genbanksansvarig kan göra: ändra kön, godkänna
   en försäljning och registrera ett anmält köp. Har en genbanksansvarig tagit ärendet står det inte kvar hos
   de andra. En ändring av kön ligger under **Väntar** medan medlemmen har en fråga att svara på.
-- **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still, och dem du ville bli påmind om. En
+- **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still, och dem där den valda
+  dagen har kommit (**Påminn mig**). En
   genbanksansvarig ser också ärenden utan handläggare som har väntat i 7 dagar.
 - **Har blivit liggande hos andra**: för genbanksansvarig och administratör. Kollegors ärenden som har
   väntat i 14 dagar eller stått still. Har kollegan valt en dag med **Påminn mig** står ärendet här tidigast en vecka
@@ -1011,7 +1016,7 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
 - **Du arbetar med**: ärenden du har tagit och kan fortsätta med.
 - **Nya att ta**: ingen har tagit dem än. Har en kollega öppnat ett ärende den senaste timmen står det vem och hur
   dags, i raden och i ärendet. Du kan ta det ändå.
-- **Väntar**: dina ärenden som väntar på svar eller på den dag du har valt med **Påminn mig**. De kommer tillbaka då.
+- **Väntar**: dina ärenden som väntar på svar eller på den dag som är vald med **Påminn mig**. De kommer tillbaka då.
 - **Andra har hand om**: resten, så att du kan se vem som har vad.
 
 De fyra första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
@@ -1029,7 +1034,8 @@ telefon, och när ett ärende är öppet, finns länkar överst till **Du arbeta
 Färgen säger vem som ska göra något härnäst: blå när ärendet är nytt eller pågår, gul när vi väntar
 på avsändaren, uppfödaren eller en förälder, lila för genbanksansvarig, grön för klart och grå streckad
 för dubblett och skräp. Märkena "kan vara oskarp", "bevis saknas", "står still", "bilden sparades inte"
-och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över.
+och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över. "Har väntat länge" visas
+inte förrän en vecka efter en dag som är vald med **Påminn mig**.
 
 **Under grupperna** finns **Klara**, med de stängda ärendena i en egen lista (**Äldst först** eller
 **Nyast först**, 50 i taget), och **Visa alla genbanker** eller **Visa bara mina genbanker**.

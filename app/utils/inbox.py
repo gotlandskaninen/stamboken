@@ -805,14 +805,22 @@ WAITED_LONG, WAITED_TOO_LONG = timedelta(days=7), timedelta(days=14)  # as inbox
 FOLLOW_UP_DAYS = 90  # the furthest day of "Påminn mig"
 
 
+STOCKHOLM = ZoneInfo("Europe/Stockholm")
+
+
 def stockholm_day(at):
-    return at.astimezone(ZoneInfo("Europe/Stockholm")).date()
+    return at.astimezone(STOCKHOLM).date()
 
 
-def set_follow_up(item, user, day):
+# The notices that a newly chosen day makes untrue.
+LATE_NOTICES = ("star_still", "vantat_7", "vantat_14", "folj_upp")
+
+
+def set_follow_up(item, user, day, *, expected):
     """
     "Påminn mig" (#743): the handler chooses the day the item comes back to them ("YYYY-MM-DD", or None for no
-    reminder). Until then, and for a week more, it is nobody's to chase (queue_groups, inbox_purge).
+    reminder). Until then, and for a week more, it is nobody's to chase (queue_groups, inbox_purge). The day is a plan
+    for the item as it stands: a new state ends it (_set_state), and `expected` is what the page showed.
     """
     require_handler(item, user)
     if day is not None:
@@ -823,10 +831,19 @@ def set_follow_up(item, user, day):
         today = stockholm_day(now())
         if not today < day <= today + timedelta(days=FOLLOW_UP_DAYS):
             raise InboxError(400, f"Välj en dag från i morgon och högst {FOLLOW_UP_DAYS} dagar fram.")
+        if item.state == "ofullstandig":  # inbox_purge.purge_incomplete
+            gone = stockholm_day(retention_start(item) + months(INCOMPLETE_MONTHS))
+            if day >= gone:
+                raise InboxError(400, f"Ärendet tas bort den {sv_date(gone)}. Välj en dag före den.")
     if day == item.follow_up_on:
         return
+    shown_day = item.follow_up_on and item.follow_up_on.isoformat()
+    _require_shown(item, expected, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
+    if not _state_as_shown(item, expected) or expected.get("follow_up_on") != shown_day:
+        raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
     item.follow_up_on, item.stalled = day, False
     item.save(only=[InboxItem.follow_up_on, InboxItem.stalled])
+    Notice.delete().where(Notice.item == item.id, Notice.kind.in_(LATE_NOTICES), Notice.read_at.is_null()).execute()
     log_event(item, user, "paminnelse", **({"on": day.isoformat()} if day else {}))
 
 
@@ -859,14 +876,13 @@ def queue_groups(items, user, fresh=None):
         handed_over, for_manager = item.state == "hos_genbanksansvarig", item.ref_type in MANAGER_DECIDES
         if item.id in managed and item.id in asks_member:  # back with them when the member has answered
             return "vantar"
+        if mine and item.follow_up_on:  # their own plan
+            return "vantar" if item.follow_up_on > today else "folj"
         taken = handler is not None and manages(handler, item.genebank_id)
         if item.id in managed and (handed_over or asked.get(item.id) or (for_manager and not taken)):
             return "beslut"
-        if handler and item.follow_up_on:  # the handler's own plan
-            if mine:
-                return "vantar" if item.follow_up_on > today else "folj"
-            if item.follow_up_on > today - WAITED_LONG:
-                return "andra"
+        if handler and item.follow_up_on and item.follow_up_on > today - WAITED_LONG:  # a colleague's plan
+            return "andra"
         waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
         # the nightly flag outlives a new state or handler
         since = max(item.assigned_at or at, item.state_changed_at)
@@ -1008,8 +1024,7 @@ def require_handler(item, user):
 
 def _set_state(item, state):
     item.state, item.state_changed_at = state, now()
-    if state not in HELD_STATES:
-        item.follow_up_on = None  # its handler's
+    item.follow_up_on = None  # the plan was for the item as it stood
     item.closed_at = item.state_changed_at if state in CLOSED_STATES else None
     if item.closed_at is not None:  # a closed item saves no sale: the seller and buyer read off its photos go
         for document in item.documents:
@@ -1126,7 +1141,6 @@ def take(item, user, *, over, expected=None, paper_entry=False):
         item.assigned_to, item.assigned_at = user, now()
     if previous in (None, user.id):
         _set_state(item, "tagen")
-        item.follow_up_on = None  # they are at it now
     item.save()
     if previous not in (None, user.id):
         return log_event(item, user, "overtagen", from_user=previous), notify(previous, "overtagen", item)
@@ -1212,6 +1226,7 @@ def _assignable(where):
             InboxItem.state_changed_at,
             InboxItem.assigned_to,
             InboxItem.assigned_at,
+            InboxItem.follow_up_on,  # for the undo receipt
             InboxItem.genebank,
         )
         .where(

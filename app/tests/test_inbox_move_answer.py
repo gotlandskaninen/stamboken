@@ -113,6 +113,22 @@ class TestMoveAnswer(GmailTest):
         self.assertFalse(self.target.events.where(db.InboxEvent.kind == "svar").exists())
         self.assertEqual(self.move(back).status_code, 200)  # and may be moved again
 
+    def test_an_undone_move_restores_the_days_the_handlers_had_chosen(self):
+        self.asked()
+        item = self.reply()
+        days = [inbox.stockholm_day(inbox.now()) + timedelta(days=n) for n in (3, 5)]
+        db.InboxItem.update(state="tagen", assigned_to=self.helper, assigned_at=inbox.now()).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        for each, day in zip((item, self.target), days, strict=True):
+            db.InboxItem.update(follow_up_on=day).where(db.InboxItem.id == each.id).execute()
+        self.assertEqual(self.move(item).status_code, 200)
+        self.assertEqual([self.reload(i).follow_up_on for i in (item, self.target)], [None, None])
+        inbox.log_event(self.target, self.manager, "paminnelse")  # does not keep the wait from coming back
+        self.assertEqual(self.undo(self.moved()).status_code, 200)
+        self.assertEqual([self.reload(i).follow_up_on for i in (item, self.target)], days)
+        self.assertEqual(self.state(self.target), "vantar_uppfodare")
+
     def test_an_undone_move_leaves_a_state_changed_since(self):
         self.asked()
         self.move(self.reply())

@@ -770,6 +770,7 @@ describe("Inkorg", () => {
         state: "ofullstandig",
         assigned_to: { id: 3, name: "Konto 3" },
       };
+      const hers = { ...mine, assigned_to: { id: 90, name: "Stina Test" } };
       const old = { state_changed_at: "2026-01-02T08:00:00+00:00" };
       fetchApi.mockResolvedValue(
         grouped([
@@ -777,6 +778,8 @@ describe("Inkorg", () => {
           item(52, "folj", { ...mine, ...old, follow_up_on: day(0) }),
           item(53, "folj", { ...mine, ...old, follow_up_on: day(-2) }),
           item(54, "folj", { ...mine, ...old }),
+          item(55, "andra", { ...hers, ...old, follow_up_on: day(-6) }),
+          item(56, "andra", { ...hers, ...old, follow_up_on: day(-7) }),
         ]),
       );
       await show();
@@ -787,6 +790,8 @@ describe("Inkorg", () => {
         /Ärendet skulle följas upp den \d+ \p{L}+/u,
       );
       expect(link(54)).not.toHaveTextContent("skulle följas upp");
+      expect(link(55)).not.toHaveTextContent("har väntat länge"); // the week after the day
+      expect(link(56)).toHaveTextContent("har väntat länge");
     });
 
     it("gives a case that is stuck with a colleague to someone else, from its row", async () => {

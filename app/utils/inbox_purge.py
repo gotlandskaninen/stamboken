@@ -11,7 +11,7 @@ and the inbox_operation trace stay. Every rule takes `now` and is idempotent.
 
 import logging
 import os
-from datetime import datetime, time, timedelta, timezone
+from datetime import datetime, time, timedelta
 
 from peewee import SQL, Case, fn
 
@@ -525,7 +525,7 @@ def _not_planned(now):
 def remind_follow_up(now):
     """
     "Påminn mig" (#743): a notice to the handler on the day they chose, once. One who no longer works the genebank
-    has no plan for the item: the day goes, and the rules below see it again.
+    has no plan for the item: its managers are told at once, the day goes, and the rules below see it again.
     """
     today = inbox.stockholm_day(now)
     reminded = 0
@@ -533,13 +533,18 @@ def remind_follow_up(now):
         for item in InboxItem.select().where(InboxItem.follow_up_on.is_null(False)).order_by(InboxItem.id).for_update():
             handler = item.assigned_to if item.assigned_to_id else None
             if handler is None or not inbox.can_handle(handler, item.genebank_id):
-                InboxItem.update(follow_up_on=None).where(InboxItem.id == item.id).execute()
+                managers = inbox.queue_workers(item.genebank_id, managers_only=True)
+                for manager in managers:
+                    inbox.notify(manager, "folj_upp", item)
+                if managers:  # else tried again the next night
+                    InboxItem.update(follow_up_on=None).where(InboxItem.id == item.id).execute()
+                    reminded += 1
                 continue
             told = Notice.select().where(
                 Notice.item == item.id,
                 Notice.user == handler.id,
                 Notice.kind == "folj_upp",
-                Notice.created_at >= datetime.combine(item.follow_up_on, time.min, timezone.utc),
+                Notice.created_at >= datetime.combine(item.follow_up_on, time.min, inbox.STOCKHOLM),
             )
             if item.follow_up_on <= today and not told.exists():
                 inbox.notify(handler, "folj_upp", item)

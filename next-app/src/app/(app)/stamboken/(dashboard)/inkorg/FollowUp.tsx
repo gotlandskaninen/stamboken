@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { formatDate, formatDay } from "@/lib/inkorg";
 import { useMode } from "@/lib/mode-context";
 import { setFollowUp } from "./actions";
-import type { InboxItem } from "./lib";
+import { shownAssignment, type InboxItem } from "./lib";
 import { focusCaseHeading } from "./QueueUndo";
 import styles from "./inkorg.module.css";
 
@@ -21,7 +21,15 @@ export function FollowUp({
   item,
   mine,
 }: {
-  item: Pick<InboxItem, "id" | "assigned_to" | "follow_up_on">;
+  item: Pick<
+    InboxItem,
+    | "id"
+    | "assigned_to"
+    | "assigned_at"
+    | "state"
+    | "state_changed_at"
+    | "follow_up_on"
+  >;
   mine: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -49,7 +57,10 @@ export function FollowUp({
   const save = (day: string | null) =>
     start(async () => {
       setError("");
-      const res = await setFollowUp(item.id, day, env).catch(() => null);
+      const res = await setFollowUp(item.id, day, env, {
+        ...shownAssignment(item),
+        follow_up_on: on ?? null,
+      }).catch(() => null);
       if (!res?.ok)
         return setError(res?.problem.detail ?? t("queue.followUp.lost"));
       setChoosing(false);

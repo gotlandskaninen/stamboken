@@ -929,7 +929,7 @@ export function queueTodo(
 
 const WAITED_LONG = 7 * 86_400_000; // as the first reminder (app/utils/inbox_purge.py REMIND_WAITING_AFTER)
 
-/** The day still to come that the handler has chosen: until then nothing is late (#743). */
+/** The day still to come that the handler has chosen (#743). */
 export const plannedDay = (item: InboxItem, now: number) =>
   item.follow_up_on &&
   item.follow_up_on > formatDate(new Date(now).toISOString())
@@ -954,7 +954,7 @@ export function queueSince(item: InboxItem, now: number, t: TFunction) {
         : "waited";
   const late =
     !item.closed_at &&
-    !plannedDay(item, now) &&
+    !plannedDay(item, now - WAITED_LONG) && // nor in the week after the day, as in queue_groups
     (item.stalled ||
       (item.state !== "tagen" && now - Date.parse(from) >= WAITED_LONG));
   return { text: t(`queue.age.${key}`, { time }), late };

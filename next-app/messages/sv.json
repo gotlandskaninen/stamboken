@@ -310,7 +310,7 @@
       },
       "vantar": {
         "name": "Väntar",
-        "why": "Kommer tillbaka när svaret har kommit, eller den dag du har valt"
+        "why": "Kommer tillbaka när svaret har kommit, eller den dag som är vald"
       },
       "andra": {
         "name": "Andra har hand om"
@@ -344,7 +344,7 @@
       "other": "Annan dag",
       "save": "Spara dagen",
       "cancel": "Avbryt",
-      "how": "Ärendet ligger under Väntar till dess. Den dagen kommer det tillbaka under Behöver följas upp, och du får en notis.",
+      "how": "Till dess ligger ärendet under Väntar, om det inte kommer något nytt. Den dagen står det under Behöver följas upp, och du får en notis.",
       "on": "Du blir påmind den {{day}}.",
       "today": "Ärendet skulle följas upp i dag.",
       "passed": "Ärendet skulle följas upp den {{day}}.",

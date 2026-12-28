@@ -310,7 +310,7 @@
       },
       "vantar": {
         "name": "Waiting",
-        "why": "Comes back when the answer has come, or on the day you chose"
+        "why": "Comes back when the answer has come, or on the chosen day"
       },
       "andra": {
         "name": "Handled by others"
@@ -344,7 +344,7 @@
       "other": "Another day",
       "save": "Save the day",
       "cancel": "Cancel",
-      "how": "Until then the case is under Waiting. On that day it comes back under Needs following up, and you get a notice.",
+      "how": "Until then the case is under Waiting, unless something new comes. On that day it is under Needs following up, and you get a notice.",
       "on": "You will be reminded on {{day}}.",
       "today": "The case was to be followed up today.",
       "passed": "The case was to be followed up on {{day}}.",

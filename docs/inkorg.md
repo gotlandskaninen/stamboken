@@ -271,8 +271,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   Genbanksansvariga i postens genbank får notisen `star_still`, en gång för varje gång posten stannar.
   En anteckning räknas inte som en händelse här.
 - Har handläggaren valt en dag (`follow_up_on`) får hen notisen `folj_upp` den dagen. `stalled` sätts och påminnelserna
-  nedan går tidigast en vecka efter den. Får handläggaren inte längre arbeta med posten tar nattjobbet bort dagen
-  (`remind_follow_up`).
+  nedan går tidigast en vecka efter den. Får handläggaren inte längre arbeta med posten får postens
+  genbanksansvariga notisen direkt, och nattjobbet tar bort dagen (`remind_follow_up`).
 - Påminnelser (#407): en post i `vantar_uppfodare`, `ofullstandig` eller `hos_genbanksansvarig` i 7 dagar
   sedan den kom dit (`state_changed_at`) ger handläggaren notisen `vantat_7`; saknas handläggare, eller
   får hen inte längre arbeta med posten, får postens genbanksansvariga den. Efter 14 dagar får
@@ -773,7 +773,7 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
 | `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
 | `folj` | anroparens som väntat i 7 dagar eller står still, eller vars `follow_up_on` är i dag eller tidigare. För genbanksansvarig och admin också de utan handläggare som väntat i 7 dagar |
 | `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still, räknat tidigast från att handläggaren fick posten, och tidigast en vecka efter `follow_up_on` |
-| `mina` | anroparens i läget `tagen` |
+| `mina` | anroparens i läget `tagen`, utan `follow_up_on` |
 | `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
 | `vantar` | anroparens övriga, också en post i `tagen` med en kommande `follow_up_on`, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
 | `andra` | resten |
@@ -1062,11 +1062,15 @@ svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fe
 
 ### `PUT /api/v2/inkorg/{id}/paminnelse`
 
-"Påminn mig" (#743): `{"on": "2027-01-04"}`, eller `{"on": null}` för ingen påminnelse. **Vem:** handläggaren (posten i
-ett läge med handläggare). Dagen är från i morgon till 90 dagar fram, räknat i svensk tid, annars **400**. **Svar 200:**
-posten i listform. Händelsen `paminnelse` sparar dagen. Den följer med när någon annan får posten, och försvinner med
-"Arbeta vidare", "Lägg tillbaka", när posten stängs och när den lämnas till genbanksansvarig. Ångras en sådan
-tilldelning kommer dagen tillbaka.
+"Påminn mig" (#743): `{"on": "2027-01-04"}`, eller `{"on": null}` för ingen påminnelse, tillsammans med det som sidan
+visade: `assigned_to`, `assigned_at`, `state`, `state_changed_at` och `follow_up_on`. **Vem:** handläggaren (posten i ett
+läge med handläggare). Dagen är från i morgon till 90 dagar fram, räknat i svensk tid, och för en `ofullstandig` post före
+dagen då den gallras. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`, 409 när något av det
+visade har ändrats.
+
+Händelsen `paminnelse` sparar dagen, och postens olästa notiser om att den har väntat tas bort. Dagen gäller posten i det
+läge den har: varje nytt läge tar bort den (`_set_state`). Den följer med när någon annan får posten. När en tilldelning
+eller en flytt av ett svar ångras kommer dagen tillbaka.
 
 ## Dokument
 
@@ -2428,7 +2432,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `titta` | En kollega vill att du tittar på ett ärende | den som handläggaren har bett titta (#409) |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
-| `folj_upp` | Det är dags att följa upp ett ärende | handläggaren, den dag hen valt med "Påminn mig" (#743) |
+| `folj_upp` | Det är dags att följa upp ett ärende | handläggaren, den dag som är vald med "Påminn mig" (#743); genbanksansvariga i postens genbank när handläggaren inte längre får arbeta med posten |
 | `vantat_7` | Ett ärende har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
 | `vantat_14` | Ett ärende har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
 | `omfordelad` | Ett ärende har flyttats från dig till någon annan | den som blir av med ärendet när någon annan tilldelar det (#741) |

@@ -268,10 +268,20 @@ export async function answerColleague(
   });
 }
 
-/** "Påminn mig" (#743): a day as YYYY-MM-DD, or null for no reminder. */
-export async function setFollowUp(id: number, day: string | null, env: Mode) {
+/** "Påminn mig" (#743): a day as YYYY-MM-DD, or null for no reminder, with what the page shows of the case. */
+export async function setFollowUp(
+  id: number,
+  day: string | null,
+  env: Mode,
+  expected: ReturnType<typeof shownAssignment> & {
+    follow_up_on: string | null;
+  },
+) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
-  return call<InboxItem>(id, `/${id}/paminnelse`, "PUT", env, { on: day });
+  return call<InboxItem>(id, `/${id}/paminnelse`, "PUT", env, {
+    ...expected,
+    on: day,
+  });
 }
 
 /** "Välj besättning": one of the sender's herds for an item without one. */

@@ -6,7 +6,7 @@ item it came in as closes as a duplicate. Only the case number in the subject ma
 is shown who wrote and whom the other item waits for, and decides.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from peewee import fn
 
@@ -162,6 +162,7 @@ def move(item_id, target_id, user):
             "item": [item.state, inbox._iso(item.state_changed_at)],  # pylint: disable=protected-access
             "handler": [item.assigned_to_id, inbox._iso(item.assigned_at)] if item.assigned_to_id else None,  # pylint: disable=protected-access
             "target": [target.state, inbox._iso(target.state_changed_at)],  # pylint: disable=protected-access
+            "days": [day and day.isoformat() for day in (item.follow_up_on, target.follow_up_on)],  # "Påminn mig"
         },
     }
     _give(documents, target)
@@ -206,19 +207,24 @@ def undo(target_id, event_id, user):
             "Ett foto i svaret är sparat eller avfärdat, eller väntar på en försäljning. Flytten kan inte ångras.",
         )
     # another move undone since changed nothing here
-    quiet = (*inbox.QUIET_EVENTS, "flytt_angrad")
+    quiet = (*inbox.QUIET_EVENTS, "flytt_angrad", "paminnelse")
     later = target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id).first()
     state, since = detail["before"]["target"]
+    days = detail["before"].get("days", [None, None])  # none from a move before "Påminn mig"
     if later is not None and "before" in (
         later.detail or {}
     ):  # an answer moved in after it now has the wait to restore
-        later.detail = {**later.detail, "before": {**later.detail["before"], "target": [state, since]}}
+        before = later.detail["before"]
+        before = {**before, "target": [state, since], "days": [before.get("days", [None])[0], days[1]]}
+        later.detail = {**later.detail, "before": before}
         later.save(only=[InboxEvent.detail])
     elif later is None and target.state != state:  # it ended the wait, and nothing else has happened since
         if state == "ofullstandig":
             inbox._restore_attachment_request(target)  # pylint: disable=protected-access
         target.state, target.state_changed_at = state, datetime.fromisoformat(since)
-        target.save(only=[InboxItem.state, InboxItem.state_changed_at])
+        if target.follow_up_on is None and days[1]:  # one chosen since the move stays
+            target.follow_up_on = date.fromisoformat(days[1])
+        target.save(only=[InboxItem.state, InboxItem.state_changed_at, InboxItem.follow_up_on])
     _give(detail["documents"], item)
     if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
         inbox.rebuild_proposals(item, detail["documents"])
@@ -232,7 +238,8 @@ def undo(target_id, event_id, user):
     handler, assigned_at = detail["before"]["handler"] or (None, None)
     previous = User.get_or_none(User.id == handler) if handler else None
     if previous is None or not inbox.can_handle(previous, item.genebank_id):  # gone since, or without the role
-        state, previous, assigned_at = "ny", None, None
+        state, previous, assigned_at, days = "ny", None, None, [None, None]
+    item.follow_up_on = date.fromisoformat(days[0]) if days[0] else None
     item.message, item.duplicate_of, item.closed_at = detail["text"] or None, None, None
     item.state, item.state_changed_at = state, datetime.fromisoformat(since)
     item.assigned_to, item.assigned_at = previous, datetime.fromisoformat(assigned_at) if assigned_at else None

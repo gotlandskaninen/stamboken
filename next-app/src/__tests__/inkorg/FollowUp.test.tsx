@@ -16,6 +16,16 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
   setFollowUp,
 }));
 
+const page = {
+  assigned_at: "2026-12-19T08:00:00+00:00",
+  state: "tagen" as const,
+  state_changed_at: "2026-12-19T08:00:00+00:00",
+};
+const shown = (follow_up_on: string | null) => ({
+  ...page,
+  assigned_to: 1,
+  follow_up_on,
+});
 const show = (on: string | null, mine = true) =>
   render(
     <ModeProvider mode="prod">
@@ -23,6 +33,7 @@ const show = (on: string | null, mine = true) =>
         item={{
           id: 12,
           assigned_to: { id: 1, name: "Stina Test" },
+          ...page,
           follow_up_on: on,
         }}
         mine={mine}
@@ -49,7 +60,12 @@ describe("Påminn mig (#743)", () => {
     show(null);
     await click("Påminn mig");
     await click("Om två veckor (4 januari 2027)");
-    expect(setFollowUp).toHaveBeenCalledWith(12, "2027-01-04", "prod");
+    expect(setFollowUp).toHaveBeenCalledWith(
+      12,
+      "2027-01-04",
+      "prod",
+      shown(null),
+    );
     expect(screen.queryByText("När vill du bli påmind?")).toBeNull();
   });
 
@@ -61,7 +77,12 @@ describe("Påminn mig (#743)", () => {
     expect(other).toHaveAttribute("max", "2027-03-21");
     fireEvent.change(other, { target: { value: "2026-12-24" } });
     await click("Spara dagen");
-    expect(setFollowUp).toHaveBeenCalledWith(12, "2026-12-24", "prod");
+    expect(setFollowUp).toHaveBeenCalledWith(
+      12,
+      "2026-12-24",
+      "prod",
+      shown(null),
+    );
   });
 
   it("says the day, changes it and removes it", async () => {
@@ -72,9 +93,19 @@ describe("Påminn mig (#743)", () => {
     expect(screen.queryByRole("button", { name: "Påminn mig" })).toBeNull();
     await click("Välj en annan dag");
     await click("Om en vecka (28 december)");
-    expect(setFollowUp).toHaveBeenLastCalledWith(12, "2026-12-28", "prod");
+    expect(setFollowUp).toHaveBeenLastCalledWith(
+      12,
+      "2026-12-28",
+      "prod",
+      shown("2026-12-24"),
+    );
     await click("Ta bort påminnelsen");
-    expect(setFollowUp).toHaveBeenLastCalledWith(12, null, "prod");
+    expect(setFollowUp).toHaveBeenLastCalledWith(
+      12,
+      null,
+      "prod",
+      shown("2026-12-24"),
+    );
   });
 
   it.each([
