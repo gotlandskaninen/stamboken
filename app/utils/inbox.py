@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 from peewee import JOIN, SQL, Case, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
+import utils.certificate_check as certificate_check
 import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
 import utils.settings as settings
@@ -2511,6 +2512,14 @@ def _transcription_now(document):
         return document.transcription_proposal
 
 
+def _transcription_shown(document, handles):
+    """What the sender wrote; the register's answer to her (`svar`, #786) only for those who work the genebank."""
+    written = document.transcription
+    if handles or not written:
+        return written
+    return {key: value for key, value in written.items() if key != certificate_check.SAID}
+
+
 def documents_json(documents, report=False, user=None):
     """The documents as the API answers them; with `user`, the proposal as that user may see it (_proposal_shown)."""
     rabbits = {}
@@ -2565,7 +2574,7 @@ def documents_json(documents, report=False, user=None):
             "interpretation_status": d.interpretation_status,
             "turned_since_reading": d.id in turned,
             "proposal": _proposal_shown(d, user, d.proposal),
-            "transcription": d.transcription,
+            "transcription": _transcription_shown(d, user is None or can_handle(user, d.item.genebank_id)),
             # the register's part of it only for those who work the genebank: it says which rabbits exist
             "transcription_proposal": (
                 _transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None

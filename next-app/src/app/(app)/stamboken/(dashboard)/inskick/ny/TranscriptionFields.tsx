@@ -403,15 +403,26 @@ export function TranscriptionFields({
           <fieldset key={who} className={styles.readParent}>
             <legend>{legend}</legend>
             <div className={styles.readGrid}>
-              {PARENT.map(([key, caption]) =>
-                input(`${who}-${key}`, caption, shown[who]?.[key], (t) =>
-                  setParent(who, key, t),
-                ),
-              )}
+              {PARENT.map(([key, caption]) => {
+                const box = input(
+                  `${who}-${key}`,
+                  caption,
+                  shown[who]?.[key],
+                  (t) => setParent(who, key, t),
+                );
+                if (key !== "genbanksnr") return box;
+                // the answer stands under the number it is about, not under the name
+                const answer = answerFor(who);
+                return (
+                  <div key={box.key}>
+                    {box}
+                    <p className={styles.readAnswer} aria-live="polite">
+                      {answer && answerText(who, answer, numbers)}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
-            <p className={styles.readAnswer} aria-live="polite">
-              {answerFor(who) && answerText(who, answerFor(who)!, numbers)}
-            </p>
           </fieldset>
         ))}
         <div aria-live="polite">
