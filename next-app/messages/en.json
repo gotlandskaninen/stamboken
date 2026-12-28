@@ -1655,7 +1655,10 @@
     "looked": "I have looked at the case.",
     "answerPrivate": "The answer is never mailed and does not show under My uploads.",
     "theyAnswered": "{{name}} answered",
-    "youAnswered": "You have answered {{name}}"
+    "youAnswered": "You have answered {{name}}",
+    "over": "The question no longer applies, so the answer is not saved. If you still want to save the text, choose who it is about.",
+    "ended": "The question no longer applies.",
+    "lost": "The server could not be reached. Check whether the text is already among the messages before you try again."
   },
   "photos": {
     "title": "Photos",

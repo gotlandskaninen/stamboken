@@ -916,12 +916,12 @@ uppgifter ska anteckningar om personen med, men inte det som står om andra.
 **Be en kollega titta.** Vill du att en kollega tittar på ett ärende som är ditt klickar du **Be en kollega titta**.
 Välj vem, skriv frågan, välj vem den gäller och klicka **Fråga** och namnet. I listan står de andra som arbetar i
 ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Ärendet ligger
-kvar hos dig, och raden i listan säger vem du har bett titta tills kollegan har svarat.
+kvar hos dig. Väntar det inte på något annat säger raden i listan vem du har bett titta, tills kollegan har svarat.
 
 Är det du som har fått frågan klickar du **Svara** och kollegans namn, skriver och klickar **Spara svaret**. Har du
 inget att skriva räcker det med **Jag har tittat**. Den som frågade ser ärendet under **Nytt till dig**, med svaret
 överst. Inget av det mejlas till avsändaren. Frågan försvinner om ärendet stängs eller någon annan får det, men texten
-står kvar bland meddelandena. Hade du börjat skriva ett svar kan du spara det som en anteckning.
+står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar överst i ärendet, och du kan spara det som en anteckning.
 
 **Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
 genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen

@@ -942,7 +942,7 @@ export function WorkView({
           {notice} <Link href="/stamboken/inkorg">Till kön</Link>
         </p>
       )}
-      <AskedToLook item={item} userId={user.id} />
+      <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
@@ -985,7 +985,7 @@ export function WorkView({
                   onShowPhoto={() => backRef.current?.focus()}
                 />
               )}
-              {item.note_choices && !askOf(item, user.id) && (
+              {item.note_choices && (
                 <WriteNote
                   key={`note-${user.id}-${item.id}`}
                   itemId={item.id}

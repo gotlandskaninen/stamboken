@@ -39,6 +39,7 @@ const view = (changes: Record<string, unknown>) =>
             genebank_id: 1,
             assigned_to: null,
             assigned_at: null,
+            state_changed_at: "2026-11-14T07:00:00+00:00",
             rabbit_number: "G1274-2511",
             ...changes,
           }}
@@ -96,11 +97,13 @@ describe("the buttons of a case (#697)", () => {
       data: { undo: "u" } as never,
     });
     const assigned_at = "2026-11-14T08:00:00+00:00";
+    const state_changed_at = "2026-11-14T09:00:00+00:00";
     view({
       ref_type: "kopanmalan",
       ...mine,
       state: "ofullstandig",
       assigned_at,
+      state_changed_at,
     });
     await act(async () => {
       fireEvent.click(button("Arbeta vidare"));
@@ -108,6 +111,8 @@ describe("the buttons of a case (#697)", () => {
     expect(resumeItem).toHaveBeenCalledWith(12, "prod", {
       assigned_to: 1,
       assigned_at,
+      state: "ofullstandig",
+      state_changed_at,
     });
   });
 

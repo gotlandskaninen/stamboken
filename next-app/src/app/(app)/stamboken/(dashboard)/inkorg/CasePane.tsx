@@ -134,7 +134,7 @@ export function CasePane({
               onFrame={() => {}}
             />
           )}
-          {item.note_choices && !ask && (
+          {item.note_choices && (
             <WriteNote
               key={`note-${user.id}-${item.id}`}
               itemId={item.id}
@@ -207,7 +207,7 @@ export function CasePane({
           })}
         </span>
       </div>
-      <AskedToLook item={item} userId={user.id} />
+      <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
       <div className={styles.caseActions}>
         <ItemControls

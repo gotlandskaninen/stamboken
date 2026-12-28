@@ -26,6 +26,18 @@ export const answerKey = (
   question: number,
 ) => `inkorg:${account}:${host}:${item}:svar${question}`;
 
+/** The questions on the case that the tab keeps a half-written answer to. */
+export function answerDrafts(account: number, host: Mode, item: number) {
+  const start = answerKey(account, host, item, 0).slice(0, -1);
+  try {
+    return Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(start))
+      .map((key) => Number(key.slice(start.length)));
+  } catch {
+    return [];
+  }
+}
+
 /** A question or an answer to be mailed about a case in the inbox (#773). */
 export const askKey = (account: number, host: Mode, item: number) =>
   `inkorg:${account}:${host}:${item}:mejl`;

@@ -728,9 +728,9 @@ def has_answered(item, user):
 def news(items, user):
     """
     {item id: {"kind", "at"}} (#743): what came on the user's own open items since they got the item or last opened
-    it: an answer (`svar`; a seller's to a sale request too), a colleague's answer to what the user asked (`kollega`,
-    #409) or note (`anteckning`), or a mail that may be an answer (`kanske_svar`), in that order. Only for items they
-    may still work, as item_detail's notes.
+    it: an answer (`svar`; a seller's to a sale request too), a colleague's answer to what the user asked since they
+    got it (`kollega`, #409), a note (`anteckning`), or a mail that may be an answer (`kanske_svar`), in that order.
+    Only for items they may still work, as item_detail's notes.
     """
     own = [
         i.id
@@ -739,7 +739,7 @@ def news(items, user):
     ]
     if not own:
         return {}
-    Mine, Event = InboxItem.alias(), InboxEvent.alias()  # pylint: disable=invalid-name
+    Mine, Event, Ask = InboxItem.alias(), InboxEvent.alias(), InboxEvent.alias()  # pylint: disable=invalid-name
     opened = (
         Event.select(Event.item, fn.MAX(Event.id).alias("last"))
         .where(Event.item.in_(own), Event.kind == "oppnad", Event.user == user.id)
@@ -760,11 +760,18 @@ def news(items, user):
         # the seller's yes or no; nothing was asked when `direct`, nor answered when taken back
         | ((InboxEvent.kind == SALE_REQUEST_ENDED) & (said("direct") != "true") & (said("state") != "atertagen"))
     )
-    kind = Case(None, [((InboxEvent.kind == NOTE_EVENT) & (said("answers") != ""), "kollega")], InboxEvent.kind)
+    theirs = (
+        (Ask.item == InboxEvent.item)
+        & (Ask.id.cast("text") == said("answers"))
+        & (Ask.user == user.id)
+        & (Mine.assigned_at.is_null(True) | (Ask.at >= Mine.assigned_at))
+    )
+    kind = Case(None, [(Ask.id.is_null(False), "kollega")], InboxEvent.kind)
     came = (
         InboxEvent.select(Mine.id, kind, fn.MAX(InboxEvent.at))
         .join(Mine, on=InboxEvent.item == Mine.id)
         .join(opened, JOIN.LEFT_OUTER, on=opened.c.item_id == Mine.id)
+        .join(Ask, JOIN.LEFT_OUTER, on=theirs)
         .where(unseen, told, others, said("sender_user") != str(user.id))  # their own text, as add_answer
         .group_by(Mine.id, kind)
     )
@@ -866,7 +873,7 @@ def queue_items_json(items, user, fresh=None):
     for row, item in zip(listed, items, strict=True):
         row.update(subject=None, has_skipped=False, news=fresh.get(item.id), **context[item.id])
         asked = asks.get(item.id, {})
-        row["asked"] = asked[user.id].id if user.id in asked else None
+        row["asked"] = user.id in asked
         row["has_asked"] = [names[i] for i in asked] if item.assigned_to_id == user.id else []
     if by_id:
         detail = InboxEvent.detail
@@ -1016,6 +1023,12 @@ def _require_shown(item, expected, refusal):
         raise InboxError(409, refusal)
 
 
+def _state_as_shown(item, expected):
+    """Whether the item is in the state, since the time, that the page showed; one that sent neither shows nothing."""
+    shown = (expected.get("state", item.state), expected.get("state_changed_at", _iso(item.state_changed_at)))
+    return shown == (item.state, _iso(item.state_changed_at))
+
+
 def take(item, user, *, over, expected=None, paper_entry=False):
     """
     "Jag tar den", "Arbeta vidare", or with `over` "Ta över": the item becomes the user's. From another handler it
@@ -1036,6 +1049,8 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     if expected is not None:
         step = "du tar över" if over else "du arbetar vidare"
         _require_shown(item, expected, f"Tilldelningen har ändrats. Kontrollera vem som har ärendet innan {step}.")
+        if not _state_as_shown(item, expected):  # an old page does not end a newer wait
+            raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
     if previous == user.id and (over or item.state == "tagen"):  # a repeated "Ta över" is no "Arbeta vidare"
         return
     if previous not in (None, user.id) and not over:
@@ -1072,8 +1087,7 @@ def assign(item, by, to, *, expected=None):
         _require_shown(item, expected, refusal)
         # without a handler the assignment reads the same before a take and after "Lämna till": the state and
         # since when tell
-        shown = (expected.get("state", item.state), expected.get("state_changed_at", _iso(item.state_changed_at)))
-        if shown != (item.state, _iso(item.state_changed_at)):
+        if not _state_as_shown(item, expected):
             if previous is not None:  # an answer has come: whoever gives it away should see that first
                 refusal = "Ärendet har ändrats sedan sidan visades. Titta på det igen."
             raise InboxError(409, refusal)
@@ -3594,7 +3608,8 @@ def _move(item, genebank_id, user, **detail):
     unread = Notice.item == item.id, Notice.read_at.is_null()
     # by user, as the digest (queue_digests) marks them: never the other's order, which could deadlock
     for notice in Notice.select().where(*unread, Notice.kind.in_(QUEUE_NOTICES)).order_by(Notice.user, Notice.id):
-        if notice.user_id not in workers:
+        # an admin without a role there may still be the one asked (#409)
+        if notice.user_id not in workers and not (notice.kind == "titta" and can_handle(notice.user, genebank_id)):
             notice.delete_instance()
     told = {n.user_id for n in Notice.select(Notice.user).where(*unread, Notice.kind == "ny_post")}
     for worker in workers.values():
@@ -4214,8 +4229,10 @@ def _digest_mail(params):
         )  # each has its own mail, or never one
         .order_by(Notice.created_at, Notice.id)
     )
-    to_look_at = asked_to_look({n.item for n in notices if n.kind == "titta" and n.item_id}, user)
-    notices = [n for n in notices if n.kind != "titta" or n.item_id in to_look_at]  # answered or over since
+    asks = {n.item_id: n for n in notices if n.kind == "titta" and n.item_id}  # the last on each item
+    to_look_at = asked_to_look({n.item for n in asks.values()}, user)
+    # not a question that is answered or over since
+    notices = [n for n in notices if n.kind != "titta" or (n.item_id in to_look_at and asks[n.item_id] == n)]
     numbers = _notice_rabbit_numbers(user, notices)
     rows = [
         {

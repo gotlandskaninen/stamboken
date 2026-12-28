@@ -3,39 +3,80 @@
 import { useEffect, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  answerDrafts,
   answerKey,
   forgetDraft,
   keepDraft,
-  noteKey,
   recallDraft,
 } from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import { answerColleague } from "./actions";
 import { askOf, lastAnswer, type InboxDetail } from "./lib";
 import { focusCaseHeading } from "./QueueUndo";
+import { WriteNote } from "./WriteNote";
 import styles from "./inkorg.module.css";
 
 type Props = { item: InboxDetail; userId: number };
 
 /**
  * #409: what a colleague wants the reader to look at, with the buttons that answer; for the asker, who has not
- * answered; and for both, the last answer.
+ * answered; and for both, the last answer. An answer the reader had begun when the question ended is kept, to be saved
+ * as a note.
  */
 export function AskedToLook({ item, userId }: Props) {
   const { t } = useTranslation();
   const ask = askOf(item, userId);
   const answer = ask ? null : lastAnswer(item, userId);
   const others = item.asks?.filter(({ to }) => to.id !== userId) ?? [];
-  if (!ask && !answer && !others.length) return null;
+  const mode = useMode();
+  const [over, setOver] = useState(false);
+  const [left, setLeft] = useState<number[]>([]);
+  useEffect(() => {
+    // the answer that was just saved is still in the tab for a moment
+    const saved = (question: number) =>
+      item.events.some(
+        (e) =>
+          e.detail?.answers === question &&
+          e.user?.id === userId &&
+          String(e.detail.anteckning ?? "").trim() ===
+            recallDraft<{ text: string }>(
+              answerKey(userId, mode, item.id, question),
+            )?.text?.trim(),
+      );
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the drafts exist only in the browser
+    setLeft(
+      answerDrafts(userId, mode, item.id).filter(
+        (question) =>
+          question !== askOf(item, userId)?.event && !saved(question),
+      ),
+    );
+  }, [item, userId, mode]);
+  const choices = item.note_choices;
+  const unsent = choices ? left : [];
+  if (!ask && !answer && !others.length && !over && !unsent.length) return null;
   return (
     <div className={styles.caseTask}>
+      {over && <p role="status">{t("inboxNote.ended")}</p>}
+      {choices &&
+        unsent.map((question) => (
+          <WriteNote
+            key={question}
+            itemId={item.id}
+            userId={userId}
+            choices={choices}
+            left={{
+              question,
+              onDone: () => setLeft((all) => all.filter((q) => q !== question)),
+            }}
+          />
+        ))}
       {ask && (
         <>
-          <p className={styles.said}>
+          <p className={styles.said} data-tyck-till="dolj">
             <strong>{t("inboxNote.wants", { name: ask.by })}:</strong>{" "}
-            <span data-tyck-till="dolj">{ask.text}</span>
+            {ask.text}
           </p>
-          <p className={styles.muted}>
+          <p className={styles.muted} data-tyck-till="dolj">
             {t("inboxNote.stays", { name: ask.by })}
           </p>
           <Answer
@@ -44,22 +85,23 @@ export function AskedToLook({ item, userId }: Props) {
             userId={userId}
             question={ask.event}
             asker={ask.by}
+            onOver={() => setOver(true)}
           />
         </>
       )}
       {answer && (
-        <p className={styles.said}>
+        <p className={styles.said} data-tyck-till="dolj">
           <strong>
             {answer.by
               ? t("inboxNote.theyAnswered", { name: answer.by })
               : t("inboxNote.youAnswered", { name: item.assigned_to?.name })}
             :
           </strong>{" "}
-          <span data-tyck-till="dolj">{answer.text}</span>
+          {answer.text}
         </p>
       )}
       {others.length > 0 && (
-        <p>
+        <p data-tyck-till="dolj">
           {t(
             item.assigned_to?.id === userId
               ? "inboxNote.waiting"
@@ -81,11 +123,13 @@ function Answer({
   userId,
   question,
   asker,
+  onOver,
 }: {
   itemId: number;
   userId: number;
   question: number;
   asker: string;
+  onOver: () => void;
 }) {
   const { t } = useTranslation();
   const mode = useMode();
@@ -105,21 +149,17 @@ function Answer({
   const send = (answer: string) => {
     setError("");
     start(async () => {
-      forgetDraft(key); // as WriteNote
-      const res = await answerColleague(itemId, question, answer, mode);
-      if (res.ok) return focusCaseHeading(); // the question and its buttons are gone
-      setError(res.problem.detail);
-      if (!open) return;
-      // the question is over, and this form with it: the text goes on in the note's
-      if (res.problem.status === 409) {
-        if (!recallDraft(noteKey(userId, mode, itemId)))
-          keepDraft(noteKey(userId, mode, itemId), {
-            text: answer,
-            about: "",
-            ask: null,
-            why: res.problem.detail,
-          });
-      } else if (!recallDraft(key)) keepDraft(key, { text: answer });
+      const res = await answerColleague(itemId, question, answer, mode).catch(
+        () => null,
+      );
+      // the question and its buttons are gone, and with them the draft: until then it is kept
+      if (res?.ok) {
+        forgetDraft(key);
+        return focusCaseHeading();
+      }
+      // this form goes with the question that is over; AskedToLook says so, and keeps what was typed
+      if (res?.problem.status === 409 && !open) onOver();
+      setError(res?.problem.detail ?? t("inboxNote.lost"));
     });
   };
   const problem = error && (
@@ -137,6 +177,7 @@ function Answer({
             className="sb-btn"
             disabled={pending}
             onClick={() => setOpen(true)}
+            data-tyck-till="dolj"
           >
             {t("inboxNote.answer", { name: asker })}
           </button>
@@ -160,7 +201,9 @@ function Answer({
       }}
     >
       <label className="sb-label">
-        {t("inboxNote.answerTo", { name: asker })}
+        <span data-tyck-till="dolj">
+          {t("inboxNote.answerTo", { name: asker })}
+        </span>
         <textarea
           className="sb-input"
           rows={3}

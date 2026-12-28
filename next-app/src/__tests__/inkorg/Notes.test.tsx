@@ -18,6 +18,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => actions);
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 
+import { answerKey, noteKey } from "@/components/marknad/draft";
 import type { InboxDetail } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import { AskedToLook } from "@/app/(app)/stamboken/(dashboard)/inkorg/AskedToLook";
 import { WriteNote } from "@/app/(app)/stamboken/(dashboard)/inkorg/WriteNote";
@@ -207,21 +208,22 @@ describe("AskedToLook (#409)", () => {
     user: vera,
     detail: { anteckning: "Ja.", answers: question },
   });
-  const show = (userId: number, events: unknown[], open: number | null) =>
-    render(
-      <AskedToLook
-        userId={userId}
-        item={
-          {
-            id: 7,
-            assigned_to: stina,
-            closed_at: null,
-            asks: open ? [{ to: vera, event: open }] : [],
-            events,
-          } as unknown as InboxDetail
-        }
-      />,
-    );
+  const box = (userId: number, events: unknown[], open: number | null) => (
+    <AskedToLook
+      userId={userId}
+      item={
+        {
+          id: 7,
+          assigned_to: stina,
+          closed_at: null,
+          asks: open ? [{ to: vera, event: open }] : [],
+          events,
+          note_choices: [{ about: "ingen" }],
+        } as unknown as InboxDetail
+      }
+    />
+  );
+  const show = (...args: Parameters<typeof box>) => render(box(...args));
   const type = (value: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Svara Stina Berg" }));
     fireEvent.change(
@@ -257,29 +259,91 @@ describe("AskedToLook (#409)", () => {
     type("Ja, men");
     cleanup();
     show(vera.id, [asked(21), asked(31)], 31);
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Svara Stina Berg" }),
+    ).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Anteckning" })).toHaveValue(
+      "Ja, men",
+    );
     cleanup();
     show(vera.id, [asked(21)], 21);
-    expect(screen.getByRole("textbox")).toHaveValue("Ja, men");
+    expect(
+      screen.getByRole("textbox", { name: "Svar till Stina Berg" }),
+    ).toHaveValue("Ja, men");
   });
 
-  it("lets the text go on as a note when the question is over", async () => {
+  it("keeps an answer to a question that is over, beside one's own note, to save as a note", async () => {
+    sessionStorage.setItem(
+      noteKey(vera.id, "prod", 7),
+      JSON.stringify({ text: "Ringde.", about: "ingen" }),
+    );
     actions.answerColleague.mockResolvedValue({
       ok: false,
       problem: { status: 409, detail: "Frågan gäller inte längre." },
     });
-    show(vera.id, [asked(21)], 21);
+    actions.addNote.mockResolvedValue({ ok: true, data: {} });
+    const { rerender } = show(vera.id, [asked(21)], 21);
     type("Ja.");
     save();
     await screen.findByRole("alert");
-    cleanup(); // the page is read again, without the question
-    render(<WriteNote itemId={7} userId={3} choices={[{ about: "ingen" }]} />);
-    expect(screen.getByRole("textbox", { name: "Anteckning" })).toHaveValue(
+    rerender(box(vera.id, [asked(21), asked(31)], 31)); // the page is read again, and there is a new question
+    expect(screen.getByText(/så svaret är inte sparat/)).toBeVisible();
+    expect(screen.getByText("Är det samma kanin? 31")).toBeVisible();
+    expect(screen.getByRole("textbox")).toHaveValue("Ja.");
+    fireEvent.click(screen.getByRole("radio"));
+    fireEvent.click(screen.getByRole("button", { name: "Spara anteckningen" }));
+    await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    expect(actions.addNote).toHaveBeenCalledWith(
+      7,
       "Ja.",
+      "ingen",
+      "prod",
+      null,
     );
-    expect(screen.getByRole("alert")).toHaveTextContent(
+    expect(Object.keys(sessionStorage)).toEqual([noteKey(vera.id, "prod", 7)]);
+  });
+
+  it("shows no answer again that was saved", () => {
+    sessionStorage.setItem(
+      answerKey(vera.id, "prod", 7, 21),
+      JSON.stringify({ text: "Ja. " }),
+    );
+    show(vera.id, [asked(21), answered(21)], null);
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("keeps what was typed when the connection is lost", async () => {
+    actions.answerColleague.mockRejectedValue(new TypeError("Failed to fetch"));
+    show(vera.id, [asked(21)], 21);
+    type("Ja.");
+    save();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Det gick inte att nå servern.",
+    );
+    expect(screen.getByRole("textbox")).toHaveValue("Ja.");
+    cleanup();
+    show(vera.id, [asked(21)], 21);
+    expect(screen.getByRole("textbox")).toHaveValue("Ja.");
+  });
+
+  it("says why when one has looked at what is no longer asked", async () => {
+    actions.answerColleague.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Frågan gäller inte längre." },
+    });
+    const { rerender } = show(vera.id, [asked(21)], 21);
+    fireEvent.click(screen.getByRole("button", { name: "Jag har tittat" }));
+    await screen.findByRole("alert");
+    rerender(box(vera.id, [asked(21)], null));
+    expect(screen.getByRole("status")).toHaveTextContent(
       "Frågan gäller inte längre.",
     );
+  });
+
+  it("hides the names from Tyck till", () => {
+    show(vera.id, [asked(21)], 21);
+    for (const name of screen.getAllByText(/Stina Berg/))
+      expect(name.closest('[data-tyck-till="dolj"]')).not.toBeNull();
   });
 
   it("says that one has looked, or why that failed", async () => {

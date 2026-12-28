@@ -63,8 +63,8 @@ export interface InboxItem {
     kind: "svar" | "kollega" | "anteckning" | "kanske_svar";
     at: string;
   } | null;
-  /** #409: the note in which its handler asks the reader to look at it, unanswered; in the list only. */
-  asked?: number | null;
+  /** #409: its handler waits for the reader to look at it; in the list only. */
+  asked?: boolean;
   /** #409: whom the reader, its handler, has asked to look at it and who has not answered; in the list only. */
   has_asked?: string[];
   /** #743: where the grouped list puts the item for the reader. */
@@ -1057,10 +1057,15 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
 const DECIDED_ELSEWHERE = ["kon", "forsaljningsbegaran"];
 
 export const shownAssignment = (
-  item: Pick<InboxItem, "assigned_to" | "assigned_at">,
+  item: Pick<
+    InboxItem,
+    "assigned_to" | "assigned_at" | "state" | "state_changed_at"
+  >,
 ) => ({
   assigned_to: item.assigned_to?.id ?? null,
   assigned_at: item.assigned_at,
+  state: item.state,
+  state_changed_at: item.state_changed_at,
 });
 
 const isMine = (item: ItemFacts, user: QueueUser) =>

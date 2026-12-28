@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  answerKey,
   forgetDraft,
   keepDraft,
   noteKey,
@@ -16,22 +17,28 @@ import styles from "./inkorg.module.css";
 /**
  * #403: an internal note on the item, by anyone who works its genebank. Never mailed. What is typed stays in the tab
  * until it is saved or cancelled, so that one can look at another case in between (#743). Its handler may ask one of
- * `people` to look at the case, in the same form (#409).
+ * `people` to look at the case, in the same form (#409). `left` is an answer that was never saved, to a question that
+ * is over: it can be saved as a note.
  */
 export function WriteNote({
   itemId,
   userId,
   choices,
   people = [],
+  left,
 }: {
   itemId: number;
   userId: number;
   choices: NoteChoice[];
   people?: Person[];
+  left?: { question: number; onDone: () => void };
 }) {
   const { t } = useTranslation();
   const mode = useMode();
-  const key = noteKey(userId, mode, itemId);
+  const key = left
+    ? answerKey(userId, mode, itemId, left.question)
+    : noteKey(userId, mode, itemId);
+  const hint = useId();
   const [form, setForm] = useState<"note" | "ask" | null>(null);
   const [ask, setAsk] = useState("");
   const [text, setText] = useState("");
@@ -43,14 +50,12 @@ export function WriteNote({
       text: string;
       about: string;
       ask?: string | null; // null: not a question
-      why?: string; // an answer to a question that was over (AskedToLook)
     }>(key);
     if (!kept?.text) return;
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setText(kept.text);
     setAbout(kept.about ?? "");
     setAsk(kept.ask ?? "");
-    setError(kept.why ?? "");
     setForm(typeof kept.ask === "string" ? "ask" : "note");
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
@@ -67,6 +72,7 @@ export function WriteNote({
     else forgetDraft(key);
   };
   const close = () => {
+    left?.onDone();
     setForm(null);
     setText("");
     setAbout("");
@@ -74,6 +80,7 @@ export function WriteNote({
     setError("");
   };
 
+  if (!form && left) return null;
   if (!form)
     return (
       <>
@@ -111,16 +118,17 @@ export function WriteNote({
             about,
             mode,
             asked?.id ?? null,
-          );
+          ).catch(() => null);
           // the form stays on an error, with what was typed
-          if (res.ok) close();
+          if (res?.ok) close();
           else {
             if (!recallDraft(key)) keepDraft(key, draft);
-            setError(res.problem.detail);
+            setError(res?.problem.detail ?? t("inboxNote.lost"));
           }
         });
       }}
     >
+      {left && <p>{t("inboxNote.over")}</p>}
       {asking && (
         <label className="sb-label">
           {t("inboxNote.who")}
@@ -131,6 +139,7 @@ export function WriteNote({
             disabled={pending}
             required
             autoFocus={!text}
+            data-tyck-till="ifyllt"
           >
             <option value="">{t("inboxNote.choose")}</option>
             {people.map((p) => (
@@ -149,14 +158,14 @@ export function WriteNote({
           maxLength={2000}
           value={text}
           onChange={(e) => keep({ text: e.target.value })}
-          aria-describedby={`note-hint-${itemId}`}
+          aria-describedby={hint}
           data-tyck-till="dolj"
           readOnly={pending}
           required
           autoFocus={!text && !asking} // opening a case does not take one to an old draft
         />
       </label>
-      <p id={`note-hint-${itemId}`} className={styles.muted}>
+      <p id={hint} className={styles.muted}>
         {t("inboxNote.hint")} {t("inboxNote.private")}
       </p>
       <fieldset className={styles.noteAbout} disabled={pending}>
@@ -188,6 +197,7 @@ export function WriteNote({
           type="submit"
           className="sb-btn sb-btn-secondary"
           disabled={pending}
+          data-tyck-till={asked ? "dolj" : undefined}
         >
           {asked
             ? t("inboxNote.askName", { name: asked.name })

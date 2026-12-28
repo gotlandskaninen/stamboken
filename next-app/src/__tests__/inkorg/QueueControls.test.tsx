@@ -50,6 +50,7 @@ const itemView = (state: ItemState, handler: Person | null) => (
         state,
         assigned_to: handler,
         assigned_at: handler ? "2026-11-14T08:00:00+00:00" : null,
+        state_changed_at: "2026-11-14T07:00:00+00:00",
       }}
       user={user}
       myGenebanks={[1]}
@@ -185,6 +186,8 @@ describe("handläggning och ångra", () => {
     expect(actions.takeItem).toHaveBeenCalledWith(12, "prod", {
       assigned_to: other.id,
       assigned_at: "2026-11-14T08:00:00+00:00",
+      state: "tagen",
+      state_changed_at: "2026-11-14T07:00:00+00:00",
     });
     expect(push).toHaveBeenCalledWith("/stamboken/inkorg/12"); // #738
     expect(screen.getByRole("heading")).toHaveFocus();

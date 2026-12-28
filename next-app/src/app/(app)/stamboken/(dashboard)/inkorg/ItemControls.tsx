@@ -26,7 +26,12 @@ export function ItemControls({
 }: {
   item: Pick<
     InboxItem,
-    "id" | "assigned_to" | "assigned_at" | "genebank_id" | "state"
+    | "id"
+    | "assigned_to"
+    | "assigned_at"
+    | "genebank_id"
+    | "state"
+    | "state_changed_at"
   > &
     Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>;
   user: QueueUser;

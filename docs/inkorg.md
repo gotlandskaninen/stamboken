@@ -257,8 +257,8 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
   annars `null`. Ett svar går före en kollegas svar på **Be en kollega titta** (`kollega`), det före en anteckning, och den före ett mejl som kanske är ett svar (`maybe_item`).
   Säljarens svar på en försäljningsbegäran (`forsaljning_slut`) räknas som `svar`. Egna texter räknas inte. Att läsa notiserna ändrar inget, bara att öppna ärendet: `oppnad` loggas högst en
   gång i timmen per konto och post, men alltid när det fanns något nytt.
-- `asked` (#409, i kölistans rader): anteckningens id när postens handläggare har bett läsaren titta på posten och inte
-  har fått svar, annars `null`. Raden ligger då i gruppen `nytt`, också när läsaren har öppnat posten.
+- `asked` (#409, i kölistans rader): `true` när postens handläggare har bett läsaren titta på posten och inte har fått
+  svar. Raden ligger då i gruppen `nytt`, också när läsaren har öppnat posten.
 - `has_asked` (#409, i kölistans rader): namnen på dem som läsaren, som handläggare, har bett titta och som inte har
   svarat.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
@@ -820,8 +820,8 @@ läget `tagen` händer ingenting. **409** när någon annan har posten
 (`"<namn> har posten. Ta över den för att arbeta med den."`) eller posten är stängd.
 Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under postens lås. Om posten har lämnat urvalet blir svaret **409**.
 
-"Arbeta vidare" skickar `assigned_to` och `assigned_at` som sidan visade till `…/ta`. Har
-tilldelningen ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
+"Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state` och `state_changed_at` som sidan visade till `…/ta`,
+och "Ta över" till `PUT …/ta-over`. Har tilldelningen eller läget ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
 fälten görs ingen kontroll.
 
 ### `POST /api/v2/inkorg/{id}/ta-over`
@@ -1047,7 +1047,7 @@ för den som inte är handläggare). Kollegan får notisen `titta`. **Fel:** 409
 är stängd och för någon som inte finns i listan. Frågan är öppen tills kollegan svarar på den. Den slutar också gälla
 när posten stängs eller byter handläggare, när någon av dem inte längre arbetar i genbanken och när anteckningen
 gallras. Öppna frågor står i detaljsvarets `asks`: `[{"to": {"id": 9, "name": "Test Kollega"}, "event": 412}]`. Dagens
-sammandrag tar inte med notisen för en fråga som inte längre är öppen.
+sammandrag har en rad per öppen fråga, och ingen för en fråga som inte längre är öppen.
 
 Svaret skickas på samma väg med `{"text": "Ja, det är G1", "answers": 412}`: frågans id i stället för `about`, eftersom
 svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fel:** 409 när frågan inte längre är öppen.

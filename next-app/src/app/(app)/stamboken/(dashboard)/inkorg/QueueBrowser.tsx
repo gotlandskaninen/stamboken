@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  answerKey,
+  answerDrafts,
   askKey,
   noteKey,
   recallDraft,
@@ -319,9 +319,7 @@ export function QueueBrowser({
             (item) =>
               item.id !== selected &&
               (recallDraft(noteKey(user.id, mode, item.id)) ??
-                (item.asked
-                  ? recallDraft(answerKey(user.id, mode, item.id, item.asked))
-                  : null) ??
+                (answerDrafts(user.id, mode, item.id).length > 0 || null) ??
                 // a mail only while its form is there to go back to
                 (mayAsk(item, user) &&
                   recallDraft(askKey(user.id, mode, item.id)))),

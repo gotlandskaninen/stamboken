@@ -157,7 +157,7 @@ class TestAsk(NoteTest):
         user = user or self.manager
         items = [self.reload(item)]
         row = inbox.queue_items_json(items, user)[0]
-        return inbox.queue_groups(items, user)[item.id], bool(row["asked"])
+        return inbox.queue_groups(items, user)[item.id], row["asked"]
 
     def test_it_stays_with_the_colleague_until_they_answer(self):
         item = self.taken()
@@ -167,7 +167,7 @@ class TestAsk(NoteTest):
         rows = [inbox.queue_items_json([self.reload(item)], u)[0] for u in (self.helper, self.manager)]
         names = inbox.person_names([self.manager.id])
         self.assertEqual([r["has_asked"] for r in rows], [[names[self.manager.id]], []])
-        self.assertEqual([r["asked"] for r in rows], [None, question.id])
+        self.assertEqual([r["asked"] for r in rows], [False, True])
         told = [n["text"] for n in inbox.notices_json(self.manager, unread_only=True, limit=1, offset=0)]
         self.assertEqual(told, ["En kollega vill att du tittar på ett ärende"])
         for _ in range(2):  # read, twice within the hour: one line in the history, and still theirs to answer
@@ -260,11 +260,40 @@ class TestAsk(NoteTest):
         ).execute()  # as Ångra
         self.assertEqual(self.mine(item), ("nytt", True))
         self.assertFalse(inbox.has_answered(self.reload(item), self.manager))  # the other colleague, not this one
+        self.assertEqual(inbox.news([self.reload(item)], self.helper)[item.id]["kind"], "anteckning")
+
+    def test_an_old_page_does_not_end_a_newer_wait(self):
+        item = self.taken("ofullstandig")
+        self.login("hjalp")
+        shown = inbox.queue_items_json([self.reload(item)], self.helper)[0]
+        page = {
+            "assigned_to": self.helper.id,
+            **{key: shown[key] for key in ("assigned_at", "state", "state_changed_at")},
+        }
+        self.assertEqual(self.post(f"/{item.id}/ta", **page).status_code, 200)
+        db.InboxItem.update(state="ofullstandig", state_changed_at=inbox.now() + MINUTE).where(
+            db.InboxItem.id == item.id
+        ).execute()  # incomplete again
+        self.assertEqual(self.post(f"/{item.id}/ta", **page).status_code, 409)
+        self.login("man")
+        self.assertEqual(self.client.put(f"/api/v2/inkorg/{item.id}/ta-over", json=page).status_code, 409)
+        self.assertEqual(self.reload(item).state, "ofullstandig")
+
+    def test_an_admin_who_is_asked_hears_of_it_after_a_move(self):
+        item = self.taken()
+        admin = self.admin
+        both = self.user("bada", *(("helper", g.id) for g in self.genebanks[:2]))
+        db.InboxItem.update(assigned_to=both).where(db.InboxItem.id == item.id).execute()
+        inbox.add_note(self.reload(item), both, SECRET, "ingen", ask=admin.id)
+        with db.DATABASE.atomic():
+            inbox._move(self.reload(item), self.genebanks[1].id, both)
+        self.assertEqual(db.Notice.select().where(db.Notice.user == admin, db.Notice.kind == "titta").count(), 1)
 
     def test_the_digest_leaves_out_a_question_that_is_over(self):
         item = self.taken()
         db.Notice.delete().execute()
         question = self.ask(item)
+        inbox.notify(self.manager, "titta", item)  # an earlier handler's, unread: one row for the one question
         texts = [n["text"] for n in inbox._digest_mail({"user_id": self.manager.id})["notices"]]
         self.assertEqual(texts, ["En kollega vill att du tittar på ett ärende"])
         inbox.add_note(self.reload(item), self.manager, "Ja.", None, answers=question.id)

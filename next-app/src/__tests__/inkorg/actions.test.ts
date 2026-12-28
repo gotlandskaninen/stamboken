@@ -40,6 +40,8 @@ describe("the queue's server actions", () => {
     const expected = {
       assigned_to: 7,
       assigned_at: "2026-11-14T08:00:00.123456+00:00",
+      state: "ofullstandig" as const,
+      state_changed_at: "2026-11-14T09:00:00.123456+00:00",
     };
     await takeItem(12, "prod", expected);
     expect(api.mock.calls[0][0]).toBe("/v2/inkorg/12/ta-over");

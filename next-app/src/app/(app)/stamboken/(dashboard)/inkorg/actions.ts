@@ -149,10 +149,7 @@ export async function assignItem(
   id: number,
   userId: number,
   env: Mode,
-  expected: ReturnType<typeof shownAssignment> & {
-    state: ItemState;
-    state_changed_at: string;
-  },
+  expected: ReturnType<typeof shownAssignment>,
 ) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
   return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {

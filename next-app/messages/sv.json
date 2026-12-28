@@ -1797,7 +1797,10 @@
     "looked": "Jag har tittat på ärendet.",
     "answerPrivate": "Svaret mejlas aldrig och syns inte under Mina inskick.",
     "theyAnswered": "{{name}} svarade",
-    "youAnswered": "Du har svarat {{name}}"
+    "youAnswered": "Du har svarat {{name}}",
+    "over": "Frågan gäller inte längre, så svaret är inte sparat. Vill du ändå spara texten väljer du vem den gäller.",
+    "ended": "Frågan gäller inte längre.",
+    "lost": "Det gick inte att nå servern. Titta om texten redan står bland meddelandena innan du försöker igen."
   },
   "photos": {
     "title": "Bilder",
