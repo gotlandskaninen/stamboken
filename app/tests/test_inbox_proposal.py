@@ -461,6 +461,38 @@ class TestTranscriptionReasons(ProposalTest):
         proposal = self.propose(reading(mor=ancestor("G9001", "2999")))
         self.assertIn("Mor: G9001 2999 finns inte i Stamboken.", self.texts(proposal, False))
 
+    def test_a_typed_letter_of_the_other_genebank_is_never_matched(self):
+        def typed(raw):
+            return build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+
+        def number(entry):
+            return {**entry, "genbanksnr": entry["genbanksnr"].replace("G", "M")}
+
+        right = reading()
+        for role in ("mor", "far"):
+            with self.subTest(role):
+                key = {"mor": "mother", "far": "father"}[role]
+                proposal = typed({**right, role: number(right[role])})
+                field = proposal["fields"][key]
+                self.assertEqual((field["source"], field["value"]), ("osäker", None))
+                label = role.capitalize()
+                text = f"{number(right[role])['genbanksnr']} {right[role]['ar_kull_individ']}"
+                self.assertIn(f"{label}: {text} hör till en annan genbank.", self.texts(proposal, False))
+                # what the model read is matched as before: the letter may be what was misread
+                self.assertEqual(self.source(self.propose({**right, role: number(right[role])}), key)[0], "härlett")
+        for gp in ("morfar", "mormor", "farfar", "farmor"):
+            with self.subTest(gp):
+                proposal = typed({**right, gp: number(right[gp])})
+                field = proposal["fields"][gp]
+                self.assertEqual((field["source"], field["value"]), ("osäker", None))
+                self.assertTrue(any(t.startswith(f"{gp.capitalize()}: M") for t in self.texts(proposal, False)))
+        own = typed({**right, "genbanksnr": "M9001"})
+        self.assertEqual(self.source(own, "paper_number"), ("osäker", None))
+        self.assertIn("Individnumret: M9001 2511 hör till en annan genbank.", self.texts(own, False))
+        # without a letter, as before
+        bare = {**right, "mor": {**right["mor"], "genbanksnr": right["mor"]["genbanksnr"][1:]}}
+        self.assertEqual(self.source(typed(bare), "mother")[0], "läst")
+
     def test_right_but_without_grandparents_and_the_litter_registered(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
         proposal = self.propose(reading(levande_efter_6_veckor="5", **self.NO_GRANDPARENTS))

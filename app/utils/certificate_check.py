@@ -32,7 +32,8 @@ SAID = "svar"  # the key the answers are kept under, beside what the sender wrot
 MAX_NUMBER = 60  # as a field of the transcription
 
 
-NUMBER = re.compile(r"([A-Z]*)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})")
+# four or five digits, or an older number's three or four and a letter (G1-211A)
+NUMBER = re.compile(r"([A-Z]*)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5}|\d{3,4}[A-Z])")
 
 
 def _number(text, letter):
@@ -62,9 +63,12 @@ def check(numbers, genebank_id, sees):
     typed = {key: _number(numbers.get(key), registry.letter) for key in KEYS}
     found = {key: seen(registry.rabbit(number)) if number else None for key, number in typed.items()}
 
-    def registered(child, role):
+    def parent_id(child, role):
         litter = Breeding.get_or_none(Breeding.id == child.breeding_id) if child and child.breeding_id else None
-        parent = getattr(litter, f"{role}_id") if litter else None
+        return getattr(litter, f"{role}_id") if litter else None
+
+    def registered(child, role):
+        parent = parent_id(child, role)
         return seen(Individual.get_or_none(Individual.id == parent)) if parent else None
 
     def compared(box):
@@ -74,8 +78,9 @@ def check(numbers, genebank_id, sees):
             return registered(found["individ"], role), OTHER
         # A grandparent goes through the rabbit's own parent; only without one through the parent written.
         _, side, sexes = ANCESTORS[child]
-        if own := registered(found["individ"], side):
-            return registered(own, role), OTHER
+        # A registered parent that is not seen (voided, not hers to read) is still not the one written: no way round.
+        if parent_id(found["individ"], side):
+            return registered(registered(found["individ"], side), role), OTHER
         written = found[child]
         if written is None or (written.sex and written.sex not in sexes):
             return None, OTHER_PARENT

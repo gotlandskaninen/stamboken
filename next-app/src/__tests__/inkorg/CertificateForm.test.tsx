@@ -1833,6 +1833,33 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     expect(input("Födelsedatum")).toHaveValue("2026-05-01");
   });
 
+  it("shows what the sender wrote and was answered in Köpt kanin too, without filling", () => {
+    show(
+      doc({
+        held_elsewhere: {
+          id: 1,
+          number: "G9002-2511",
+          name: "Ett",
+          herd: "G9002",
+          waiting: null,
+        },
+        transcription: { ...RAW, svar: { far: "saknas" } },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Köpt kanin" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText(/har skrivit av det/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Stambokens svar vid inskicket" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Fyll i avskriften" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("says the two are the same, and never that they are confirmed", () => {
     const reading: Proposal = { ...WRITTEN, fields: { ...WRITTEN.fields } };
     show(

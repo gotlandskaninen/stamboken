@@ -427,7 +427,7 @@ dokumentet. Andra poster har inte nyckeln.
   som `build_proposal` gör av det, med samma form som `proposal`. Förslaget räknas om mot registret varje gång
   ett öppet ärende visas (#790), tills dokumentet är sparat; båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
   "Fyll i avskriften"; skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
-  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Visas inte i Registrera kanin (`take`).
+  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Ett nummer avsändaren skrivit med den andra genbankens bokstav matchas aldrig mot registret (tolkningens läsning matchas som förut, bokstaven kan vara felläst). Färgen skriven som listans etikett ("11 Svart") räknas som listans färg. I Köpt kanin visas avskriften utan knappen Fyll i avskriften. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
@@ -570,7 +570,7 @@ uppladdningen för besättningen `herd`. Årsrapporten har samma uppslag på
 `farmor`, `morfar` och `mormor`. Bara hela nummer slås upp, i besättningens genbank. Ett inloggat
 konto får inte besked om en kanin det inte får läsa; länken har genbanken, som `kanin-sok`.
 
-Far- och morföräldrar jämförs genom kaninens (`individ`) registrerade föräldrar (`annan`); är de
+En registrerad förälder som inte får visas eller är makulerad ersätts aldrig av den skrivna. Far- och morföräldrar jämförs genom kaninens (`individ`) registrerade föräldrar (`annan`); är de
 inte kända, genom den skrivna fadern eller modern (`annan_foralder`).
 
 **Svar:** `{"rows": {"farfar": "annan", …}}`, en rad per ruta med nummer: `stammer` (jämförd med den

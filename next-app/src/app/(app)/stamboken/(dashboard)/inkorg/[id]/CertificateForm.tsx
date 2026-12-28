@@ -108,13 +108,14 @@ function TranscriptionNote({
   raw: InboxDocument["transcription"];
   note: string | null;
   reading: Proposal | null;
-  onFill: () => void;
+  /** None where the form is not hers to fill (Köpt kanin). */
+  onFill?: () => void;
   /** #756: she wrote grandparents, which the comparison below does not cover. */
   grandparents: boolean;
 }) {
   const compared = proposal && compareTranscription(proposal, reading, raw);
   const gaps = proposal && transcriptionGaps(proposal, raw);
-  const fill = (
+  const fill = onFill && (
     <button
       type="button"
       className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -132,14 +133,14 @@ function TranscriptionNote({
           : note
             ? "har skrivit av det och skriver:"
             : "har skrivit av det."}
-        {proposal && !note && <> {fill}</>}
+        {proposal && !note && fill && <> {fill}</>}
       </p>
       {note && (
         <blockquote className={styles.senderNote} data-tyck-till="dolj">
           {note}
         </blockquote>
       )}
-      {proposal && note && <p>{fill}</p>}
+      {proposal && note && fill && <p>{fill}</p>}
       {gaps && gaps.reasons.length > 0 && (
         <>
           <p>Det här behöver du kontrollera:</p>
@@ -706,6 +707,39 @@ function NewCertificateForm({
         : null
       : null;
 
+  const fillWritten = () => {
+    // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
+    // the register could not confirm hers; the rest of the form stays.
+    const tp = doc.transcription_proposal ?? null;
+    const written = initialCertForm(tp);
+    const keys = enteredKeys(doc.transcription);
+    setTouched(true);
+    setVersion((v) => v + 1);
+    setFilledFrom("transcription");
+    if (keys.includes("paper_number")) {
+      // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
+      setModeState(initialSaveMode(tp));
+      keys.push("individual");
+    }
+    setForm((f) => ({
+      ...f,
+      ...Object.fromEntries(keys.map((k) => [k, written[k]])),
+    }));
+  };
+  const senderWrote = (onFill?: () => void) =>
+    (doc.transcription_proposal || senderNote) && (
+      <TranscriptionNote
+        proposal={doc.transcription_proposal ?? null}
+        raw={doc.transcription}
+        note={senderNote}
+        reading={latest}
+        answered={answeredRows((doc.transcription ?? {}) as Reading)}
+        grandparents={["farfar", "farmor", "morfar", "mormor"].some(
+          (key) => doc.transcription?.[key],
+        )}
+        onFill={onFill}
+      />
+    );
   const header = (
     <>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
@@ -739,37 +773,7 @@ function NewCertificateForm({
           </button>
         </p>
       )}
-      {(doc.transcription_proposal || senderNote) && !buying && (
-        <TranscriptionNote
-          proposal={doc.transcription_proposal ?? null}
-          raw={doc.transcription}
-          note={senderNote}
-          reading={latest}
-          answered={answeredRows((doc.transcription ?? {}) as Reading)}
-          grandparents={["farfar", "farmor", "morfar", "mormor"].some(
-            (key) => doc.transcription?.[key],
-          )}
-          onFill={() => {
-            // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
-            // the register could not confirm hers; the rest of the form stays.
-            const tp = doc.transcription_proposal ?? null;
-            const written = initialCertForm(tp);
-            const keys = enteredKeys(doc.transcription);
-            setTouched(true);
-            setVersion((v) => v + 1);
-            setFilledFrom("transcription");
-            if (keys.includes("paper_number")) {
-              // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
-              setModeState(initialSaveMode(tp));
-              keys.push("individual");
-            }
-            setForm((f) => ({
-              ...f,
-              ...Object.fromEntries(keys.map((k) => [k, written[k]])),
-            }));
-          }}
-        />
-      )}
+      {!buying && senderWrote(fillWritten)}
       {doc.transcription_proposal &&
         filledFrom === "transcription" &&
         !buying && (
@@ -891,10 +895,12 @@ function NewCertificateForm({
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
   );
+
   if (buying)
     return (
       <section className={styles.card} aria-label="Det intyget visar">
         {header}
+        {senderWrote()}
         {/* what the paper does not share with the registry: another rabbit's certificate, or misread */}
         {latest && (
           <ProposalChecks

@@ -6,6 +6,7 @@ isort:skip_file
 import io
 import json
 import os
+from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
 
@@ -367,6 +368,14 @@ class TestTranscription(InboxTest):
             {"value": None, "source": "osäker", "read": "Viltgrå (på intyget står: Blågrå)", "paper": "Blågrå"},
         )
 
+    def test_the_lists_label_typed_as_text_is_the_colour(self):
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        black = db.Color.create(name="Svart", genebank=self.genebanks[0])
+        reading = {"farg": f" {black.id}  svart ", "farg_pa_intyget": "Svart"}
+        colour = transcription.propose(reading, item)["fields"]["color"]
+        self.assertEqual((colour["value"], colour["source"]), ("Svart", "läst"))
+        self.assertEqual(reading["farg"], f" {black.id}  svart ")  # what she wrote is kept
+
     def test_the_papers_colour_alone_or_like_the_lists(self):
         item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
         alone = transcription.propose({"farg_pa_intyget": "Blågrå"}, item)["fields"]["color"]
@@ -567,6 +576,50 @@ class TestCertificateLookup(InboxTest):
         self.login("owner")
         rows = self.look(far="G1-2104", farfar="G1-2001").get_json()["rows"]
         self.assertEqual(rows, {"far": "hona", "farfar": "finns"})
+
+    def test_a_registered_parent_that_is_not_seen_is_not_gone_round(self):
+        # the rabbit's own far and mor are voided: what is written instead never confirms a grandparent
+        rabbit = db.Individual.get(db.Individual.number == "G1-2301")
+        litter = db.Breeding.get_by_id(rabbit.breeding_id)
+        mothers = db.Breeding.create(
+            breeding_herd_id=self.herds[0].id,
+            mother=db.Individual.get(db.Individual.number == "G1-2002"),
+            birth_date="2023-05-01",
+            litter_size=1,
+        )
+        db.Individual.create(
+            number="G1-2105", sex="female", origin_herd=self.herds[0], is_active=True, breeding=mothers
+        )
+        for parent in (litter.father_id, litter.mother_id):
+            db.Individual.update(voided=datetime.now(), is_active=False).where(db.Individual.id == parent).execute()
+        other_far = db.Individual.create(
+            number="G1-2106",
+            sex="male",
+            origin_herd=self.herds[0],
+            is_active=True,
+            breeding=db.Individual.get(db.Individual.number == "G1-2101").breeding_id,
+        )
+        self.login("owner")
+        rows = self.look(individ="G1-2301", far=other_far.number, farfar="G1-2001").get_json()["rows"]
+        self.assertEqual(rows, {"far": "finns", "farfar": "finns"})
+        rows = self.look(individ="G1-2301", mor="G1-2105", mormor="G1-2002", morfar="G1-2999").get_json()["rows"]
+        self.assertEqual(rows, {"mor": "finns", "mormor": "finns", "morfar": "saknas"})
+
+    def test_an_older_number_in_two_parts(self):
+        self.login("owner")
+        db.Individual.create(number="G1-211A", sex="male", origin_herd=self.herds[0], is_active=True)
+        self.upload(
+            transcription=json.dumps(
+                {
+                    "0": {
+                        "far": {"genbanksnr": "G1", "ar_kull_individ": "211A"},
+                        "mor": {"genbanksnr": "M9", "ar_kull_individ": "211A"},
+                    }
+                }
+            )
+        )
+        self.assertNotIn("svar", db.InboxDocument.get().transcription)
+        self.assertEqual(self.look(mor="M9-211A").get_json()["rows"], {"mor": "annan_genbank"})
 
     def test_the_kept_answer_is_the_one_the_account_was_given(self):
         db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)
