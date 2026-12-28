@@ -6,6 +6,7 @@ isort:skip_file
 
 import io
 import os
+import re
 import uuid
 from datetime import date
 from unittest import mock
@@ -425,6 +426,7 @@ class ImageTest(ApiTest):
         for photo in (old, new):
             for size in ("stor", "liten"):
                 headers = str(self.get(ad, photo, size).headers)
+                headers = re.sub(r"'nonce-[^']*'", "", headers)  # random, so it may spell the herd's "G1"
                 for secret in (self.rabbit.number, self.second.number, self.herd.herd):
                     self.assertNotIn(secret, headers)
 
