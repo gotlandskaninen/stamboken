@@ -168,10 +168,14 @@ export function TranscriptionFields({
     const text = shown[key] as string | undefined;
     if (key === "kon")
       return (
-        <label key={key} className={styles.readField}>
-          <span className="sb-label">{caption}</span>
+        // the label beside, not around: the options are no part of the field's name
+        <div key={key} className={styles.readField}>
+          <label className="sb-label" htmlFor={`${id}-kon`}>
+            {caption}
+          </label>
           <select
             className="sb-input"
+            id={`${id}-kon`}
             name={key}
             value={text ?? ""}
             disabled={disabled}
@@ -183,7 +187,7 @@ export function TranscriptionFields({
               </option>
             ))}
           </select>
-        </label>
+        </div>
       );
     if (key === "fodelsedatum")
       return (

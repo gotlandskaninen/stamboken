@@ -175,6 +175,13 @@
   display: flex;
   flex-direction: column;
 }
+/* the date and the colour are MUI fields: as tall as the inputs beside them, and in their row */
+.readGrid :global(.MuiFormControl-root) {
+  margin: 0;
+}
+.readGrid :global(.MuiInputBase-root) {
+  min-height: 44px;
+}
 .readParent {
   margin: 16px 0 0;
   padding: 0;

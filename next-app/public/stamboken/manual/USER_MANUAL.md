@@ -968,6 +968,15 @@ registreringen, och de sparas på kaninen.
 Fälten står i samma ordning som på intyget: individnummer, intygsnummer, namn, kön,
 födelsedatum, färg, ögonfärg, klofärg, färg på buken, antal ungar, och sedan far, farfar,
 farmor, mor, morfar och mormor. Det Stamboken redan vet är ifyllt. Du behöver inte fylla i allt.
+
+- **Kön** väljer du: **Hona**, **Hane** eller **Okänt**.
+- **Födelsedatum** skriver du som år, månad och dag, eller väljer i kalendern. Ett datum efter i dag
+  tas inte med.
+- **Färg** väljer du ur föreningens lista. Sök på nummer eller namn. Står det något annat på
+  intyget än i listan, välj den närmaste färgen och skriv intygets ord under **Så står det på
+  intyget**. Den som lägger in kaninen ser båda. Har du inte valt besättning än på **Ladda upp
+  intyg** skriver du färgen själv.
+
 Stämmer något inte skriver du det längst ner under **Stämmer något inte?** Till exempel: Farfar
 står fel på intyget, det ska vara G1274-2401.
 
