@@ -2033,7 +2033,8 @@ finns leder länken **Se filmen: så gör du årsrapporten** till avsnittet neda
 [Film: Köpt kanin och kull på papper](https://gotlandskaninen.se/stamboken-online/manual#film-kopt-kanin-och-kull)
 
 Rundan öppnar normalt den 31 december. Sista dag för stödet är normalt den 31 januari, och
-rundan stänger den 30 mars. Datumen som gäller står i inbjudan. När rundan
+rundan stänger den 30 mars. Datumen står i inbjudan. Ändras sista dagen för stödet
+efter det gäller den som står i rapporten. När rundan
 öppnar mejlas en personlig länk till huvudmedlemmen, om det finns en e-postadress för
 inloggning. Länken fungerar utan inloggning. Du kan också logga
 in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten som kom med Koharen och
