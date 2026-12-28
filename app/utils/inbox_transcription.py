@@ -1,9 +1,10 @@
 """What the sender read off a certificate herself (#463), in the form of the interpreter's reading."""
 
 import json
+import re
 
 from utils.inbox_interpreter import ANCESTORS, SCHEMA
-from utils.inbox_proposal import UNSURE, build_proposal
+from utils.inbox_proposal import DEVIATES, UNSURE, build_proposal
 from utils.log_masking import mask_cut
 
 MAX_TEXT = 60  # characters of a field, the longest the reading's own fields allow (a name)
@@ -95,7 +96,12 @@ def propose(reading, item):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}
     # The paper says something else than the list: nothing is chosen for the handler, who sees both.
     picked, wording = fields.get("farg"), fields.get(WORDING)
-    if wording and wording.casefold() != (picked or "").casefold():
+    # "11 Svart" beside the picked Svart is the list's own label, not another colour.
+    if wording and re.sub(r"^\d+\s+", "", wording).casefold() != (picked or "").casefold():
         read = f"{picked} (på intyget står: {wording})" if picked else f"på intyget står: {wording}"
-        proposal["fields"]["color"] = {"value": None, "source": UNSURE, "read": read}
+        # What the register has of an existing rabbit, and that it differs, stays beside it.
+        old = proposal["fields"].get("color", {})
+        source = DEVIATES if old.get("source") == DEVIATES else UNSURE
+        registry = {"registry": old["registry"]} if "registry" in old else {}
+        proposal["fields"]["color"] = {"value": None, "source": source, "read": read, **registry}
     return proposal

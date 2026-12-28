@@ -428,6 +428,8 @@ export function UploadForm({
                 </div>
                 {!onSent && (
                   <TranscriptionFields
+                    // nothing half typed follows from a removed photo to the next
+                    key={`${f.name}-${f.size}-${f.lastModified}`}
                     label={label}
                     pdf={f.type === "application/pdf"}
                     value={reads.get(f)}

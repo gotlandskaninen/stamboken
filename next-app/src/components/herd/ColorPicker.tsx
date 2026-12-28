@@ -181,36 +181,40 @@ export function ColorPicker({
           <TextField {...params} label={label} required={required} />
         )}
       />
-      {/* Mounted from the start, so a screen reader announces the reminder after Välj. */}
-      <Typography
-        role="status"
-        variant="body2"
-        sx={{ mt: paminnelser.length ? 1 : 0, fontWeight: 600 }}
-      >
-        {paminnelser.map((p) => `Kom ihåg: ${p}`).join(" ")}
-      </Typography>
-      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mt: 1 }}>
-        {withAtlas && selected?.id != null && (
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => setShowColor(true)}
-            sx={{ minHeight: 44 }}
+      {withAtlas && (
+        <>
+          {/* Mounted from the start, so a screen reader announces the reminder after Välj. */}
+          <Typography
+            role="status"
+            variant="body2"
+            sx={{ mt: paminnelser.length ? 1 : 0, fontWeight: 600 }}
           >
-            Visa färgen
-          </Button>
-        )}
-        {medGuide && (
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => setGuide(true)}
-            sx={{ minHeight: 44 }}
-          >
-            Hjälp mig välja
-          </Button>
-        )}
-      </Box>
+            {paminnelser.map((p) => `Kom ihåg: ${p}`).join(" ")}
+          </Typography>
+          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mt: 1 }}>
+            {selected?.id != null && (
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setShowColor(true)}
+                sx={{ minHeight: 44 }}
+              >
+                Visa färgen
+              </Button>
+            )}
+            {medGuide && (
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setGuide(true)}
+                sx={{ minHeight: 44 }}
+              >
+                Hjälp mig välja
+              </Button>
+            )}
+          </Box>
+        </>
+      )}
       {withAtlas && selected?.id != null && (
         <FargKortDialog
           id={selected.id}

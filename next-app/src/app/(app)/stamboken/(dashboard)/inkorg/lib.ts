@@ -268,6 +268,7 @@ export function enteredKeys(
     kon: "sex",
     namn: "name",
     farg: "color",
+    farg_pa_intyget: "color",
     ogonfarg: "eye_color",
     klofarg: "claw_color",
     bukfarg: "belly_color",

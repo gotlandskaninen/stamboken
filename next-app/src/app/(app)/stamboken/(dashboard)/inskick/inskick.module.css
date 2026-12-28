@@ -179,7 +179,8 @@
 .readGrid :global(.MuiFormControl-root) {
   margin: 0;
 }
-.readGrid :global(.MuiInputBase-root) {
+.readGrid :global(.MuiInputBase-root),
+.readGrid :global(.MuiPickersInputBase-root) {
   min-height: 44px;
 }
 .readParent {

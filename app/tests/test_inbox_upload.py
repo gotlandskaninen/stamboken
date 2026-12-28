@@ -373,6 +373,15 @@ class TestTranscription(InboxTest):
         db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
         same = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": "viltgrå"}, item)["fields"]["color"]
         self.assertEqual(same["value"], "Viltgrå")
+        labelled = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": "2 Viltgrå"}, item)["fields"]["color"]
+        self.assertEqual(labelled["value"], "Viltgrå")
+
+    def test_the_papers_colour_keeps_what_the_register_says_differs(self):
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        found = {"fields": {"color": {"value": None, "source": "avviker", "read": "Vit", "registry": "Svart"}}}
+        with mock.patch.object(transcription, "build_proposal", return_value=found):
+            colour = transcription.propose({"farg": "Vit", "farg_pa_intyget": "Gräddvit"}, item)["fields"]["color"]
+        self.assertEqual((colour["source"], colour["registry"]), ("avviker", "Svart"))
 
     def test_an_old_tabs_free_text_is_read_as_before(self):
         old = {"kon": "hona.", "fodelsedatum": "26/9-26", "farg": "blå grå"}

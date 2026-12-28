@@ -472,6 +472,17 @@ describe("UploadForm", () => {
       expect(await sent()).toBeNull();
     });
 
+    it("sends a colour typed over the picked one and never picked, cut at 60", async () => {
+      open();
+      const box = screen.getByRole("combobox", { name: "Färg" });
+      fireEvent.mouseDown(box);
+      fireEvent.click(screen.getByRole("option", { name: "99 Allt annat" }));
+      fireEvent.change(box, { target: { value: "x".repeat(61) } });
+      fireEvent.blur(box);
+      expect(box).toHaveValue("x".repeat(60));
+      expect(await sent()).toEqual({ farg: "x".repeat(60) });
+    });
+
     it("lists the herd's own genebank", () => {
       open(["M9001"]);
       fireEvent.mouseDown(screen.getByRole("combobox", { name: "Färg" }));
@@ -485,7 +496,7 @@ describe("UploadForm", () => {
     it("leaves the colour a free text while no herd is chosen", async () => {
       open(["G9001", "M9001"]);
       expect(screen.queryByRole("combobox", { name: "Färg" })).toBeNull();
-      expect(screen.getByLabelText("Färg")).toBeInTheDocument();
+      expect(screen.getByLabelText("Färg")).toHaveAttribute("maxlength", "60");
     });
   });
 

@@ -135,6 +135,8 @@ export function TranscriptionFields({
   colors?: ColorOption[];
 }) {
   const id = useId();
+  // what is typed in the colour's list: null while a chosen colour is shown
+  const [typedColour, setTypedColour] = useState<string | null>(null);
   // open when it holds text already, as after "Byt foto": what follows a new photo is seen, not hidden
   const [open, setOpen] = useState(() => !!writtenReading(value));
   const shown = filled(prefill, value);
@@ -199,9 +201,14 @@ export function TranscriptionFields({
           required={false}
           disabled={disabled}
           tooLate="Datumet kan inte vara senare än i dag."
+          helperText="Saknas en del av datumet, skriv det längst ner."
         />
       );
-    if (key === "farg")
+    // No list (no herd chosen yet, or not fetched): the plain input below, which has the 60 characters' limit.
+    if (key === "farg" && colors.length > 0) {
+      const listed = colors.find(
+        (c) => c.name.toLowerCase() === text?.toLowerCase(),
+      );
       return (
         <ColorPicker
           key={key}
@@ -211,10 +218,20 @@ export function TranscriptionFields({
           atlas={false} // the paper's colour is copied, not worked out; the atlas needs a login the link lacks
           clearable
           disabled={disabled}
-          value={text ?? ""}
-          onChange={(name) => set(key, name)}
+          value={listed?.name ?? ""}
+          // Typed and never picked is sent as typed, not lost or swapped for the last pick.
+          typed={typedColour ?? (text && !listed ? text : null)}
+          onTyped={(t) => {
+            setTypedColour(t.slice(0, 60));
+            set(key, t.slice(0, 60));
+          }}
+          onChange={(name) => {
+            setTypedColour(null);
+            set(key, name);
+          }}
         />
       );
+    }
     return input(key, caption, text, (t) => set(key, t), mode);
   };
   return (
