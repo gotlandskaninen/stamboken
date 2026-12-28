@@ -264,11 +264,15 @@ Kölistan och de flesta anrop som ändrar en post svarar med posten i listform:
 - `opened` (#410, i kölistans rader och detaljsvaret): `{"name", "at"}`, kollegan som senast öppnade en öppen post utan
   handläggare, om det var den senaste timmen och efter att posten kom till sitt läge, annars `null`. Läsarens egna
   öppnanden räknas inte. `oppnad` loggas högst en gång i timmen per person, så `at` kan vara den första av flera gånger.
+- `follow_up_on` ("Påminn mig", #743): dagen (`"2027-01-04"`) då handläggaren vill ha tillbaka posten, annars `null`.
 - `missing_proof`: en försäljning har registrerats utan försäljningsbevis ("bevis saknas").
 - `stalled`: "står still". Nattjobbet sätter den på en post som varit `tagen` i 14 dagar utan någon
   händelse (att öppna posten eller visa originalet räknas inte), och tar bort den när något har hänt.
   Genbanksansvariga i postens genbank får notisen `star_still`, en gång för varje gång posten stannar.
   En anteckning räknas inte som en händelse här.
+- Har handläggaren valt en dag (`follow_up_on`) får hen notisen `folj_upp` den dagen. `stalled` sätts och påminnelserna
+  nedan går tidigast en vecka efter den. Får handläggaren inte längre arbeta med posten får postens
+  genbanksansvariga notisen direkt, och nattjobbet tar bort dagen (`remind_follow_up`).
 - Påminnelser (#407): en post i `vantar_uppfodare`, `ofullstandig` eller `hos_genbanksansvarig` i 7 dagar
   sedan den kom dit (`state_changed_at`) ger handläggaren notisen `vantat_7`; saknas handläggare, eller
   får hen inte längre arbeta med posten, får postens genbanksansvariga den. Efter 14 dagar får
@@ -331,7 +335,8 @@ skickas.
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
-en fråga till under väntan (`further`) ändrar den inte.
+en fråga till under väntan (`further`) ändrar den inte. `last_asked` är id för den senaste frågan eller
+försäljningsbegäran på en post i `vantar_uppfodare`, annars `null`, och ändras med varje ny.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
 `genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `waits_for_sales` är sant medan
 posten väntar på sina försäljningsbegäranden och inte på ett mejl. `genebank_name` är rasen med gemener
@@ -530,6 +535,7 @@ dokument går inte att öppna igen.
 | `overtagen` | `{"from_user": 7}` |
 | `tilldelad` | `{"to_user": 7, "from_user": null}` |
 | `lage` | `{"from": "tagen", "to": "ofullstandig", "note": "Pappersintyget saknas"}`; `note` bara när den gavs, `duplicate_of` vid `dubblett`. Till `hos_genbanksansvarig`, `dubblett` och `skrap` heter texten `varfor` ("Varför?", #402), som bara de som arbetar i postens genbank får |
+| `paminnelse` | `{"on": "2027-01-04"}` ("Påminn mig", #743), tom när påminnelsen togs bort |
 | `anteckning` | `{"anteckning": "Ringde och lovade en bild", "about": "avsandaren", "about_user": 7}` (#403); `about` är `avsandaren`, `innehavaren` (med `herd`) eller `ingen`, `about_member`/`about_user` den det gäller. Bara de som arbetar i postens genbank får händelsen. Den mejlas aldrig, hindrar inte Ångra och nollställer inte "står still". `"ask": 9` är kollegan som handläggaren ber titta, och `"answers": 412` anteckningen som svaret gäller (#409) |
 | `dokument` | `{"document": 31, "fields": ["mask_rects", "rotation"]}`; med `dismissed` ändrat också dess värde, `"dismissed": true` eller `false` |
 | `sparad` | `{"document": 31, "action": "ny_kanin" \| "pappersintyg", "individual": "G1-2511"}` (`"attested": true` när medlemmen kryssade i registreringsdialogen att uppgifterna stämmer med pappersintyget), eller vid en försäljning `{"document": 31, "action": "overlatelse", "individual": "G1-2111", "herd": "G2", "missing_proof": true}`; `"action": "bevis"` när ett bevis kopplas till en försäljning som redan är registrerad |
@@ -760,17 +766,18 @@ tolkningen inte är igång eller har slut på minne). Se [Tolkning](#tolkning).
 
 **Grupperad lista (#743):** med `grouped=1` får svaret de öppna posterna delade efter vad de kräver av anroparen.
 `mode`, `state`, `limit` och `offset` gäller då inte, och `counts` saknas. Varje post står i exakt en grupp, den
-första som passar (`queue_groups` i `app/utils/inbox.py`):
+första som passar (`queue_groups` i `app/utils/inbox.py`). Har anroparen själv valt en dag på sin post (`follow_up_on`)
+står den, när inget är nytt, i `vantar` till dess och sedan i `folj`, före de andra grupperna:
 
 | Grupp | Poster |
 |---|---|
 | `nytt` | anroparens, med `news` |
 | `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
-| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också de utan handläggare som väntat i 7 dagar |
-| `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still, räknat tidigast från att handläggaren fick posten |
-| `mina` | anroparens i läget `tagen` |
+| `folj` | anroparens som väntat i 7 dagar eller står still, eller vars `follow_up_on` är i dag eller tidigare. För genbanksansvarig och admin också de utan handläggare som väntat i 7 dagar |
+| `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still, räknat tidigast från att handläggaren fick posten, och tidigast en vecka efter `follow_up_on` |
+| `mina` | anroparens i läget `tagen`, utan `follow_up_on` |
 | `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
-| `vantar` | anroparens övriga, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
+| `vantar` | anroparens övriga, också en post i `tagen` med en kommande `follow_up_on`, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
 | `andra` | resten |
 
 ```json
@@ -823,9 +830,10 @@ läget `tagen` händer ingenting. **409** när någon annan har posten
 (`"<namn> har posten. Ta över den för att arbeta med den."`) eller posten är stängd.
 Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under postens lås. Om posten har lämnat urvalet blir svaret **409**.
 
-"Jag tar den" och "Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state` och `state_changed_at` som sidan visade till `…/ta`,
-och "Ta över" till `PUT …/ta-over`. Har tilldelningen eller läget ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
-fälten görs ingen kontroll.
+"Jag tar den" och "Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state`, `state_changed_at`, `follow_up_on` och
+`last_asked` som sidan visade till `…/ta`, och "Ta över" till `PUT …/ta-over`. Har något av dem ändrats svarar Flask
+**409**, så att en gammal sida inte avslutar en nyare väntan. `follow_up_on` och `last_asked` jämförs bara i `…/ta`: "Ta
+över" behåller väntan och dagen. Ett fält som inte skickas kontrolleras inte.
 
 ### `POST /api/v2/inkorg/{id}/ta-over`
 
@@ -1054,6 +1062,19 @@ sammandrag har en rad per öppen fråga, och ingen för en fråga som inte läng
 
 Svaret skickas på samma väg med `{"text": "Ja, det är G1", "answers": 412}`: frågans id i stället för `about`, eftersom
 svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fel:** 409 när frågan inte längre är öppen.
+
+### `PUT /api/v2/inkorg/{id}/paminnelse`
+
+"Påminn mig" (#743): `{"on": "2027-01-04"}`, eller `{"on": null}` för ingen påminnelse, tillsammans med det som sidan
+visade: `assigned_to`, `assigned_at`, `state`, `state_changed_at` och `follow_up_on`. **Vem:** handläggaren (posten i ett
+läge med handläggare). Dagen är från i morgon till 90 dagar fram, räknat i svensk tid, och för en `ofullstandig` post före
+dagen då den kan gallras, om den inte alltid behålls. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`,
+409 när något av det visade har ändrats.
+
+Händelsen `paminnelse` sparar dagen, och en ny dag tar bort postens olästa notiser om att den har väntat. Är posten
+fortfarande sen en vecka efter dagen går de igen. Dagen gäller posten i det läge den har: varje nytt läge tar bort den
+(`_set_state`), och det gör också en fråga till medan posten redan väntar på svar. Den följer med när någon annan får
+posten. När en tilldelning eller en flytt av ett svar ångras kommer dagen tillbaka.
 
 ## Dokument
 
@@ -2309,7 +2330,8 @@ Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet vis
   vems fotot är.
 - Ett foto som tolkas medan det flyttas tolkas om i den nya posten.
 - `angra-flytt` går så länge inget foto är sparat, avfärdat eller väntar på en försäljning, texten finns och mejlets post
-  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess. Kan den tidigare
+  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess, och inget av de svaren
+  också skulle ha avslutat den (`ends_wait`). Kan den tidigare
   handläggaren inte längre få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
 
 **Svar 200:** posten där svaret nu ligger, i listform.
@@ -2426,6 +2448,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `titta` | En kollega vill att du tittar på ett ärende | den som handläggaren har bett titta (#409) |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
 | `star_still` | En post har stått still i 14 dagar | genbanksansvariga i postens genbank (alla genbanksansvariga och admin när genbanken är okänd) |
+| `folj_upp` | Det är dags att följa upp ett ärende | handläggaren, den dag som är vald med "Påminn mig" (#743); genbanksansvariga i postens genbank när handläggaren inte längre får arbeta med posten |
 | `vantat_7` | Ett ärende har väntat i 7 dagar | handläggaren; genbanksansvariga i postens genbank när posten saknar handläggare (#407) |
 | `vantat_14` | Ett ärende har väntat i 14 dagar | genbanksansvariga i postens genbank (#407) |
 | `omfordelad` | Ett ärende har flyttats från dig till någon annan | den som blir av med ärendet när någon annan tilldelar det (#741) |

@@ -14,9 +14,10 @@ import os
 import re
 import uuid
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import reduce
 from operator import or_
+from zoneinfo import ZoneInfo
 
 from peewee import JOIN, SQL, Case, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
@@ -121,6 +122,7 @@ NOTICE_TEXTS = {
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "titta": "En kollega vill att du tittar på ett ärende",  # #409
+    "folj_upp": "Det är dags att följa upp ett ärende",  # #743: on the day its handler chose
     "vantat_7": "Ett ärende har väntat i 7 dagar",  # #407; the list and the digest add its number
     "vantat_14": "Ett ärende har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
@@ -512,6 +514,7 @@ def items_json(items):
             "sender": _person(item.sender_user_id, names),
             "assigned_to": _person(item.assigned_to_id, names),
             "assigned_at": _iso(item.assigned_at),
+            "follow_up_on": item.follow_up_on and item.follow_up_on.isoformat(),
             "duplicate_of": item.duplicate_of_id,
             "stalled": item.stalled,
             "missing_proof": item.missing_proof,
@@ -616,13 +619,23 @@ def _late(item, detail):
     return question is not None and question not in [event.id for event in asked]
 
 
+def _last_asked(item_ids):
+    """{item id: its newest question or sale request}: the one thing that changes with each sent during a wait."""
+    asked = InboxEvent.select(InboxEvent.item, fn.MAX(InboxEvent.id)).where(
+        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
+    )
+    return dict(asked.group_by(InboxEvent.item).tuples()) if item_ids else {}
+
+
 def state_context(items):
     """
     {item id: what the state's label names} (#599): `waiting_on`, whom the question went to that an item in
     vantar_uppfodare has waited for the longest (never an address), `waits_for_sales`, that it waits for its sale
-    requests and not for a mail, and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    requests and not for a mail, the item's genebank's `genebank_name` and `genebank_managers` (names), and
+    `last_asked`, which "Arbeta vidare" sends back (take).
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
+    last_asked = _last_asked(waiting)
     asked, sales = {}, []
     if waiting:
         for item_id, questions in waited_for(waiting).items():
@@ -678,6 +691,7 @@ def state_context(items):
             "member_name": member_names.get(item.member_id),
             "waiting_on": asked.get(item.id),
             "waits_for_sales": item.id in sales,
+            "last_asked": last_asked.get(item.id),
             "genebank_name": genebanks.get(item.genebank_id),
             "genebank_managers": managers.get(item.genebank_id, []),
         }
@@ -802,6 +816,73 @@ def news(items, user):
 GROUPS = ("nytt", "beslut", "folj", "liggande", "mina", "nya", "vantar", "andra")  # the list's order
 NEEDS_YOU = ("nytt", "beslut", "folj", "liggande")
 WAITED_LONG, WAITED_TOO_LONG = timedelta(days=7), timedelta(days=14)  # as inbox_purge's reminders (#407)
+FOLLOW_UP_DAYS = 90  # the furthest day of "Påminn mig"
+
+
+STOCKHOLM = ZoneInfo("Europe/Stockholm")
+
+
+def stockholm_day(at):
+    return at.astimezone(STOCKHOLM).date()
+
+
+# The notices that a newly chosen day makes untrue.
+LATE_NOTICES = ("star_still", "vantat_7", "vantat_14", "folj_upp")
+
+
+def typed_in_form():
+    """A page of a typed-in form whose photo is left (arsrapport.submit sets purge_after): it stays (#306, #568)."""
+    return (
+        (InboxDocument.doc_type == "arsblankett")
+        & InboxDocument.purge_after.is_null(False)
+        & InboxDocument.original_path.is_null(False)
+    )
+
+
+def _never_deleted(item):
+    """What inbox_purge._delete_items keeps; an item kept only while a litter waits can go any night after that."""
+    forms = InboxDocument.select().where(InboxDocument.item == item.id, typed_in_form())
+    return saved_items().where(InboxDocument.item == item.id).exists() or forms.exists()
+
+
+def set_follow_up(item, user, day, *, expected):
+    """
+    "Påminn mig" (#743): the handler chooses the day the item comes back to them ("YYYY-MM-DD", or None for no
+    reminder). Until then, and for a week more, it is nobody's to chase (queue_groups, inbox_purge). The day is a plan
+    for the item as it stands: a new state ends it (_set_state), and `expected` is what the page showed.
+    """
+    require_handler(item, user)
+    if day is not None:
+        try:
+            day = date.fromisoformat(day)
+        except (TypeError, ValueError) as error:
+            raise InboxError(400, "Välj en dag.") from error
+        today = stockholm_day(now())
+        if not today < day <= today + timedelta(days=FOLLOW_UP_DAYS):
+            raise InboxError(400, f"Välj en dag från i morgon och högst {FOLLOW_UP_DAYS} dagar fram.")
+        if item.state == "ofullstandig" and not _never_deleted(item):
+            gone = stockholm_day(retention_start(item) + months(INCOMPLETE_MONTHS))  # inbox_purge.purge_incomplete
+            if gone <= today + timedelta(days=1):
+                raise InboxError(400, "Ärendet kan tas bort när som helst, så det går inte att välja en dag.")
+            if day >= gone:
+                raise InboxError(400, f"Ärendet kan tas bort den {sv_date(gone)}. Välj en dag före den.")
+    if day == item.follow_up_on:
+        return
+    shown_day = item.follow_up_on and item.follow_up_on.isoformat()
+    _require_shown(item, expected, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
+    if not _state_as_shown(item, expected) or expected.get("follow_up_on") != shown_day:
+        raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
+    if day is None:  # what is late is late still
+        untrue = ("folj_upp",)
+    else:
+        untrue, item.stalled, item.reminded_at = LATE_NOTICES, False, None  # told again if it is late after the day
+    item.follow_up_on = day
+    item.save(only=[InboxItem.follow_up_on, InboxItem.stalled, InboxItem.reminded_at])
+    unread = Notice.item == item.id, Notice.kind.in_(untrue), Notice.read_at.is_null()
+    # locked by user, as in _move: never the digest's other order, which could deadlock
+    ids = [n.id for n in Notice.select(Notice.id).where(*unread).order_by(Notice.user, Notice.id).for_update()]
+    Notice.delete().where(Notice.id.in_(ids)).execute()
+    log_event(item, user, "paminnelse", **({"on": day.isoformat()} if day else {}))
 
 
 def queue_groups(items, user, fresh=None):
@@ -821,6 +902,7 @@ def queue_groups(items, user, fresh=None):
     }
     asks_member = _unanswered_sex(items)
     handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
+    today = stockholm_day(at)
 
     def group(item):
         if item.id in fresh or item.id in to_look_at:
@@ -832,9 +914,13 @@ def queue_groups(items, user, fresh=None):
         handed_over, for_manager = item.state == "hos_genbanksansvarig", item.ref_type in MANAGER_DECIDES
         if item.id in managed and item.id in asks_member:  # back with them when the member has answered
             return "vantar"
+        if mine and item.follow_up_on:  # their own plan
+            return "vantar" if item.follow_up_on > today else "folj"
         taken = handler is not None and manages(handler, item.genebank_id)
         if item.id in managed and (handed_over or asked.get(item.id) or (for_manager and not taken)):
             return "beslut"
+        if handler and item.follow_up_on and item.follow_up_on > today - WAITED_LONG:  # a colleague's plan
+            return "andra"
         waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
         # the nightly flag outlives a new state or handler
         since = max(item.assigned_at or at, item.state_changed_at)
@@ -976,6 +1062,7 @@ def require_handler(item, user):
 
 def _set_state(item, state):
     item.state, item.state_changed_at = state, now()
+    item.follow_up_on = None  # the plan was for the item as it stood
     item.closed_at = item.state_changed_at if state in CLOSED_STATES else None
     if item.closed_at is not None:  # a closed item saves no sale: the seller and buyer read off its photos go
         for document in item.documents:
@@ -1059,6 +1146,13 @@ def _state_as_shown(item, expected):
     return shown == (item.state, _iso(item.state_changed_at))
 
 
+def _wait_as_shown(item, expected):
+    """Whether the item waits as the page showed: the same chosen day, and nothing asked since."""
+    day = item.follow_up_on and item.follow_up_on.isoformat()
+    asked = _last_asked([item.id]).get(item.id) if item.state == "vantar_uppfodare" else None
+    return (expected.get("follow_up_on", day), expected.get("last_asked", asked)) == (day, asked)
+
+
 def take(item, user, *, over, expected=None, paper_entry=False):
     """
     "Jag tar den", "Arbeta vidare", or with `over` "Ta över": the item becomes the user's. From another handler it
@@ -1084,7 +1178,8 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     if expected is not None:
         step = "du tar över" if over else "du arbetar vidare"
         _require_shown(item, expected, f"Tilldelningen har ändrats. Kontrollera vem som har ärendet innan {step}.")
-        if not _state_as_shown(item, expected):  # an old page does not end a newer wait
+        # an old page does not end a newer wait; a takeover ends none
+        if not _state_as_shown(item, expected) or (not over and not _wait_as_shown(item, expected)):
             raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
     if previous == user.id and over:  # a repeated "Ta över" is no "Arbeta vidare"
         return
@@ -1177,6 +1272,7 @@ def _assignable(where):
             InboxItem.state_changed_at,
             InboxItem.assigned_to,
             InboxItem.assigned_at,
+            InboxItem.follow_up_on,  # for the undo receipt
             InboxItem.genebank,
         )
         .where(
@@ -1214,6 +1310,7 @@ def assignment_preview(items):
 
 def record_assignment(item, change):
     """Run a change under the item's lock. Only structured assignment metadata goes into the undo receipt."""
+    day = item.follow_up_on  # beside the assignment: a receipt from before it had one still holds
     before = _assignment(item)
     result = change(item)
     if not result:  # taking an item already held by the caller
@@ -1223,6 +1320,7 @@ def record_assignment(item, change):
         "item": item.id,
         "before": before,
         "after": _assignment(item),
+        "follow_up_on": day and day.isoformat(),
         "event": event.id,
         "notices": [notice.id for notice in notices],
     }
@@ -1287,7 +1385,17 @@ def undo_assignments(receipts, user):
         item.assigned_to = before["assigned_to"]
         item.assigned_at = datetime.fromisoformat(before["assigned_at"]) if before["assigned_at"] else None
         item.state, item.state_changed_at = before["state"], datetime.fromisoformat(before["state_changed_at"])
-        item.save(only=[InboxItem.assigned_to, InboxItem.assigned_at, InboxItem.state, InboxItem.state_changed_at])
+        day = receipt.get("follow_up_on")
+        item.follow_up_on = date.fromisoformat(day) if day else None
+        item.save(
+            only=[
+                InboxItem.assigned_to,
+                InboxItem.assigned_at,
+                InboxItem.state,
+                InboxItem.state_changed_at,
+                InboxItem.follow_up_on,
+            ]
+        )
         notices = receipt.get("notices") or [receipt.get("notice")]  # "notice": a receipt from before #741
         Notice.delete().where(Notice.id.in_(notices), Notice.item == item.id).execute()
         log_event(item, user, "angrad", event=event.id)
@@ -3203,20 +3311,26 @@ def mark_read(user, ids=None):
     return query.execute()
 
 
+def ends_wait(item, detail):
+    """
+    Whether the answer is what the item waits for. The sender's own text answers only a question to the sender; one to
+    someone else keeps waiting for them. A follow-up from the worker who forwarded the mail (#601) answers nothing.
+    """
+    return (
+        item.state in ("vantar_uppfodare", "ofullstandig")
+        and not detail.get("forwarder")
+        and not _late(item, detail)
+        and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
+    )
+
+
 def add_answer(item, detail):
     """
     A `svar` event on the item, back to its handler if it waited for the answer or was incomplete, and a notice to its
     handler, or else to the genebank's managers. A reply by mail (inbox_gmail) and a comment in Mina inskick alike.
     """
     InboxEvent.create(item=item, kind="svar", detail=detail)
-    # The sender's own text answers only a question to the sender; one to someone else keeps waiting for them. A
-    # follow-up from the worker who forwarded the mail (#601) answers nothing.
-    if (
-        item.state in ("vantar_uppfodare", "ofullstandig")
-        and not detail.get("forwarder")
-        and not _late(item, detail)
-        and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
-    ):
+    if ends_wait(item, detail):
         _set_state(item, "tagen")
         item.save()
     if item.assigned_to_id:

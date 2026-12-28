@@ -6,7 +6,8 @@ item it came in as closes as a duplicate. Only the case number in the subject ma
 is shown who wrote and whom the other item waits for, and decides.
 """
 
-from datetime import datetime
+from datetime import date, datetime
+from itertools import takewhile
 
 from peewee import fn
 
@@ -162,6 +163,7 @@ def move(item_id, target_id, user):
             "item": [item.state, inbox._iso(item.state_changed_at)],  # pylint: disable=protected-access
             "handler": [item.assigned_to_id, inbox._iso(item.assigned_at)] if item.assigned_to_id else None,  # pylint: disable=protected-access
             "target": [target.state, inbox._iso(target.state_changed_at)],  # pylint: disable=protected-access
+            "days": [day and day.isoformat() for day in (item.follow_up_on, target.follow_up_on)],  # "Påminn mig"
         },
     }
     _give(documents, target)
@@ -179,6 +181,27 @@ def move(item_id, target_id, user):
     item.save()
     inbox.log_event(item, user, "svar_flyttat", to_item=target.id)
     return target
+
+
+def _wait_again(target, state, since, day, answers, *, nothing_else):
+    """
+    The wait that an undone answer had ended: the first of the `answers` moved in after it that would have ended it
+    too does so now, and has it to restore. When none would, the item waits again, unless something else happened.
+    """
+    waits = InboxItem(id=target.id, state=state, state_changed_at=datetime.fromisoformat(since))
+    for answer in answers:
+        before = answer.detail["before"]
+        before = {**before, "target": [state, since], "days": [before.get("days", [None])[0], day]}
+        answer.detail = {**answer.detail, "before": before}
+        answer.save(only=[InboxEvent.detail])
+        if inbox.ends_wait(waits, answer.detail):
+            return
+    if nothing_else:
+        if state == "ofullstandig":
+            inbox._restore_attachment_request(target)  # pylint: disable=protected-access
+        target.state, target.state_changed_at = state, waits.state_changed_at
+        target.follow_up_on = date.fromisoformat(day) if day else None  # one chosen since was for "tagen"
+        target.save(only=[InboxItem.state, InboxItem.state_changed_at, InboxItem.follow_up_on])
 
 
 def undo(target_id, event_id, user):
@@ -206,19 +229,17 @@ def undo(target_id, event_id, user):
             "Ett foto i svaret är sparat eller avfärdat, eller väntar på en försäljning. Flytten kan inte ångras.",
         )
     # another move undone since changed nothing here
-    quiet = (*inbox.QUIET_EVENTS, "flytt_angrad")
-    later = target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id).first()
+    quiet = (*inbox.QUIET_EVENTS, "flytt_angrad", "paminnelse")
+    since_then = list(
+        target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id)
+    )
+    answers = list(takewhile(lambda each: "before" in (each.detail or {}), since_then))  # moved in after it
     state, since = detail["before"]["target"]
-    if later is not None and "before" in (
-        later.detail or {}
-    ):  # an answer moved in after it now has the wait to restore
-        later.detail = {**later.detail, "before": {**later.detail["before"], "target": [state, since]}}
-        later.save(only=[InboxEvent.detail])
-    elif later is None and target.state != state:  # it ended the wait, and nothing else has happened since
-        if state == "ofullstandig":
-            inbox._restore_attachment_request(target)  # pylint: disable=protected-access
-        target.state, target.state_changed_at = state, datetime.fromisoformat(since)
-        target.save(only=[InboxItem.state, InboxItem.state_changed_at])
+    days = detail["before"].get("days", [None, None])  # none from a move before "Påminn mig"
+    left = answers[0].detail["before"]["target"][0] if answers else target.state
+    nothing_else = len(answers) == len(since_then)
+    if left != state and (answers or nothing_else):  # it ended the wait; else a day chosen since it stays
+        _wait_again(target, state, since, days[1], answers, nothing_else=nothing_else)
     _give(detail["documents"], item)
     if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
         inbox.rebuild_proposals(item, detail["documents"])
@@ -232,7 +253,8 @@ def undo(target_id, event_id, user):
     handler, assigned_at = detail["before"]["handler"] or (None, None)
     previous = User.get_or_none(User.id == handler) if handler else None
     if previous is None or not inbox.can_handle(previous, item.genebank_id):  # gone since, or without the role
-        state, previous, assigned_at = "ny", None, None
+        state, previous, assigned_at, days = "ny", None, None, [None, None]
+    item.follow_up_on = date.fromisoformat(days[0]) if days[0] else None
     item.message, item.duplicate_of, item.closed_at = detail["text"] or None, None, None
     item.state, item.state_changed_at = state, datetime.fromisoformat(since)
     item.assigned_to, item.assigned_at = previous, datetime.fromisoformat(assigned_at) if assigned_at else None

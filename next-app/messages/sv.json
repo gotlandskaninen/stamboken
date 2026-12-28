@@ -280,7 +280,9 @@
       "answered": "Du har svarat {{who}}",
       "kollega": "En kollega har svarat dig",
       "answer": "Svara",
-      "hasAsked": "Du har bett {{who}} titta"
+      "hasAsked": "Du har bett {{who}} titta",
+      "followUpToday": "Ärendet skulle följas upp i dag",
+      "followUp": "Ärendet skulle följas upp den {{day}}"
     },
     "groups": {
       "nytt": {
@@ -293,7 +295,7 @@
       },
       "folj": {
         "name": "Behöver följas upp",
-        "why": "Har väntat i en vecka eller mer, eller stått still"
+        "why": "Har väntat i en vecka eller mer, stått still eller skulle följas upp"
       },
       "liggande": {
         "name": "Har blivit liggande hos andra",
@@ -308,7 +310,7 @@
       },
       "vantar": {
         "name": "Väntar",
-        "why": "Kommer tillbaka när svaret har kommit"
+        "why": "Kommer tillbaka när svaret har kommit, eller den dag som är vald"
       },
       "andra": {
         "name": "Andra har hand om"
@@ -332,7 +334,25 @@
     "photosFrom_other": "{{count}} foton från {{herd}}",
     "noneFound": "Inget av det som hittades behöver dig",
     "elsewhere": "Det som behöver dig hör till en annan genbank",
-    "opened": "{{name}} öppnade ärendet kl. {{time}}"
+    "opened": "{{name}} öppnade ärendet kl. {{time}}",
+    "followUp": {
+      "remind": "Påminn mig",
+      "when": "När vill du bli påmind?",
+      "week": "Om en vecka ({{day}})",
+      "twoWeeks": "Om två veckor ({{day}})",
+      "month": "Om en månad ({{day}})",
+      "other": "Annan dag",
+      "save": "Spara dagen",
+      "cancel": "Avbryt",
+      "how": "Till dess ligger ärendet under Väntar, om det inte kommer något nytt. Den dagen står det under Behöver följas upp, och du får en notis.",
+      "on": "Du blir påmind den {{day}}.",
+      "today": "Ärendet skulle följas upp i dag.",
+      "passed": "Ärendet skulle följas upp den {{day}}.",
+      "change": "Välj en annan dag",
+      "remove": "Ta bort påminnelsen",
+      "theirs": "{{name}} följer upp ärendet den {{day}}.",
+      "lost": "Det gick inte att nå servern. Försök igen."
+    }
   },
   "queueDetail": {
     "back": "Tillbaka till listan",

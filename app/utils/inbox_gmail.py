@@ -1126,8 +1126,10 @@ def ask_breeder(
             genebank=item.genebank_id,
             created_by=user.id,
         )
-    if not sex and not further:  # a waiting state is a handler's, and a sex request has none
-        inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
+    if not sex:  # a waiting state is a handler's, and a sex request has none
+        if not further:
+            inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
+        item.follow_up_on = None  # they have followed it up (#743), also with one more question
         item.save()
 
 

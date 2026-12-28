@@ -268,6 +268,20 @@ export async function answerColleague(
   });
 }
 
+/** "Påminn mig" (#743): a day as YYYY-MM-DD, or null for no reminder, with what the page shows of the case. */
+export async function setFollowUp(
+  id: number,
+  day: string | null,
+  env: Mode,
+  expected: ReturnType<typeof shownAssignment>,
+) {
+  if (!isId(id)) return refused("Ogiltigt ärende.");
+  return call<InboxItem>(id, `/${id}/paminnelse`, "PUT", env, {
+    ...expected,
+    on: day,
+  });
+}
+
 /** "Välj besättning": one of the sender's herds for an item without one. */
 export async function chooseHerd(id: number, herd: string, env: Mode) {
   if (!isId(id) || typeof herd !== "string" || !herd)

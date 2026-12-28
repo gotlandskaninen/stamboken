@@ -30,6 +30,7 @@ import {
   kindLabel,
   queueHref,
   namesSender,
+  plannedDay,
   queueSince,
   queueStatus,
   queueSubject,
@@ -42,7 +43,7 @@ import {
   type QueueList,
   mayAsk,
 } from "./lib";
-import { formatTime } from "@/lib/inkorg";
+import { formatDay, formatTime } from "@/lib/inkorg";
 import { AssignItem } from "./QueueControls";
 import { QueueUndoStatus } from "./QueueUndo";
 import { JustOpened } from "./JustOpened";
@@ -124,8 +125,8 @@ function TodoRow({
   now: number;
   first: boolean;
 }) {
-  const { t } = useTranslation();
-  const todo = queueTodo(item, userId, now, t);
+  const { t, i18n } = useTranslation();
+  const todo = queueTodo(item, userId, now, t, i18n.language);
   const { late } = queueSince(item, now, t);
   // the sentence says it of a case to follow up, and the line under it of one with news
   const flags = rowFlags(item, late).filter(
@@ -192,8 +193,9 @@ function QueueRow({
   userId: number;
   now: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const since = queueSince(item, now, t);
+  const planned = item.assigned_to?.id === userId && plannedDay(item, now);
   // a waiting case's label says for whom it waits, not who has it
   const handler =
     item.group === "andra" && item.state !== "tagen" && item.assigned_to?.name;
@@ -240,6 +242,11 @@ function QueueRow({
           )}
         </div>
         <JustOpened item={item} className={styles.rowMeta} />
+        {planned && (
+          <div className={styles.rowMeta}>
+            {t("queue.followUp.on", { day: formatDay(planned, i18n.language) })}
+          </div>
+        )}
       </div>
       <div className={styles.rowSide}>
         {/* the heading "Nya att ta" says it */}
