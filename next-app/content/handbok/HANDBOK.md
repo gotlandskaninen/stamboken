@@ -928,7 +928,9 @@ uppgifter ska anteckningar om personen med, men inte det som står om andra.
 
 **Be en kollega titta.** Vill du att en kollega tittar på ett ärende som är ditt klickar du **Be en kollega titta**.
 Välj vem, skriv frågan, välj vem den gäller och klicka **Fråga** och namnet. I listan står de andra som arbetar i
-ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Ärendet ligger
+ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Är notisen oläst nästa
+morgon kommer den också i det dagliga mejlet om olästa notiser, om kollegan inte har stängt av det. Bland
+meddelandena står din fråga som **Du bad** namnet **titta**, och kollegans svar som namnet **svarade**. Ärendet ligger
 kvar hos dig. Väntar det inte på något annat säger raden i listan vem du har bett titta, tills kollegan har svarat.
 
 Är det du som har fått frågan klickar du **Svara** och kollegans namn, skriver och klickar **Spara svaret**. Har du

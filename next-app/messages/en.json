@@ -427,7 +427,7 @@
       "rest": "About what is missing",
       "wasSent": "Sent",
       "part": "With a part of the photo",
-      "noteTo": "To {{name}}",
+      "askedColleague": "{{name}} asked {{to}} to take a look",
       "colleagueAnswer": "{{name}} answered"
     },
     "wait": {
@@ -1660,6 +1660,7 @@
     "cancel": "Cancel",
     "ask": "Ask a colleague to take a look",
     "asks": "Your colleague sees the case under New to you until the question is answered. The case stays with you.",
+    "notified": "Your colleague gets a notification in Stamboken. If it is unread the next morning it also comes in an email.",
     "wants": "{{name}} wants you to take a look",
     "stays": "The case stays with {{name}}.",
     "answer": "Answer {{name}}",
