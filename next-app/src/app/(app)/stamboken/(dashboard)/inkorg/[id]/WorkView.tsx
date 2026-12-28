@@ -78,10 +78,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
-import {
-  writtenRows,
-  type Reading,
-} from "../../inskick/ny/TranscriptionFields";
+import { type Reading } from "../../inskick/ny/TranscriptionFields";
 import { AskBreeder } from "./AskBreeder";
 import { MailThread, waitFacts } from "./MailThread";
 import { labelOf } from "./ReconcileTable";
@@ -98,7 +95,7 @@ import {
   openRegistrationCorrection,
   type RegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
-import { CertificateForm } from "./CertificateForm";
+import { CertificateForm, WrittenList } from "./CertificateForm";
 import {
   ItemMails,
   MailFacts,
@@ -1248,21 +1245,7 @@ export function WorkView({
           )}
           {/* #756: a notice has no form, so what the member wrote off the certificate is read here */}
           {purchase && doc?.transcription && (
-            <dl
-              aria-label="Avskriften"
-              className={styles.written}
-              data-tyck-till="dolj"
-            >
-              <dt>Avskriften, som medlemmen skrev den</dt>
-              {writtenRows(doc.transcription as Reading).map(
-                ([label, value]) => (
-                  <div key={label}>
-                    <dt className="sb-label">{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ),
-              )}
-            </dl>
+            <WrittenList reading={doc.transcription as Reading} />
           )}
           {doc && (
             <>

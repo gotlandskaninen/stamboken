@@ -339,7 +339,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
     });
 
     await test.step("3c. Avskriften fyller formuläret med de tre färgerna (#756)", async () => {
-      await desk.getByRole("button", { name: "Fyll i avskriften" }).click();
+      await desk.getByRole("button", { name: "Använd insändarens uppgifter" }).click();
       await expect(desk.getByLabel("Ögonfärg")).toHaveValue("Brun");
       await expect(desk.getByLabel("Klofärg")).toHaveValue("Mörk");
       await expect(desk.getByLabel("Färg på buken")).toHaveValue("Vit");

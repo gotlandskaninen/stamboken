@@ -475,9 +475,9 @@ class TestTranscriptionReasons(ProposalTest):
                 proposal = typed({**right, role: number(right[role])})
                 field = proposal["fields"][key]
                 self.assertEqual((field["source"], field["value"]), ("osäker", None))
-                label = role.capitalize()
                 text = f"{number(right[role])['genbanksnr']} {right[role]['ar_kull_individ']}"
-                self.assertIn(f"{label}: {text} hör till en annan genbank.", self.texts(proposal, False))
+                said = f"Insändaren skrev {text} som {role}, men numret hör till en annan genbank."
+                self.assertTrue(any(t.startswith(said) for t in self.texts(proposal, False)), self.texts(proposal))
                 # what the model read is matched as before: the letter may be what was misread
                 self.assertEqual(self.source(self.propose({**right, role: number(right[role])}), key)[0], "härlett")
         for gp in ("morfar", "mormor", "farfar", "farmor"):
@@ -485,13 +485,53 @@ class TestTranscriptionReasons(ProposalTest):
                 proposal = typed({**right, gp: number(right[gp])})
                 field = proposal["fields"][gp]
                 self.assertEqual((field["source"], field["value"]), ("osäker", None))
-                self.assertTrue(any(t.startswith(f"{gp.capitalize()}: M") for t in self.texts(proposal, False)))
+                text = f"{number(right[gp])['genbanksnr']} {right[gp]['ar_kull_individ']}"
+                said = f"Insändaren skrev {text} som {gp}, men numret hör till en annan genbank."
+                self.assertTrue(any(t.startswith(said) for t in self.texts(proposal, False)), self.texts(proposal))
         own = typed({**right, "genbanksnr": "M9001"})
         self.assertEqual(self.source(own, "paper_number"), ("osäker", None))
-        self.assertIn("Individnumret: M9001 2511 hör till en annan genbank.", self.texts(own, False))
+        said = "Insändaren skrev M9001 2511 som individnummer, men numret hör till en annan genbank."
+        self.assertIn(said, self.texts(own, False))
         # without a letter, as before
         bare = {**right, "mor": {**right["mor"], "genbanksnr": right["mor"]["genbanksnr"][1:]}}
         self.assertEqual(self.source(typed(bare), "mother")[0], "läst")
+
+    def test_a_written_number_that_cannot_be_looked_up_confirms_nothing(self):
+        def typed(raw):
+            return build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+
+        def unsure(proposal, key):
+            field = proposal["fields"].get(key)
+            self.assertEqual((field["source"], field["value"]), ("osäker", None), key)
+
+        right = reading()
+        with self.subTest("one grandparent of the other genebank: the parent is not confirmed"):
+            proposal = typed({**right, "morfar": ancestor("M9001", "2101")})
+            unsure(proposal, "mother")
+            unsure(proposal, "morfar")
+        for text in ("M-9001", "M.9001"):
+            with self.subTest(text):
+                unsure(typed({**right, "mor": {**right["mor"], "genbanksnr": text}}), "mother")
+        with self.subTest("an older number is not taken for nothing written"):
+            # the litter born on the date read has both parents: a father she wrote otherwise is not filled in
+            proposal = typed({**right, "far": ancestor("G9003", "211A")})
+            unsure(proposal, "father")
+
+    def test_the_reasons_name_the_sender_and_what_the_model_read(self):
+        def typed(raw, photo=None):
+            return build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True, photo=photo)
+
+        right = reading()
+        wrong = {**right, "far": {**right["far"], "ar_kull_individ": "2399"}}
+        number = f"{right['far']['genbanksnr']} 2399"
+        missing = f"Insändaren skrev {number} som far, men numret finns inte i Stamboken."
+        self.assertIn(missing, self.texts(typed(wrong), False))
+        found = "Bildtolkningen läste G9003-2311, och det numret finns i Stamboken. Jämför med fotot."
+        self.assertIn(f"{missing} {found}", self.texts(typed(wrong, right), False))
+        # a number the model read that is not in Stamboken either is not mentioned
+        self.assertIn(missing, self.texts(typed(wrong, wrong), False))
+        # the image reading's own reasons do not speak of a sender
+        self.assertNotIn("Insändaren", " ".join(self.texts(self.propose(wrong))))
 
     def test_right_but_without_grandparents_and_the_litter_registered(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
@@ -563,6 +603,13 @@ class TestExistingRabbit(ProposalTest):
             proposal["fields"], {"individual": {"value": "G9001-2412", "source": "läst", "read": "G9001 2412"}}
         )
         self.assertEqual(self.texts(proposal), ["G9001-2412 finns redan med digitalt intyg."])
+
+    def test_a_typed_parent_that_cannot_be_looked_up_does_not_confirm_the_rabbit(self):
+        raw = self.existing("2411", namn="Elsa", far=ancestor("M9003", "2988"))
+        proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+        for key in ("individual", "paper_number"):
+            self.assertEqual(self.source(proposal, key), ("osäker", None), key)
+        self.assertNotIn("Föräldrarna på intyget stämmer med registret.", self.texts(proposal))
 
     def test_another_birth_date_deviates_and_proposes_no_rabbit(self):
         proposal = self.propose(self.existing("2411", namn="Elsa", fodelsedatum="240421"))
@@ -672,6 +719,15 @@ class TestRegistryOnly(ProposalTest):
         self.assertEqual(self.source(proposal, "father"), ("härlett", "G9003-2311"))
         self.assertIn("Mor och far är hämtade ur Stamboken, ur kullen född 2025-05-10.", self.texts(proposal))
         self.assertEqual(self.source(proposal, "paper_number"), ("läst", "G9001-2511"))
+
+    def test_a_typed_older_number_is_not_filled_over_by_the_litter(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
+        for far in (ancestor("G9003", "211A"), ancestor("9003", "211A"), ancestor("G9003-211A")):
+            with self.subTest(far):
+                raw = reading(far=far, farfar=ancestor(), farmor=ancestor())
+                proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+                field = proposal["fields"]["father"]
+                self.assertEqual((field["source"], field["value"]), ("osäker", None))
 
     def test_a_parent_read_against_the_litter_is_not_overridden(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)

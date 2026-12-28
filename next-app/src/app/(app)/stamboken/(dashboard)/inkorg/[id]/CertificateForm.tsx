@@ -57,6 +57,7 @@ import {
 } from "../lib";
 import {
   answeredRows,
+  writtenRows,
   type Reading,
 } from "../../inskick/ny/TranscriptionFields";
 import {
@@ -87,6 +88,25 @@ const asMatched = (payload: Record<string, unknown>) =>
         : value,
     ]),
   );
+
+/** What the sender wrote off the certificate, read-only: where no form compares it (#756, Köpt kanin). */
+export function WrittenList({ reading }: { reading: Reading }) {
+  return (
+    <dl
+      aria-label="Avskriften"
+      className={styles.written}
+      data-tyck-till="dolj"
+    >
+      <dt>Avskriften, som medlemmen skrev den</dt>
+      {writtenRows(reading).map(([label, value]) => (
+        <div key={label}>
+          <dt className="sb-label">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /**
  * What the sender wrote off the certificate (#463) beside the image reading: a button fills the form with it, and
@@ -179,13 +199,13 @@ function TranscriptionNote({
         </ul>
       )}
       {compared?.same && !grandparents && (
-        <p>Insändaren och datorn har fått samma uppgifter.</p>
+        <p>Samma i avskriften och bildtolkningen.</p>
       )}
       {compared && !compared.same && (
-        <ul aria-label="Insändaren och datorn har fått olika uppgifter">
+        <ul aria-label="Avskriften och bildtolkningen skiljer sig">
           {compared.differences.map((d) => (
             <li key={d.label}>
-              {d.label}: insändaren skrev {d.written}, datorn läste{" "}
+              {d.label}: avskriften {d.written}, bildtolkningen{" "}
               {d.read || "ingenting"}
             </li>
           ))}
@@ -313,7 +333,7 @@ function NewCertificateForm({
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
-  // offered it ("Använd det inlästa").
+  // offered it ("Fyll i det inlästa").
   const env = useMode();
   const latest = shownProposal(doc);
   const note = doc.transcription?.anteckning;
@@ -565,7 +585,7 @@ function NewCertificateForm({
       ? "på intyget"
       : isWritten(key)
         ? "i avskriften står"
-        : "datorn läste på fotot";
+        : "tolkningen av fotot läste";
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
     .map(
       (r) =>
@@ -760,13 +780,13 @@ function NewCertificateForm({
       )}
       {latest && (!applied || filledFrom === "transcription") && !buying && (
         <p className={styles.note}>
-          Datorn har läst av fotot och kan ha läst fel.{" "}
+          Bildtolkningen har läst fotot.{" "}
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             onClick={() => fill(latest)}
           >
-            Använd det inlästa
+            Fyll i det inlästa
           </button>
         </p>
       )}
@@ -781,7 +801,7 @@ function NewCertificateForm({
         )}
       {latest && applied && filledFrom === "reading" && !buying && (
         <p className={styles.note}>
-          Jämför varje rad med fotot innan du sparar. Rader där datorn var
+          Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
           osäker eller där pappret avviker från registret är tomma: skriv av dem
           från fotot.
         </p>
@@ -898,6 +918,12 @@ function NewCertificateForm({
       <section className={styles.card} aria-label="Det intyget visar">
         {header}
         {senderWrote()}
+        {doc.transcription && (
+          // the answers are in the note above
+          <WrittenList
+            reading={{ ...(doc.transcription as Reading), svar: undefined }}
+          />
+        )}
         {/* what the paper does not share with the registry: another rabbit's certificate, or misread */}
         {latest && (
           <ProposalChecks

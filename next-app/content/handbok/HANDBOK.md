@@ -596,11 +596,13 @@ sina egna kaniner blir du alltså avsändare.
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
-   Har den som skickade in intyget skrivit av det visas avskriften ovanför tabellen, och **Fyll i
-   avskriften** lägger in den i fälten. Jämför den med fotot. Under **Det här behöver du
-   kontrollera** står vad Stamboken inte kan bekräfta, och efter **Fylls inte i** vad avsändaren
+   Har insändaren också skrivit av uppgifterna på intyget står det ovanför tabellen, och **Använd
+   insändarens uppgifter** lägger in dem i fälten. Jämför dem med fotot. Under **Det här behöver du
+   kontrollera** står vad Stamboken inte kan bekräfta i det insändaren skrev. Finns ett nummer
+   insändaren skrev inte i Stamboken, men det bildtolkningen läste gör det, står det direkt efter:
+   jämför med fotot. Efter **Fylls inte i** står vad insändaren
    skrev som inte läggs in: titta på fotot och skriv in det själv. Att något står där betyder inte
-   att avskriften är fel, den kan bara vara ofullständig.
+   att insändaren har fel, uppgifterna kan bara vara ofullständiga.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
