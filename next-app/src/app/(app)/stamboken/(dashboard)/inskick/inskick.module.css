@@ -146,6 +146,7 @@
   border-radius: var(--sb-r-3);
 }
 .read > p:first-child {
+  max-width: 60ch;
   margin: 0 0 8px;
 }
 .readDone {
@@ -154,6 +155,7 @@
 }
 .read .help {
   margin: 8px 0 12px;
+  max-width: 60ch; /* a line the eye can follow back on a wide screen */
 }
 .readField .help {
   margin: 0 0 8px;
