@@ -280,36 +280,38 @@ const COMPARED: [keyof CertForm, string][] = [
  * The sender's transcription against the image reading, over the fields she wrote. Never a confirmation: two
  * equal readings may both be wrong, and the handler compares with the photo all the same.
  */
+const RAW_KEYS: Record<string, keyof CertForm> = {
+  genbanksnr: "paper_number",
+  ar_kull_individ: "paper_number",
+  intygsnummer: "paper_certificate",
+  fodelsedatum: "birth_date",
+  kon: "sex",
+  namn: "name",
+  farg: "color",
+  ogonfarg: "eye_color",
+  klofarg: "claw_color",
+  bukfarg: "belly_color",
+  fodda_i_kullen: "litter_size",
+  levande_efter_6_veckor: "litter_size6w",
+  far: "father",
+  mor: "mother",
+};
+
 /** The form's rows the sender filled in, from her own transcription (not from what the register added to it). */
 export function enteredKeys(
   raw: Record<string, unknown> | null | undefined,
 ): (keyof CertForm)[] {
-  const map: Record<string, keyof CertForm> = {
-    genbanksnr: "paper_number",
-    ar_kull_individ: "paper_number",
-    intygsnummer: "paper_certificate",
-    fodelsedatum: "birth_date",
-    kon: "sex",
-    namn: "name",
-    farg: "color",
-    ogonfarg: "eye_color",
-    klofarg: "claw_color",
-    bukfarg: "belly_color",
-    fodda_i_kullen: "litter_size",
-    levande_efter_6_veckor: "litter_size6w",
-    far: "father",
-    mor: "mother",
-  };
   const keys = new Set<keyof CertForm>();
   for (const [k, v] of Object.entries(raw ?? {}))
-    if (map[k] && v && (typeof v === "string" || Object.keys(v).length))
-      keys.add(map[k]);
+    if (RAW_KEYS[k] && v && (typeof v === "string" || Object.keys(v).length))
+      keys.add(RAW_KEYS[k]);
   return [...keys];
 }
 
 export function compareTranscription(
   transcription: Proposal,
   reading: Proposal | null,
+  raw: Record<string, unknown> | null | undefined,
 ): {
   same: boolean;
   differences: { label: string; written: string; read: string }[];
@@ -321,16 +323,156 @@ export function compareTranscription(
     // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
     return String(f?.read ?? f?.value ?? "").trim();
   };
-  const differences = COMPARED.map(([key, label]) => ({
-    label,
-    written: text(transcription, key),
-    read: text(reading, key),
-  })).filter((d) => d.written !== "");
+  // Only what she wrote: the register adds parents and counts of its own to the proposal (#790).
+  const entered = enteredKeys(raw);
+  const differences = COMPARED.filter(([key]) => entered.includes(key))
+    .map(([key, label]) => ({
+      label,
+      written: text(transcription, key),
+      read: text(reading, key),
+    }))
+    .filter((d) => d.written !== "");
   if (differences.length === 0) return null; // nothing was compared
   // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
   const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
   const different = differences.filter((d) => bare(d.written) !== bare(d.read));
   return { same: different.length === 0, differences: different };
+}
+
+/** A field as the registry has it, in the sender's words rather than the API's. */
+const registryText = (value: string | number) =>
+  ({ female: "Hona", male: "Hane", eunuch: "Kastrerad hane" })[value] ?? value;
+
+/** What she wrote for a row, for a field the server sent nothing about. */
+const rawText = (
+  raw: Record<string, unknown> | null | undefined,
+  key: keyof CertForm,
+) =>
+  Object.entries(raw ?? {})
+    .filter(([k]) => RAW_KEYS[k] === key)
+    .flatMap(([, v]) => (v && typeof v === "object" ? Object.values(v) : [v]))
+    .filter((v) => typeof v === "string" && v)
+    .join(" ");
+
+/** The same number, however it is spaced; a letter left out is no difference, another letter is another genebank. */
+const sameNumber = (written: unknown, theirs: unknown) => {
+  const parts = (value: unknown) =>
+    /^\s*([a-z]?)\s*(\d+)\D+(\d+)\s*$/i.exec(String(value ?? ""));
+  const [a, b] = [parts(written), parts(theirs)];
+  if (!a || !b) return false;
+  return (
+    a[2] === b[2] &&
+    a[3] === b[3] &&
+    (!a[1] || !b[1] || a[1].toUpperCase() === b[1].toUpperCase())
+  );
+};
+
+const GRANDPARENTS = {
+  farfar: "Farfar",
+  farmor: "Farmor",
+  morfar: "Morfar",
+  mormor: "Mormor",
+};
+const NUMBERS_WRITTEN = [
+  ["paper_number", "Individnummer"],
+  ["father", "Far"],
+  ["mother", "Mor"],
+  ...Object.entries(GRANDPARENTS),
+];
+
+// Fields the server can leave unconfirmed without a check: the reason is said here.
+const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
+  paper_certificate: "Intygsnumret är för långt.",
+  name: "Namnet är för långt.",
+  sex: "Könet går inte att läsa.",
+  birth_date: "Födelsedatumet går inte att läsa.",
+  color: "Färgen finns inte i genbankens lista.",
+  litter_size: "Födda i kullen ska vara ett antal, minst 1.",
+  litter_size6w: "Levande efter 6 veckor ska vara ett antal, minst 1.",
+};
+
+/**
+ * What the sender wrote that "Fyll i avskriften" leaves empty, and what the handler should check, in the server's
+ * words where it has any (#790). A transcription may be right and still lack what the server compares with.
+ */
+export function transcriptionGaps(
+  { fields, checks }: Proposal,
+  raw: Record<string, unknown> | null | undefined,
+): {
+  reasons: Check[];
+  unfilled: string[];
+} {
+  const entered = enteredKeys(raw);
+  const empty = COMPARED.flatMap(([key, label]) => {
+    if (!entered.includes(key) || fields[key]?.value != null) return [];
+    // the server sends only the rabbit for one with a digital certificate: the rest is then hers as she wrote it
+    const field: ProposedField = fields[key] ?? {
+      value: null,
+      source: "osäker",
+    };
+    return [{ key, label, field, read: field.read || rawText(raw, key) }];
+  });
+  // A parent filled with the very number she wrote: a doubt about it has been settled by its litter.
+  const settled = (
+    [
+      ["father", "Far: "],
+      ["mother", "Mor: "],
+    ] as const
+  ).filter(([key]) => {
+    const field = fields[key];
+    return field?.value != null && sameNumber(field.read, field.value);
+  });
+  const numberEmpty = empty.some((e) => e.key === "paper_number");
+  const reasons = checks.filter((c) =>
+    c.ok === false
+      ? !settled.some(([, prefix]) => c.text.startsWith(prefix))
+      : // why the number is not tried against its litter is information, not a failure
+        c.ok === null && numberEmpty && c.text.startsWith("Individnumret"),
+  );
+  // Another number than she wrote, filled in or on the rabbit's own page: both are named.
+  for (const [key, label] of NUMBERS_WRITTEN) {
+    const field = fields[key];
+    const theirs =
+      field?.value ?? (key in GRANDPARENTS ? field?.registry : null);
+    if (field?.read && theirs != null && !sameNumber(field.read, theirs))
+      reasons.push({
+        ok: false,
+        text: `${label}: avsändaren skrev ${field.read}, Stamboken har ${theirs}.`,
+      });
+  }
+  for (const { key, field } of empty) {
+    const text = fields[key] && NO_CHECK[key];
+    if (field.source !== "osäker" || !text) continue;
+    // the server has already said what is wrong with the date or the counts
+    if (
+      key === "birth_date" &&
+      reasons.some((c) => c.ok === false && /ödelsedat|född/.test(c.text))
+    )
+      continue;
+    if (
+      (key === "litter_size" || key === "litter_size6w") &&
+      reasons.some((c) => c.text.startsWith("Fler levande"))
+    )
+      continue;
+    reasons.push({ ok: null, text });
+  }
+  if (!reasons.length && empty.some((e) => e.field.registry === undefined))
+    reasons.push(
+      checks.find((c) => c.text.includes("digitalt intyg")) ?? {
+        ok: null,
+        text: "Stamboken kan inte bekräfta uppgifterna.",
+      },
+    );
+  return {
+    reasons,
+    unfilled: empty.map(({ label, field, read }) => {
+      const theirs =
+        field.registry === undefined
+          ? ""
+          : ` (Stamboken har ${registryText(field.registry)})`;
+      return `${label} ${read}${theirs}`;
+    }),
+  };
 }
 
 /**

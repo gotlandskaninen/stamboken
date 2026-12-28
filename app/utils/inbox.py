@@ -2495,6 +2495,22 @@ def turned_since_reading(documents):
     return turned
 
 
+def _transcription_now(document):
+    """
+    The sender's transcription against the register as it is now (#790): its reasons are shown as facts, and a parent
+    may have been registered since. A saved or closed document keeps what was stored: its rabbit is there by now.
+    """
+    item = document.item
+    if not document.transcription or document.individual_id or document.done_at or item.state in CLOSED_STATES:
+        return document.transcription_proposal
+    try:
+        with DB_PROXY.atomic():
+            return transcription.propose(document.transcription, item)
+    except Exception:  # pylint: disable=broad-except
+        logger.exception("transcription proposal of document %s not worked out", document.id)
+        return document.transcription_proposal
+
+
 def documents_json(documents, report=False, user=None):
     """The documents as the API answers them; with `user`, the proposal as that user may see it (_proposal_shown)."""
     rabbits = {}
@@ -2552,7 +2568,7 @@ def documents_json(documents, report=False, user=None):
             "transcription": d.transcription,
             # the register's part of it only for those who work the genebank: it says which rabbits exist
             "transcription_proposal": (
-                d.transcription_proposal if user is None or can_handle(user, d.item.genebank_id) else None
+                _transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
             ),
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
