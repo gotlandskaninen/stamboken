@@ -119,25 +119,20 @@ async function call<T>(
   }
 }
 
+/**
+ * "Jag tar den" and "Arbeta vidare", or with `over` "Ta över", with what the page shows of the case, so that an old
+ * page ends no newer wait (#740).
+ */
 export async function takeItem(
   id: number,
   env: Mode,
-  expected?: ReturnType<typeof shownAssignment>,
-) {
-  if (!isId(id)) return refused("Ogiltigt ärende.");
-  return expected
-    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
-    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env);
-}
-
-/** "Arbeta vidare": …/ta with the assignment the page shows, so an old page ends no newer wait (#740). */
-export async function resumeItem(
-  id: number,
-  env: Mode,
   expected: ReturnType<typeof shownAssignment>,
+  over = false,
 ) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
-  return call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
+  return over
+    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
+    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
 }
 
 export async function releaseItem(id: number, env: Mode) {
@@ -149,10 +144,7 @@ export async function assignItem(
   id: number,
   userId: number,
   env: Mode,
-  expected: ReturnType<typeof shownAssignment> & {
-    state: ItemState;
-    state_changed_at: string;
-  },
+  expected: ReturnType<typeof shownAssignment>,
 ) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
   return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {
@@ -244,12 +236,35 @@ export async function addNote(
   text: string,
   about: string,
   env: Mode,
+  /** The colleague asked to look at the case (#409). */
+  ask: number | null = null,
 ) {
-  if (!isId(id) || typeof text !== "string" || typeof about !== "string")
+  if (
+    !isId(id) ||
+    typeof text !== "string" ||
+    typeof about !== "string" ||
+    (ask !== null && !isId(ask))
+  )
     return refused("Ogiltig anteckning.");
   return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
     text,
     about,
+    ask,
+  });
+}
+
+/** The answer to a colleague's question, the note `question` (#409). It concerns whom the question did. */
+export async function answerColleague(
+  id: number,
+  question: number,
+  text: string,
+  env: Mode,
+) {
+  if (!isId(id) || !isId(question) || typeof text !== "string")
+    return refused("Ogiltigt svar.");
+  return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
+    text,
+    answers: question,
   });
 }
 

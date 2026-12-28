@@ -70,11 +70,7 @@ export function AssignItem({
     if (!person) return;
     start(async () => {
       // what the page shows: a newer assignment is refused, not overwritten (#741)
-      const res = await assignItem(id, person.id, env, {
-        ...shownAssignment(item),
-        state: item.state,
-        state_changed_at: item.state_changed_at,
-      });
+      const res = await assignItem(id, person.id, env, shownAssignment(item));
       if (!res.ok) {
         if (res.problem.status === 409) {
           setTo("");

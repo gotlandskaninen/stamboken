@@ -487,7 +487,9 @@ def _grouped(query, scoped, args, newest, searched):
     needs_you = inbox.needs_you(group_of)  # as the menu's: the open item's news are read
     listed = set(query.where(InboxItem.state.in_(inbox.OPEN_STATES)).select(InboxItem.id).scalars())
     if stood == "nytt" and any(
-        i.id == after and i.assigned_to_id == current_user.id and inbox.can_handle(current_user, i.genebank_id)
+        i.id == after
+        and inbox.can_handle(current_user, i.genebank_id)
+        and (i.assigned_to_id == current_user.id or inbox.has_answered(i, current_user))
         for i in every
     ):
         group_of[after] = "nytt"
@@ -912,7 +914,14 @@ def add_note(item_id):
     body = _body()
 
     def change(item):
-        inbox.add_note(item, current_user, body.get("text"), body.get("about"))
+        inbox.add_note(
+            item,
+            current_user,
+            body.get("text"),
+            body.get("about"),
+            ask=body.get("ask"),
+            answers=body.get("answers"),
+        )
 
     return _locked(item_id, _then_item(change))
 

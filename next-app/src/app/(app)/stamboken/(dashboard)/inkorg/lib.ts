@@ -59,7 +59,14 @@ export interface InboxItem {
   genebank_name?: string | null;
   genebank_managers?: string[];
   /** #743: what came on the reader's own item since they last had it open; in the list only. */
-  news?: { kind: "svar" | "anteckning" | "kanske_svar"; at: string } | null;
+  news?: {
+    kind: "svar" | "kollega" | "anteckning" | "kanske_svar";
+    at: string;
+  } | null;
+  /** #409: its handler waits for the reader to look at it; in the list only. */
+  asked?: boolean;
+  /** #409: whom the reader, its handler, has asked to look at it and who has not answered; in the list only. */
+  has_asked?: string[];
   /** #743: where the grouped list puts the item for the reader. */
   group?: QueueGroup;
 }
@@ -375,6 +382,8 @@ export interface InboxEvent {
     /** The status of the copies that may arrive, although `status` says that another did not. */
     reached?: string | null;
   } | null;
+  /** The colleague a note asks to look at the case (#409). */
+  to?: string | null;
   /** An answer's (`svar`) sender, by name, when it is a member or an account; null otherwise. */
   from?: string | null;
 }
@@ -433,6 +442,9 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   can_ask_managers?: boolean;
   /** "Skriv anteckning" (#403); null for a reader who does not work the item's genebank. */
   note_choices?: NoteChoice[] | null;
+  /** #409: whom its handler, the reader, may ask to look at it, and who is asked and has not answered. */
+  ask_choices?: Person[];
+  asks?: { to: Person; event: number }[];
   /** A mailed item: whether the sender's authentication passed; null for uploads. */
   sender_authenticated: boolean | null;
   documents: InboxDocument[];
@@ -811,6 +823,41 @@ export function queueWait(from: string, now: number, t: TFunction) {
   return t("queue.days", { count: Math.floor(minutes / 1440) });
 }
 
+/** #409: the note in which the case's handler asks the reader to look at it, while it has no answer. */
+export function askOf(item: InboxDetail, userId: number) {
+  const ask = item.asks?.find(({ to }) => to.id === userId);
+  const note = ask && item.events.find(({ id }) => id === ask.event);
+  return note?.user
+    ? {
+        event: note.id,
+        by: note.user.name,
+        text: String(note.detail?.anteckning ?? ""),
+      }
+    : null;
+}
+
+/** #409: the last answer to what the case's handler asked, for the handler and the one who answered. */
+export function lastAnswer(item: InboxDetail, userId: number) {
+  const handler = item.assigned_to?.id;
+  const answer =
+    !item.closed_at &&
+    item.events.findLast(
+      (e) =>
+        e.detail?.answers &&
+        (handler === userId || e.user?.id === userId) &&
+        item.events.some(
+          (asked) =>
+            asked.id === e.detail?.answers && asked.user?.id === handler,
+        ),
+    );
+  return answer
+    ? {
+        by: answer.user?.id === userId ? null : (answer.user?.name ?? null),
+        text: String(answer.detail?.anteckning ?? ""),
+      }
+    : null;
+}
+
 /** #743: what a row of the reader's groups asks for, and the word on its button. `named`: it names the sender. */
 export function queueTodo(
   item: InboxItem,
@@ -827,13 +874,17 @@ export function queueTodo(
     action: t(`queue.todo.${action}`),
     named: Boolean(who),
   });
-  if (item.group === "nytt")
+  if (item.group === "nytt") {
+    if (item.asked) return say("toLookAt", "answer", item.assigned_to?.name);
+    if (item.assigned_to && item.assigned_to.id !== userId)
+      return say("answered", "open", item.assigned_to.name);
     return item.news
       ? say(
           item.news.kind,
           item.news.kind === "kanske_svar" ? "compare" : "read",
         )
       : say("seen", "open"); // read by opening it, which the reader is doing
+  }
   if (item.group === "beslut") {
     if (item.sex_change) return say("sex", "open");
     if (item.ref_type === "kopanmalan") return say("bought", "open");
@@ -847,7 +898,9 @@ export function queueTodo(
   if (item.state === "tagen")
     return item.group === "folj" || item.group === "liggande"
       ? say("stalled", item.assigned_to?.id === userId ? "goOn" : "chase")
-      : say("started", "goOn");
+      : item.has_asked?.length
+        ? say("hasAsked", "goOn", item.has_asked.join(", "))
+        : say("started", "goOn");
   if (item.state === "vantar_uppfodare") {
     // an escalated sale waits for them only since the escalation, not since the state began
     if (item.waiting_on?.to === "genbanksansvarig")
@@ -1009,10 +1062,15 @@ type ItemFacts = Pick<InboxItem, "state" | "assigned_to" | "genebank_id"> & {
 const DECIDED_ELSEWHERE = ["kon", "forsaljningsbegaran"];
 
 export const shownAssignment = (
-  item: Pick<InboxItem, "assigned_to" | "assigned_at">,
+  item: Pick<
+    InboxItem,
+    "assigned_to" | "assigned_at" | "state" | "state_changed_at"
+  >,
 ) => ({
   assigned_to: item.assigned_to?.id ?? null,
   assigned_at: item.assigned_at,
+  state: item.state,
+  state_changed_at: item.state_changed_at,
 });
 
 const isMine = (item: ItemFacts, user: QueueUser) =>

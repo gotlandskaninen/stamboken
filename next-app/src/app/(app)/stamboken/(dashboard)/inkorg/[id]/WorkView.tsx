@@ -14,7 +14,6 @@ import {
   findPaper,
   reinterpretDocument,
   removeCopy,
-  resumeItem,
   takeItem,
   updateDocument,
   undoDocument,
@@ -34,6 +33,7 @@ import {
   UPPER_TWO_THIRDS,
 } from "../image";
 import {
+  askOf,
   ACTION_LABEL,
   canEditDocuments,
   canSave,
@@ -109,6 +109,7 @@ import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
+import { AskedToLook } from "../AskedToLook";
 import { WriteNote } from "../WriteNote";
 import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
@@ -704,14 +705,7 @@ export function WorkView({
       case "arbeta_vidare":
       case "ta_over":
         return run(
-          () =>
-            action === "arbeta_vidare"
-              ? resumeItem(id, mode, shownAssignment(item))
-              : takeItem(
-                  id,
-                  mode,
-                  action === "ta_over" ? shownAssignment(item) : undefined,
-                ),
+          () => takeItem(id, mode, shownAssignment(item), action === "ta_over"),
           ({ undo }) => {
             focusCaseHeading();
             offerUndo(
@@ -944,6 +938,7 @@ export function WorkView({
           {notice} <Link href="/stamboken/inkorg">Till kön</Link>
         </p>
       )}
+      <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
@@ -992,6 +987,7 @@ export function WorkView({
                   itemId={item.id}
                   userId={user.id}
                   choices={item.note_choices}
+                  people={item.ask_choices}
                 />
               )}
             </>
@@ -1579,7 +1575,11 @@ export function WorkView({
                       <button
                         key={a}
                         type="button"
-                        className="sb-btn"
+                        className={
+                          askOf(item, user.id) // the answer is the step (#409)
+                            ? "sb-btn sb-btn-secondary"
+                            : "sb-btn"
+                        }
                         disabled={pending}
                         onClick={() => doAction(a)}
                       >

@@ -275,12 +275,17 @@
       "bought": "A purchase has been reported",
       "sold": "A sale is to be approved",
       "managerSilent": "The gene bank manager has not answered yet",
-      "noAnswer": "No answer for {{time}}"
+      "noAnswer": "No answer for {{time}}",
+      "toLookAt": "{{who}} wants you to take a look",
+      "answered": "You have answered {{who}}",
+      "kollega": "A colleague has answered you",
+      "answer": "Answer",
+      "hasAsked": "You have asked {{who}} to take a look"
     },
     "groups": {
       "nytt": {
         "name": "New to you",
-        "why": "Unread answers and notes in your cases"
+        "why": "Unread answers and notes in your cases, and what a colleague wants you to look at"
       },
       "beslut": {
         "name": "You decide",
@@ -400,7 +405,9 @@
       "partly": "The mail to one of them did not arrive.",
       "rest": "About what is missing",
       "wasSent": "Sent",
-      "part": "With a part of the photo"
+      "part": "With a part of the photo",
+      "noteTo": "To {{name}}",
+      "colleagueAnswer": "{{name}} answered"
     },
     "wait": {
       "since": "since {{since}}",
@@ -1629,7 +1636,29 @@
       "innehavaren": "About the holder of {{herd}}"
     },
     "save": "Save the note",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "ask": "Ask a colleague to take a look",
+    "asks": "Your colleague sees the case under New to you until the question is answered. The case stays with you.",
+    "wants": "{{name}} wants you to take a look",
+    "stays": "The case stays with {{name}}.",
+    "answer": "Answer {{name}}",
+    "answerTo": "Answer to {{name}}",
+    "saveAnswer": "Save the answer",
+    "waiting": "You have asked {{who}} to take a look. No answer yet.",
+    "othersWaiting": "{{name}} has asked {{who}} to take a look. No answer yet.",
+    "who": "Who should take a look?",
+    "choose": "Choose a person",
+    "question": "What do you want to ask?",
+    "questionAbout": "Who is the question about?",
+    "askName": "Ask {{name}}",
+    "haveLooked": "I have looked",
+    "looked": "I have looked at the case.",
+    "answerPrivate": "The answer is never mailed and does not show under My uploads.",
+    "theyAnswered": "{{name}} answered",
+    "youAnswered": "You have answered {{name}}",
+    "over": "The question no longer applies, so the answer is not saved. If you still want to save the text, choose who it is about.",
+    "ended": "The question no longer applies.",
+    "lost": "The server could not be reached. Check whether the text is already among the messages before you try again."
   },
   "photos": {
     "title": "Photos",

@@ -737,12 +737,13 @@ anteckningarna på gul bakgrund. Under en fråga står hur det gick: **Skickas s
 ännu**, **Besvarat** eller **Inte skickat** med skälet. Väntar ärendet står det överst vad det väntar på, vem som
 ska svara och sedan när.
 
-Under det senaste meddelandet finns tre knappar när ärendet är ditt. Den första heter **Svara** och avsändarens
+Under det senaste meddelandet finns fyra knappar när ärendet är ditt. Den första heter **Svara** och avsändarens
 namn, och mejlar den som skickade in ärendet, också när ärendet saknar besättning. **Fråga någon annan** mejlar en
 uppfödare eller genbankens andra genbanksansvariga. Du väljer vem i formuläret. Besättningen som kaninen på intyget
 kommer från är ifylld, och du kan skriva en annan: hela koden med bokstav, i en genbank där du arbetar. Går
 uppfödaren inte att läsa ut av intyget, eller är det avsändarens egen besättning, skriver du själv besättningen
-som ska få frågan. Den tredje knappen är **Skriv anteckning**, se längre ned.
+som ska få frågan. De andra två är **Be en kollega titta** och **Skriv anteckning**, se längre
+ned.
 
 Formuläret säger vem mejlet går till innan du skickar. Skriv frågan och klicka **Skicka mejlet**. Texten och vem
 den ska till ligger kvar om du går till ett annat ärende, tills du skickar, avbryter eller loggar ut. Om ärendet har
@@ -920,6 +921,16 @@ inte. Skriv bara det som behövs, så som du kan visa personen, aldrig hälsa, p
 omdömen. Anteckningar och skälen i **Varför?** tas bort efter 12 månader. Begär någon att få se sina
 uppgifter ska anteckningar om personen med, men inte det som står om andra.
 
+**Be en kollega titta.** Vill du att en kollega tittar på ett ärende som är ditt klickar du **Be en kollega titta**.
+Välj vem, skriv frågan, välj vem den gäller och klicka **Fråga** och namnet. I listan står de andra som arbetar i
+ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Ärendet ligger
+kvar hos dig. Väntar det inte på något annat säger raden i listan vem du har bett titta, tills kollegan har svarat.
+
+Är det du som har fått frågan klickar du **Svara** och kollegans namn, skriver och klickar **Spara svaret**. Har du
+inget att skriva räcker det med **Jag har tittat**. Den som frågade ser ärendet under **Nytt till dig**, med svaret
+överst. Inget av det mejlas till avsändaren. Frågan försvinner om ärendet stängs eller någon annan får det, men texten
+står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar överst i ärendet, och du kan spara det som en anteckning.
+
 **Påminnelser.** Har ett ärende väntat i 7 dagar på svar, på komplettering eller hos
 genbanksansvarig får handläggaren notisen "Ett ärende har väntat i 7 dagar" med ärendets nummer. Har ärendet ingen
 handläggare går den till genbanksansvariga. Efter 14 dagar får genbanksansvariga en notis. Varje
@@ -986,7 +997,8 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
 
 - **Nytt till dig**: i ett ärende du har har det kommit ett svar, en kollega har skrivit en
   anteckning, eller så kan ett mejl vara svaret du väntar på. När du har öppnat ärendet räknas det som läst.
-  Det står kvar i gruppen tills du går vidare.
+  Det står kvar i gruppen tills du går vidare. Här står också ärenden som en kollega vill att du tittar på.
+  De står kvar tills du har svarat, också när du har öppnat dem.
 - **Du ska besluta**: för genbanksansvarig och administratör. Ärenden som har lämnats till
   genbanksansvarig, frågor från en kollega, och det bara genbanksansvarig kan göra: ändra kön, godkänna
   en försäljning och registrera ett anmält köp. Har en genbanksansvarig tagit ärendet står det inte kvar hos
@@ -1001,7 +1013,7 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
 - **Andra har hand om**: resten, så att du kan se vem som har vad.
 
 De fyra första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
-har hänt, och knappen vad du gör: **Läs**, **Jämför**, **Öppna**, **Följ upp** eller **Fortsätt**. Du kan
+har hänt, och knappen vad du gör: **Läs**, **Jämför**, **Svara**, **Öppna**, **Följ upp** eller **Fortsätt**. Du kan
 klicka var som helst på raden. Under står ärendets nummer, vad det gäller och vem som skickade det, eller
 hos vem det ligger. I de andra grupperna står ämnet först, och till höger läget (till exempel **Pågår
 (namn)** eller **Väntar på svar från G9002**) och hur länge läget har varat. Ett foto utan rubrik heter
