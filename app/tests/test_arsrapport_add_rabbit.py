@@ -658,7 +658,7 @@ class TestParentLookup(AddRabbitTest):
         self.open_link()
         rows = self.client.get(path, query_string=boxes).get_json()["rows"]
         # as kanin-sok: the herd's genebank, nothing outside it
-        self.assertEqual(rows, {"far": "finns", "mor": "hane", "farfar": "saknas"})
+        self.assertEqual(rows, {"far": "finns", "mor": "hane", "farfar": "annan_genbank"})
         other = f"/api/v2/arsrapport{OTHER}/intygskontroll"
         self.assertEqual(self.client.get(other, query_string=boxes).status_code, 404)
         self.login("owner")

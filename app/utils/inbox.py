@@ -3799,6 +3799,10 @@ def _move(item, genebank_id, user, **detail):
         **({"herd_id": herd_before} if herd_before else {}),
     }
     log_event(item, user, "flyttad", **moved, **detail)
+    # #786: Stamboken's answers to the sender were worked out in the genebank it left, and say what is there
+    for document in item.documents.where(InboxDocument.transcription.is_null(False)):
+        if document.transcription.pop(SAID, None) is not None:
+            document.save(only=[InboxDocument.transcription])
     rebuild_proposals(item)
     workers = {w.id: w for w in queue_workers(genebank_id)}
     unread = Notice.item == item.id, Notice.read_at.is_null()

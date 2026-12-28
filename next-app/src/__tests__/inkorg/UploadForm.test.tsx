@@ -763,6 +763,35 @@ describe("UploadForm", () => {
       ).toBeVisible();
     });
 
+    it("asks when the herd is chosen after the parents were written", async () => {
+      checkCertificate.mockResolvedValue({ mor: "saknas" });
+      open(["G9001", "M9001"]);
+      write("mor-genbanksnr", "G1274-9999");
+      await leave("mor-genbanksnr");
+      expect(checkCertificate).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText("Besättning"), {
+          target: { value: "G9001" },
+        });
+      });
+      expect(
+        screen.getByText("Hittades inte. Kontrollera numret."),
+      ).toBeVisible();
+    });
+
+    it("says another genebank's number is not checked, and asks for no action", async () => {
+      checkCertificate.mockResolvedValue({ mor: "annan_genbank" });
+      open();
+      write("mor-genbanksnr", "M9001-2001");
+      await leave("mor-genbanksnr");
+      expect(
+        screen.getByText(
+          "M9001-2001 hör till en annan genbank och kontrolleras inte här.",
+        ),
+      ).toBeVisible();
+      expect(screen.queryByText(HELP)).toBeNull();
+    });
+
     it("asks nothing before a parent is written, or before a herd is chosen", async () => {
       open(["G9001", "M9001"]);
       write("far-genbanksnr", "G1274-2411");

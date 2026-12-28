@@ -967,7 +967,9 @@ registreringen, och de sparas på kaninen.
 
 Fälten står i samma ordning som på intyget: individnummer, intygsnummer, namn, kön,
 födelsedatum, färg, ögonfärg, klofärg, färg på buken, antal ungar, och sedan far, farfar,
-farmor, mor, morfar och mormor. Det Stamboken redan vet är ifyllt. Du behöver inte fylla i allt.
+farmor, mor, morfar och mormor. I årsrapporten kan nummer,
+födelsedatum och antal redan vara ifyllda. Far och mor skriver du alltid själv, från intyget. Du
+behöver inte fylla i allt.
 
 - **Kön** väljer du: **Hona**, **Hane** eller **Okänt**.
 - **Födelsedatum** skriver du som år, månad och dag, eller väljer i kalendern. Ett datum efter i dag
@@ -987,6 +989,7 @@ jämförs det du skrivit med Stamboken. Hela numret behövs, och inget fylls i �
   föräldrar är. Annars **en annan far till …** eller **en annan mor till …** med numret du skrivit för
   far eller mor.
 - **… är en hona i Stamboken** eller **en hane**.
+- **… hör till en annan genbank och kontrolleras inte här.**
 
 Stämmer det inte: läs intyget en gång till. Har du köpt kaninen, fråga uppfödaren. Är det din egen
 kanin, rätta ditt intyg och ta ett nytt foto. Felet kan också ligga i Stamboken, och en äldre
@@ -2128,7 +2131,8 @@ Under listan:
   genbanksansvarig".
   Har du skrivit intyg på ungar i kullen klickar du på **Lämna en unges intyg** på kullens
   rad. Skriv ungens nummer och lägg till ett foto av intyget. Under fotot kan du klicka
-  **Skriv av intyget**: nummer, mor, far, födelsedatum och antal är redan ifyllda. Välj sedan om ungen fanns kvar eller
+  **Skriv av intyget**: nummer, födelsedatum och antal är redan ifyllda, men far och mor skriver du själv från
+  intyget. Välj sedan om ungen fanns kvar eller
   var såld den 31 december. Är den såld kan du också skriva köparens besättning och
   säljdatum. Du behöver bara göra det en gång: när genbanksansvarig har registrerat ungen
   finns ditt svar på kaninens rad.

@@ -6,7 +6,7 @@ registry's: the sender goes back to her own paper, nothing is filled in for her.
 
 import re
 
-from utils.database import Breeding, Individual
+from utils.database import Breeding, Herd, Individual
 from utils.inbox_proposal import _number_text, _Registry
 
 # box: (whose parent it is, which parent, the sexes it may have)
@@ -26,15 +26,25 @@ MISSING = "saknas"
 OTHER = "annan"  # Stamboken has another one to the rabbit itself
 OTHER_PARENT = "annan_foralder"  # Stamboken has another parent of the mother or father written
 DOE, BUCK = "hona", "hane"  # the box's parent is of the other sex in Stamboken
+ELSEWHERE = "annan_genbank"  # the other genebank's letter: never looked for, so never said to be missing
+NOTHING_WRONG = (MATCH, FOUND, ELSEWHERE)
 SAID = "svar"  # the key the answers are kept under, beside what the sender wrote
 MAX_NUMBER = 60  # as a field of the transcription
+
+
+NUMBER = re.compile(r"([A-Z]*)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})")
 
 
 def _number(text, letter):
     """The number as the registry writes it: "g1 2311" is G1-2311, and one written without a letter gets it."""
     text = str(text or "").strip().upper()[:MAX_NUMBER]
-    match = re.fullmatch(r"([A-Z]*)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})", text)
+    match = NUMBER.fullmatch(text)
     return f"{match[1] or letter}{match[2]}-{match[3]}" if match else text
+
+
+def _letters():
+    """The genebanks' letters, as their herds' codes begin."""
+    return {code[0] for (code,) in Herd.select(Herd.herd).where(Herd.genebank.is_null(False)).tuples()}
 
 
 def check(numbers, genebank_id, sees):
@@ -45,7 +55,9 @@ def check(numbers, genebank_id, sees):
     registry = _Registry(genebank_id)
 
     def seen(rabbit):
-        return rabbit if rabbit is not None and not rabbit.voided and sees(rabbit) else None
+        # an old litter may have a parent of the other genebank, which is not answered about
+        own = rabbit is not None and not rabbit.voided and rabbit.origin_herd.genebank_id == genebank_id
+        return rabbit if own and sees(rabbit) else None
 
     typed = {key: _number(numbers.get(key), registry.letter) for key in KEYS}
     found = {key: seen(registry.rabbit(number)) if number else None for key, number in typed.items()}
@@ -73,8 +85,14 @@ def check(numbers, genebank_id, sees):
     for box, (_child, _role, sexes) in ANCESTORS.items():
         if not typed[box]:
             continue
+        written = NUMBER.fullmatch(typed[box])
+        if written and written[1] != registry.letter and written[1] in _letters():
+            answers[box] = ELSEWHERE
+            continue
         rabbit, (theirs, other) = found[box], compared(box)
-        if theirs is not None and theirs.number != typed[box]:
+        if not written:  # not a number we can read: not said to be another rabbit than the registered one
+            answers[box] = MISSING
+        elif theirs is not None and theirs.number != typed[box]:
             answers[box] = other
         elif rabbit is not None and rabbit.sex and rabbit.sex not in sexes:
             answers[box] = DOE if rabbit.sex == "female" else BUCK
@@ -96,5 +114,5 @@ def with_answers(reading, genebank_id, sees):
     numbers |= {box: _number_text(reading.get(box) or {}) for box in ANCESTORS}
     if not any(numbers[box] for box in ANCESTORS):
         return reading
-    said = {box: answer for box, answer in check(numbers, genebank_id, sees).items() if answer not in (MATCH, FOUND)}
+    said = {box: answer for box, answer in check(numbers, genebank_id, sees).items() if answer not in NOTHING_WRONG}
     return {**reading, SAID: said} if said else reading

@@ -594,8 +594,35 @@ class TestCertificateLookup(InboxTest):
 
     def test_nothing_outside_the_herds_genebank(self):
         self.login("owner")
-        rows = self.look(far="M9-2001", mor="G1-9999").get_json()["rows"]
-        self.assertEqual(rows, {"far": "saknas", "mor": "saknas"})
+        # the other genebank's letter alone says so: there or not, the answer is the same
+        for number in ("M9-2001", "M9-9999"):
+            rows = self.look(far=number, mor="G1-9999").get_json()["rows"]
+            self.assertEqual(rows, {"far": "annan_genbank", "mor": "saknas"})
+        # an old litter with a father of the other genebank says nothing about him
+        other = db.Individual.get(db.Individual.number == "M9-2001")
+        rabbit = db.Individual.get(db.Individual.number == "G1-2301")
+        db.DB_PROXY.execute_sql("SET session_replication_role = replica")  # as data from before the trigger
+        try:
+            db.Breeding.update(father=other).where(db.Breeding.id == rabbit.breeding_id).execute()
+        finally:
+            db.DB_PROXY.execute_sql("SET session_replication_role = DEFAULT")
+        rows = self.look(individ="G1-2301", far="G1-2101").get_json()["rows"]
+        self.assertEqual(rows, {"far": "finns"})
+
+    def test_a_number_that_cannot_be_read_is_not_called_another_rabbit(self):
+        self.login("owner")
+        rows = self.look(individ="G1-2301", far="G1/2101").get_json()["rows"]
+        self.assertEqual(rows, {"far": "saknas"})
+
+    def test_the_answers_stay_behind_when_the_item_changes_genebank(self):
+        self.login("owner")
+        item_id = self.upload(transcription=json.dumps({"0": {"mor": {"genbanksnr": "G1-2101"}}})).get_json()["item"][
+            "id"
+        ]
+        self.assertIn("svar", db.InboxDocument.get().transcription)
+        with db.DB_PROXY.atomic():
+            inbox._move(db.InboxItem.get_by_id(item_id), self.genebanks[1].id, None)  # pylint: disable=protected-access
+        self.assertEqual(db.InboxDocument.get().transcription, {"mor": {"genbanksnr": "G1-2101"}})
 
     def test_only_who_may_send_in_for_the_herd(self):
         self.assertEqual(self.look(far="G1-2101").status_code, 401)

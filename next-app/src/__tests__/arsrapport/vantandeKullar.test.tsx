@@ -644,7 +644,13 @@ it.each([
     expect(dialog.getAllByDisplayValue("G9001-2611")).toHaveLength(2);
     expect(dialog.getByDisplayValue("2026-05-14")).toBeTruthy();
     expect(dialog.getByDisplayValue("4")).toBeTruthy();
-    expect(dialog.getByDisplayValue(father.number)).toBeTruthy();
+    // #786: the parents are the member's to copy off the paper, never filled in
+    for (const who of ["far", "mor"])
+      expect(
+        document.querySelector<HTMLInputElement>(`[name="${who}-genbanksnr"]`)!
+          .value,
+      ).toBe("");
+    expect(dialog.queryByDisplayValue(father.number)).toBeNull();
     for (const [label, value] of Object.entries(typed))
       fireEvent.change(dialog.getByLabelText(label), { target: { value } });
     fireEvent.click(dialog.getByRole("button", { name: "Skicka intyget" }));
@@ -657,8 +663,9 @@ it.each([
       genbanksnr: "G9001-2611",
       fodelsedatum: "2026-05-14",
       fodda_i_kullen: "4",
-      far: { genbanksnr: father.number },
       farg: "Blå",
     });
+    expect(body.transcription).not.toHaveProperty("far");
+    expect(body.transcription).not.toHaveProperty("mor");
   },
 );

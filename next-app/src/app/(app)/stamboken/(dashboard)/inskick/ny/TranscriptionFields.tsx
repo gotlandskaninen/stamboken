@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ColorPicker, optionLabel } from "@/components/herd/ColorPicker";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import type { ColorOption } from "../../min-besattning/actions";
@@ -58,7 +58,8 @@ export type Answer =
   | "annan"
   | "annan_foralder"
   | "hona"
-  | "hane";
+  | "hane"
+  | "annan_genbank";
 export type Numbers = Partial<Record<"individ" | Ancestor, string>>;
 export type Answers = Partial<Record<Ancestor, Answer>>;
 /** null when Stamboken could not be asked. */
@@ -102,10 +103,13 @@ function answerText(who: Ancestor, answer: Answer, numbers: Numbers) {
     annan_foralder: `Stamboken har en annan ${parent} till ${written(childOf(who))}.`,
     hona: `${written(who)} är en hona i Stamboken.`,
     hane: `${written(who)} är en hane i Stamboken.`,
+    annan_genbank: `${written(who)} hör till en annan genbank och kontrolleras inte här.`,
   }[answer];
 }
 
-const agrees = (answer: Answer) => answer === "stammer" || answer === "finns";
+// nothing for the member to act on
+const agrees = (answer: Answer) =>
+  answer === "stammer" || answer === "finns" || answer === "annan_genbank";
 
 /** What the sender was told that did not match, kept by the server beside what she wrote (#786). */
 export function answeredRows(r: Reading): [string, string][] {
@@ -244,6 +248,13 @@ export function TranscriptionFields({
         setTold({ herd: checkFor, numbers, rows });
     }, failed);
   };
+  // The herd and the rabbit's number can be set outside these fields, after the parents were written.
+  const dialogNumber = prefill?.genbanksnr;
+  const lookUpNow = useRef(lookUp);
+  useEffect(() => {
+    lookUpNow.current = lookUp;
+  });
+  useEffect(() => lookUpNow.current(), [checkFor, dialogNumber]);
   // An answer stands only while what it was asked about does.
   const answerFor = (who: Ancestor) => {
     const answer = told?.rows[who];

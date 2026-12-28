@@ -574,12 +574,12 @@ Far- och morföräldrar jämförs genom kaninens (`individ`) registrerade förä
 inte kända, genom den skrivna fadern eller modern (`annan_foralder`).
 
 **Svar:** `{"rows": {"farfar": "annan", …}}`, en rad per ruta med nummer: `stammer` (jämförd med den
-förälder Stamboken har), `finns`, `saknas`, `annan`, `annan_foralder`, `hona` eller `hane`. Inga namn eller nummer ur
-registret.
+förälder Stamboken har), `finns`, `saknas`, `annan`, `annan_foralder`, `hona`, `hane` eller `annan_genbank` (numret har den andra genbankens bokstav och slås
+inte upp). Ett nummer som inte går att läsa ger `saknas`. Inga namn eller nummer ur registret.
 
 Vid inskicket gör servern om uppslaget med samma behörighet och sparar det som inte stämde i avskriften,
 under `svar`. Det avsändaren själv skickar som `svar` tas bort. `svar` lämnas ut bara till den som får arbeta i postens
-genbank, som `transcription_proposal`.
+genbank, som `transcription_proposal`. Byter posten genbank tas `svar` bort.
 
 ### `POST /api/v2/inkorg/upload`
 
