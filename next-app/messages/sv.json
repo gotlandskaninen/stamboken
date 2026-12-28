@@ -457,6 +457,22 @@
       "unsure": "Anslutningen bröts. Vi vet inte om mejlet gick iväg. Öppna ärendet i en ny flik och titta bland meddelandena innan du skickar igen.",
       "showPhoto": "Visa fotot",
       "backToForm": "Tillbaka till frågan"
+    },
+    "move": {
+      "label": "Kanske ett svar i ett annat ärende",
+      "maybe": "Det här kan vara ett svar i",
+      "case": "ärende {{id}}",
+      "from": "Svaret kom från",
+      "unknown": "Okänd adress",
+      "button": "Flytta svaret till ärende {{id}}",
+      "what": "Texten och fotona följer med, och det här ärendet stängs. Du kan ångra flytten i det andra ärendet.",
+      "undo": "Ångra flytten",
+      "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat.",
+      "moved": "Svaret är flyttat till",
+      "askedAddress": "Frågan gick till",
+      "question": "Frågan var",
+      "movedFrom": "Flyttat från",
+      "undoThere": "Där kan du ångra flytten."
     }
   },
   "common": {

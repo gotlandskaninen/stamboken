@@ -457,6 +457,22 @@
       "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
       "showPhoto": "Show the photo",
       "backToForm": "Back to the question"
+    },
+    "move": {
+      "label": "Maybe an answer in another case",
+      "maybe": "This may be an answer in",
+      "case": "case {{id}}",
+      "from": "The answer came from",
+      "unknown": "Unknown address",
+      "button": "Move the answer to case {{id}}",
+      "what": "The text and the photos go along, and this case closes. You can undo the move in the other case.",
+      "undo": "Undo the move",
+      "unsure": "The connection was lost. Reload the page and see whether the answer was moved.",
+      "moved": "The answer has been moved to",
+      "askedAddress": "The question went to",
+      "question": "The question was",
+      "movedFrom": "Moved from",
+      "undoThere": "You can undo the move there."
     }
   },
   "common": {

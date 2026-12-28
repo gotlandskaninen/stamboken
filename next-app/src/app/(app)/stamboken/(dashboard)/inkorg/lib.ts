@@ -397,6 +397,14 @@ export type MaybeReply = { id: number; state: ItemState; unverified: boolean };
 
 export interface InboxDetail extends Omit<InboxItem, "documents"> {
   maybe_replies?: MaybeReply[];
+  /** #412: the case this mail may be an answer in, and why it cannot move there when it cannot. */
+  answer_to?:
+    | (InboxItem & {
+        refusal: string | null;
+        /** The question it waits for, and the address it went to when that was its sender's. */
+        asked?: { text: string | null; address: string | null };
+      })
+    | null;
   other_cases?: OtherCases | null;
   message: string | null;
   mentioned_individuals?: string[];
@@ -898,6 +906,10 @@ export function senderText(item: InboxDetail): string | null {
     item.sender_address
   );
 }
+
+/** #412: the case where this one's mail now lies as an answer, or null. */
+export const answerMovedTo = (item: InboxDetail) =>
+  item.events.some((e) => e.kind === "svar_flyttat") ? item.duplicate_of : null;
 
 /** Its handler may write to someone: also one more question while it waits for an answer to one (#758). */
 export const mayAsk = (item: InboxDetail, user: QueueUser) =>

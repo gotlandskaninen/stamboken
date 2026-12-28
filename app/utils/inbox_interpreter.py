@@ -267,9 +267,12 @@ def _waiting():
 
 
 def _locked(document_id, item_id):
-    """The document, its item locked first: the order of every write through the queue (utils/inbox.py)."""
+    """
+    The document, its item locked first: the order of every write through the queue (utils/inbox.py). None when it is
+    gone, or moved to another item (#412), whose genebank and herd the reading must be set against.
+    """
     InboxItem.select().where(InboxItem.id == item_id).for_update().first()
-    return InboxDocument.get_or_none(InboxDocument.id == document_id)
+    return InboxDocument.get_or_none(InboxDocument.id == document_id, InboxDocument.item == item_id)
 
 
 def _contact_shaped(key, value):
@@ -355,7 +358,7 @@ def interpret_next():
         if oldest is None:
             return None
         document = _locked(oldest.id, oldest.item_id)
-        if document is None:  # erased since _waiting was read
+        if document is None:  # erased or moved since _waiting was read
             return None
         item = InboxItem.get_by_id(oldest.item_id)
         # _waiting was read before the lock: an item closed or a document finished since is not claimed

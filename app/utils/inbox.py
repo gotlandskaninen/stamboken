@@ -572,7 +572,7 @@ def waited_for(item_ids):
         return {}
     waits = {}
     events = InboxEvent.select(
-        InboxEvent.id, InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user
+        InboxEvent.id, InboxEvent.item, InboxEvent.kind, InboxEvent.detail, InboxEvent.user, InboxEvent.at
     ).where(InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT)))
     for event in events.order_by(InboxEvent.id):
         detail = event.detail or {}
@@ -600,13 +600,19 @@ def someone_has_the_question(item):
 def _late(item, detail):
     """An answer to something else than what the item waits for now, which is still to come (#758)."""
     question = detail.get("question")
+    # A mail moved in (#412) answers nothing that was asked after it came.
+    came = datetime.fromisoformat(detail["received_at"]) if detail.get("received_at") else None
     if item.state == "ofullstandig":  # waits for the sender: someone else's answer to a question brings nothing of it
+        if came is not None and came < item.state_changed_at:
+            return True
         return question is not None and not detail.get("uploader")
     waits = waited_for([item.id])
     if item.id not in waits:
         return False
     asked = waits[item.id]  # None: a sale request, which no mail answers
-    return asked is None or (question is not None and question not in [event.id for event in asked])
+    if asked is None or (came is not None and all(came < event.at for event in asked)):
+        return True
+    return question is not None and question not in [event.id for event in asked]
 
 
 def state_context(items):
@@ -1190,6 +1196,8 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
     reopened = item.state in CLOSED_STATES
     if reopened and not manages(user, item.genebank_id):
         raise InboxError(403, "Bara genbanksansvarig och admin kan öppna en stängd post.")
+    if reopened and answer_elsewhere(item):  # an empty item, which the undo could no longer fill
+        raise InboxError(409, f"Svaret ligger i ärende {item.duplicate_of_id}. Klicka på Ångra flytten där i stället.")
     if reopened and report_photo(item) and item.documents.where(InboxDocument.original_path.is_null(True)).exists():
         # a report photo is masked (or dismissed) only with its original to look at (Codex r2, #463)
         raise InboxError(409, "Originalet till fotot är raderat, så posten kan inte öppnas igen.")
@@ -1283,12 +1291,35 @@ def add_note(item, user, text, about):
     return log_event(item, user, NOTE_EVENT, anteckning=mask_tokens(text), **chosen, **who)
 
 
+def answer_elsewhere(item):
+    """#412: the item is closed because its mail lies as an answer in another one (`duplicate_of`)."""
+    return (
+        item.duplicate_of_id is not None
+        and InboxEvent.select()
+        .where(
+            InboxEvent.item == item.duplicate_of_id,
+            InboxEvent.kind == "svar",
+            fn.jsonb_extract_path_text(InboxEvent.detail, "moved_from") == str(item.id),
+        )
+        .exists()
+    )
+
+
+def came_as(items):
+    """#412: the closed items whose mails lie as answers in `items` (ids or a query of them), as a query of ids."""
+    moved = InboxEvent.select(InboxEvent.item).where(InboxEvent.kind == "svar_flyttat")
+    return InboxItem.select(InboxItem.id).where(InboxItem.duplicate_of.in_(items), InboxItem.id.in_(moved))
+
+
 def release_sender(item, *, force=False):
     """
     A closed item keeps a mail sender's address only while a mail to it is on its way (inlasning.klar needs
-    it); `force`: the sweep, 30 days after closing, drops it anyway. Conditional, so a reopened item keeps it.
+    it), or its mail was moved into another item (#412), so that an undone move can be answered; `force`: the sweep,
+    30 days after closing, drops it anyway. Conditional, so a reopened item keeps it.
     """
     if item.state not in CLOSED_STATES or item.sender_address is None:
+        return
+    if not force and answer_elsewhere(item):
         return
     query = InboxItem.update(sender_address=None).where(
         (InboxItem.id == item.id) & InboxItem.state.in_(CLOSED_STATES) & InboxItem.sender_address.is_null(False)
@@ -1636,6 +1667,12 @@ def queued():
     return not_held() & (InboxItem.state != WAITING_FOR_LITTER)
 
 
+def _answer_to(item, user):
+    from utils.inbox_move_answer import offer  # pylint: disable=import-outside-toplevel  # it imports us
+
+    return offer(item, user)
+
+
 def maybe_replies(item):
     """#406: the items that came in as maybe a reply about this one ("Gäller kanske", `maybe_item`)."""
     about = InboxEvent.select(InboxEvent.item).where(
@@ -1643,7 +1680,11 @@ def maybe_replies(item):
         fn.jsonb_extract_path_text(InboxEvent.detail, "maybe_item") == str(item.id),
     )
     replies = InboxItem.select().where(queued(), InboxItem.id.in_(about)).order_by(InboxItem.id)
-    return [{"id": r.id, "state": r.state, "unverified": r.sender_authenticated is False} for r in replies]
+    return [
+        {"id": r.id, "state": r.state, "unverified": r.sender_authenticated is False}
+        for r in replies
+        if not (r.duplicate_of_id == item.id and answer_elsewhere(r))  # moved in here (#412): it is among the messages
+    ]
 
 
 OTHER_OPEN, OTHER_CLOSED = 10, 3
@@ -2498,6 +2539,7 @@ def item_detail(item, user):
         ],
         "registered": registered_rabbit(item),
         "maybe_replies": maybe_replies(item),
+        "answer_to": _answer_to(item, user),
         "other_cases": other_cases(item),
         "sex_change": _sex_case(item, user) if item.ref_type == SEX_CHANGE else None,
     }
@@ -2542,14 +2584,20 @@ def _suggested(item, document, user):
 
 
 def reply_names(events):
-    """{svar event id: who answered, as a name}, for the answers whose sender the reader matched to a person."""
+    """
+    {svar event id: who answered, as a name}, for the answers whose sender the reader matched to a person. Not for a
+    moved one (#412) from an address several persons have: which of them wrote is a guess.
+    """
     answers = [(e.id, e.detail or {}) for e in events if e.kind == "svar"]
     users = person_names([d.get("sender_user") for _, d in answers])
     member_ids = [d.get("sender_member") for _, d in answers if d.get("sender_member")]
     members = Member.select(Member.id, Member.first_name, Member.last_name).where(Member.id.in_(member_ids))
     member_names = {m.id: f"{m.first_name} {m.last_name}".strip() for m in members} if member_ids else {}
     return {
-        event_id: users.get(d.get("sender_user")) or member_names.get(d.get("sender_member")) for event_id, d in answers
+        event_id: None
+        if d.get("shared_address")
+        else users.get(d.get("sender_user")) or member_names.get(d.get("sender_member"))
+        for event_id, d in answers
     }
 
 
@@ -2632,9 +2680,11 @@ def my_uploads(user):
         .order_by(InboxItem.received_at.desc())
     )
     listed = {row["id"]: row for row in items_json(items)}
-    rabbits = {}
+    rabbits, not_theirs = {}, Counter()
     if items:
         others = _others_documents(items)
+        added = InboxDocument.select(InboxDocument.item).where(InboxDocument.id.in_(others or [0]))
+        not_theirs = Counter(item_id for (item_id,) in added.tuples())
         query = (
             InboxDocument.select(InboxDocument.item, Individual.number)
             .join(Individual)
@@ -2654,7 +2704,7 @@ def my_uploads(user):
             "status": "fragat" if item.id in unanswered else _plain_state(item, *shown.get(item.id, ([], 0))),
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
-            "documents": listed[item.id]["documents"],
+            "documents": listed[item.id]["documents"] - not_theirs[item.id],
             "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
             "sex_change": asked.get(item.id),
             "question": item.message if RABBIT_QUESTION in (item.ref_data or {}) else None,
@@ -2985,7 +3035,7 @@ def add_answer(item, detail):
         handlers += [event.user_id for event in asked if event.user_id and event.user_id not in handlers]
         handlers = list(dict.fromkeys(handlers))
     for handler in handlers:
-        if handler != detail.get("sender_user"):  # not a notice about their own text
+        if handler not in (detail.get("sender_user"), detail.get("moved_by")):  # not about what they did themselves
             notify(handler, "svar", item)
 
 
@@ -3311,23 +3361,26 @@ def choose_herd(item, user, number):
     item.herd, item.genebank = herd.id, herd.genebank_id
     item.save()
     log_event(item, user, "besattning", herd=herd.herd)
-    _rebuild_proposals(item)
+    rebuild_proposals(item)
 
 
-def _rebuild_proposals(item):
-    """The proposals of the item's readings, built again against its genebank and herd, which changed."""
-    for document in item.documents.where(InboxDocument.interpretation.is_null(False)):
+def rebuild_proposals(item, documents=None):
+    """The proposals of the item's readings (all, or of these documents), built again against its genebank and herd,
+    which changed."""
+    which = InboxDocument.id.in_(documents) if documents is not None else InboxDocument.item == item.id
+    for document in item.documents.where(which, InboxDocument.interpretation.is_null(False)):
         proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id)
         if "sale" in (document.proposal or {}):  # the seller and buyer were read (inbox_interpreter)
             proposal["sale"] = sale_part(document.interpretation, item.genebank_id, proposal["fields"])
         document.proposal = proposal
         document.save(only=[InboxDocument.proposal])
     # The sender's own readings were built against the same register: built again as well.
-    _rebuild_transcriptions(item)
+    _rebuild_transcriptions(item, which)
 
 
-def _rebuild_transcriptions(item):
-    for document in item.documents.where(InboxDocument.transcription.is_null(False)):
+def _rebuild_transcriptions(item, *which):
+    """Of all the item's documents, or of those that match `which`."""
+    for document in item.documents.where(*which, InboxDocument.transcription.is_null(False)):
         document.transcription_proposal = transcription.propose(document.transcription, item)
         document.save(only=[InboxDocument.transcription_proposal])
 
@@ -3409,7 +3462,7 @@ def _move(item, genebank_id, user, **detail):
         **({"herd_id": herd_before} if herd_before else {}),
     }
     log_event(item, user, "flyttad", **moved, **detail)
-    _rebuild_proposals(item)
+    rebuild_proposals(item)
     workers = {w.id: w for w in queue_workers(genebank_id)}
     unread = Notice.item == item.id, Notice.read_at.is_null()
     # by user, as the digest (queue_digests) marks them: never the other's order, which could deadlock

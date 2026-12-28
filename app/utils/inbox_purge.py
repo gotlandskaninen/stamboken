@@ -34,6 +34,7 @@ from utils.database import (
     YearlyReportRound,
 )
 from utils.herd_tracking import forget_member_buyer, sold_on
+from utils.inbox_move_answer import moved_answers
 from utils.mail import address_hash, forget_recipient
 
 logger = logging.getLogger("herdbook.inbox_purge")
@@ -225,9 +226,12 @@ def _older_than(items, when):
 def purge_originals(now):
     """Originals of certificates and proofs some months after their item's retention start, and its text with them."""
     eligible = InboxItem.select().where(InboxItem.id.in_(_purgeable()))
-    old = _older_than(eligible, now - inbox.months(settings.inbox.original_months))
+    limit = now - inbox.months(settings.inbox.original_months)
+    old = _older_than(eligible, limit)
     with DB_PROXY.atomic():
         ids = _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(old)))
+        # read again under the locks: an answer that came meanwhile starts the months anew
+        ids = _older_than(InboxItem.select().where(InboxItem.id.in_(ids)), limit)
         old = _purgeable().where(InboxItem.id.in_(ids))
         paths = _null_originals(InboxDocument.item.in_(old) & InboxDocument.doc_type.in_(ORIGINAL_TYPES))
         has_documents = InboxItem.id.in_(InboxDocument.select(InboxDocument.item))
@@ -417,14 +421,16 @@ def purge_held(now):
 def purge_messages(now):
     """
     A closed mail, message, purchase notice (#543), sex request (#368) or sale request (#374) without documents
-    13 months after it closed.
+    13 months after it closed. One whose mail was moved into another item (#412) stays while that one has a photo's
+    original: by it an erasure finds whose the photo is, once the answer has lost its sender with its text.
     """
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
     closed = InboxItem.state.in_(inbox.CLOSED_STATES) & (InboxItem.closed_at < now - inbox.months(MESSAGE_MONTHS))
     kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(
         (*inbox.DECIDED_ELSEWHERE, "kopanmalan")  # a notice's receipt invites a text answer (#543)
     )
-    return _delete_items(kinds & closed & no_documents)
+    photos = InboxDocument.select(InboxDocument.item).where(InboxDocument.original_path.is_null(False))
+    return _delete_items(kinds & closed & no_documents & InboxItem.id.not_in(inbox.came_as(photos)))
 
 
 def purge_sex_reasons(now):
@@ -664,12 +670,19 @@ def erase_user_from_inbox(user_id):
 
 def _erase_sent(sent, replies, user_id):
     """The items matching `sent` and the reply events matching `replies`; returns the paths of the deleted files."""
+    ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
+    # An answer moved into another item (#412) lies there with its photos, which are the sender's all the same. Every
+    # item locked before anything on them changes, in the queue's order.
+    events, photos = moved_answers(replies, ids)
+    lies_in = InboxEvent.select(InboxEvent.item).where(InboxEvent.id.in_(events))
+    _lock(InboxItem.select(InboxItem.id).where(InboxItem.id.in_(ids) | InboxItem.id.in_(lies_in)))
+    _clear_event_text(InboxEvent.id.in_(events))
+    paths = _null_originals(InboxDocument.id.in_(photos)) if photos else []
     _clear_event_text((InboxEvent.kind == "svar") & replies)
     if user_id is not None:
         _erase_notes(InboxEvent.detail.contains({"about_user": user_id}))
-    ids = [item_id for (item_id,) in InboxItem.select(InboxItem.id).where(sent).tuples()]
     if not ids:
-        return []
+        return paths
     to_sender = (MailMessage.recipient_kind == "inbox_sender") & MailMessage.recipient_id.in_(ids)
     if user_id is not None:
         to_sender |= (MailMessage.recipient_kind == "user") & (MailMessage.recipient_id == user_id)
@@ -686,7 +699,7 @@ def _erase_sent(sent, replies, user_id):
     InboxItem.update(sender_address=None, message_id_hash=None).where(InboxItem.id.in_(kept)).execute()
     for item_id in kept:
         forget_recipient("inbox_sender", item_id)
-    return more
+    return paths + more
 
 
 def erase_document(item, document, user):
@@ -750,7 +763,9 @@ def erase_buyer_from_inbox(herd_tracking_id, whole_items=False, leaving=()):
     if whole_items:
         items = InboxDocument.select(InboxDocument.item).where(shown)
         buyer = sale.holder_contact
-        senders = InboxItem.select().where(InboxItem.id.in_(items), InboxItem.sender_address.is_null(False))
+        # also the item the proof's mail came in as, before it was moved here (#412)
+        came_in = InboxItem.id.in_(items) | InboxItem.id.in_(inbox.came_as(items))
+        senders = InboxItem.select().where(came_in, InboxItem.sender_address.is_null(False))
         for item in senders:
             sender = item.sender_address.strip().lower()
             if buyer.email:
