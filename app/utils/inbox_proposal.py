@@ -341,9 +341,7 @@ def _branch(registry, raw, struck, role, fields, checks):
         (gp_key, _entry(raw, gp_key), theirs)
         for gp_key, theirs in ((father_key, litter and litter.father), (mother_key, litter and litter.mother))
     ]
-    on_paper = {
-        gp_key: None if gp_key in struck else registry.parse(entry) for gp_key, entry, _ in boxes
-    }
+    on_paper = {gp_key: None if gp_key in struck else registry.parse(entry) for gp_key, entry, _ in boxes}
     # No rabbit is its own parent: a box that finds the parent itself was read from the wrong place. When the model
     # read the parents' row again, the other box holds the other parent's number: no comparison either.
     copies = [gp_key for gp_key, p in on_paper.items() if registry.compare(p, rabbit) in (READ, DERIVED)]
@@ -384,7 +382,8 @@ def _branch(registry, raw, struck, role, fields, checks):
         boxes_named = f"{' och '.join(copies)} är {'inlästa' if len(copies) > 1 else 'inläst'}"
         doubts.append(f"{boxes_named} med {label.lower()}s eget nummer, så tolkningen har troligen tagit fel ruta")
     elif any(result == BLOCKED for *_, result in grandparents):
-        doubts.append(f"ett nummer bland far- och morföräldrarna går inte att jämföra med registrets för {rabbit.number}")
+        which = "ett nummer bland far- och morföräldrarna"
+        doubts.append(f"{which} går inte att jämföra med registrets för {rabbit.number}")
     elif not compared:
         doubts.append(f"far- och morföräldrarna går inte att jämföra med registrets för {rabbit.number}")
     if doubts:
