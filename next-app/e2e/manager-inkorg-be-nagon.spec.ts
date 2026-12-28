@@ -162,7 +162,9 @@ for (const width of [375, 1280]) {
     const opened = `${manager} öppnade ärendet kl. `;
     await one.goto(`/stamboken/inkorg?arende=${id}`);
     await expect(one.getByRole("heading", { name: subject })).toBeVisible();
-    await expect(one.getByText(/öppnade ärendet kl/)).toHaveCount(0); // one's own
+    await expect(
+      one.getByRole("article").getByText(/öppnade ärendet kl/),
+    ).toHaveCount(0); // one's own
 
     await other.goto("/stamboken/inkorg?visa=nya");
     const row = other.getByRole("link").filter({ hasText: subject });

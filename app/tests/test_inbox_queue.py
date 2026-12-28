@@ -1138,6 +1138,10 @@ class TestJustOpened(InboxTest):
         self.assertIsNone(self.shown(item, self.manager))  # the row says who has it
         inbox.release(self.reload(item), self.helper)
         self.assertIsNone(self.shown(item, self.manager))  # put back: done with it
+        for _ in range(2):
+            inbox.open_item(self.reload(item), self.helper)  # and reads it again, within the hour
+        self.assertEqual(self.shown(item, self.manager)["name"], name)
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "oppnad").count(), 2)
 
     def test_only_the_last_hour(self):
         item = self.item()

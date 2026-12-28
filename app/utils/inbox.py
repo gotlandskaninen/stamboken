@@ -2835,9 +2835,12 @@ def open_item(item, user):
     """
     Who opened which item is logged (it may show a buyer's details), at most once an hour per user and item so
     that reloading does not fill the history, but always when it had news for them: the list then knows it is read
-    (#743). Its notices are read.
+    (#743), and again when nobody has the item and it has come to its state since: the others then see it
+    (just_opened). Its notices are read.
     """
     since = now() - OPENED_EVERY
+    if item.assigned_to_id is None:
+        since = max(since, item.state_changed_at)
     seen = item.events.where((InboxEvent.kind == "oppnad") & (InboxEvent.user == user.id) & (InboxEvent.at > since))
     if not seen.exists() or news([item], user):
         log_event(item, user, "oppnad")
