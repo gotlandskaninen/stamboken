@@ -1722,59 +1722,21 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.LATER_EVENT))
         item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
         self.assertEqual(item.ref_data, {"why": "finns_kvar", "seller_date": "2025-10-01"})
-        response = self.answer(request_id, "datum-okant")  # an old tab: the date given stands
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ANSWERED))
-        self.assertEqual(self.reload(item).ref_data, {"why": "finns_kvar", "seller_date": "2025-10-01"})
         inbox.take(self.reload(self.queue_item), self.manager, over=True)
         waiting = self.detail(self.manager)["documents"][0]["held_elsewhere"]["waiting"]
         self.assertEqual((waiting["undated"], waiting["request"]["seller_date"]), (False, "2025-10-01"))
         self.assertEqual(waiting["request"]["why"], sale_request.WHY["finns_kvar"])
 
-    def test_a_seller_who_does_not_know_the_date_leaves_it_to_genbanksansvarig(self):
+    def test_the_seller_cannot_leave_the_date_to_genbanksansvarig(self):
         request_id = self.undated()
-        for user in (self.helper, self.manager, self.owner):  # the seller's word only
-            self.assertIn(self.answer(request_id, "datum-okant", user=user).status_code, (403, 404))
-        response = self.answer(request_id, "datum-okant")
-        self.assertEqual((response.status_code, response.get_json()["escalated"]), (200, True), response.get_json())
-        row = self.listed("to_answer", "G2", self.seller)
-        self.assertEqual((row["escalated"], row["reason"], row["answered"]), (True, None, True))
-        item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
-        told = db.Notice.select().count()
-        self.assertEqual(self.answer(request_id, "datum-okant").status_code, 200)  # a second click
-        self.assertEqual(db.Notice.select().count(), told)
-        self.as_(self.manager)
-        shown = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_request"]
-        self.assertEqual((shown["sale_date"], shown["why"]), (None, sale_request.WHY["datum_okant"]))
-        self.assertEqual(self.answer(request_id, "datum-okant", user=self.manager).status_code, 403)
-
-        response = self.answer(request_id, "godkann", user=self.manager, manager=True)
-        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
-        response = self.answer(request_id, "godkann", user=self.manager, manager=True, sale_date="2026-05-20")
-        self.assertEqual((response.status_code, self.holder()), (200, "G1"), response.get_json())
-        [(_, _, text)] = self.mails("forsaljning.avgjord")
-        self.assertIn("Du svarade att du inte vet säljdatumet", text)
-        self.assertIn("Försäljningsdatum: 20 maj 2026.", text)
-
-    def test_a_sellers_no_stands_when_they_do_not_know_the_date(self):
-        request_id = self.undated()
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
-        response = self.answer(request_id, "datum-okant")
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.ANSWERED))
-        self.assertEqual(db.SaleRequest.get_by_id(request_id).reason, "Inte såld.")
-
-    def test_a_dead_or_moved_rabbits_date_is_not_asked_for(self):
-        request_id = self.undated()
-        db.Individual.update(death_date=date(2026, 5, 21)).where(db.Individual.id == self.rabbit.id).execute()
-        response = self.answer(request_id, "datum-okant")
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.DEAD))
-        db.Individual.update(death_date=None).where(db.Individual.id == self.rabbit.id).execute()
-        ht_row("TRANSFER", herd=self.herds[2], individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
-        response = self.answer(request_id, "datum-okant")
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.MOVED))
+        self.assertIn(self.answer(request_id, "datum-okant").status_code, (404, 405))  # no such answer
+        self.assertFalse(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
+        [(_, _, text)] = self.mails("forsaljning.begaran")
+        self.assertNotIn("genbanksansvarig", text)
 
     def test_genbanksansvarig_rejects_an_undated_request(self):
         request_id = self.undated()
-        self.answer(request_id, "datum-okant")
+        sale_request.run_deadlines(db.SaleRequest.get_by_id(request_id).created_at + ESCALATED)
         response = self.answer(request_id, "avvisa", user=self.manager, reason="Ingen vet datumet.")
         self.assertEqual((response.status_code, response.get_json()["state"]), (200, "avvisad"))
         for kind in ("forsaljning.svar", "forsaljning.avgjord"):
@@ -1793,9 +1755,6 @@ class TestSaleRequestFromItem(SaleRequestCase):
         response = self.from_item(sale_date=None, date_unknown=True, signed=True)  # registered at once
         self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
         self.assertEqual((self.holder(), db.SaleRequest.select().count()), ("G2", 0))
-        request_id = self.from_item().get_json()["id"]
-        response = self.answer(request_id, "datum-okant")
-        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.HAS_DATE))
 
     def test_an_undated_request_to_a_seller_who_cannot_be_asked(self):
         db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
@@ -1891,10 +1850,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
         sale_request.run_deadlines(created + ESCALATED)
         self.assertTrue(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
         row = self.listed("to_answer", "G2", self.seller)
-        self.assertEqual((row["escalated"], row["answered"]), (True, False))
-        self.assertEqual(self.answer(request_id, "datum-okant").status_code, 200)  # the seller may still say so
-        item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
-        self.assertEqual(item.ref_data["why"], "datum_okant")
+        self.assertTrue(row["escalated"])
+        response = self.answer(request_id, "godkann", user=self.manager, manager=True)
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+        response = self.answer(request_id, "godkann", user=self.manager, manager=True, sale_date="2026-05-20")
+        self.assertEqual((response.status_code, self.holder()), (200, "G1"), response.get_json())
+        [(_, _, text)] = self.mails("forsaljning.avgjord")
+        self.assertIn("Försäljningsdatum: 20 maj 2026.", text)
 
 
 class TestEscalation(SaleRequestCase):

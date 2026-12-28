@@ -1143,8 +1143,6 @@ export interface SaleRequest {
   created_at: string;
   /** It waits for genbanksansvarig, who may answer in the seller's place (#374) */
   escalated: boolean;
-  /** To the seller: it is there because of an answer of theirs (#761) */
-  answered?: boolean;
 }
 
 export interface SaleRequests {
@@ -1215,15 +1213,6 @@ export async function approveSaleRequest(
   return saleRequestCall<{ state: string }>(
     `/${id}/godkann`,
     { method: "POST", body: { sale_date: saleDate, manager } },
-    env,
-  );
-}
-
-/** #761: the seller does not know the date either, so genbanksansvarig gets the request. */
-export async function saleDateUnknown(id: number, env: Mode) {
-  return saleRequestCall<{ state: string }>(
-    `/${id}/datum-okant`,
-    { method: "POST", body: {} },
     env,
   );
 }

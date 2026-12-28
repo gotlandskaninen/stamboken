@@ -965,9 +965,6 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
     expect(
       screen.getByRole("button", { name: "Godkänn försäljningen" }),
     ).toBeDisabled();
-    expect(
-      screen.queryByRole("button", { name: "Jag vet inte datumet" }),
-    ).not.toBeInTheDocument();
   });
 
   it("shows the seller's reason and own date while it waits (#542)", () => {

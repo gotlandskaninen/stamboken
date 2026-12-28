@@ -11,8 +11,8 @@ import {
 } from "@playwright/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
-// #761: a certificate without a sale date. The inbox's handler asks the seller without one, and the seller gives it,
-// or genbanksansvarig when the seller does not know it either.
+// #761: a certificate without a sale date. The inbox's handler asks the seller without one, and the seller gives it.
+// Genbanksansvarig gives it only when the request has gone to them, as after the seller's no.
 // For a local run, name the test API in E2E_API_CONTAINER.
 const container = process.env.E2E_API_CONTAINER ?? "test-api";
 test.skip(
@@ -220,7 +220,7 @@ for (const width of [375, 1280]) {
     expect(errors).toEqual([]);
   });
 
-  test(`genbanksansvarig gets a date the seller does not know, at ${width} px`, async ({
+  test(`genbanksansvarig gives the date after the seller's no, at ${width} px`, async ({
     browser,
     baseURL,
   }, info) => {
@@ -235,15 +235,19 @@ for (const width of [375, 1280]) {
 
     const seller = await signedIn(browser, baseURL!, sale.asSeller, width);
     const dialog = await answer(seller, sale.rabbit, info);
-    await dialog.getByRole("button", { name: "Jag vet inte datumet" }).click();
-    await expect(dialog).toHaveCount(0);
-    await seller.reload();
     await expect(
-      seller.getByText(
-        /Frågan ligger nu hos genbanksansvarig, men du kan fortfarande svara\./,
-      ),
-    ).toBeVisible();
-    await shot(seller, info, "4-saljaren-vet-inte");
+      dialog.getByRole("button", { name: "Godkänn försäljningen" }),
+    ).toBeDisabled();
+    await expect(dialog.getByRole("button")).toHaveText([
+      /^$/, // the date field's calendar
+      "Avbryt",
+      "Avvisa",
+      "Godkänn försäljningen",
+    ]); // no way to pass the date on
+    await dialog.getByRole("button", { name: "Avvisa", exact: true }).click();
+    await dialog.getByRole("textbox", { name: /Skäl/ }).fill("Inte såld än.");
+    await dialog.getByRole("button", { name: "Avvisa begäran" }).click();
+    await expect(dialog).toHaveCount(0);
 
     const title = `Försäljningsbegäran: ${sale.rabbit}`;
     await open(manager, "/stamboken/inkorg");
@@ -251,7 +255,7 @@ for (const width of [375, 1280]) {
     await manager.waitForLoadState("networkidle");
     await manager.getByRole("link", { name: "Öppna ärendet" }).click();
     await expect(
-      manager.getByText(/Säljaren vet inte säljdatumet\. Fråga köparen/),
+      manager.getByText(/Säljaren har avvisat begäran\./),
     ).toBeVisible();
     await expect(manager.getByText(/None|Invalid|null/)).toHaveCount(0);
     await shot(manager, info, "5-hos-genbanksansvarig");
@@ -260,9 +264,6 @@ for (const width of [375, 1280]) {
       manager,
       manager.getByRole("button", { name: "Svara i säljarens ställe" }),
     );
-    await expect(
-      reply.getByRole("button", { name: "Jag vet inte datumet" }),
-    ).toHaveCount(0);
     const approve = reply.getByRole("button", {
       name: "Godkänn försäljningen",
     });
@@ -336,14 +337,12 @@ test("nobody but the seller answers for the date", async ({
     [buyer, 403],
     [helper, 404],
     [outsider, 404],
-  ] as const)
-    for (const [action, data] of [
-      ["datum-okant", {}],
-      ["godkann", { sale_date: yesterday() }],
-    ] as const) {
-      const refused = await page.request.post(`${url}/${action}`, { data });
-      expect(refused.status(), await refused.text()).toBe(status);
-    }
+  ] as const) {
+    const refused = await page.request.post(`${url}/godkann`, {
+      data: { sale_date: yesterday() },
+    });
+    expect(refused.status(), await refused.text()).toBe(status);
+  }
   // the case itself is the inbox's: a member without it sees none of it
   await outsider.goto(`/stamboken/inkorg/${sale.item}`);
   await expect(outsider.getByText(sale.rabbit)).toHaveCount(0);

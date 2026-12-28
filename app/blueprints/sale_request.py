@@ -93,19 +93,6 @@ def reject_request(request_id):
     return jsonify({"state": rejected.state, "escalated": sale_request.escalated(rejected)}), 200
 
 
-@sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/datum-okant", methods=["POST"])
-@json_login_required
-def date_unknown(request_id):
-    """[Next.js] #761: the seller does not know an undated request's date either; genbanksansvarig gets it."""
-    try:
-        sale_request.date_unknown(_user(), request_id)
-    except sale_request.SaleRequestError as exc:
-        return _refused(exc)
-    except HerdTrackingError as exc:
-        return problem(exc.status, exc.title, exc.detail, rows=exc.rows)
-    return jsonify({"state": "vantar", "escalated": True}), 200
-
-
 @sale_request_bp.route("/forsaljningsbegaran/<int:request_id>/dra-tillbaka", methods=["POST"])
 @json_login_required
 def retract_request(request_id):

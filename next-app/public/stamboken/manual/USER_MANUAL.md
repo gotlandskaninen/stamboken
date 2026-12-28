@@ -1444,9 +1444,8 @@ godkänner. En familjemedlem eller skötare med åtkomst svarar på samma sätt.
 till genbanksansvarig säger raden det, men du kan fortfarande svara.
 
 Ibland säger raden "Säljdatumet är okänt." Då har köparen skickat in ett intyg utan datum, och
-**Säljdatum** är tomt. Skriv dagen då du sålde kaninen och klicka **Godkänn försäljningen**. Vet du
-inte heller datumet, klicka **Jag vet inte datumet**. Då går begäran till genbanksansvarig, som
-avgör försäljningen.
+**Säljdatum** är tomt. Skriv dagen då du sålde kaninen och klicka **Godkänn försäljningen**. Utan
+datum går det inte att godkänna.
 
 Har du skickat ett intyg på en kanin som står i en annan besättning, kan den som handlägger
 intyget skicka samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i

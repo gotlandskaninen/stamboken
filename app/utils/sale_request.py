@@ -16,9 +16,9 @@ buyer's genebank (ref_type KIND, ref_id the request), where its managers approve
 request keeps waiting, so the seller may still answer, and every end closes the item. Locks, the queue's order: the
 items, then the rabbit (lock_individual_for_edit), then the request row.
 
-A request the queue's handler makes may lack its date (#761, sale_date null): the seller gives it when approving, or
-says that nobody knows it (date_unknown), which sends the request to genbanksansvarig. No sale is ever registered
-without one, and the date's rules are tried when it is given.
+A request the queue's handler makes may lack its date (#761, sale_date null): the seller gives it when
+approving, and cannot pass the question on (Jonas 2026-12-28). No sale is ever registered without one, and the date's
+rules are tried when it is given.
 """
 
 import logging
@@ -78,9 +78,6 @@ MOVED = "Kaninen står inte längre i din besättning. Avvisa begäran."
 MOVED_FROM_SELLER = "Kaninen står inte längre i säljarens besättning. Avvisa begäran."  # to genbanksansvarig
 NO_REASON = "Skriv varför du avvisar begäran."
 NO_DATE = "Säljdatumet är okänt. Skriv datumet när försäljningen gjordes."
-HAS_DATE = "Begäran har ett säljdatum. Rätta det om det är fel, eller avvisa begäran."
-ANSWERS = ("avvisad", "finns_kvar", "datum_okant")  # why it is at genbanksansvarig: the seller's own answer
-ANSWERED = "Du har redan svarat på begäran, och genbanksansvarig avgör den nu."
 DEAD = "Kaninen är registrerad som död. Avvisa begäran."
 PROPOSED = "Säljaren har redan rapporterat försäljningen. Den väntar hos genbanksansvarig."
 # the seller's proposal names another buyer: never which one (#542)
@@ -104,11 +101,6 @@ WHY = {
     "finns_kvar": (
         "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
         "31 december. Rätta historiken på kaninens sida, och godkänn sedan."
-    ),
-    # #761
-    "datum_okant": (
-        "Säljaren vet inte säljdatumet. Fråga köparen, eller registrera försäljningen med det datum som går att få "
-        "fram."
     ),
 }
 REJECTED_TO_MANAGER = "Begäran går nu till genbanksansvarig, som avgör försäljningen."
@@ -1138,33 +1130,6 @@ def _to_manager(request, why, user, seller_date=None):
             inbox.notify(handler, "svar", escalation)
 
 
-def date_unknown(user, request_id) -> None:
-    """
-    The seller does not know an undated request's date either (#761): genbanksansvarig finds it out, or decides. An
-    answer genbanksansvarig already has, a no or a date that Finns kvar stopped, stands; the same answer again is none.
-    """
-    with DB_PROXY.atomic():
-        request = _locked(request_id, user, "from_herd")
-        if not user.owns_herd_of(request.from_herd):  # genbanksansvarig, who has it already
-            raise SaleRequestError(403, ONLY["from_herd"])
-        if _sold_to_buyer(request):  # the list settles it as approved
-            raise SaleRequestError(409, "Kaninen står redan i köparens besättning. Ladda om sidan.")
-        if request.sale_date is not None:
-            raise SaleRequestError(409, HAS_DATE)
-        rabbit = Individual.get_by_id(request.individual_id)
-        if rabbit.current_herd.id != request.from_herd_id:
-            raise SaleRequestError(409, MOVED)
-        if not rabbit.alive:
-            raise SaleRequestError(409, DEAD)
-        escalation = _escalations(request).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()
-        why = (escalation.ref_data or {}).get("why") if escalation else None
-        if why == "datum_okant":
-            return
-        if why in ANSWERS:
-            raise SaleRequestError(409, ANSWERED)
-        _to_manager(request, "datum_okant", user)
-
-
 def reject(user, request_id, reason, as_manager=False) -> SaleRequest:
     """
     The seller's no, with the reason: genbanksansvarig decides it (_to_manager), and the buyer hears the end. Their
@@ -1309,10 +1274,7 @@ def listing(user, herd_code):
     )
     ids = {item.ref_id: (item.ref_data or {}).get("why") for item in open_items}
     return {
-        "to_answer": [
-            {**_json(r, "seller", ids), "answered": ids.get(r.id) in ANSWERS}  # #761
-            for r in to_answer.order_by(SaleRequest.id)
-        ],
+        "to_answer": [_json(r, "seller", ids) for r in to_answer.order_by(SaleRequest.id)],
         "sent": [_json(r, "buyer", ids) for r in sent.order_by(SaleRequest.id)],
     }
 
@@ -1721,7 +1683,6 @@ def _decided_mail(params):
         "late": escalation is not None and (escalation.ref_data or {}).get("why") == "frist",
         "rejected": escalation is not None and (escalation.ref_data or {}).get("why") == "avvisad",  # #542
         "later": escalation is not None and (escalation.ref_data or {}).get("why") == "finns_kvar",
-        "unknown": escalation is not None and (escalation.ref_data or {}).get("why") == "datum_okant",  # #761
         "days": ESCALATE_DAYS,
     }
 

@@ -7,7 +7,7 @@ Hej!
 
 Svarar du inte före {{ deadline }} går begäran till genbanksansvarig.
 
-Logga in och svara under Min besättning, Att göra. {% if datum %}Där godkänner du försäljningen, rättar datumet eller avvisar begäran.{% else %}Där skriver du säljdatumet och godkänner försäljningen, eller avvisar begäran. Vet du inte datumet, klicka Jag vet inte datumet. Då går begäran till genbanksansvarig.{% endif %}
+Logga in och svara under Min besättning, Att göra. {% if datum %}Där godkänner du försäljningen, rättar datumet eller avvisar begäran.{% else %}Där skriver du säljdatumet och godkänner försäljningen, eller avvisar begäran.{% endif %}
 {{ base_url }}/stamboken/min-besattning?herd={{ herd }}
 
 Har du frågor? Svara på det här mejlet.

@@ -14,7 +14,6 @@ const sale = {
   sendSaleRequest: vi.fn(),
   approveSaleRequest: vi.fn(),
   rejectSaleRequest: vi.fn(),
-  saleDateUnknown: vi.fn(),
   retractSaleRequest: vi.fn(),
 };
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => sale);
@@ -347,10 +346,6 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
 
   it("asks the seller for a date nobody has given (#761)", async () => {
     sale.approveSaleRequest.mockClear();
-    sale.saleDateUnknown.mockResolvedValue({
-      success: true,
-      data: { state: "vantar" },
-    });
     const undated = { ...request, sale_date: null };
     renderWith({
       to_answer: [undated],
@@ -371,28 +366,12 @@ describe("OversiktTab försäljning som köparen begär (#374)", () => {
       name: "Godkänn försäljningen",
     });
     expect(approve).toBeDisabled();
+    // the seller knows it: no way to pass the question on (Jonas 2026-12-28)
+    expect(
+      screen.queryByRole("button", { name: "Jag vet inte datumet" }),
+    ).not.toBeInTheDocument();
     fireEvent.change(date, { target: { value: "2026-05-20" } });
     expect(approve).toBeEnabled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Jag vet inte datumet" }),
-    );
-    await waitFor(() =>
-      expect(sale.saleDateUnknown).toHaveBeenCalledWith(7, "prod"),
-    );
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(sale.approveSaleRequest).not.toHaveBeenCalled();
-  });
-
-  it("offers no way out of a date the buyer has given, or once answered (#761)", () => {
-    const refused = { ...request, sale_date: null, answered: true };
-    for (const row of [request, refused]) {
-      renderWith({ to_answer: [row], sent: [] });
-      fireEvent.click(screen.getByRole("button", { name: /ber dig godkänna/ }));
-      expect(
-        screen.queryByRole("button", { name: "Jag vet inte datumet" }),
-      ).not.toBeInTheDocument();
-      cleanup();
-    }
   });
 
   it("asks the seller for a reason before rejecting", async () => {

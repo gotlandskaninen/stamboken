@@ -199,9 +199,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "saljaren_svarade")
     return d.why === "avvisad"
       ? "Säljaren avvisade begäran"
-      : d.why === "datum_okant" // #761
-        ? "Säljaren vet inte säljdatumet"
-        : "Säljaren kunde inte godkänna: kaninen har en händelse på säljdatumet eller senare";
+      : "Säljaren kunde inte godkänna: kaninen har en händelse på säljdatumet eller senare";
   if (e.kind === "fraga")
     return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")

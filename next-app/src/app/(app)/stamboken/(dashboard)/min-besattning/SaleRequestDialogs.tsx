@@ -20,7 +20,6 @@ import {
   approveSaleRequest,
   findSaleRabbit,
   rejectSaleRequest,
-  saleDateUnknown,
   sendSaleRequest,
   type SaleRabbit,
   type SaleRequest,
@@ -248,21 +247,6 @@ export function AnswerSaleDialog({
           <Alert severity="error" sx={{ mt: 1 }}>
             {error}
           </Alert>
-        )}
-        {!rejecting && !request.sale_date && !request.answered && !seller && (
-          <>
-            <p>
-              Vet du inte datumet? Då går begäran till genbanksansvarig, som
-              avgör försäljningen.
-            </p>
-            <Button
-              variant="outlined"
-              disabled={pending}
-              onClick={() => answer(() => saleDateUnknown(request.id, env))}
-            >
-              Jag vet inte datumet
-            </Button>
-          </>
         )}
       </DialogContent>
       <DialogActions>
