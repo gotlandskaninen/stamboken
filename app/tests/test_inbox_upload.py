@@ -10,6 +10,7 @@ from unittest import mock
 
 import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
+import utils.inbox_transcription as transcription  # noqa: E402
 from herdbook import limiter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
@@ -335,8 +336,24 @@ class TestTranscription(InboxTest):
 
     def test_only_known_fields_are_kept(self):
         self.login("owner")
-        self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"namn": "Y"}}}))
+        self.upload(transcription=json.dumps({"0": {"namn": "Lotta", "hemlig": "x", "farfar": {"hemlig": "Y"}}}))
         self.assertEqual(db.InboxDocument.get().transcription, {"namn": "Lotta"})
+
+    def test_the_lenient_cleaner_takes_a_blank_field_before_a_written_one(self):
+        written = {"far": {"namn": "", "genbanksnr": "G9002-2401"}}
+        self.assertEqual(transcription.lenient(written), {"far": {"genbanksnr": "G9002-2401"}})
+        self.assertIsNone(transcription.lenient({"far": {"namn": ""}, "namn": ""}))
+
+    def test_the_colours_and_grandparents_are_kept_and_the_colours_proposed(self):
+        written = {"ogonfarg": "Brun", "klofarg": "Mörk", "bukfarg": "Vit", "farfar": {"namn": "Y"}}
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": written}))
+        document = db.InboxDocument.get()
+        self.assertEqual(document.transcription, written)
+        fields = document.transcription_proposal["fields"]
+        self.assertEqual(
+            [fields[key]["value"] for key in ("eye_color", "claw_color", "belly_color")], ["Brun", "Mörk", "Vit"]
+        )
 
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
         note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."

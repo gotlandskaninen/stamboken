@@ -9,8 +9,9 @@ from utils.log_masking import mask_cut
 MAX_TEXT = 60  # characters of a field, the longest the reading's own fields allow (a name)
 MAX_NOTE = 500  # characters of the sender's note, the upload form's maxLength
 NOTE = "anteckning"  # what the sender says is wrong and what is right: kept with the reading, never proposed
-PARENTS = ("far", "mor")  # the grandparents are not transcribed
-_OWN = tuple(key for key in SCHEMA["properties"] if key not in ANCESTORS)
+# The paper's free texts, which the interpreter does not read (#731), and the form's field for each
+COLOURS = {"ogonfarg": "eye_color", "klofarg": "claw_color", "bukfarg": "belly_color"}
+_OWN = (*(key for key in SCHEMA["properties"] if key not in ANCESTORS), *COLOURS)
 _PARENT_KEYS = tuple(SCHEMA["properties"]["far"]["properties"])
 
 
@@ -35,11 +36,29 @@ def _texts(value, keys, limit=MAX_TEXT):
 def clean(value):
     """The transcription of one certificate as the interpreter's reading has it, or None when nothing is written."""
     reading = _texts(value, _OWN)
-    for parent in PARENTS:
+    for parent in ANCESTORS:
         if parent in value and (texts := _texts(value[parent], _PARENT_KEYS)):
             reading[parent] = texts
     reading |= _texts(value, (NOTE,), MAX_NOTE)
     return reading or None
+
+
+def lenient(value):
+    """As clean, but a field that cannot be kept is left out: an optional text never stops the photo (#756)."""
+    if not isinstance(value, dict):
+        return None
+    kept = {}
+    for key, text in value.items():
+        # an ancestor's number and name each on their own: one bad field loses no other
+        nested = key in ANCESTORS and isinstance(text, dict)
+        for part in [{sub: one} for sub, one in text.items()] if nested else [text]:
+            try:
+                got = clean({key: part}) or {}
+            except TranscriptionError:
+                continue
+            kept[key] = {**(kept.get(key) or {}), **got[key]} if nested and got else got.get(key, kept.get(key))
+    kept = {key: text for key, text in kept.items() if text}
+    return kept or None
 
 
 def by_file(raw, files):
@@ -67,4 +86,10 @@ def propose(reading, item):
     when she wrote only a note.
     """
     fields = {key: text for key, text in reading.items() if key != NOTE}
-    return build_proposal(fields, item.genebank_id, item.herd_id) if fields else None
+    if not fields:
+        return None
+    proposal = build_proposal(fields, item.genebank_id, item.herd_id)
+    for key, field in COLOURS.items():
+        if text := fields.get(key):
+            proposal["fields"][field] = {"value": text, "source": "läst", "read": text}
+    return proposal
