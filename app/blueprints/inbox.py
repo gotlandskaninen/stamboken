@@ -612,7 +612,7 @@ def queue():
         "my_genebanks": mine,
     }
     if args.get("grouped") == "1":
-        searched = bool(args.get("herd") or prefix or args.get("bought") == "1")
+        searched = bool(args.get("herd") or prefix or args.get("bought") == "1" or "assigned_to" in args)
         return jsonify({**common, **_grouped(query, scoped, args, order == "newest", searched)})
     counts = dict(query.select(InboxItem.state, fn.COUNT(InboxItem.id)).group_by(InboxItem.state).tuples())
     if mode:
@@ -816,37 +816,40 @@ def assign(item_id):
 def preview_assignment():
     if not inbox.manages(current_user, None):
         return problem(403, "Åtkomst nekad", "Bara genbanksansvarig och admin kan tilldela ärenden.")
-    number = request.args.get("herd", "").strip().upper()
-    if not number:
-        return problem(400, "Bad Request", "Ange besättningsnummer.")
-    herd = Herd.get_or_none(Herd.herd == number)
+    number, handler = request.args.get("herd", "").strip().upper(), request.args.get("from_user", type=int)
+    if (number and handler) or not (number or handler):
+        return problem(400, "Bad Request", "Ange antingen besättningsnummer eller from_user.")
+    herd = Herd.get_or_none(Herd.herd == number) if number else None
     try:
-        items = list(inbox.herd_items(herd, current_user)) if herd else []
+        if handler:
+            items = list(inbox.items_of(handler, current_user))
+        else:
+            items = list(inbox.herd_items(herd, current_user)) if herd else []
     except inbox.InboxError as exc:
         return problem(exc.status, exc.title, exc.detail)
-    return jsonify(inbox.assignment_preview(items))
+    return jsonify({**inbox.assignment_preview(items), "can_take": inbox.can_take(items)})
 
 
-# [Next.js] Every open item of a herd to one handler.
+# [Next.js] Every open item of a herd, or of a handler who is away (#743), to one handler.
 @inbox_bp.route("/inkorg/tilldela", methods=["POST"])
 @json_login_required
 @_queue_worker
 def assign_herd():
     body = _body()
-    number = body.get("herd")
+    number, handler = body.get("herd"), body.get("from_user")
     to = _user_in_body()
     herd = Herd.get_or_none(Herd.herd == number.strip().upper()) if isinstance(number, str) else None
-    if to is None or herd is None:
-        return problem(400, "Bad Request", "Ange herd (besättningsnummer) och user_id.")
+    if to is None or (herd is None if handler is None else number is not None or type(handler) is not int):
+        return problem(400, "Bad Request", "Ange antingen herd (besättningsnummer) eller from_user, och user_id.")
     try:
         with DB_PROXY.atomic():
-            query = inbox.herd_items(herd, current_user)
+            query = inbox.herd_items(herd, current_user) if herd else inbox.items_of(handler, current_user)
             revision = body.get("revision")
             if not isinstance(revision, str) or not revision.strip():
                 raise inbox.InboxError(400, "Ange revision från förhandsvisningen.")
             items = list(query.for_update())
             if revision != inbox.assignment_revision(items):
-                raise inbox.InboxError(409, "Ärendena har ändrats. Kontrollera förhandsvisningen och försök igen.")
+                raise inbox.InboxError(409, "Ärendena har ändrats. Titta på dem igen innan du tilldelar.")
             change = partial(inbox.assign, by=current_user, to=to)
             receipts = [inbox.record_assignment(item, change) for item in items]
     except inbox.InboxError as exc:

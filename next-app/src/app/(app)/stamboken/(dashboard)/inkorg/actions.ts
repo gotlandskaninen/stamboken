@@ -30,10 +30,13 @@ export type ActionResult<T> =
   | { ok: false; problem: Problem };
 type DocResult = { item: InboxItem; document: InboxDocument };
 type AssignmentResult = InboxItem & { undo: string | null };
-export type HerdPreview = {
+export type AssignPreview = {
   total: number;
   assignees: { id: number; name: string; count: number }[];
   revision: string;
+  items: number[];
+  /** Those who may have every one of them (#743). */
+  can_take: number[];
 };
 
 const LIST = "/stamboken/inkorg";
@@ -162,7 +165,25 @@ export async function previewHerd(herd: string) {
   if (typeof herd !== "string" || !herd.trim())
     return refused("Ange besättningsnummer.");
   const query = new URLSearchParams({ herd: herd.trim().toUpperCase() });
-  return call<HerdPreview>(null, `/tilldela?${query}`, "GET", undefined);
+  return call<AssignPreview>(null, `/tilldela?${query}`, "GET", undefined);
+}
+
+/** #743 "Är någon borta?": all the open cases of `from` that the user may assign. */
+export async function assignFrom(
+  from: number,
+  userId: number,
+  revision: string,
+  env: Mode,
+) {
+  if (!isId(from) || !isId(userId) || typeof revision !== "string")
+    return refused("Välj en person.");
+  return call<{ assigned: number[]; undo: string | null }>(
+    null,
+    "/tilldela",
+    "POST",
+    env,
+    { from_user: from, user_id: userId, revision },
+  );
 }
 
 export async function assignHerd(

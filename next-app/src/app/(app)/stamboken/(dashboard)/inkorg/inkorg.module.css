@@ -134,6 +134,30 @@
   gap: 8px;
   align-items: center;
 }
+.rowAssign {
+  padding: 0 12px 12px;
+}
+.giveAll {
+  display: grid;
+  gap: 8px;
+}
+.giveAll + .listFilter {
+  margin: 12px 0 28px;
+}
+.giveAll > *,
+.away > * {
+  margin: 0;
+}
+.away {
+  scroll-margin-top: var(--sticky-top);
+  display: grid;
+  gap: 6px;
+  max-width: 320px;
+}
+.giveAll h2,
+.away h2 {
+  font-size: 17px;
+}
 .rowActions select {
   width: auto;
   min-width: 140px;
@@ -1273,7 +1297,11 @@
   color: color-mix(in srgb, var(--sb-info) 75%, var(--sb-ink));
   background: var(--sb-info-soft);
 }
-:is(.groupCount, .rowIcon):is([data-group="folj"], [data-group="vantar"]) {
+:is(.groupCount, .rowIcon):is(
+  [data-group="folj"],
+  [data-group="liggande"],
+  [data-group="vantar"]
+) {
   color: color-mix(in srgb, var(--sb-warning) 50%, var(--sb-ink));
   background: var(--sb-warning-soft);
 }

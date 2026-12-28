@@ -759,7 +759,8 @@ första som passar (`queue_groups` i `app/utils/inbox.py`):
 |---|---|
 | `nytt` | anroparens, med `news` |
 | `beslut` | för genbanksansvarig och admin: i läget `hos_genbanksansvarig`, en fråga till genbanksansvarig som någon annan har ställt, och det bara de kan avgöra (byte av kön, försäljningsbegäran, försäljning i årsrapporten och anmält köp) tills någon av dem har tagit det |
-| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också andras som väntat i 14 dagar eller står still, och de utan handläggare som väntat i 7 dagar |
+| `folj` | anroparens som väntat i 7 dagar eller står still. För genbanksansvarig och admin också de utan handläggare som väntat i 7 dagar |
+| `liggande` | för genbanksansvarig och admin: andras som väntat i 14 dagar eller står still, räknat tidigast från att handläggaren fick posten |
 | `mina` | anroparens i läget `tagen` |
 | `nya` | utan handläggare i en genbank där anroparen arbetar, utom det som står i `beslut` för genbanksansvarig |
 | `vantar` | anroparens övriga, och för genbanksansvarig och admin byte av kön medan medlemmen har en obesvarad fråga |
@@ -779,9 +780,9 @@ En handläggare som inte längre får arbeta i postens genbank räknas inte som 
 
 `mode_counts`, `interpretation`, `scope` och `my_genebanks` är som ovan, och `next_untaken` är de äldsta i `nya`. `groups` har bara grupper
 med poster, i listans ordning, och `items` följer den. En grupp visar sina fem första poster, `vantar` och `andra`
-ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`) visar alla.
-Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut` och `folj` i hela
-kön, oberoende av `scope` och filter.
+ingen. `show=<grupp>[,<grupp>…]` visar hela grupper, och en sökning (`herd`, `herd_prefix`, `bought`, `assigned_to`) visar alla.
+Gruppen där `after` står visas hel om posten annars inte syns. `needs_you` räknar `nytt`, `beslut`, `folj` och
+`liggande` i hela kön, oberoende av `scope` och filter.
 
 `after` är den öppna posten och `group` gruppen den stod i när den öppnades. `next_in_list` går vidare därifrån, också
 när posten har stängts eller bytt grupp. En post som stod i `nytt` står kvar där medan den är öppen, fast den är läst.
@@ -857,8 +858,8 @@ förklaring i `warning`.
 ```
 
 `assigned_to` och `assigned_at` är tilldelningen som sidan visade, båda `null` för ett ärende utan
-handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när, och jämförs bara för ett ärende utan
-handläggare, som annars ser likadant ut före ett övertagande och efter Lämna till. Har något av det ändrats svarar Flask **409** med vem som har ärendet nu. Utan fälten
+handläggare (#741). `state` och `state_changed_at` är det visade läget och sedan när. Har tilldelningen ändrats svarar Flask **409** med
+vem som har ärendet nu. Har bara läget ändrats, till exempel för att ett svar har kommit, ber 409 läsaren titta på ärendet igen. Utan fälten
 (en gammal öppen flik) görs ingen kontroll.
 
 **Vem:** genbanksansvarig för postens genbank, eller admin (en post utan genbank: alla
@@ -877,6 +878,9 @@ tilldelningen har ändrats.
 Ange besättningsnummer i `herd`. Förhandsvisningen innehåller antalet öppna ärenden i `total`,
 nuvarande handläggare i `assignees` (id, namn och antal) och en `revision` för tilldelningen.
 
+Med `from_user` i stället för `herd` gäller den i stället alla öppna ärenden som personen har i genbanker där anroparen
+är ansvarig ("Är någon borta?", #743), för en admin i alla. Båda ger 400. `can_take` är id för dem som kan få alla.
+
 ### `POST /api/v2/inkorg/tilldela`
 
 Alla öppna poster för en besättning till en person.
@@ -884,6 +888,8 @@ Alla öppna poster för en besättning till en person.
 ```json
 {"herd": "G1", "user_id": 7, "revision": "<revision från förhandsvisningen>"}
 ```
+
+Eller alla som en person har, med `{"from_user": 4, "user_id": 7, "revision": "…"}`.
 
 **Svar 200:** `{"assigned": [12, 15], "undo": "<token>"}`. En saknad revision ger **400**,
 en inaktuell revision ger **409**. Ett fel på någon post stoppar hela tilldelningen.

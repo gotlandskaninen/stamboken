@@ -991,14 +991,15 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
   en försäljning och registrera ett anmält köp. Har en genbanksansvarig tagit ärendet står det inte kvar hos
   de andra. En ändring av kön ligger under **Väntar** medan medlemmen har en fråga att svara på.
 - **Behöver följas upp**: ärenden du har som har väntat i 7 dagar eller stått still. En
-  genbanksansvarig ser också kollegors ärenden som har väntat i 14 dagar eller stått still, och
-  ärenden utan handläggare som har väntat i 7 dagar.
+  genbanksansvarig ser också ärenden utan handläggare som har väntat i 7 dagar.
+- **Har blivit liggande hos andra**: för genbanksansvarig och administratör. Kollegors ärenden som har
+  väntat i 14 dagar eller stått still. Välj en person efter **Ge till** under raden och klicka **Tilldela**.
 - **Du arbetar med**: ärenden du har tagit och kan fortsätta med.
 - **Nya att ta**: ingen har tagit dem än.
 - **Väntar**: dina ärenden som väntar på svar. De kommer tillbaka när svaret har kommit.
 - **Andra har hand om**: resten, så att du kan se vem som har vad.
 
-De tre första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
+De fyra första grupperna är de som behöver dig. I dem och i **Du arbetar med** säger varje rad vad som
 har hänt, och knappen vad du gör: **Läs**, **Jämför**, **Öppna**, **Följ upp** eller **Fortsätt**. Du kan
 klicka var som helst på raden. Under står ärendets nummer, vad det gäller och vem som skickade det, eller
 hos vem det ligger. I de andra grupperna står ämnet först, och till höger läget (till exempel **Pågår
@@ -1019,7 +1020,9 @@ och "har väntat länge" (7 dagar eller mer) visar vad som behöver ses över.
 **Nyast först**, 50 i taget), och **Visa alla genbanker** eller **Visa bara mina genbanker**.
 Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker och ärenden utan genbank,
 och administratörer ser alla. Siffran överst räknar alltid alla ärenden som behöver dig.
-**Vad betyder lägena?** förklarar texterna och färgerna. **Ge en hel besättning till en person** finns för
+**Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
+administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
+till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,

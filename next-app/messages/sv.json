@@ -210,6 +210,7 @@
     "handler": "Handläggare {{name}}",
     "onlyPurchases": "Visar bara anmälda köp. En begäran som köparen själv har gjort och som väntar på säljaren har inget ärende än.",
     "showAllCases": "Visa alla ärenden",
+    "leaveAway": "Tillbaka till hela inkorgen",
     "cases": {
       "individual": {
         "title": "Jämför intyget med {{number}}",
@@ -288,6 +289,10 @@
       "folj": {
         "name": "Behöver följas upp",
         "why": "Har väntat i en vecka eller mer, eller stått still"
+      },
+      "liggande": {
+        "name": "Har blivit liggande hos andra",
+        "why": "Har väntat eller stått still i två veckor"
       },
       "mina": {
         "name": "Du arbetar med"
@@ -1361,7 +1366,18 @@
     "assignCount_other": "Tilldela {{count}} ärenden",
     "assignedCount_one": "{{count}} ärende gick till {{name}}.",
     "assignedCount_other": "{{count}} ärenden gick till {{name}}.",
-    "assignedItem": "Ärende {{id}} tilldelades {{name}}."
+    "assignedItem": "Ärende {{id}} tilldelades {{name}}.",
+    "notAssigned": "Ärende {{id}} är inte tilldelat. {{detail}}",
+    "awayTitle": "Är någon borta?",
+    "awayWhy": "Välj personen, så ser du ärendena som ligger där. Du kan ge dem till någon annan.",
+    "awayLoading": "Hämtar ärendena…",
+    "awayHas_one": "{{name}} har {{count}} öppet ärende",
+    "awayHas_other": "{{name}} har {{count}} öppna ärenden",
+    "awayNone": "{{name}} har inga öppna ärenden",
+    "awayOthers_one": "{{count}} av dem hör till en genbank där du inte kan tilldela ärenden.",
+    "awayOthers_other": "{{count}} av dem hör till en genbank där du inte kan tilldela ärenden.",
+    "giveAll": "Ge alla till",
+    "giveTo": "Ge till"
   },
   "addRabbit": {
     "title": "Registrera kanin",

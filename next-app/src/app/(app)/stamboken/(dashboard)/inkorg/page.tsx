@@ -11,7 +11,8 @@ import {
 import { GmailAlarm } from "./GmailAlarm";
 import { CasePane } from "./CasePane";
 import { QueueBrowser } from "./QueueBrowser";
-import { AssignHerd } from "./QueueControls";
+import { AssignHerd, ChooseAway, GiveAll } from "./QueueControls";
+import type { AssignPreview } from "./actions";
 import {
   CLOSED_STATES,
   queueHref,
@@ -53,6 +54,17 @@ export default async function InkorgPage({
   if (sp.order === "newest") filters.set("order", sp.order);
   if (sp.bought === "1") filters.set("bought", sp.bought);
   if (sp.exact === "1") filters.set("exact", sp.exact);
+  // "Är någon borta?" (#743): what one person has, for those who may give it to someone else. A search leaves it:
+  // "Ge alla till" stands above all it gives away.
+  const away =
+    !closed &&
+    !filters.has("herd") &&
+    !filters.has("bought") &&
+    manages(user, null) &&
+    /^[1-9]\d*$/.test(sp.ansvarig ?? "")
+      ? Number(sp.ansvarig)
+      : null;
+  if (away !== null) filters.set("ansvarig", String(away));
   if (closed && /^[1-9]\d*$/.test(sp.offset ?? ""))
     filters.set("offset", sp.offset!);
   const selected = /^[1-9]\d*$/.test(sp.arende ?? "")
@@ -67,6 +79,11 @@ export default async function InkorgPage({
   }
   if (selected !== null) api.set("after", String(selected));
   api.delete("visa");
+  api.delete("ansvarig");
+  if (away !== null) {
+    api.set("assigned_to", String(away));
+    api.set("scope", "alla");
+  }
   if (closed) api.set("limit", "50");
   else {
     api.set("grouped", "1");
@@ -75,6 +92,12 @@ export default async function InkorgPage({
     if (isGroup(sp.grupp)) api.set("group", sp.grupp);
   }
 
+  // before the list: what changes in between is refused, not given away unseen
+  const preview = async () =>
+    away !== null
+      ? fetchApi<AssignPreview>(`/v2/inkorg/tilldela?from_user=${away}`)
+      : null;
+  let theirs = await preview();
   let data: QueueList;
   try {
     data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
@@ -96,8 +119,14 @@ export default async function InkorgPage({
       })
     : null;
   // opening can close a case (a registered sale): read the list again, so that the next row's page is right
-  if (item && CLOSED_STATES.includes(item.state))
+  if (item && CLOSED_STATES.includes(item.state)) {
+    theirs = await preview();
     data = await fetchApi<QueueList>(`/v2/inkorg?${api}`);
+  }
+  // one given away and back between the two reads: the list must show each of them
+  const rows = new Set(data.items.map((i) => i.id));
+  if (theirs && !theirs.items.every((id) => rows.has(id)))
+    theirs = { ...theirs, revision: "changed" }; // refused, and the page is read again
   if (!data.mode_counts) {
     for (const key of ["mode", "herd", "order"]) filters.delete(key);
   }
@@ -131,6 +160,7 @@ export default async function InkorgPage({
             offset: null,
             bought: null,
             exact: null,
+            ansvarig: null,
           }),
           arende: free,
           // from the closed cases it may be one for genbanksansvarig: the server then places it
@@ -149,6 +179,7 @@ export default async function InkorgPage({
     handlers,
   );
   const now = requestTime();
+  const gone = pickable.find((person) => person.id === away);
   return (
     <div className={styles.inbox}>
       {count && (
@@ -178,7 +209,30 @@ export default async function InkorgPage({
         }
         assignment={
           canAssign && (
-            <AssignHerd people={pickable} defaultHerd={sp.tilldela} />
+            <>
+              <ChooseAway
+                people={pickable.filter((person) => person.id !== user.id)}
+                chosen={away}
+                query={query}
+              />
+              <AssignHerd people={pickable} defaultHerd={sp.tilldela} />
+            </>
+          )
+        }
+        people={canAssign ? pickable : []}
+        away={
+          gone &&
+          theirs && (
+            <GiveAll
+              key={gone.id}
+              from={gone}
+              people={pickable.filter(
+                (person) =>
+                  person.id !== gone.id && theirs.can_take.includes(person.id),
+              )}
+              preview={theirs}
+              listed={data.total}
+            />
           )
         }
       >
