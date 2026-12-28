@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { shortWait } from "../e2e-shared/newVersion";
 
 // #679: an open page after a deploy, at 375 px. The dev server has one build, so the server's answer about its
@@ -80,69 +80,77 @@ test("en orörd sida laddas om av sig själv, en gång", async ({ page }) => {
   expect(await isOldPage(page)).toBe(true);
 });
 
-test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om", async ({
-  page,
-}) => {
-  const name = `Påbörjat ${Date.now()}`;
-  await editName(page, name);
-  await markOld(page);
-  await newBuild(page);
-  await comeBack(page);
-  await expect(row(page)).toContainText("Kopiera först text");
+test.describe(() => {
+  // The test refuses the save as the new build does.
+  test.use({ tillatnaFel: /UnrecognizedActionError/ });
+  test("ett påbörjat namn finns kvar, också efter ett nekat Spara och Ladda om", async ({
+    page,
+  }) => {
+    const name = `Påbörjat ${Date.now()}`;
+    await editName(page, name);
+    await markOld(page);
+    await newBuild(page);
+    await comeBack(page);
+    await expect(row(page)).toContainText("Kopiera först text");
 
-  const save = page.getByRole("button", { name: "Spara", exact: true });
-  const [rowBox, saveBox] = [
-    (await row(page).boundingBox())!,
-    (await save.boundingBox())!,
-  ];
-  expect(rowBox.y + rowBox.height).toBeLessThan(saveBox.y);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(375);
+    const save = page.getByRole("button", { name: "Spara", exact: true });
+    const [rowBox, saveBox] = [
+      (await row(page).boundingBox())!,
+      (await save.boundingBox())!,
+    ];
+    expect(rowBox.y + rowBox.height).toBeLessThan(saveBox.y);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
 
-  await refuseSaves(page);
-  await save.click();
-  const refused = page
-    .getByRole("main")
-    .getByRole("alert")
-    .filter({ hasText: "det senaste du gjorde sparades inte" });
-  await expect(refused).toBeVisible();
+    await refuseSaves(page);
+    await save.click();
+    const refused = page
+      .getByRole("main")
+      .getByRole("alert")
+      .filter({ hasText: "det senaste du gjorde sparades inte" });
+    await expect(refused).toBeVisible();
 
-  await page.unroute(OLD_PAGES_ONLY); // the page that loads now is the new build's, and its calls are answered
-  await refused.getByRole("button", { name: "Ladda om" }).click();
-  await expect.poll(() => isOldPage(page).catch(() => true)).toBe(false);
-  await expect(page.locator("#identity-name")).toHaveValue(name);
+    await page.unroute(OLD_PAGES_ONLY); // the page that loads now is the new build's, and its calls are answered
+    await refused.getByRole("button", { name: "Ladda om" }).click();
+    await expect.poll(() => isOldPage(page).catch(() => true)).toBe(false);
+    await expect(page.locator("#identity-name")).toHaveValue(name);
+  });
 });
 
 // The answer a proxy gives mid-deploy. The session is not touched.
 for (const width of [375, 1280])
-  test(`en utloggning som inte gick igenom syns, i ${width} px`, async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width, height: 812 });
-    await page.route("**/auth/logga-ut", (route) =>
-      route.fulfill({ status: 502, body: "Bad Gateway" }),
-    );
-    await page.goto(RABBIT);
-    const signOut = page
-      .getByRole(width === 375 ? "button" : "menuitem", { name: "Logga ut" })
-      .filter({ visible: true });
-    await expect(async () => {
-      await page
-        .getByRole("button", { name: width === 375 ? /^Meny/ : /^Konto/ })
-        .click();
-      await expect(signOut).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await signOut.click();
-    await expect(
-      page
-        .getByRole("alert")
-        .filter({ hasText: "Du kan fortfarande vara inloggad" }),
-    ).toBeVisible();
-    await expect(signOut).toHaveCount(0); // the menu has closed
-    await expect(page).toHaveURL(new RegExp(RABBIT));
-    await testInfo.attach(`utloggning-${width}`, {
-      body: await page.screenshot(),
-      contentType: "image/png",
+  test.describe(() => {
+    // The 502 is the one the test answers with.
+    test.use({ tillatnaFel: /svar 502: .*\/auth\/logga-ut$/ });
+    test(`en utloggning som inte gick igenom syns, i ${width} px`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 812 });
+      await page.route("**/auth/logga-ut", (route) =>
+        route.fulfill({ status: 502, body: "Bad Gateway" }),
+      );
+      await page.goto(RABBIT);
+      const signOut = page
+        .getByRole(width === 375 ? "button" : "menuitem", { name: "Logga ut" })
+        .filter({ visible: true });
+      await expect(async () => {
+        await page
+          .getByRole("button", { name: width === 375 ? /^Meny/ : /^Konto/ })
+          .click();
+        await expect(signOut).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await signOut.click();
+      await expect(
+        page
+          .getByRole("alert")
+          .filter({ hasText: "Du kan fortfarande vara inloggad" }),
+      ).toBeVisible();
+      await expect(signOut).toHaveCount(0); // the menu has closed
+      await expect(page).toHaveURL(new RegExp(RABBIT));
+      await testInfo.attach(`utloggning-${width}`, {
+        body: await page.screenshot(),
+        contentType: "image/png",
+      });
     });
   });

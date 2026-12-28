@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
 // Mutation tests create real records in the DB.

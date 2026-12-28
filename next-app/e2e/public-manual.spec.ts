@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // The manual and the getting-started page are public: someone who cannot log
 // in yet is exactly who needs them.

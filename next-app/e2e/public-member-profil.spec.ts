@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 test("linked member answers the Koharen question", async ({ page }) => {
   await page.request.post("/api/login", {

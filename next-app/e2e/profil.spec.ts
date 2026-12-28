@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { loginInline } from "../e2e-shared/auth";
 
 const MEMBER = { username: "test-member", password: "test-member-pass" };

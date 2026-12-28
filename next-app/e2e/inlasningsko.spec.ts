@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // Inläsningskön från uppladdning till kaninens sida (docs/inkorg.md), med syntetiska data:

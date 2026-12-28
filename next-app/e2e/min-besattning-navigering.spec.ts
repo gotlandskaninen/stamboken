@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 
 // #350 and #169 against the seeded e2e stack, in the owner-tests project (test-gk-owner, owns G1274).
 // Read only: the add dialog is opened and closed, nothing is saved. Visby Vera (G1274-2113) is a

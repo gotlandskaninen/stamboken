@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #758: the handler reads who wrote what to whom, and writes again from the same place while the case waits.

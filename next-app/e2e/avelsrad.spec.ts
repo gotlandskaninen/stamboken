@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // The made-up text from `flask seed create` (cli/seed.py, _avelsrad_text). Auth: storageState gk-owner.
 test("Avelsråd öppnas från menyn Resurser", async ({ page }) => {

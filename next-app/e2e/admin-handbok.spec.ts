@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { loginAndSaveState } from "../e2e-shared/auth";
 
 // The handbook (genbanksansvarig and administratör) is for those who work in

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Mutation tests create real records in the DB.
 // CI: fresh DB per run. Local reruns: each run uses a unique date

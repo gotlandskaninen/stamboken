@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser } from "@playwright/test";
+import { test, expect, type Browser } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #740: a case taken over goes on waiting until the new handler's Arbeta vidare.

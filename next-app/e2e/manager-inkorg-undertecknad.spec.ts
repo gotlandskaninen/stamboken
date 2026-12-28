@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type Browser, type Page } from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #734: the seller signed the sale on the paper certificate, so any handler registers it at once in the inbox.

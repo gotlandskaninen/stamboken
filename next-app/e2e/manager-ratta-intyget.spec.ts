@@ -1,4 +1,4 @@
-import { test, expect, request } from "@playwright/test";
+import { test, expect, request } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #593: genbanksansvarig rättar ett digitalt intyg och ångrar rättelsen, i 1280 och 375 px.

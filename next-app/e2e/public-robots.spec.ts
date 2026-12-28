@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Next serves robots.txt only from the app root; in the (app) route group it
 // answered 404 in prod.

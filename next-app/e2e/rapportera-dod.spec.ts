@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-shared/test";
 
 // Auth: storageState gk-owner. G1274-2311 "Visby Junior" is only read: every save here is refused.
 for (const width of [375, 1280]) {

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #735: kullistans färg väljs ur genbankens lista, och egna ord har fältet Färganteckning. Kullen (Visby Vera ×

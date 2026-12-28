@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // Köpare (#343) as the seeded admin (storageState admin.json): a sale to GX1 with a synthetic buyer is

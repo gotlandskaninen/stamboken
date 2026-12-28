@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 
 // #660: Spara och Avbryt syns hela redigeringen. Sparar ingenting, så seeden rörs inte.
 test("redigeringsraden syns före första ändringen", async ({ page }) => {

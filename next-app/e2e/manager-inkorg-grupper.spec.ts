@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #743: the open cases in groups. The texts per group are in InkorgPage.test.tsx, the rule in test_inbox_queue.py.

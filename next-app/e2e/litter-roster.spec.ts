@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 
 // ── Seed data used (gk-owner herd G1274) ────────────────────────────────────
 //

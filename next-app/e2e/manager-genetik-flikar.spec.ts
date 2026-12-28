@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Genetik's four tabs do not fit a phone (#671): opened from a link or reloaded,
 // the selected one must still be in full view. MUI scrolls to it only once.

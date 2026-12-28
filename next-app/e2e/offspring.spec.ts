@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Seed data: G1274-2112 "Visby Vilda" is the mother of G1274-2311 "Visby Junior".
 const DOE = "G1274-2112";

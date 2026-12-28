@@ -9,7 +9,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import sharp from "sharp";
 import { loginInline, TEST_USERS, type TestRole } from "../e2e-shared/auth";
 

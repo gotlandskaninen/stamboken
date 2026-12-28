@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Manualens "Lägga till en kanin utan registrerad kull" (next-app/public/stamboken/manual/USER_MANUAL.md, del 1)

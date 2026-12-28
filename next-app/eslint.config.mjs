@@ -59,6 +59,30 @@ const eslintConfig = [
     },
   },
   {
+    // #772: the shared test fails on console errors and failed requests. Not the suites that CI does not run.
+    files: ["e2e/**/*.ts"],
+    ignores: [
+      "e2e/admin/**",
+      "e2e/demo-banner.spec.ts",
+      "e2e/promoted-toggle.spec.ts",
+      "e2e/fargatlas.demo.spec.ts",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test"],
+              message: "Importera test från e2e-shared/test (#772).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     rules: {
       "@next/next/link-passhref": "off",
       "react/no-unescaped-entities": "off",

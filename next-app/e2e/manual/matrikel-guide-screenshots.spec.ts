@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../../e2e-shared/test";
 import { hideTyckTillWhileClicking } from "./hide-tyck-till";
 import { answerTourOffer } from "./answer-tour-offer";
 

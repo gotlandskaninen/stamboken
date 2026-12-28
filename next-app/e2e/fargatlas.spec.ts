@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // The made-up atlas package from `flask seed create` (cli/seed.py, _fargatlas_paket): a made-up key with three
 // groups, and generated photos for 11, 22, 31, 42 and 100, none for the others. Auth: storageState gk-owner (playwright.config.ts).

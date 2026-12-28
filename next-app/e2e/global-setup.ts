@@ -1,4 +1,4 @@
-import { test as setup } from "@playwright/test";
+import { test as setup } from "../e2e-shared/test";
 import { loginAndSaveState } from "../e2e-shared/auth";
 
 setup("authenticate as owner", async ({ page, context }) => {

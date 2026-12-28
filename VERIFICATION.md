@@ -253,8 +253,9 @@ bilderna läggs in i manualen står i [docs/manual/README.md](docs/manual/README
 
 - **Status 200 är inte tillåtelse.** Årsrapportens status svarar 200 även för den som nekas, eftersom
   sidan strömmas, och matrikeln svarar 200 med texten om behörighet. Kontrollera vad sidan visar.
-- **Ingen gemensam fixtur för konsolfel.** Specarna importerar `test` direkt från Playwright, så ett fel i
-  konsolen eller ett misslyckat anrop fäller inget test. Läs konsolen när du klickar.
+- **Konsolfel och 500-svar fäller testet** i specarna som importerar `test` från `e2e-shared/test.ts`: alla i
+  `e2e/` utom `e2e/admin/` och demosviten. I de sviter som inte använder den, och när du klickar, läser du
+  konsolen själv.
 - **Tillgänglighetstestet är rådgivande.** `a11y-axe.spec.ts` blir aldrig rött. Läs körningens sammanfattning.
 - **Adminpanelens och demons sviter körs inte i CI** (`playwright.admin.config.ts`,
   `playwright.demo.config.ts`). Ändrar du adminpanelen måste rollerna prövas lokalt.

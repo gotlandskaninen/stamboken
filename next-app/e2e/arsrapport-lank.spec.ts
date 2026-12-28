@@ -7,7 +7,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import { changeReport } from "../e2e-shared/arsrapport";
 import { loginInline } from "../e2e-shared/auth";
 import { shortWait } from "../e2e-shared/newVersion";

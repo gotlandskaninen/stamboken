@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // ADR-0010, 375-px-kravet on a 375px touch screen: field text at least 16px
 // (iOS zooms in on focus below that), tap targets at least 44 × 44px with 8px

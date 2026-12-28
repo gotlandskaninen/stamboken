@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-shared/test";
 import sharp from "sharp";
 
 // For a local run, opt in on the CI-style test-api with a test LINK_SECRET, log-only mail,

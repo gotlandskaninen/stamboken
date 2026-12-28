@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 test("anonymous user submits a membership application", async ({ page }) => {
   await page.goto("/ansok");

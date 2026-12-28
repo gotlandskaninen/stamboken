@@ -145,6 +145,10 @@ skrivas om i samma PR.
    skapas av `app/cli/create_test_users.py`. Importera dem därifrån. Allt annat
    hemligt hämtas från env eller en fixture. Semgrep (`--config auto --error`)
    stoppar CI på nyckelmaterial och liknande mönster i testkod.
+4. **Importera `test` från `e2e-shared/test.ts`**, inte från `@playwright/test` (ESLint stoppar det). Testet
+   faller vid konsolfel, ofångade fel och anrop till vår egen adress som svarar 500 eller högre eller inte alls.
+   Framkallar testet felet självt, ange det: `test.use({ tillatnaFel: /svar 503/ })`. Undantag för alla
+   tester står i samma fil, med skäl.
 
 #### Manuell verifiering mot dev-stacken
 

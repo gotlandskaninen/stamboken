@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // #548: "Registrera ändå" gäller bara det som frågan visade. Klickar man Registrera innan Stamboken har kontrollerat

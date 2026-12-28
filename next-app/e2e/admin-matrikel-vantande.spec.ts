@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 const API = process.env.E2E_API_URL ?? "http://localhost:9090";
 
