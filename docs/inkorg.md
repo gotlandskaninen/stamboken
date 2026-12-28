@@ -335,7 +335,8 @@ skickas.
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
-en fråga till under väntan (`further`) ändrar den inte.
+en fråga till under väntan (`further`) ändrar den inte. `last_asked` är id för den senaste frågan eller
+försäljningsbegäran på en post i `vantar_uppfodare`, annars `null`, och ändras med varje ny.
 Efter en försäljningsbegäran gäller den senaste begäran som fortfarande väntar: säljarens besättning, eller
 `genbanksansvarig` medan den är eskalerad; ingen väntande begäran ger `null`. `waits_for_sales` är sant medan
 posten väntar på sina försäljningsbegäranden och inte på ett mejl. `genebank_name` är rasen med gemener
@@ -829,9 +830,10 @@ läget `tagen` händer ingenting. **409** när någon annan har posten
 (`"<namn> har posten. Ta över den för att arbeta med den."`) eller posten är stängd.
 Med `{"paper_entry": true}` kontrolleras listans blankettfilter igen under postens lås. Om posten har lämnat urvalet blir svaret **409**.
 
-"Jag tar den" och "Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state` och `state_changed_at` som sidan visade till `…/ta`,
-och "Ta över" till `PUT …/ta-over`. Har tilldelningen eller läget ändrats svarar Flask **409**, så att en gammal sida inte avslutar en nyare väntan. Utan
-fälten görs ingen kontroll.
+"Jag tar den" och "Arbeta vidare" skickar `assigned_to`, `assigned_at`, `state`, `state_changed_at`, `follow_up_on` och
+`last_asked` som sidan visade till `…/ta`, och "Ta över" till `PUT …/ta-over`. Har något av dem ändrats svarar Flask
+**409**, så att en gammal sida inte avslutar en nyare väntan. `follow_up_on` och `last_asked` jämförs bara i `…/ta`: "Ta
+över" behåller väntan och dagen. Ett fält som inte skickas kontrolleras inte.
 
 ### `POST /api/v2/inkorg/{id}/ta-over`
 
@@ -1066,7 +1068,7 @@ svaret gäller samma person som frågan. Handläggaren får notisen `svar`. **Fe
 "Påminn mig" (#743): `{"on": "2027-01-04"}`, eller `{"on": null}` för ingen påminnelse, tillsammans med det som sidan
 visade: `assigned_to`, `assigned_at`, `state`, `state_changed_at` och `follow_up_on`. **Vem:** handläggaren (posten i ett
 läge med handläggare). Dagen är från i morgon till 90 dagar fram, räknat i svensk tid, och för en `ofullstandig` post före
-dagen då den gallras, om den gallras. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`,
+dagen då den kan gallras, om den inte alltid behålls. **Svar 200:** posten i listform. **Fel:** 400 för en annan dag eller utan `on`,
 409 när något av det visade har ändrats.
 
 Händelsen `paminnelse` sparar dagen, och en ny dag tar bort postens olästa notiser om att den har väntat. Är posten
@@ -2328,7 +2330,8 @@ Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet vis
   vems fotot är.
 - Ett foto som tolkas medan det flyttas tolkas om i den nya posten.
 - `angra-flytt` går så länge inget foto är sparat, avfärdat eller väntar på en försäljning, texten finns och mejlets post
-  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess. Kan den tidigare
+  inte är gallrad. Väntan kommer tillbaka om inget annat än andra flyttar har hänt sedan dess, och inget av de svaren
+  också skulle ha avslutat den (`ends_wait`). Kan den tidigare
   handläggaren inte längre få mejlets post blir den `ny`. Den behåller sin adress i 30 dagar efter flytten, och öppnas bara med `angra-flytt`.
 
 **Svar 200:** posten där svaret nu ligger, i listform.

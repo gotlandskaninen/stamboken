@@ -53,6 +53,8 @@ export interface InboxItem {
   documents_done: number;
   /** #599: whom the latest question went to, while the item waits for the answer (never an address). */
   waiting_on?: { to: AskTarget | "saljaren"; herd: string | null } | null;
+  /** #743: the newest question or sale request of a waiting item, by id. */
+  last_asked?: number | null;
   /** The item waits for its sale requests: its handler may ask for the next certificate meanwhile (#450). */
   waits_for_sales?: boolean;
   /** The item's genebank in lower case, and its managers' names (the label "Hos … · gotlandskanin"). */
@@ -1091,13 +1093,20 @@ const DECIDED_ELSEWHERE = ["kon", "forsaljningsbegaran"];
 export const shownAssignment = (
   item: Pick<
     InboxItem,
-    "assigned_to" | "assigned_at" | "state" | "state_changed_at"
+    | "assigned_to"
+    | "assigned_at"
+    | "state"
+    | "state_changed_at"
+    | "follow_up_on"
+    | "last_asked"
   >,
 ) => ({
   assigned_to: item.assigned_to?.id ?? null,
   assigned_at: item.assigned_at,
   state: item.state,
   state_changed_at: item.state_changed_at,
+  follow_up_on: item.follow_up_on,
+  last_asked: item.last_asked,
 });
 
 const isMine = (item: ItemFacts, user: QueueUser) =>

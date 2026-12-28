@@ -40,6 +40,8 @@ const expected = {
   assigned_at: "2026-11-14T08:00:00.123456+00:00",
   state: "ofullstandig" as const,
   state_changed_at: "2026-11-14T09:00:00.123456+00:00",
+  follow_up_on: "2027-01-04",
+  last_asked: 31,
 };
 
 describe("the queue's server actions", () => {
@@ -91,6 +93,8 @@ describe("the queue's server actions", () => {
       assigned_at: null,
       state: "ny" as const,
       state_changed_at: "2026-11-14T07:00:00+00:00",
+      follow_up_on: null,
+      last_asked: null,
     };
     await assignItem(12, 7, "prod", shown);
     expect(body(0)).toEqual({ user_id: 7, ...shown });

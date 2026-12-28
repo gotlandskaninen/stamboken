@@ -201,11 +201,7 @@ def _delete_items(where):
     something on a rabbit, and loses its other originals and its text: the form's pages keep theirs until the board
     decides (#306, #568).
     """
-    form = (
-        (InboxDocument.doc_type == "arsblankett")
-        & InboxDocument.purge_after.is_null(False)
-        & InboxDocument.original_path.is_null(False)
-    )
+    form = inbox.typed_in_form()
     forms = InboxDocument.select(InboxDocument.item).where(form)
     with DB_PROXY.atomic():
         _lock(InboxItem.select(InboxItem.id).where(where))

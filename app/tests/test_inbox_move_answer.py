@@ -545,6 +545,28 @@ class TestMoveAnswer(GmailTest):
                 after = self.reload(self.target)
                 self.assertEqual((after.state_changed_at, after.follow_up_on), (state, day))
 
+    def test_undoing_the_answer_alone_waits_again_when_the_other_mail_is_older_than_the_question(self):
+        for order in ("answer first", "older first"):
+            with self.subTest(order=order):
+                self.asked()
+                before = self.reload(self.target)
+                day = inbox.stockholm_day(inbox.now()) + timedelta(days=9)
+                db.InboxItem.update(follow_up_on=day).where(db.InboxItem.id == self.target.id).execute()
+                answer, older = self.reply(), self.reply()
+                self.set(older, received_at=before.state_changed_at - timedelta(days=1))
+                events = {}
+                for item in (answer, older) if order == "answer first" else (older, answer):
+                    self.assertEqual(self.move(item).status_code, 200)
+                    events[item.id] = self.moved()
+                self.assertEqual(self.state(self.target), "tagen")
+                for item in (answer, older):  # the older one's own undo leaves the wait
+                    self.assertEqual(self.undo(events[item.id]).status_code, 200)
+                    after = self.reload(self.target)
+                    self.assertEqual(
+                        (after.state, after.state_changed_at, after.follow_up_on),
+                        ("vantar_uppfodare", before.state_changed_at, day),
+                    )
+
     def test_an_undone_move_takes_back_a_mail_that_came_in_between(self):
         first = self.reply()
         self.move(first)

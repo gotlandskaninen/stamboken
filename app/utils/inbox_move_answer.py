@@ -7,6 +7,7 @@ is shown who wrote and whom the other item waits for, and decides.
 """
 
 from datetime import date, datetime
+from itertools import takewhile
 
 from peewee import fn
 
@@ -182,6 +183,27 @@ def move(item_id, target_id, user):
     return target
 
 
+def _wait_again(target, state, since, day, answers, *, nothing_else):
+    """
+    The wait that an undone answer had ended: the first of the `answers` moved in after it that would have ended it
+    too does so now, and has it to restore. When none would, the item waits again, unless something else happened.
+    """
+    waits = InboxItem(id=target.id, state=state, state_changed_at=datetime.fromisoformat(since))
+    for answer in answers:
+        before = answer.detail["before"]
+        before = {**before, "target": [state, since], "days": [before.get("days", [None])[0], day]}
+        answer.detail = {**answer.detail, "before": before}
+        answer.save(only=[InboxEvent.detail])
+        if inbox.ends_wait(waits, answer.detail):
+            return
+    if nothing_else:
+        if state == "ofullstandig":
+            inbox._restore_attachment_request(target)  # pylint: disable=protected-access
+        target.state, target.state_changed_at = state, waits.state_changed_at
+        target.follow_up_on = date.fromisoformat(day) if day else None  # one chosen since was for "tagen"
+        target.save(only=[InboxItem.state, InboxItem.state_changed_at, InboxItem.follow_up_on])
+
+
 def undo(target_id, event_id, user):
     """POST …/angra-flytt: the answer goes back to the item it came in as, which opens again; returns that item."""
     if type(event_id) is not int:
@@ -208,23 +230,16 @@ def undo(target_id, event_id, user):
         )
     # another move undone since changed nothing here
     quiet = (*inbox.QUIET_EVENTS, "flytt_angrad", "paminnelse")
-    later = target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id).first()
+    since_then = list(
+        target.events.where(InboxEvent.id > event.id, InboxEvent.kind.not_in(quiet)).order_by(InboxEvent.id)
+    )
+    answers = list(takewhile(lambda each: "before" in (each.detail or {}), since_then))  # moved in after it
     state, since = detail["before"]["target"]
     days = detail["before"].get("days", [None, None])  # none from a move before "Påminn mig"
-    if later is not None and "before" in (
-        later.detail or {}
-    ):  # an answer moved in after it now has the wait to restore
-        before = later.detail["before"]
-        if before["target"] != [state, since]:  # this one ended the wait; else a day chosen between them stays
-            before = {**before, "target": [state, since], "days": [before.get("days", [None])[0], days[1]]}
-            later.detail = {**later.detail, "before": before}
-            later.save(only=[InboxEvent.detail])
-    elif later is None and target.state != state:  # it ended the wait, and nothing else has happened since
-        if state == "ofullstandig":
-            inbox._restore_attachment_request(target)  # pylint: disable=protected-access
-        target.state, target.state_changed_at = state, datetime.fromisoformat(since)
-        target.follow_up_on = date.fromisoformat(days[1]) if days[1] else None  # one chosen since was for "tagen"
-        target.save(only=[InboxItem.state, InboxItem.state_changed_at, InboxItem.follow_up_on])
+    left = answers[0].detail["before"]["target"][0] if answers else target.state
+    nothing_else = len(answers) == len(since_then)
+    if left != state and (answers or nothing_else):  # it ended the wait; else a day chosen since it stays
+        _wait_again(target, state, since, days[1], answers, nothing_else=nothing_else)
     _give(detail["documents"], item)
     if (item.genebank_id, item.herd_id) != (target.genebank_id, target.herd_id):
         inbox.rebuild_proposals(item, detail["documents"])

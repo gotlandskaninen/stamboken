@@ -619,13 +619,23 @@ def _late(item, detail):
     return question is not None and question not in [event.id for event in asked]
 
 
+def _last_asked(item_ids):
+    """{item id: its newest question or sale request}: the one thing that changes with each sent during a wait."""
+    asked = InboxEvent.select(InboxEvent.item, fn.MAX(InboxEvent.id)).where(
+        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("fraga", SALE_REQUEST_EVENT))
+    )
+    return dict(asked.group_by(InboxEvent.item).tuples()) if item_ids else {}
+
+
 def state_context(items):
     """
     {item id: what the state's label names} (#599): `waiting_on`, whom the question went to that an item in
     vantar_uppfodare has waited for the longest (never an address), `waits_for_sales`, that it waits for its sale
-    requests and not for a mail, and the item's genebank's `genebank_name` and `genebank_managers` (names).
+    requests and not for a mail, the item's genebank's `genebank_name` and `genebank_managers` (names), and
+    `last_asked`, which "Arbeta vidare" sends back (take).
     """
     waiting = [i.id for i in items if i.state == "vantar_uppfodare"]
+    last_asked = _last_asked(waiting)
     asked, sales = {}, []
     if waiting:
         for item_id, questions in waited_for(waiting).items():
@@ -681,6 +691,7 @@ def state_context(items):
             "member_name": member_names.get(item.member_id),
             "waiting_on": asked.get(item.id),
             "waits_for_sales": item.id in sales,
+            "last_asked": last_asked.get(item.id),
             "genebank_name": genebanks.get(item.genebank_id),
             "genebank_managers": managers.get(item.genebank_id, []),
         }
@@ -819,6 +830,21 @@ def stockholm_day(at):
 LATE_NOTICES = ("star_still", "vantat_7", "vantat_14", "folj_upp")
 
 
+def typed_in_form():
+    """A page of a typed-in form whose photo is left (arsrapport.submit sets purge_after): it stays (#306, #568)."""
+    return (
+        (InboxDocument.doc_type == "arsblankett")
+        & InboxDocument.purge_after.is_null(False)
+        & InboxDocument.original_path.is_null(False)
+    )
+
+
+def _never_deleted(item):
+    """What inbox_purge._delete_items keeps; an item kept only while a litter waits can go any night after that."""
+    forms = InboxDocument.select().where(InboxDocument.item == item.id, typed_in_form())
+    return saved_items().where(InboxDocument.item == item.id).exists() or forms.exists()
+
+
 def set_follow_up(item, user, day, *, expected):
     """
     "Påminn mig" (#743): the handler chooses the day the item comes back to them ("YYYY-MM-DD", or None for no
@@ -834,10 +860,12 @@ def set_follow_up(item, user, day, *, expected):
         today = stockholm_day(now())
         if not today < day <= today + timedelta(days=FOLLOW_UP_DAYS):
             raise InboxError(400, f"Välj en dag från i morgon och högst {FOLLOW_UP_DAYS} dagar fram.")
-        if item.state == "ofullstandig" and not saved_items().where(InboxDocument.item == item.id).exists():
+        if item.state == "ofullstandig" and not _never_deleted(item):
             gone = stockholm_day(retention_start(item) + months(INCOMPLETE_MONTHS))  # inbox_purge.purge_incomplete
-            if today < gone <= day:  # one still here after its deadline is kept
-                raise InboxError(400, f"Ärendet tas bort den {sv_date(gone)}. Välj en dag före den.")
+            if gone <= today + timedelta(days=1):
+                raise InboxError(400, "Ärendet kan tas bort när som helst, så det går inte att välja en dag.")
+            if day >= gone:
+                raise InboxError(400, f"Ärendet kan tas bort den {sv_date(gone)}. Välj en dag före den.")
     if day == item.follow_up_on:
         return
     shown_day = item.follow_up_on and item.follow_up_on.isoformat()
@@ -1118,6 +1146,13 @@ def _state_as_shown(item, expected):
     return shown == (item.state, _iso(item.state_changed_at))
 
 
+def _wait_as_shown(item, expected):
+    """Whether the item waits as the page showed: the same chosen day, and nothing asked since."""
+    day = item.follow_up_on and item.follow_up_on.isoformat()
+    asked = _last_asked([item.id]).get(item.id) if item.state == "vantar_uppfodare" else None
+    return (expected.get("follow_up_on", day), expected.get("last_asked", asked)) == (day, asked)
+
+
 def take(item, user, *, over, expected=None, paper_entry=False):
     """
     "Jag tar den", "Arbeta vidare", or with `over` "Ta över": the item becomes the user's. From another handler it
@@ -1143,7 +1178,8 @@ def take(item, user, *, over, expected=None, paper_entry=False):
     if expected is not None:
         step = "du tar över" if over else "du arbetar vidare"
         _require_shown(item, expected, f"Tilldelningen har ändrats. Kontrollera vem som har ärendet innan {step}.")
-        if not _state_as_shown(item, expected):  # an old page does not end a newer wait
+        # an old page does not end a newer wait; a takeover ends none
+        if not _state_as_shown(item, expected) or (not over and not _wait_as_shown(item, expected)):
             raise InboxError(409, "Ärendet har ändrats sedan sidan visades. Titta på det igen.")
     if previous == user.id and over:  # a repeated "Ta över" is no "Arbeta vidare"
         return
@@ -3275,20 +3311,26 @@ def mark_read(user, ids=None):
     return query.execute()
 
 
+def ends_wait(item, detail):
+    """
+    Whether the answer is what the item waits for. The sender's own text answers only a question to the sender; one to
+    someone else keeps waiting for them. A follow-up from the worker who forwarded the mail (#601) answers nothing.
+    """
+    return (
+        item.state in ("vantar_uppfodare", "ofullstandig")
+        and not detail.get("forwarder")
+        and not _late(item, detail)
+        and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
+    )
+
+
 def add_answer(item, detail):
     """
     A `svar` event on the item, back to its handler if it waited for the answer or was incomplete, and a notice to its
     handler, or else to the genebank's managers. A reply by mail (inbox_gmail) and a comment in Mina inskick alike.
     """
     InboxEvent.create(item=item, kind="svar", detail=detail)
-    # The sender's own text answers only a question to the sender; one to someone else keeps waiting for them. A
-    # follow-up from the worker who forwarded the mail (#601) answers nothing.
-    if (
-        item.state in ("vantar_uppfodare", "ofullstandig")
-        and not detail.get("forwarder")
-        and not _late(item, detail)
-        and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
-    ):
+    if ends_wait(item, detail):
         _set_state(item, "tagen")
         item.save()
     if item.assigned_to_id:

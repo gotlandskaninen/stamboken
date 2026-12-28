@@ -526,13 +526,63 @@ class TestFollowUp(NoteTest):
         ).execute()
         refused = self.choose(item, 10)
         self.assertEqual(refused.status_code, 400)
-        self.assertIn("Ärendet tas bort den 24 november 2027.", refused.get_json()["detail"])
+        self.assertIn("Ärendet kan tas bort den 24 november 2027.", refused.get_json()["detail"])
         self.assertEqual(self.choose(item, 9).status_code, 200)
         with mock.patch.object(inbox, "saved_items", lambda: db.InboxDocument.select()):  # kept by inbox_purge
             db.InboxDocument.get_or_create(
                 item=item.id, defaults={"sha256": "0" * 64, "mime": "image/jpeg", "doc_type": "intyg"}
             )
             self.assertEqual(self.choose(item, 30).status_code, 200)
+
+    def test_an_incomplete_item_at_its_deletion_takes_no_day(self):
+        for left in (timedelta(hours=5), timedelta(days=-2)):  # later today, and already the next night's to delete
+            with self.subTest(left=left):
+                item = self.taken("ofullstandig")
+                db.InboxItem.update(received_at=NOW - inbox.months(12) + left).where(
+                    db.InboxItem.id == item.id
+                ).execute()
+                refused = self.choose(item, 7)
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn("kan tas bort när som helst", refused.get_json()["detail"])
+                self.assertIsNone(self.reload(item).follow_up_on)
+                self.assertEqual(purge.purge_incomplete(NOW + timedelta(days=1)), 1)
+        kept = self.taken("ofullstandig")  # a typed-in form's page
+        db.InboxItem.update(received_at=NOW - inbox.months(13)).where(db.InboxItem.id == kept.id).execute()
+        db.InboxDocument.create(
+            item=kept,
+            sha256="2" * 64,
+            mime="image/jpeg",
+            doc_type="arsblankett",
+            purge_after=NOW,
+            original_path="x.jpg",
+        )
+        self.assertEqual(self.choose(kept, 30).status_code, 200)
+
+    def test_an_old_page_ends_no_wait_with_a_newer_day_or_question(self):
+        def day(item):
+            self.assertEqual(self.choose(item, 9).status_code, 200)
+
+        def question(item):
+            inbox.log_event(item, self.helper, "fraga", text="Färg?", to="avsandaren", further=True)
+
+        for change in (day, question):
+            with self.subTest(change=change.__name__):
+                item = self.taken("vantar_uppfodare")
+                inbox.log_event(item, self.helper, "fraga", text="Kön?", to="avsandaren")
+                path = f"/api/v2/inkorg/{item.id}"
+
+                def shown(path=path):
+                    row = self.client.get(path).get_json()
+                    fields = {key: row[key] for key in ("assigned_at", "state", "state_changed_at")}
+                    asked = {key: row[key] for key in ("follow_up_on", "last_asked")}
+                    return {"assigned_to": row["assigned_to"]["id"], **fields, **asked}
+
+                old = shown()
+                change(item)
+                self.assertEqual(self.client.post(f"{path}/ta", json=old).status_code, 409)
+                self.assertEqual(self.reload(item).state, "vantar_uppfodare")
+                self.assertEqual(self.client.post(f"{path}/ta", json=shown()).status_code, 200)
+                self.assertEqual(self.reload(item).state, "tagen")
 
     def test_a_new_day_takes_back_the_unread_notices_that_it_is_late(self):
         item = self.taken()

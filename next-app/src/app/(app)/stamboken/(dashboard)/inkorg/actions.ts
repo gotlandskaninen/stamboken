@@ -273,9 +273,7 @@ export async function setFollowUp(
   id: number,
   day: string | null,
   env: Mode,
-  expected: ReturnType<typeof shownAssignment> & {
-    follow_up_on: string | null;
-  },
+  expected: ReturnType<typeof shownAssignment>,
 ) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
   return call<InboxItem>(id, `/${id}/paminnelse`, "PUT", env, {

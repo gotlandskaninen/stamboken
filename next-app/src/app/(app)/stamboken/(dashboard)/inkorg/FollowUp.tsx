@@ -57,10 +57,12 @@ export function FollowUp({
   const save = (day: string | null) =>
     start(async () => {
       setError("");
-      const res = await setFollowUp(item.id, day, env, {
-        ...shownAssignment(item),
-        follow_up_on: on ?? null,
-      }).catch(() => null);
+      const res = await setFollowUp(
+        item.id,
+        day,
+        env,
+        shownAssignment(item),
+      ).catch(() => null);
       if (!res?.ok)
         return setError(res?.problem.detail ?? t("queue.followUp.lost"));
       setChoosing(false);
