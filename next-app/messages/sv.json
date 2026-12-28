@@ -120,7 +120,7 @@
       "stalled": "står still",
       "skipped": "bilden sparades inte",
       "longWait": "har väntat länge",
-      "unsaved": "Du har en anteckning som inte är sparad"
+      "unsaved": "Du har skrivit något som inte är sparat eller skickat"
     },
     "states": {
       "ny": "Ny",
@@ -210,6 +210,7 @@
     "handler": "Handläggare {{name}}",
     "onlyPurchases": "Visar bara anmälda köp. En begäran som köparen själv har gjort och som väntar på säljaren har inget ärende än.",
     "showAllCases": "Visa alla ärenden",
+    "leaveAway": "Tillbaka till hela inkorgen",
     "cases": {
       "individual": {
         "title": "Jämför intyget med {{number}}",
@@ -274,12 +275,19 @@
       "bought": "Ett köp har anmälts",
       "sold": "En försäljning ska godkännas",
       "managerSilent": "Genbanksansvarig har inte svarat än",
-      "noAnswer": "Inget svar på {{time}}"
+      "noAnswer": "Inget svar på {{time}}",
+      "toLookAt": "{{who}} vill att du tittar",
+      "answered": "Du har svarat {{who}}",
+      "kollega": "En kollega har svarat dig",
+      "answer": "Svara",
+      "hasAsked": "Du har bett {{who}} titta",
+      "followUpToday": "Ärendet skulle följas upp i dag",
+      "followUp": "Ärendet skulle följas upp den {{day}}"
     },
     "groups": {
       "nytt": {
         "name": "Nytt till dig",
-        "why": "Olästa svar och anteckningar i dina ärenden"
+        "why": "Olästa svar och anteckningar i dina ärenden, och det en kollega vill att du tittar på"
       },
       "beslut": {
         "name": "Du ska besluta",
@@ -287,7 +295,11 @@
       },
       "folj": {
         "name": "Behöver följas upp",
-        "why": "Har väntat i en vecka eller mer, eller stått still"
+        "why": "Har väntat i en vecka eller mer, stått still eller skulle följas upp"
+      },
+      "liggande": {
+        "name": "Har blivit liggande hos andra",
+        "why": "Har väntat eller stått still i två veckor"
       },
       "mina": {
         "name": "Du arbetar med"
@@ -298,7 +310,7 @@
       },
       "vantar": {
         "name": "Väntar",
-        "why": "Kommer tillbaka när svaret har kommit"
+        "why": "Kommer tillbaka när svaret har kommit, eller den dag som är vald"
       },
       "andra": {
         "name": "Andra har hand om"
@@ -321,7 +333,26 @@
     "photosFrom_one": "1 foto från {{herd}}",
     "photosFrom_other": "{{count}} foton från {{herd}}",
     "noneFound": "Inget av det som hittades behöver dig",
-    "elsewhere": "Det som behöver dig hör till en annan genbank"
+    "elsewhere": "Det som behöver dig hör till en annan genbank",
+    "opened": "{{name}} öppnade ärendet kl. {{time}}",
+    "followUp": {
+      "remind": "Påminn mig",
+      "when": "När vill du bli påmind?",
+      "week": "Om en vecka ({{day}})",
+      "twoWeeks": "Om två veckor ({{day}})",
+      "month": "Om en månad ({{day}})",
+      "other": "Annan dag",
+      "save": "Spara dagen",
+      "cancel": "Avbryt",
+      "how": "Till dess ligger ärendet under Väntar, om det inte kommer något nytt. Den dagen står det under Behöver följas upp, och du får en notis.",
+      "on": "Du blir påmind den {{day}}.",
+      "today": "Ärendet skulle följas upp i dag.",
+      "passed": "Ärendet skulle följas upp den {{day}}.",
+      "change": "Välj en annan dag",
+      "remove": "Ta bort påminnelsen",
+      "theirs": "{{name}} följer upp ärendet den {{day}}.",
+      "lost": "Det gick inte att nå servern. Försök igen."
+    }
   },
   "queueDetail": {
     "back": "Tillbaka till listan",
@@ -395,7 +426,9 @@
       "partly": "Mejlet till en av dem kom inte fram.",
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
-      "part": "Med en del av fotot"
+      "part": "Med en del av fotot",
+      "noteTo": "Till {{name}}",
+      "colleagueAnswer": "{{name}} svarade"
     },
     "wait": {
       "since": "sedan {{since}}",
@@ -457,6 +490,22 @@
       "unsure": "Anslutningen bröts. Vi vet inte om mejlet gick iväg. Öppna ärendet i en ny flik och titta bland meddelandena innan du skickar igen.",
       "showPhoto": "Visa fotot",
       "backToForm": "Tillbaka till frågan"
+    },
+    "move": {
+      "label": "Kanske ett svar i ett annat ärende",
+      "maybe": "Det här kan vara ett svar i",
+      "case": "ärende {{id}}",
+      "from": "Svaret kom från",
+      "unknown": "Okänd adress",
+      "button": "Flytta svaret till ärende {{id}}",
+      "what": "Texten och fotona följer med, och det här ärendet stängs. Du kan ångra flytten i det andra ärendet.",
+      "undo": "Ångra flytten",
+      "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat.",
+      "moved": "Svaret är flyttat till",
+      "askedAddress": "Frågan gick till",
+      "question": "Frågan var",
+      "movedFrom": "Flyttat från",
+      "undoThere": "Där kan du ångra flytten."
     }
   },
   "common": {
@@ -474,6 +523,8 @@
   "sidebar": {
     "minaInskick": "Mina inskick",
     "inkorg": "Inkorg",
+    "needsYou_one": "1 ärende behöver dig",
+    "needsYou_other": "{{count}} ärenden behöver dig",
     "arsrapport": "Årsrapport",
     "minBesattning": "Min besättning",
     "genetik": "Genetik",
@@ -1345,7 +1396,18 @@
     "assignCount_other": "Tilldela {{count}} ärenden",
     "assignedCount_one": "{{count}} ärende gick till {{name}}.",
     "assignedCount_other": "{{count}} ärenden gick till {{name}}.",
-    "assignedItem": "Ärende {{id}} tilldelades {{name}}."
+    "assignedItem": "Ärende {{id}} tilldelades {{name}}.",
+    "notAssigned": "Ärende {{id}} är inte tilldelat. {{detail}}",
+    "awayTitle": "Är någon borta?",
+    "awayWhy": "Välj personen, så ser du ärendena som ligger där. Du kan ge dem till någon annan.",
+    "awayLoading": "Hämtar ärendena…",
+    "awayHas_one": "{{name}} har {{count}} öppet ärende",
+    "awayHas_other": "{{name}} har {{count}} öppna ärenden",
+    "awayNone": "{{name}} har inga öppna ärenden",
+    "awayOthers_one": "{{count}} av dem hör till en genbank där du inte kan tilldela ärenden.",
+    "awayOthers_other": "{{count}} av dem hör till en genbank där du inte kan tilldela ärenden.",
+    "giveAll": "Ge alla till",
+    "giveTo": "Ge till"
   },
   "addRabbit": {
     "title": "Registrera kanin",
@@ -1737,7 +1799,29 @@
       "innehavaren": "Gäller innehavaren av {{herd}}"
     },
     "save": "Spara anteckningen",
-    "cancel": "Avbryt"
+    "cancel": "Avbryt",
+    "ask": "Be en kollega titta",
+    "asks": "Din kollega ser ärendet under Nytt till dig tills frågan är besvarad. Ärendet ligger kvar hos dig.",
+    "wants": "{{name}} vill att du tittar",
+    "stays": "Ärendet ligger kvar hos {{name}}.",
+    "answer": "Svara {{name}}",
+    "answerTo": "Svar till {{name}}",
+    "saveAnswer": "Spara svaret",
+    "waiting": "Du har bett {{who}} titta. Inget svar än.",
+    "othersWaiting": "{{name}} har bett {{who}} titta. Inget svar än.",
+    "who": "Vem ska titta?",
+    "choose": "Välj person",
+    "question": "Vad vill du fråga?",
+    "questionAbout": "Vem gäller frågan?",
+    "askName": "Fråga {{name}}",
+    "haveLooked": "Jag har tittat",
+    "looked": "Jag har tittat på ärendet.",
+    "answerPrivate": "Svaret mejlas aldrig och syns inte under Mina inskick.",
+    "theyAnswered": "{{name}} svarade",
+    "youAnswered": "Du har svarat {{name}}",
+    "over": "Frågan gäller inte längre, så svaret är inte sparat. Vill du ändå spara texten väljer du vem den gäller.",
+    "ended": "Frågan gäller inte längre.",
+    "lost": "Det gick inte att nå servern. Titta om texten redan står bland meddelandena innan du försöker igen."
   },
   "photos": {
     "title": "Bilder",

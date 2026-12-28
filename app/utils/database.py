@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 86
+CURRENT_SCHEMA_VERSION = 87
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2740,6 +2740,7 @@ class InboxItem(BaseModel):
     duplicate_of = ForeignKeyField("self", null=True, on_delete="SET NULL", backref="+", column_name="duplicate_of")
     stalled = BooleanField(default=False)
     reminded_at = TimestampTZField(null=True)  # the last "has waited" notice (#407, inbox_purge.remind_waiting)
+    follow_up_on = DateField(null=True)  # the day its handler wants to be reminded ("Påminn mig", #743)
     missing_proof = BooleanField(default=False)
     ref_type = TextField(null=True)  # kontroll and avisering point at another feature's row
     ref_id = IntegerField(null=True)
@@ -6473,8 +6474,8 @@ def migrate_82_to_83():
             note = None if name or not text.strip() else text
             if name != text:
                 DATABASE.execute_sql(
-                    "UPDATE bunny SET observed_color = %s, color_note = NULLIF(concat_ws(' ', color_note, %s::text), '') "
-                    "WHERE bunny_id = %s",
+                    "UPDATE bunny SET observed_color = %s, "
+                    "color_note = NULLIF(concat_ws(' ', color_note, %s::text), '') WHERE bunny_id = %s",
                     (name, note, bunny_id),
                 )
         SchemaHistory.insert(  # pylint: disable=E1120
@@ -6529,6 +6530,15 @@ def migrate_85_to_86():
         DATABASE.execute_sql("ALTER TABLE sale_request ALTER COLUMN sale_date DROP NOT NULL")
         SchemaHistory.insert(  # pylint: disable=E1120
             version=86, comment="sale_request.sale_date nullable", applied=datetime.now()
+        ).execute()
+
+
+def migrate_86_to_87():
+    """inbox_item.follow_up_on (#743): the day the handler wants to be reminded."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE inbox_item ADD COLUMN IF NOT EXISTS follow_up_on DATE")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=87, comment="inbox_item.follow_up_on", applied=datetime.now()
         ).execute()
 
 
@@ -7089,6 +7099,7 @@ MIGRATIONS = {
     (83, 84): migrate_83_to_84,  # ad.kind, title, koharen_at
     (84, 85): migrate_84_to_85,  # ad.breeding_id, ad_kit, rabbit_photo.breeding_id
     (85, 86): migrate_85_to_86,  # sale_request.sale_date nullable
+    (86, 87): migrate_86_to_87,  # inbox_item.follow_up_on
 }
 
 

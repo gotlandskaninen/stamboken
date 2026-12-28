@@ -2290,6 +2290,25 @@ class TestDatabaseMigration(DatabaseTest):
         db.check_migrations()
         self.assertIsNone(db.SaleRequest.get_by_id(request.id).sale_date)
 
+    def test_replay_adds_the_follow_up_day_of_an_item(self):
+        """A database before "Påminn mig" (#743) gets inbox_item.follow_up_on, as a fresh bootstrap, twice over."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("column introspection requires PostgreSQL")
+        self.addCleanup(db.check_migrations)
+
+        def shape():
+            columns = db.DATABASE.get_columns("inbox_item")
+            return [(c.data_type, c.null) for c in columns if c.name == "follow_up_on"]
+
+        self.assertEqual(shape(), [("date", True)])
+        version = self._migration_version("follow_up_on")
+        db.DATABASE.execute_sql("ALTER TABLE inbox_item DROP COLUMN follow_up_on")
+        for _ in range(2):  # idempotent: the second time the column is there already
+            rewind_migrations(version)
+            db.check_migrations()
+            self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
+            self.assertEqual(shape(), [("date", True)])
+
     @staticmethod
     def _migration_version(marker):
         """The version the migration whose source names `marker` stamps: survives renumbering and later migrations."""

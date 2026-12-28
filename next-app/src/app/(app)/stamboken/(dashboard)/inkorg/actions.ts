@@ -30,10 +30,13 @@ export type ActionResult<T> =
   | { ok: false; problem: Problem };
 type DocResult = { item: InboxItem; document: InboxDocument };
 type AssignmentResult = InboxItem & { undo: string | null };
-export type HerdPreview = {
+export type AssignPreview = {
   total: number;
   assignees: { id: number; name: string; count: number }[];
   revision: string;
+  items: number[];
+  /** Those who may have every one of them (#743). */
+  can_take: number[];
 };
 
 const LIST = "/stamboken/inkorg";
@@ -116,25 +119,20 @@ async function call<T>(
   }
 }
 
+/**
+ * "Jag tar den" and "Arbeta vidare", or with `over` "Ta över", with what the page shows of the case, so that an old
+ * page ends no newer wait (#740).
+ */
 export async function takeItem(
   id: number,
   env: Mode,
-  expected?: ReturnType<typeof shownAssignment>,
-) {
-  if (!isId(id)) return refused("Ogiltigt ärende.");
-  return expected
-    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
-    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env);
-}
-
-/** "Arbeta vidare": …/ta with the assignment the page shows, so an old page ends no newer wait (#740). */
-export async function resumeItem(
-  id: number,
-  env: Mode,
   expected: ReturnType<typeof shownAssignment>,
+  over = false,
 ) {
   if (!isId(id)) return refused("Ogiltigt ärende.");
-  return call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
+  return over
+    ? call<AssignmentResult>(id, `/${id}/ta-over`, "PUT", env, expected)
+    : call<AssignmentResult>(id, `/${id}/ta`, "POST", env, expected);
 }
 
 export async function releaseItem(id: number, env: Mode) {
@@ -146,10 +144,7 @@ export async function assignItem(
   id: number,
   userId: number,
   env: Mode,
-  expected: ReturnType<typeof shownAssignment> & {
-    state: ItemState;
-    state_changed_at: string;
-  },
+  expected: ReturnType<typeof shownAssignment>,
 ) {
   if (!isId(id) || !isId(userId)) return refused("Välj en person.");
   return call<AssignmentResult>(id, `/${id}/tilldela`, "POST", env, {
@@ -162,7 +157,25 @@ export async function previewHerd(herd: string) {
   if (typeof herd !== "string" || !herd.trim())
     return refused("Ange besättningsnummer.");
   const query = new URLSearchParams({ herd: herd.trim().toUpperCase() });
-  return call<HerdPreview>(null, `/tilldela?${query}`, "GET", undefined);
+  return call<AssignPreview>(null, `/tilldela?${query}`, "GET", undefined);
+}
+
+/** #743 "Är någon borta?": all the open cases of `from` that the user may assign. */
+export async function assignFrom(
+  from: number,
+  userId: number,
+  revision: string,
+  env: Mode,
+) {
+  if (!isId(from) || !isId(userId) || typeof revision !== "string")
+    return refused("Välj en person.");
+  return call<{ assigned: number[]; undo: string | null }>(
+    null,
+    "/tilldela",
+    "POST",
+    env,
+    { from_user: from, user_id: userId, revision },
+  );
 }
 
 export async function assignHerd(
@@ -223,12 +236,49 @@ export async function addNote(
   text: string,
   about: string,
   env: Mode,
+  /** The colleague asked to look at the case (#409). */
+  ask: number | null = null,
 ) {
-  if (!isId(id) || typeof text !== "string" || typeof about !== "string")
+  if (
+    !isId(id) ||
+    typeof text !== "string" ||
+    typeof about !== "string" ||
+    (ask !== null && !isId(ask))
+  )
     return refused("Ogiltig anteckning.");
   return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
     text,
     about,
+    ask,
+  });
+}
+
+/** The answer to a colleague's question, the note `question` (#409). It concerns whom the question did. */
+export async function answerColleague(
+  id: number,
+  question: number,
+  text: string,
+  env: Mode,
+) {
+  if (!isId(id) || !isId(question) || typeof text !== "string")
+    return refused("Ogiltigt svar.");
+  return call<InboxItem>(id, `/${id}/anteckning`, "POST", env, {
+    text,
+    answers: question,
+  });
+}
+
+/** "Påminn mig" (#743): a day as YYYY-MM-DD, or null for no reminder, with what the page shows of the case. */
+export async function setFollowUp(
+  id: number,
+  day: string | null,
+  env: Mode,
+  expected: ReturnType<typeof shownAssignment>,
+) {
+  if (!isId(id)) return refused("Ogiltigt ärende.");
+  return call<InboxItem>(id, `/${id}/paminnelse`, "PUT", env, {
+    ...expected,
+    on: day,
   });
 }
 
@@ -244,6 +294,25 @@ export async function moveItem(id: number, genebank: number, env: Mode) {
   return call<InboxItem>(id, `/${id}/genbank`, "POST", env, {
     genebank_id: genebank,
   });
+}
+
+/** #412: the mail's text and photos become an answer in the case `to`, and its own case closes. */
+export async function moveAnswer(id: number, to: number, env: Mode) {
+  if (!isId(id) || !isId(to)) return refused("Okänt ärende.");
+  const res = await call<InboxItem>(id, `/${id}/flytta-svar`, "POST", env, {
+    to,
+  });
+  if (res.ok) revalidatePath(`${LIST}/${to}`);
+  return res;
+}
+
+export async function undoMovedAnswer(id: number, event: number, env: Mode) {
+  if (!isId(id) || !isId(event)) return refused("Okänt svar.");
+  const res = await call<InboxItem>(id, `/${id}/angra-flytt`, "POST", env, {
+    event,
+  });
+  if (res.ok) revalidatePath(`${LIST}/${res.data.id}`);
+  return res;
 }
 
 export async function updateDocument(

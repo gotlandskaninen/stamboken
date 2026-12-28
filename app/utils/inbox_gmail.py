@@ -405,6 +405,8 @@ def read_message(gmail_id, raw, received_at=None):
                 _processed(gmail_id, "reply", replied)
             else:
                 maybe = replied.id if replied is not None else None
+                if maybe and inbox.answer_elsewhere(replied):  # #412: the case goes on where that mail was moved
+                    maybe = replied.duplicate_of_id
                 verified = authenticated(msg, sender)
                 forwarder = None
                 # #698: a colleague's mail passed on is the forwarder's own
@@ -425,6 +427,8 @@ def read_message(gmail_id, raw, received_at=None):
                     skipped,
                     kind=kind,
                     maybe_item=maybe,
+                    maybe_moved=replied.id if maybe and maybe != replied.id else None,
+                    maybe_question=answers.get("question") if maybe else None,
                     verified=verified,
                     message_id=_raw_header(msg, "Message-ID"),
                     forwarder=forwarder,
@@ -928,15 +932,18 @@ def _new_item(
     *,
     kind="meddelande",
     maybe_item=None,
+    maybe_moved=None,
+    maybe_question=None,
     verified=False,
     message_id=None,
     forwarder=None,
 ):
     """
     An item of kind mail (with attachments) or meddelande, its herd guessed from the sender; with no match the
-    genebank is unknown and every queue worker is told. The files not stored and the case a reply may be about
-    are on its "inkommen" event. `verified`: Gmail authenticated the sender (authenticated), the only one any
-    mail about the item goes back to. `message_id`: the mail's Message-ID header, raw, kept as a hash (_digest).
+    genebank is unknown and every queue worker is told. The files not stored and the case a reply may be about are on
+    its "inkommen" event, with the item whose mail was moved into that case (`maybe_moved`, #412) and the question the
+    mail was a reply to (`maybe_question`). `verified`: Gmail authenticated the sender (authenticated), the only one
+    any mail about the item goes back to. `message_id`: the mail's Message-ID header, raw, kept as a hash (_digest).
     `forwarder`: the queue worker who forwarded the mail and vouches for `sender` (#601), kept on the "inkommen" event
     and never as the item's sender_user, which mails and erasure follow.
     """
@@ -958,6 +965,10 @@ def _new_item(
     detail = {"documents": len(documents), **_mail_detail(subject, skipped)}
     if maybe_item:
         detail["maybe_item"] = maybe_item
+    if maybe_moved:
+        detail["maybe_moved"] = maybe_moved
+    if maybe_question:
+        detail["maybe_question"] = maybe_question
     if forwarder:
         detail["forwarded"] = True
     detail["colleague"] = inbox.is_colleague(item)
@@ -1115,8 +1126,10 @@ def ask_breeder(
             genebank=item.genebank_id,
             created_by=user.id,
         )
-    if not sex and not further:  # a waiting state is a handler's, and a sex request has none
-        inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
+    if not sex:  # a waiting state is a handler's, and a sex request has none
+        if not further:
+            inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
+        item.follow_up_on = None  # they have followed it up (#743), also with one more question
         item.save()
 
 
@@ -1157,7 +1170,9 @@ def _question_mail(params):
     if "holder" in params and getattr(inbox.herd_holder(params["herd"]), "id", None) != params["holder"]:
         return None
     detail, attachments = event.detail, []
-    document = InboxDocument.get_or_none(InboxDocument.id == detail["document"]) if "crop" in detail else None
+    # never a photo that an undone move has taken back to its own item (#412)
+    asked_of = (InboxDocument.id == detail.get("document")) & (InboxDocument.item == event.item_id)
+    document = InboxDocument.get_or_none(asked_of) if "crop" in detail else None
     if document is not None and document.original_path is not None:
         # A question asked before the photo could be straightened has no straighten: it was 0.
         cut = _cropped(document, detail["crop"], detail["rotation"], detail.get("straighten", 0))
