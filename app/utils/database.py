@@ -3010,7 +3010,7 @@ class SaleRequest(BaseModel):
     individual = ForeignKeyField(Individual, backref="+")
     from_herd = ForeignKeyField(Herd, backref="+")
     to_herd = ForeignKeyField(Herd, backref="+")
-    sale_date = DateField()
+    sale_date = DateField(null=True)  # null: asked from the queue without one, until the seller gives it (#761)
     state = TextField(default="vantar", constraints=[SQL("DEFAULT 'vantar'")])
     requested_by = ForeignKeyField(User, null=True, on_delete="SET NULL", backref="+")
     created_at = TimestampTZField(default=_utcnow)
@@ -6524,6 +6524,15 @@ def migrate_84_to_85():
         ).execute()
 
 
+def migrate_85_to_86():
+    """A sale request may lack its date until the seller gives it (#761)."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE sale_request ALTER COLUMN sale_date DROP NOT NULL")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=86, comment="sale_request.sale_date nullable", applied=datetime.now()
+        ).execute()
+
+
 def migrate_86_to_87():
     """inbox_item.follow_up_on (#743): the day the handler wants to be reminded."""
     with DATABASE.atomic():
@@ -7089,6 +7098,7 @@ MIGRATIONS = {
     (82, 83): migrate_82_to_83,  # bunny.color_note
     (83, 84): migrate_83_to_84,  # ad.kind, title, koharen_at
     (84, 85): migrate_84_to_85,  # ad.breeding_id, ad_kit, rabbit_photo.breeding_id
+    (85, 86): migrate_85_to_86,  # sale_request.sale_date nullable
     (86, 87): migrate_86_to_87,  # inbox_item.follow_up_on
 }
 

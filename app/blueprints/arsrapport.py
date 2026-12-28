@@ -317,6 +317,7 @@ def report_purchase(herd, year):
         date=when,
         photo_document_id=photo,
         doc_type=body.get("doc_type"),
+        reading=body.get("transcription"),
         photos=_session_photos(access),
     )
     return jsonify(purchase_notice.notice_json(item))
@@ -932,6 +933,9 @@ def add_rabbit(herd, year):
     actor = _actor(access)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"  # from the paper certificate only, a link above all (FC1)
+    for key in ("eye_color", "claw_color", "belly_color"):  # #756: the member's own free texts
+        if form.get(key) is not None and not (isinstance(form[key], str) and len(form[key]) <= 60):
+            raise ArsrapportError(400, "Färgen får vara högst 60 tecken.", field=key)
     created = []
 
     def write(grant, _round):

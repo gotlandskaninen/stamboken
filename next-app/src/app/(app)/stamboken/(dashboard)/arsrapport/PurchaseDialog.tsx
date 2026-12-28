@@ -35,6 +35,12 @@ import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { PhotoThumb } from "@/components/register/PhotoThumb";
 import { MAX_BYTES, MISSING_RABBIT } from "./AddRabbit";
 import { prepare } from "../inskick/ny/prepare";
+import {
+  TranscriptionFields,
+  withoutNumber,
+  writtenReading,
+  type Reading,
+} from "../inskick/ny/TranscriptionFields";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
@@ -257,8 +263,30 @@ function Body({
   const [sent, setSent] = React.useState<string | null>(null); // what was sent, in words
   const [photo, setPhoto] = React.useState<Photo>(EMPTY); // the notice's
   const [photos, setPhotos] = React.useState<Photo[]>([EMPTY, EMPTY]); // the certificate's and the proof's
+  // #756: what is written off each photo, when it shows a certificate; a new photo keeps it
+  const [reads, setReads] = React.useState<(Reading | undefined)[]>([]);
   const setPhotoAt = (i: number) => (p: Photo) =>
     setPhotos((all) => all.map((old, k) => (k === i ? p : old)));
+  const prefill = { genbanksnr: number.trim().toUpperCase() };
+  // reads[0] and [1] are the two photos of a rabbit Stamboken lacks, reads[2] the notice's
+  const transcription = (i: number, shown: Photo, label: string) =>
+    (shown.status === "klar" && (!allowBevis || shown.docType === "intyg") && (
+      <TranscriptionFields
+        label={label}
+        pdf={shown.file?.type === "application/pdf"}
+        value={reads[i]}
+        prefill={prefill}
+        disabled={busy}
+        onChange={(next) =>
+          setReads((all) => {
+            const out = [...all];
+            out[i] = next;
+            return out;
+          })
+        }
+      />
+    )) ||
+    null;
   const today = todayStockholm();
   const last = `${year}-12-31` < today ? `${year}-12-31` : today;
   const allowBevis = year >= BEVIS_FROM_YEAR;
@@ -276,6 +304,7 @@ function Body({
     setMissing(false);
     setFound(null);
     setCannotAsk(null);
+    setReads((all) => all.map(withoutNumber));
   };
   const validNumber = INDIVIDUAL_NUMBER_PATTERN.test(number.trim());
   const problem =
@@ -355,10 +384,18 @@ function Body({
       if (missing) {
         const res = await sendPhotos({
           ...fields,
-          documents: uploaded.map((p) => ({
-            id: p.document_id!,
-            doc_type: p.docType!,
-          })),
+          documents: photos.flatMap((p, i) => {
+            if (p.status !== "klar") return [];
+            const written =
+              p.docType === "intyg" && writtenReading(reads[i], prefill);
+            return [
+              {
+                id: p.document_id!,
+                doc_type: p.docType!,
+                ...(written ? { transcription: written } : {}),
+              },
+            ];
+          }),
         });
         if (res.ok) {
           setSent(PHOTOS_SENT_TEXT);
@@ -375,10 +412,16 @@ function Body({
         else setRefused(reportError("Fotona", "skickas", res.problem));
         return;
       }
+      const written =
+        photo.docType === "intyg" && writtenReading(reads[2], prefill);
       const res = await send({
         ...fields,
         ...(photo.status === "klar" && photo.docType
-          ? { document_id: photo.document_id, doc_type: photo.docType }
+          ? {
+              document_id: photo.document_id,
+              doc_type: photo.docType,
+              ...(written ? { transcription: written } : {}),
+            }
           : {}),
       });
       if (res.ok) {
@@ -389,9 +432,13 @@ function Body({
         setTried(false); // the photos are asked for, not yet missing
         if (photo.status === "klar") {
           // the photo already uploaded is sent with the others, with what it shows, not left held
-          setPhotos((all) => {
-            const free = all.findIndex((p) => p.status === "tom");
-            return all.map((p, k) => (k === free ? photo : p));
+          const slot = photos.findIndex((p) => p.status === "tom");
+          setPhotos((all) => all.map((p, k) => (k === slot ? photo : p)));
+          // what was written off it follows it
+          setReads((all) => {
+            const out = [...all];
+            out[slot] = all[2];
+            return out;
           });
           setPhoto(EMPTY);
         }
@@ -561,6 +608,7 @@ function Body({
                   photo={photos[0]}
                   onChange={setPhotoAt(0)}
                 />
+                {transcription(0, photos[0], "foto 1")}
                 {/* the second once the first is uploaded, and while it holds a photo */}
                 {(photos[0].status === "klar" ||
                   photos[1].status !== "tom") && (
@@ -574,21 +622,25 @@ function Body({
                     onChange={setPhotoAt(1)}
                   />
                 )}
+                {transcription(1, photos[1], "foto 2")}
               </>
             ) : cannotAsk !== null ? (
-              <PhotoField
-                label={
-                  allowBevis
-                    ? "Foto av försäljningsbeviset eller intyget (om du har)"
-                    : "Foto av intyget (om du har)"
-                }
-                typeLabel={allowBevis ? "Vad visar fotot?" : undefined}
-                purpose="kop"
-                upload={upload}
-                disabled={busy}
-                photo={photo}
-                onChange={setPhoto}
-              />
+              <>
+                <PhotoField
+                  label={
+                    allowBevis
+                      ? "Foto av försäljningsbeviset eller intyget (om du har)"
+                      : "Foto av intyget (om du har)"
+                  }
+                  typeLabel={allowBevis ? "Vad visar fotot?" : undefined}
+                  purpose="kop"
+                  upload={upload}
+                  disabled={busy}
+                  photo={photo}
+                  onChange={setPhoto}
+                />
+                {transcription(2, photo, "fotot")}
+              </>
             ) : null}
             {((tried && problem) || refused) && (
               <p className={styles.errorText} role="alert">

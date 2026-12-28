@@ -354,6 +354,37 @@ test("9. A kit and its mother from their certificates, then the report", async (
     });
   };
 
+  // #756: a rabbit born elsewhere, its certificate written off; closed again with nothing sent
+  await page
+    .getByRole("button", { name: "Lägg till en kanin som saknas" })
+    .click();
+  const bought = page.getByRole("dialog", {
+    name: "Lägg till en kanin som saknas",
+  });
+  await bought.getByLabel("Kaninens nummer").fill("M9201-2599");
+  await bought.getByRole("button", { name: "Fortsätt" }).click();
+  await bought.locator('input[type="file"]').first().setInputFiles(photo);
+  await expect(bought.getByText("Fotot är uppladdat.")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    bought.getByText("Det går bra att skicka bara fotot."),
+  ).toBeVisible();
+  await bought.getByRole("button", { name: "Skriv av intyget" }).click();
+  await expect(bought.locator('input[name="genbanksnr"]')).toHaveValue(
+    "M9201-2599",
+  );
+  await bought.getByLabel("Ögonfärg").fill("Röd");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await bought.getByRole("button", { name: "Avbryt" }).click();
+  await bought
+    .getByRole("button", { name: "Stäng", exact: true })
+    .last()
+    .click();
+  await expect(bought).toBeHidden();
+
   await page
     .getByRole("button", { name: "Lägg till en kanin som saknas" })
     .click();
@@ -367,7 +398,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await field(/^Intygsnummer/).fill("E2E-2521");
   await field(/^Namn/).fill("Ungen");
   await dialog.getByLabel("Hona", { exact: true }).check();
-  await field(/^Färg/).fill("Albino");
+  await dialog.getByRole("combobox", { name: /^Färg/ }).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2025-06-20");
   await father.fill("M9202-2412");
@@ -384,7 +415,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2421");
   await sendPhoto();
   await field(/^Intygsnummer/).fill("E2E-2421");
-  await field(/^Färg/).fill("Albino");
+  await dialog.getByRole("combobox", { name: /^Färg/ }).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2024-12-01");
   await mother.fill("M9202-2411");

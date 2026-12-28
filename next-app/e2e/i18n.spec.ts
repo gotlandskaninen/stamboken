@@ -22,15 +22,8 @@ test.describe("i18n - default Swedish language", () => {
   });
 });
 
-test.describe("i18n - language switching (SV/EN toggle)", () => {
-  test("toggle switches the topbar labels to English", async ({ page }) => {
-    await waitForTopbar(page);
-
-    // The new two-state toggle: from SV it switches straight to EN (no menu).
-    await page.getByRole("button", { name: /Byt språk till engelska/ }).click();
-
-    await expect(page.getByText("My Herd").first()).toBeVisible();
-    await expect(page.getByText("All Rabbits").first()).toBeVisible();
-    await expect(page.getByText("Test mating").first()).toBeVisible();
-  });
+// The switch is off until the English is complete (#768)
+test("there is no language button", async ({ page }) => {
+  await waitForTopbar(page);
+  await expect(page.getByRole("button", { name: /Byt språk/ })).toHaveCount(0);
 });

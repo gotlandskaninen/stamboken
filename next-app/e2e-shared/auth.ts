@@ -81,6 +81,9 @@ export async function loginInline(
   credentials: { username: string; password: string },
   apiBaseURL = API_URL,
 ): Promise<void> {
+  // #778: leave the page first. Every answer re-sends the session cookie, so one still on its way to the last
+  // account's page would put that account back after the switch. A caller goes to its next page with goto.
+  await page.goto("about:blank");
   await context.clearCookies();
   const response = await page.request.post(`${apiBaseURL}/api/login`, {
     data: credentials,
