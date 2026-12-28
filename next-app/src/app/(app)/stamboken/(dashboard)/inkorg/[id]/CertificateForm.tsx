@@ -38,6 +38,7 @@ import {
   initialCertForm,
   PAPER_TEXTS,
   initialGrandparents,
+  writtenGrandparents,
   initialSaveMode,
   numberCheckOf,
   normalNumber,
@@ -86,18 +87,33 @@ const asMatched = (payload: Record<string, unknown>) =>
  * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
  * is wrong and what is right is shown as she wrote it, also when she transcribed nothing.
  */
+// Rows a fill leaves empty when the register cannot confirm them: what the sender wrote there is shown instead
+const UNFILLED = [
+  ["paper_number", "Individnummer"],
+  ["father", "Far"],
+  ["mother", "Mor"],
+  ["color", "Färg"],
+] as const;
+
 function TranscriptionNote({
   proposal,
   note,
   reading,
   onFill,
+  grandparents,
 }: {
   proposal: Proposal | null;
   note: string | null;
   reading: Proposal | null;
   onFill: () => void;
+  /** #756: she wrote grandparents, which the comparison below does not cover. */
+  grandparents: boolean;
 }) {
   const compared = proposal && compareTranscription(proposal, reading);
+  const unfilled = UNFILLED.filter(([key]) => {
+    const field = proposal?.fields[key];
+    return field && field.value == null && field.read;
+  });
   const fill = (
     <button
       type="button"
@@ -124,7 +140,21 @@ function TranscriptionNote({
         </blockquote>
       )}
       {proposal && note && <p>{fill}</p>}
-      {compared?.same && <p>Samma i avskriften och bildtolkningen.</p>}
+      {unfilled.length > 0 && (
+        <p>
+          Fylls inte i eftersom registret inte bekräftar det, men avsändaren
+          skrev:{" "}
+          {unfilled
+            .map(
+              ([key, label]) => `${label} ${proposal?.fields[key]?.read ?? ""}`,
+            )
+            .join(", ")}
+          .
+        </p>
+      )}
+      {compared?.same && !grandparents && (
+        <p>Samma i avskriften och bildtolkningen.</p>
+      )}
       {compared && !compared.same && (
         <ul aria-label="Avskriften och bildtolkningen skiljer sig">
           {compared.differences.map((d) => (
@@ -316,10 +346,23 @@ function NewCertificateForm({
       .match(/^\s*([GM])/i)?.[1]
       .toUpperCase() ??
     (genebankLetter || paperLetter);
-  const grandparents = useMemo(
-    () => initialGrandparents(latest, comparedLetter),
-    [latest, comparedLetter],
-  );
+  // #756: the sender's, after a fill from the transcription; a box she left empty keeps the reading's
+  const { grandparents, written } = useMemo(() => {
+    const read = initialGrandparents(latest, comparedLetter);
+    const own =
+      filledFrom === "transcription"
+        ? initialGrandparents(
+            writtenGrandparents(doc.transcription),
+            comparedLetter,
+          )
+        : null;
+    const merged = { ...read };
+    for (const key of Object.keys(read) as (keyof typeof read)[])
+      if (own?.[key]) merged[key] = own[key];
+    return { grandparents: merged, written: own };
+  }, [latest, comparedLetter, filledFrom, doc.transcription]);
+  const isWritten = (key: RowKey) =>
+    !!written?.[key as keyof typeof grandparents];
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setVersion((v) => v + 1);
@@ -388,10 +431,12 @@ function NewCertificateForm({
   const differs =
     effective === "pappersintyg"
       ? differingRows(last, { ...form, ...grandparents }).map((r) =>
-          // what the reading saw, not the number it was compared as
-          GRANDPARENTS.has(r.key)
-            ? { ...r, typed: latest?.fields[r.key]?.read ?? r.typed }
-            : r,
+          !GRANDPARENTS.has(r.key)
+            ? r
+            : isWritten(r.key)
+              ? { ...r, from: "i avskriften står" }
+              : // what the reading saw, not the number it was compared as
+                { ...r, typed: latest?.fields[r.key]?.read ?? r.typed },
         )
       : [];
   // #701, #729: "the paper is right" for the name and the free texts, when nothing else differs. A name Stamboken has
@@ -490,7 +535,11 @@ function NewCertificateForm({
         }
       : {};
   const onPaper = (key: RowKey) =>
-    GRANDPARENTS.has(key) ? "tolkningen av fotot läste" : "på intyget";
+    !GRANDPARENTS.has(key)
+      ? "på intyget"
+      : isWritten(key)
+        ? "i avskriften står"
+        : "tolkningen av fotot läste";
   const draft = `Hej! Vi lägger in pappersintyget för ${form.individual.trim()} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${differs
     .map(
       (r) =>
@@ -667,6 +716,9 @@ function NewCertificateForm({
           proposal={doc.transcription_proposal ?? null}
           note={senderNote}
           reading={latest}
+          grandparents={["farfar", "farmor", "morfar", "mormor"].some(
+            (key) => doc.transcription?.[key],
+          )}
           onFill={() => {
             // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
             // the register could not confirm hers; the rest of the form stays.
@@ -820,6 +872,7 @@ function NewCertificateForm({
           />
         )}
         <ReconcileTable
+          written={written}
           mode="pappersintyg"
           values={{ ...form, ...grandparents }}
           onChange={(key, value) => {
@@ -911,6 +964,7 @@ function NewCertificateForm({
         table={(errors) => (
           <>
             <ReconcileTable
+              written={written}
               mode={mode}
               values={{ ...form, ...grandparents }}
               onChange={set}

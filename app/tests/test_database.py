@@ -2262,6 +2262,34 @@ class TestDatabaseMigration(DatabaseTest):
         db.check_migrations()
         self.assertEqual(shape(), fresh)
 
+    def test_a_sale_request_may_lack_its_date_after_the_migration(self):
+        """#761: the requests there are keep their dates, and a new one may have none."""
+        if not isinstance(db.DATABASE, db.PostgresqlDatabase):
+            self.skipTest("the migration is PostgreSQL's")
+        version = self._migration_version("ALTER COLUMN sale_date DROP NOT NULL")
+        self.addCleanup(db.check_migrations)
+        request = db.SaleRequest.create(
+            individual=db.Individual.select().first(),
+            from_herd=self.herds[0],
+            to_herd=self.herds[1],
+            sale_date=date(2026, 6, 1),
+        )
+        before = db.SaleRequest.select().where(db.SaleRequest.id == request.id).dicts()
+        old = before.get()
+        rewind_migrations(version)
+        db.DATABASE.execute_sql("ALTER TABLE sale_request ALTER COLUMN sale_date SET NOT NULL")
+        with self.assertRaises(peewee.IntegrityError), db.DATABASE.atomic():
+            db.SaleRequest.update(sale_date=None).execute()
+
+        db.check_migrations()
+
+        self.assertEqual(self._max_schema_version(), db.CURRENT_SCHEMA_VERSION)
+        self.assertEqual(before.clone().get(), old)
+        db.SaleRequest.update(sale_date=None).execute()
+        rewind_migrations(version)  # idempotent, also with an undated request
+        db.check_migrations()
+        self.assertIsNone(db.SaleRequest.get_by_id(request.id).sale_date)
+
     @staticmethod
     def _migration_version(marker):
         """The version the migration whose source names `marker` stamps: survives renumbering and later migrations."""

@@ -213,6 +213,27 @@ class TestReportRequest(ReportRequestTest):
         self.assertEqual(self.kop_anmalt(), 1)
         self.assertEqual(self.ask().get_json()["detail"], sale_request.WAITING)  # one waiting request per rabbit
 
+    def test_a_request_without_a_date_is_shown_but_counted_in_no_year(self):
+        """#761: the queue's handler sent it without a date; the seller gives it, and then it is a year's."""
+        request = db.SaleRequest.create(
+            individual=self.a, from_herd=self.seller, to_herd=self.h, sale_date=None, requested_by=self.owner
+        )
+        self.open_link()
+        view = self.view()
+        [row] = view["kopbegaranden"]
+        self.assertEqual((row["id"], row["date"], row["state"]), (request.id, None, "vantar"))
+        self.assertEqual(view["vantande"], [])
+        self.assertEqual(self.kop_anmalt(), 0)
+        db.SaleRequest.update(state="avvisad").where(db.SaleRequest.id == request.id).execute()
+        self.open_link()
+        self.assertEqual(self.view()["kopbegaranden"], [])  # ended, it is of no year
+        db.SaleRequest.update(state="vantar", sale_date=date(2025, 5, 14)).where(
+            db.SaleRequest.id == request.id
+        ).execute()
+        self.open_link()
+        self.assertEqual(len(self.view()["vantande"]), 1)
+        self.assertEqual(self.kop_anmalt(), 1)
+
     def test_a_logged_in_member_asks_as_themselves(self):
         self.login("owner")
         response = self.ask()
