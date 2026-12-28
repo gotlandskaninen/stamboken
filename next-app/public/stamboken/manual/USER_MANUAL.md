@@ -137,7 +137,7 @@ Under formuläret leder länken **Kom igång** till introduktionen för nya anv�
 
 | Text | Betyder |
 | --- | --- |
-| Koden kunde inte godkännas. … | Fel siffror, koden är äldre än tio minuter, eller du använder en annan webbläsare än den där du bad om koden. Efter tre fel slutar koden att gälla. Klicka då **Begär en ny kod**. Bara den senaste koden gäller. |
+| Koden kunde inte godkännas. … | Fel siffror, koden är äldre än tio minuter, eller du använder en annan webbläsare än den där du bad om koden. Efter tre fel slutar koden att gälla. Klicka då **Begär en ny kod**. I varje webbläsare gäller bara den senaste koden du bad om där. |
 | Länken fungerar bara i webbläsaren där du bad om koden. … | Skriv koden på inloggningssidan i stället, eller be om en ny. |
 | Ett annat konto är inloggat i den här webbläsaren. Vill du byta konto? | Klicka **Byt konto och logga in**. Annars klickar du **Begär en ny kod**, eller **Till inloggningen** på sidan för länken. |
 | Tiden för att skapa kontot har gått ut. … | Mer än 15 minuter har gått sedan koden. Be om en ny kod. |
@@ -2033,8 +2033,9 @@ finns leder länken **Se filmen: så gör du årsrapporten** till avsnittet neda
 [Film: Köpt kanin och kull på papper](https://gotlandskaninen.se/stamboken-online/manual#film-kopt-kanin-och-kull)
 
 Rundan öppnar normalt den 31 december. Sista dag för stödet är normalt den 31 januari, och
-rundan stänger den 30 mars. Datumen som gäller står i rapporten. När rundan öppnar får
-huvudmedlemmen ett mejl med en personlig länk, som fungerar utan inloggning. Du kan också logga
+rundan stänger den 30 mars. Datumen som gäller står i inbjudan. När rundan
+öppnar mejlas en personlig länk till huvudmedlemmen, om det finns en e-postadress för
+inloggning. Länken fungerar utan inloggning. Du kan också logga
 in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten som kom med Koharen och
 skicka den med posten till genbanksansvarig. Rapportera på ett av sätten, inte båda.
 
@@ -2042,8 +2043,9 @@ Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin
 **Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du
 vill hull: mager, normal eller fet), **Död**
 (med år och om kaninen slaktades; månad och dag är frivilliga) eller **Såld** (till en
-besättning i genbanken, eller köparen utanför genbanken). Är du inloggad väljer du först om köparen är **Utanför föreningen** eller **Medlem utan
-besättning**. Utanför genbanken frågar dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
+besättning i genbanken, eller köparen utanför genbanken). Utanför
+genbanken väljer du som är inloggad först om köparen är **Utanför föreningen** eller **Medlem
+utan besättning**. En medlem söker du upp. För en köpare utanför föreningen frågar dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
 **Ja**, **Nej, men köparen har e-post** och **Nej, och köparen har ingen e-post: såld
 utanför genbanken**; före 2027 frågar den **Har köparen e-post?**. Med e-post skriver du
 köparens namn, ort, postadress och e-post, och föreningen mejlar köparen. Utan bevis väljer
@@ -2203,7 +2205,8 @@ Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klic
 blir röda i listan. Räknaren (till exempel "12 av 13 klara") tar inte med **Äldre kaniner**
 och **Väntande kaniner**, så rutan säger hur många av kaninerna som står där. **Visa bara dem
 som inte är klara** visar bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
-Huvudmedlemmen får också kvittot i ett mejl.
+Finns det en e-postadress för
+inloggning får huvudmedlemmen också kvittot i ett mejl. Kvittot på skärmen gäller även utan mejl.
 Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, står flytten på
 raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Är svaret redan inskickat
 gäller det, och då går det inte att ändra. Står det **Ladda om sidan** vid en kanin har
@@ -2364,7 +2367,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Stamboken vet inte var modern stod på födelsedagen … | Ny kull, Registrera födsel, ny kanin | En gammal flytt saknar besättning. Kontakta genbanksansvarig. |
 | Datumet får inte vara tidigare än … | Sälj eller flytta | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Kaninen är registrerad som död … Säljdatumet kan inte vara senare. | Årsrapport | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig. |
-| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes eller fick en kull efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
+| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes, fick en kull eller markerades som levande efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
 | Kaninen levde … enligt en årsrapport. Välj ett senare datum. | Rapportera död, Årsrapport | En tidigare årsrapport säger att kaninen fanns kvar den dagen. Kontrollera datumet, eller kontakta genbanksansvarig om rapporten är fel. |
 | Årsrapporten säger att kaninen finns kvar 31 december … Har den dött, ändra det i årsrapporten. | Rapportera död | Årsrapporten är skickad med svaret att kaninen finns kvar. Öppna den, välj **Ändra** och svara **Död** för kaninen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
