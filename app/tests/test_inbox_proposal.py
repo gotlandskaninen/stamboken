@@ -433,7 +433,26 @@ class TestTranscriptionReasons(ProposalTest):
         proposal = self.propose(reading(**self.NO_GRANDPARENTS))
         self.assertEqual(self.texts(proposal, False), self.NOT_COMPARED)
         self.assertEqual(self.source(proposal, "mother"), ("osäker", None))
-        self.assertIn("Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum.", self.texts(proposal))
+        self.assertIn(
+            "Individnumret går inte att pröva mot kullen: mor och far är inte bekräftade i Stamboken.",
+            self.texts(proposal),
+        )
+
+    def test_the_reason_a_number_is_not_tried_names_only_what_is_missing(self):
+        start = "Individnumret går inte att pröva mot kullen: "
+        for changes, why in (
+            ({"fodelsedatum": "20 maj -25"}, "födelsedatumet går inte att läsa."),
+            ({"fodelsedatum": ""}, "födelsedatumet är inte skrivet."),
+            ({"mor": {}}, "mor är inte skriven."),
+            ({"mor": {}, "far": {}}, "mor och far är inte skrivna."),
+        ):
+            with self.subTest(changes):
+                self.assertIn(start + why, self.texts(self.propose(reading(**changes))))
+        proposal = self.propose(reading(fodelsedatum="20 maj -25", **self.NO_GRANDPARENTS))
+        self.assertIn(
+            start + "mor och far är inte bekräftade i Stamboken, och födelsedatumet går inte att läsa.",
+            self.texts(proposal),
+        )
 
     def test_right_but_without_grandparents_and_the_litter_registered(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)

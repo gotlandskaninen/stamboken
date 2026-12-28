@@ -455,7 +455,11 @@ export function transcriptionGaps(
     // the server has already said what is wrong with the date or the counts
     if (
       key === "birth_date" &&
-      reasons.some((c) => c.ok === false && /ödelsedat|född/.test(c.text))
+      reasons.some(
+        (c) =>
+          (c.ok === false && /ödelsedat|född/.test(c.text)) ||
+          c.text.includes("födelsedatumet"),
+      )
     )
       continue;
     if (

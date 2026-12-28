@@ -3375,7 +3375,7 @@ const NOT_COMPARED = [
   "Mor: far- och morföräldrarna går inte att jämföra med registrets för G9001-2211.",
 ];
 const NOT_TRIED =
-  "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum.";
+  "Individnumret går inte att pröva mot kullen: mor och far är inte bekräftade i Stamboken.";
 const written = (
   fields: Proposal["fields"] = {},
   checks: Proposal["checks"] = [],
@@ -3534,6 +3534,21 @@ it.each([
     expect(notFilled()).toContain(`Färg ${read}.`);
   },
 );
+
+it("says once that the date cannot be read (#786)", () => {
+  const unread =
+    "Individnumret går inte att pröva mot kullen: födelsedatumet går inte att läsa.";
+  transcribed(
+    written(
+      {
+        birth_date: { value: null, source: "osäker", read: "20 maj -25" },
+        paper_number: { value: null, source: "osäker", read: "G9001 2511" },
+      },
+      [{ ok: null, text: unread }],
+    ),
+  );
+  expect(toCheck()).toEqual([unread]);
+});
 
 it("tells two equal counts in the litter apart (#790)", () => {
   const counts = [
