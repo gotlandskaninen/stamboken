@@ -35,3 +35,16 @@ it("compares the paper's own words for a colour, not the sentence about them (#7
     )?.same,
   ).toBe(true);
 });
+
+it("lists what the sender was told that did not match (#786)", () => {
+  expect(
+    writtenRows({
+      far: { genbanksnr: "g9001-2411" },
+      farfar: { genbanksnr: "G9001-2001" },
+      svar: { farfar: "annan" },
+    }).at(-1),
+  ).toEqual([
+    "Farfar, Stambokens svar",
+    "Stamboken har en annan farfar till G9001-2411.",
+  ]);
+});

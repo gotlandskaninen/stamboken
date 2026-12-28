@@ -1318,6 +1318,27 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
   });
 });
 
+describe("CertificateForm, what the sender was told (#786)", () => {
+  it("lists what did not match beside her transcription", () => {
+    show(
+      doc({
+        transcription_proposal: { fields: {}, checks: [] },
+        transcription: {
+          mor: { genbanksnr: "G9001-2001" },
+          svar: { mor: "hane" },
+        },
+      }),
+    );
+    expect(
+      within(
+        screen.getByRole("list", { name: "Stambokens svar till avsändaren" }),
+      ).getByRole("listitem"),
+    ).toHaveTextContent(
+      "Mor, Stambokens svar: G9001-2001 är en hane i Stamboken.",
+    );
+  });
+});
+
 describe("CertificateForm saves a paper certificate as before the table", () => {
   it("leaves the rows only compared out of the form, so they never stop Spara", () => {
     show(doc({ proposal: FOUND }));

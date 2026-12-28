@@ -54,6 +54,10 @@ import {
   type TrialSave,
 } from "../lib";
 import {
+  answeredRows,
+  type Reading,
+} from "../../inskick/ny/TranscriptionFields";
+import {
   DATA_ROWS,
   differingRows,
   GRANDPARENTS,
@@ -101,7 +105,9 @@ function TranscriptionNote({
   reading,
   onFill,
   grandparents,
+  answered,
 }: {
+  answered: [string, string][];
   proposal: Proposal | null;
   note: string | null;
   reading: Proposal | null;
@@ -151,6 +157,15 @@ function TranscriptionNote({
             .join(", ")}
           .
         </p>
+      )}
+      {answered.length > 0 && (
+        <ul aria-label="Stambokens svar till avsändaren">
+          {answered.map(([label, text]) => (
+            <li key={label}>
+              {label}: {text}
+            </li>
+          ))}
+        </ul>
       )}
       {compared?.same && !grandparents && (
         <p>Samma i avskriften och bildtolkningen.</p>
@@ -716,6 +731,7 @@ function NewCertificateForm({
           proposal={doc.transcription_proposal ?? null}
           note={senderNote}
           reading={latest}
+          answered={answeredRows((doc.transcription ?? {}) as Reading)}
           grandparents={["farfar", "farmor", "morfar", "mormor"].some(
             (key) => doc.transcription?.[key],
           )}

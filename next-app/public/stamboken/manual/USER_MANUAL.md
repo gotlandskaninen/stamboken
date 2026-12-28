@@ -977,6 +977,19 @@ farmor, mor, morfar och mormor. Det Stamboken redan vet är ifyllt. Du behöver 
   intyget**. Den som lägger in kaninen ser båda. Har du inte valt besättning än på **Ladda upp
   intyg** skriver du färgen själv.
 
+**Kontrollen av föräldrarna.** När du lämnar en nummerruta för far, mor eller deras föräldrar
+jämförs det du skrivit med Stamboken. Hela numret behövs, och inget fylls i åt dig.
+
+- **Stämmer med Stamboken.** Stamboken har samma förälder.
+- **Finns i Stamboken.** Kaninen finns, men det fanns inget att jämföra med.
+- **Hittades inte. Kontrollera numret.**
+- **Stamboken har en annan farfar till …**, eller att kaninen är en hona eller hane i Stamboken.
+
+Stämmer det inte: läs intyget en gång till. Har du köpt kaninen, fråga uppfödaren. Är det din egen
+kanin, rätta ditt intyg och ta ett nytt foto. Felet kan också ligga i Stamboken, och en äldre
+kanin kan saknas där, så du kan alltid skicka ändå. Den som lägger in kaninen ser vad som inte
+stämde.
+
 Stämmer något inte skriver du det längst ner under **Stämmer något inte?** Till exempel: Farfar
 står fel på intyget, det ska vara G1274-2401.
 

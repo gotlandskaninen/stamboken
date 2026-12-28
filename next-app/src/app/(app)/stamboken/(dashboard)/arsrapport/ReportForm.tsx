@@ -96,8 +96,13 @@ import {
   AddRabbitDialog,
   AddRabbitPrompt,
 } from "./AddRabbit";
-import { getFormSetup, uploadPhoto } from "./rabbitActions";
+import {
+  checkReportCertificate,
+  getFormSetup,
+  uploadPhoto,
+} from "./rabbitActions";
 import type { ColorOption } from "../min-besattning/actions";
+import type { CertificateCheck } from "../inskick/ny/TranscriptionFields";
 import { LinkApiBase } from "../../../rapport/apiBase";
 import { ReportHelp, reportError } from "./reportError";
 import { HelpDialog } from "./HelpDialog";
@@ -660,6 +665,13 @@ function ReportFormBody({
       current = false;
     };
   }, [transcribing, colors, herd.herd, year, link, env]);
+  const checkCertificate: CertificateCheck = (numbers) =>
+    checkReportCertificate(
+      herd.herd,
+      year,
+      numbers,
+      link ? undefined : env,
+    ).then((r) => (r.ok ? r.data.rows : null));
   const [seenEnd, setSeenEnd] = React.useState(false);
   const [askRest, setAskRest] = React.useState(false);
   const [focusTick, setFocusTick] = React.useState(0);
@@ -3506,6 +3518,7 @@ function ReportFormBody({
           year={year}
           litter={pendingLitters.find((l) => l.id === kitLitter)}
           colors={colors}
+          check={checkCertificate}
           upload={(data, purpose) =>
             uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
           }
@@ -3540,6 +3553,7 @@ function ReportFormBody({
         year={year}
         genebankId={herd.genebank_id}
         colors={colors}
+        check={checkCertificate}
         ownHerd={herd.herd}
         loadHerds={actions.getGenebankHerds}
         send={(body) =>

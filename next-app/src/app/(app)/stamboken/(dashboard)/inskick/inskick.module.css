@@ -189,6 +189,14 @@
   border: 0;
   min-width: 0;
 }
+.readAnswer {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.readAnswer:empty {
+  margin: 0;
+}
 .readParent legend {
   padding: 0;
   margin-bottom: 8px;

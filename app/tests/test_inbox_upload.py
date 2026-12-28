@@ -15,6 +15,7 @@ import utils.inbox_transcription as transcription  # noqa: E402
 from herdbook import limiter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
+from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import InboxTest, blurry, encoded, pdf, photo  # noqa: E402
 
 
@@ -503,3 +504,81 @@ class TestComment(InboxTest):
         item.save()
         self.assertEqual(self.comment(item).status_code, 201)
         self.assertEqual(self.reload(item).state, "tagen")
+
+
+class TestCertificateLookup(InboxTest):
+    """#786: the parents written off a certificate, looked up before it is sent in."""
+
+    def setUp(self):
+        super().setUp()
+        gotland, mellerud = self.genebanks
+        herd = self.herds[0]
+        other = db.Herd.create(genebank=mellerud, herd="M9", herd_name="Annan genbank", is_active=True)
+
+        def rabbit(number, sex, where=herd, **more):
+            return db.Individual.create(
+                number=number, name="Hemlig", sex=sex, origin_herd=where, is_active=True, **more
+            )
+
+        def litter(father, mother):
+            return db.Breeding.create(
+                breeding_herd_id=herd.id, father=father, mother=mother, birth_date="2024-05-01", litter_size=3
+            )
+
+        farfar, farmor = rabbit("G1-2001", "male"), rabbit("G1-2002", "female")
+        far = rabbit("G1-2101", "male", breeding=litter(farfar, farmor))
+        mor = rabbit("G1-2102", "female")
+        rabbit("G1-2301", "male", breeding=litter(far, mor))
+        rabbit("M9-2001", "male", where=other)
+
+    def look(self, herd="G1", **numbers):
+        return self.client.get("/api/v2/inkorg/intygskontroll", query_string={"herd": herd, **numbers})
+
+    def test_each_box_says_only_how_it_compares(self):
+        self.login("owner")
+        # nothing to compare with: the rabbit on the certificate is not in Stamboken
+        found = self.look(far="g1 2101", mor="G1-2102", farfar="1-2001", farmor="G1-2999").get_json()
+        self.assertEqual(found, {"rows": {"far": "finns", "mor": "finns", "farfar": "stammer", "farmor": "annan"}})
+        # the rabbit is, so its parents are compared too; no number or name of the register's in the answer
+        found = self.look(individ="G1-2301", far="G1-2001", mor="G1-2102").get_data(as_text=True)
+        self.assertEqual(json.loads(found), {"rows": {"far": "annan", "mor": "stammer"}})
+        self.assertNotIn("Hemlig", found)
+        self.assertNotIn("2101", found)
+
+    def test_a_number_that_is_not_there_or_is_of_the_other_sex(self):
+        self.login("owner")
+        rows = self.look(far="G1-2102", mor="G1-21", morfar="G1-2002").get_json()["rows"]
+        self.assertEqual(rows, {"far": "hona", "mor": "saknas", "morfar": "hona"})
+        self.assertEqual(self.look().get_json(), {"rows": {}})
+
+    def test_nothing_outside_the_herds_genebank(self):
+        self.login("owner")
+        rows = self.look(far="M9-2001", mor="G1-9999").get_json()["rows"]
+        self.assertEqual(rows, {"far": "saknas", "mor": "saknas"})
+
+    def test_only_who_may_send_in_for_the_herd(self):
+        self.assertEqual(self.look(far="G1-2101").status_code, 401)
+        self.login("spec")
+        self.assertEqual(self.look(far="G1-2101").status_code, 403)
+        self.login("owner")
+        self.assertEqual(self.look(herd="M9", far="M9-2001").status_code, 403)
+        self.assertEqual(self.look(herd="G9", far="G1-2101").status_code, 400)
+
+    def test_a_rabbit_the_account_may_not_read_is_not_answered_about(self):
+        # held in a genebank the owner has no part in, though born in her own
+        db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)
+        ht_row(
+            "ATTESTATION",
+            individual=db.Individual.get(db.Individual.number == "G1-2401"),
+            herd=db.Herd.get(db.Herd.herd == "M9"),
+            herd_tracking_date="2025-01-01",
+        )
+        self.login("owner")
+        self.assertEqual(self.look(far="G1-2401").get_json(), {"rows": {"far": "saknas"}})
+
+    def test_the_handler_sees_what_did_not_match(self):
+        self.login("owner")
+        reading = {"far": {"genbanksnr": "G1-2102"}, "mor": {"genbanksnr": "G1-2102"}, "svar": {"mor": "annan"}}
+        self.upload(transcription=json.dumps({"0": reading}))
+        saved = db.InboxDocument.get().transcription
+        self.assertEqual(saved["svar"], {"far": "hona"})  # the server's own answer, never the sender's claim

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ColorPicker, optionLabel } from "@/components/herd/ColorPicker";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 import type { ColorOption } from "../../min-besattning/actions";
@@ -50,6 +50,59 @@ const PARENT: [string, string][] = [
   ["namn", "Namn"],
 ];
 
+// #786: how a box of a parent compares with Stamboken (app/utils/certificate_check.py)
+export type Answer = "stammer" | "finns" | "saknas" | "annan" | "hona" | "hane";
+export type Numbers = Partial<Record<"individ" | Ancestor, string>>;
+export type Answers = Partial<Record<Ancestor, Answer>>;
+/** null when Stamboken could not be asked. */
+export type CertificateCheck = (numbers: Numbers) => Promise<Answers | null>;
+
+// whose parent the box is
+const childOf = (who: Ancestor) =>
+  who === "far" || who === "mor"
+    ? "individ"
+    : who.startsWith("far")
+      ? "far"
+      : "mor";
+
+const numbersOf = (r: Reading): Numbers => {
+  const out: Numbers = {};
+  const own = typeof r.genbanksnr === "string" ? r.genbanksnr.trim() : "";
+  if (own) out.individ = own;
+  for (const [who] of ANCESTORS) {
+    const number = r[who]?.genbanksnr?.trim();
+    if (number) out[who] = number;
+  }
+  return out;
+};
+
+function answerText(who: Ancestor, answer: Answer, numbers: Numbers) {
+  const written = (key: keyof Numbers) => (numbers[key] ?? "").toUpperCase();
+  const legend = ANCESTORS.find(([key]) => key === who)![1].toLowerCase();
+  return {
+    stammer: "Stämmer med Stamboken.",
+    finns: "Finns i Stamboken.",
+    saknas: "Hittades inte. Kontrollera numret.",
+    annan: `Stamboken har en annan ${legend} till ${written(childOf(who))}.`,
+    hona: `${written(who)} är en hona i Stamboken.`,
+    hane: `${written(who)} är en hane i Stamboken.`,
+  }[answer];
+}
+
+const agrees = (answer: Answer) => answer === "stammer" || answer === "finns";
+
+/** What the sender was told that did not match, kept by the server beside what she wrote (#786). */
+export function answeredRows(r: Reading): [string, string][] {
+  const said = (r.svar ?? {}) as Answers;
+  const numbers = numbersOf(r);
+  return ANCESTORS.flatMap(([who, legend]): [string, string][] => {
+    const answer = said[who];
+    return answer
+      ? [[`${legend}, Stambokens svar`, answerText(who, answer, numbers)]]
+      : [];
+  });
+}
+
 /** The reading without empty fields, or null when nothing is written. */
 export function cleanReading(r: Reading | undefined): Reading | null {
   if (!r) return null;
@@ -94,9 +147,10 @@ export function writtenRows(r: Reading): [string, string][] {
       r[who]?.[key],
     ]),
   );
-  return [...own, ...kin, ["Anteckning", r.anteckning]].filter(
+  const wrote = [...own, ...kin, ["Anteckning", r.anteckning]].filter(
     (row): row is [string, string] => typeof row[1] === "string" && !!row[1],
   );
+  return [...wrote, ...answeredRows(r)];
 }
 
 /**
@@ -124,6 +178,8 @@ export function TranscriptionFields({
   disabled,
   prefill,
   colors = [],
+  check,
+  checkFor = "",
 }: {
   label: string;
   pdf: boolean;
@@ -133,6 +189,10 @@ export function TranscriptionFields({
   prefill?: Reading;
   /** The genebank's colours; none (not yet known, or not fetched) leaves the colour a free text. */
   colors?: ColorOption[];
+  /** Looks the parents' numbers up (#786); without it nothing is said. */
+  check?: CertificateCheck;
+  /** The herd `check` asks for: another one asks again. */
+  checkFor?: string;
 }) {
   const id = useId();
   // what is typed in the colour's list: null while a chosen colour is shown
@@ -140,6 +200,45 @@ export function TranscriptionFields({
   // open when it holds text already, as after "Byt foto": what follows a new photo is seen, not hidden
   const [open, setOpen] = useState(() => !!writtenReading(value));
   const shown = filled(prefill, value);
+  const numbers = numbersOf(shown);
+  const [told, setTold] = useState<{
+    herd: string;
+    numbers: Numbers;
+    rows: Answers;
+  }>();
+  const asked = useRef("");
+  // Asked when a field is left, never while it is typed, and only for numbers the sender wrote herself.
+  const lookUp = () => {
+    if (!check || !ANCESTORS.some(([who]) => value?.[who]?.genbanksnr?.trim()))
+      return;
+    const key = JSON.stringify([checkFor, numbers]);
+    if (key === asked.current) return;
+    asked.current = key;
+    const failed = () => {
+      if (asked.current === key) asked.current = ""; // the next field left asks again
+    };
+    check(numbers).then((rows) => {
+      if (!rows) failed();
+      else if (asked.current === key)
+        setTold({ herd: checkFor, numbers, rows });
+    }, failed);
+  };
+  // An answer stands only while what it was asked about does.
+  const answerFor = (who: Ancestor) => {
+    const answer = told?.rows[who];
+    const child = childOf(who);
+    return answer &&
+      value?.[who]?.genbanksnr?.trim() &&
+      told.herd === checkFor &&
+      told.numbers[who] === numbers[who] &&
+      told.numbers[child] === numbers[child]
+      ? answer
+      : undefined;
+  };
+  const differs = ANCESTORS.some(([who]) => {
+    const answer = answerFor(who);
+    return answer && !agrees(answer);
+  });
   const set = (key: string, text: string) =>
     onChange({ ...value, [key]: text });
   const setParent = (parent: Ancestor, key: string, text: string) =>
@@ -263,7 +362,7 @@ export function TranscriptionFields({
         <span className={styles.readDone}> · ifyllt</span>
       )}
       <p className={styles.help}>Det går bra att skicka bara fotot.</p>
-      <div id={`${id}-fields`} hidden={!open}>
+      <div id={`${id}-fields`} hidden={!open} onBlur={lookUp}>
         <p className={styles.help}>
           Skriv det du ser på intyget, uppifrån och ner. Du kan hoppa över fält.
           Finns inte färgen i listan, välj den närmaste och skriv intygets ord
@@ -287,8 +386,21 @@ export function TranscriptionFields({
                 ),
               )}
             </div>
+            <p className={styles.readAnswer} aria-live="polite">
+              {answerFor(who) && answerText(who, answerFor(who)!, numbers)}
+            </p>
           </fieldset>
         ))}
+        <div aria-live="polite">
+          {differs && (
+            <p className={styles.help}>
+              Stämmer det inte: läs intyget en gång till. Har du köpt kaninen,
+              fråga uppfödaren. Är det din egen kanin, rätta ditt intyg och ta
+              ett nytt foto. Felet kan också ligga i Stamboken, och du kan
+              skicka ändå.
+            </p>
+          )}
+        </div>
         <div className={`${styles.readField} ${styles.readNote}`}>
           <label className="sb-label" htmlFor={`${id}-note`}>
             Stämmer något inte?

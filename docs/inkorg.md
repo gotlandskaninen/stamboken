@@ -537,6 +537,23 @@ När postens text gallras försvinner `text`, `subject`, `note`, `not_saved`, `n
 
 ## Ladda upp
 
+### `GET /api/v2/inkorg/intygskontroll`
+
+Föräldrarna som avsändaren skriver av, uppslagna innan intyget skickas in (#786). Samma åtkomst som
+uppladdningen för besättningen `herd`. Årsrapporten har samma uppslag på
+`GET /api/v2/arsrapport/besattning/<herd>/<år>/intygskontroll`, också för länken i mejlet.
+
+**Parametrar:** `herd` (bara inkorgens), `individ` (kaninens eget nummer), `far`, `mor`, `farfar`,
+`farmor`, `morfar` och `mormor`. Bara hela nummer slås upp, i besättningens genbank. Ett inloggat
+konto får inte besked om en kanin det inte får läsa; länken har genbanken, som `kanin-sok`.
+
+**Svar:** `{"rows": {"farfar": "annan", …}}`, en rad per ruta med nummer: `stammer` (jämförd med den
+förälder Stamboken har), `finns`, `saknas`, `annan`, `hona` eller `hane`. Inga namn eller nummer ur
+registret.
+
+Vid inskicket gör servern om uppslaget inom genbanken och sparar det som inte stämde i avskriften,
+under `svar`. Det avsändaren själv skickar som `svar` tas bort.
+
 ### `POST /api/v2/inkorg/upload`
 
 **Vem:** inloggad ägare eller skötare av besättningen (den finns bland användarens besättningar),

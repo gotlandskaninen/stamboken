@@ -5,6 +5,7 @@ import { fetchApi, ApiError } from "@/lib/api";
 import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
 import type { Found } from "@/components/register/RegisterFromCertificate";
 import type { ActionResult } from "../inkorg/actions";
+import type { Answers, Numbers } from "../inskick/ny/TranscriptionFields";
 import type { ColorOption } from "../min-besattning/actions";
 import { reportLinkPath } from "./lib";
 
@@ -139,6 +140,21 @@ export async function findRabbit(
   if (res.ok) return res.data;
   // "Saknas" only for no such rabbit: never for a 401, a 403 or the herd's own 404 (L10)
   return res.problem.extensions?.code === "saknas" ? null : undefined;
+}
+
+/** The parents written off a certificate, looked up before it is sent (#786). */
+export async function checkReportCertificate(
+  herd: string,
+  year: number,
+  numbers: Numbers,
+  env?: Mode,
+) {
+  const url = path(herd, year, "/intygskontroll");
+  return call<{ rows: Answers }>(
+    env,
+    url && `${url}?${new URLSearchParams({ ...numbers })}`,
+    { method: "GET" },
+  );
 }
 
 /** On opening: the genebank's colour names, and the actor ("code-12", "user-5") a browser draft is kept under. */

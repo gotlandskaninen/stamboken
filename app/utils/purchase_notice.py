@@ -19,6 +19,7 @@ import json
 from collections import Counter
 
 import utils.arsrapport as arsrapport
+import utils.certificate_check as certificate_check
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
@@ -222,7 +223,8 @@ def report_purchase(
                 written = transcription.lenient(reading) if doc_type == "intyg" else None
                 if InboxItem.select().where(InboxItem.id == item.id).for_update().get().state == "ny":
                     mine = (InboxDocument.id == document.id) & InboxDocument.original_path.is_null(False)
-                    InboxDocument.update(transcription=written).where(mine).execute()
+                    said = certificate_check.with_answers(written, item.genebank_id)
+                    InboxDocument.update(transcription=said).where(mine).execute()
                 return item
             photo, item = _locked_photo(herd, document, photos, item)
         elif item is not None:
@@ -253,7 +255,11 @@ def report_purchase(
             # #756: what the sender wrote off the certificate, to be read: a notice has no form to propose it to
             written = transcription.lenient(reading) if doc_type == "intyg" else None
             moved = InboxDocument.update(
-                item=item.id, doc_type=doc_type, interpretation_status="av", transcription=written, **read
+                item=item.id,
+                doc_type=doc_type,
+                interpretation_status="av",
+                transcription=certificate_check.with_answers(written, item.genebank_id),
+                **read,
             )
             moved.where(InboxDocument.id == photo_document_id).execute()
             InboxItem.delete().where(InboxItem.id == photo.id).execute()  # the photo's own item, empty now
@@ -379,7 +385,10 @@ def _written(item, doc_type, reading):
     written = transcription.lenient(reading) if doc_type == "intyg" else None
     if not written:
         return {}
-    return {"transcription": written, "transcription_proposal": transcription.propose(written, item)}
+    return {
+        "transcription": certificate_check.with_answers(written, item.genebank_id),
+        "transcription_proposal": transcription.propose(written, item),
+    }
 
 
 def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None, readings=None):

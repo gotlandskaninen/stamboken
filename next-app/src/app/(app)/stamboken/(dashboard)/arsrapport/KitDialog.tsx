@@ -20,6 +20,7 @@ import {
   TranscriptionFields,
   withoutNumber,
   writtenReading,
+  type CertificateCheck,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
 import type { ColorOption } from "../min-besattning/actions";
@@ -32,6 +33,7 @@ export function KitDialog({
   year,
   litter,
   colors,
+  check,
   upload,
   send,
   onSent,
@@ -40,6 +42,7 @@ export function KitDialog({
   herd: string;
   year: number;
   colors?: ColorOption[];
+  check?: CertificateCheck;
   litter?: PendingLitter; // #756: what the transcription starts with
   upload: Upload;
   send: (
@@ -140,6 +143,7 @@ export function KitDialog({
             value={reading}
             prefill={prefill}
             colors={colors}
+            check={check}
             disabled={sending}
             onChange={setReading}
           />
