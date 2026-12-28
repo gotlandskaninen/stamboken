@@ -1008,7 +1008,8 @@ till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte"
 - **Har blivit liggande hos andra**: för genbanksansvarig och administratör. Kollegors ärenden som har
   väntat i 14 dagar eller stått still. Välj en person efter **Ge till** under raden och klicka **Tilldela**.
 - **Du arbetar med**: ärenden du har tagit och kan fortsätta med.
-- **Nya att ta**: ingen har tagit dem än.
+- **Nya att ta**: ingen har tagit dem än. Har en kollega öppnat ett ärende den senaste timmen står det vem och hur
+  dags, i raden och i ärendet. Du kan ta det ändå.
 - **Väntar**: dina ärenden som väntar på svar. De kommer tillbaka när svaret har kommit.
 - **Andra har hand om**: resten, så att du kan se vem som har vad.
 

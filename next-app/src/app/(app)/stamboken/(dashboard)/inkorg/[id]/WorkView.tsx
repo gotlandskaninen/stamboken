@@ -110,6 +110,7 @@ import { RabbitCards } from "./RabbitCards";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { AskedToLook } from "../AskedToLook";
+import { JustOpened } from "../JustOpened";
 import { WriteNote } from "../WriteNote";
 import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
@@ -938,6 +939,7 @@ export function WorkView({
           {notice} <Link href="/stamboken/inkorg">Till kön</Link>
         </p>
       )}
+      <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>

@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { test, expect, type Browser, type Locator } from "@playwright/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
-// #409: a helper asks genbanksansvarig to look at a case, which stays with the helper.
+// #409: a helper asks genbanksansvarig to look at a case, which stays with the helper. #410: who just opened a case
+// that nobody has.
 // For a local run, name the test API in E2E_API_CONTAINER.
 const container = process.env.E2E_API_CONTAINER ?? "test-api";
 test.skip(
@@ -142,5 +143,48 @@ for (const width of [375, 1280]) {
     );
     await asker.context().close();
     await asked.context().close();
+  });
+}
+
+for (const width of [375, 1280]) {
+  test(`a case that nobody has says who just opened it, until it is taken, at ${width} px`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const { id, subject, manager } = taken();
+    run(
+      `db.InboxItem.update(state="ny", assigned_to=None, assigned_at=None).where(db.InboxItem.id == ${id}).execute()`,
+    );
+    const [one, other] = [
+      await signIn(browser, baseURL, TEST_USERS.manager, width),
+      await signIn(browser, baseURL, TEST_USERS.helper, width),
+    ];
+    const opened = `${manager} öppnade ärendet kl. `;
+    await one.goto(`/stamboken/inkorg?arende=${id}`);
+    await expect(one.getByRole("heading", { name: subject })).toBeVisible();
+    await expect(
+      one.getByRole("article").getByText(/öppnade ärendet kl/),
+    ).toHaveCount(0); // one's own
+
+    await other.goto("/stamboken/inkorg?visa=nya");
+    const row = other.getByRole("link").filter({ hasText: subject });
+    await expect(row).toContainText(opened);
+    await other.goto(`/stamboken/inkorg/${id}`);
+    await expect(other.getByText(opened)).toBeVisible();
+    const axe = await new AxeBuilder({ page: other }).include("main").analyze();
+    expect(axe.violations).toEqual([]);
+
+    run(
+      `db.InboxItem.update(state="tagen", assigned_to=db.InboxEvent.get(db.InboxEvent.item == ${id}, db.InboxEvent.kind == "oppnad").user).where(db.InboxItem.id == ${id}).execute()`,
+    );
+    await other.reload();
+    await expect(other.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(other.getByText(opened)).toHaveCount(0);
+
+    run(
+      `db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == ${id}).execute()`,
+    );
+    await one.context().close();
+    await other.context().close();
   });
 }

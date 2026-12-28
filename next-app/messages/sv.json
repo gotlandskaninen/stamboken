@@ -331,7 +331,8 @@
     "photosFrom_one": "1 foto från {{herd}}",
     "photosFrom_other": "{{count}} foton från {{herd}}",
     "noneFound": "Inget av det som hittades behöver dig",
-    "elsewhere": "Det som behöver dig hör till en annan genbank"
+    "elsewhere": "Det som behöver dig hör till en annan genbank",
+    "opened": "{{name}} öppnade ärendet kl. {{time}}"
   },
   "queueDetail": {
     "back": "Tillbaka till listan",

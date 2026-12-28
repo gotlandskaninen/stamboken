@@ -1117,6 +1117,41 @@ class TestNews(InboxTest):
         self.assertIsNone(self.shown())
 
 
+class TestJustOpened(InboxTest):
+    """#410: two who read the same case that nobody has."""
+
+    def shown(self, item, user):
+        item = self.reload(item)
+        opened = inbox.queue_items_json([item], user)[0]["opened"]
+        self.assertEqual(inbox.item_detail(item, user)["opened"], opened)
+        return opened
+
+    def test_a_colleague_sees_who_opened_a_case_that_nobody_has(self):
+        item = self.item()
+        inbox.open_item(item, self.helper)
+        event = item.events.where(db.InboxEvent.kind == "oppnad").get()
+        name = inbox.person_names([self.helper.id])[self.helper.id]
+        self.assertEqual(self.shown(item, self.manager), {"name": name, "at": inbox._iso(event.at)})
+        self.assertIsNone(self.shown(item, self.helper))  # their own
+
+        inbox.take(self.reload(item), self.helper, over=False)
+        self.assertIsNone(self.shown(item, self.manager))  # the row says who has it
+        inbox.release(self.reload(item), self.helper)
+        self.assertIsNone(self.shown(item, self.manager))  # put back: done with it
+        for _ in range(2):
+            inbox.open_item(self.reload(item), self.helper)  # and reads it again, within the hour
+        self.assertEqual(self.shown(item, self.manager)["name"], name)
+        self.assertEqual(item.events.where(db.InboxEvent.kind == "oppnad").count(), 2)
+
+    def test_only_the_last_hour(self):
+        item = self.item()
+        inbox.open_item(item, self.helper)
+        long_ago = inbox.now() - timedelta(hours=1, minutes=1)
+        db.InboxItem.update(state_changed_at=long_ago - timedelta(days=1)).where(db.InboxItem.id == item.id).execute()
+        db.InboxEvent.update(at=long_ago).where(db.InboxEvent.kind == "oppnad").execute()
+        self.assertIsNone(self.shown(item, self.manager))
+
+
 class TestGroups(InboxTest):
     """#743 `grouped=1`: every open item in one group, by what it asks of the reader."""
 

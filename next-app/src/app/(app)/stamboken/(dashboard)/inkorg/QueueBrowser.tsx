@@ -45,6 +45,7 @@ import {
 import { formatTime } from "@/lib/inkorg";
 import { AssignItem } from "./QueueControls";
 import { QueueUndoStatus } from "./QueueUndo";
+import { JustOpened } from "./JustOpened";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
@@ -170,6 +171,7 @@ function TodoRow({
             })}
           </div>
         )}
+        <JustOpened item={item} className={styles.rowMeta} />
         <Flags flags={flags} />
       </div>
       <span className={styles.rowGo} data-first={first}>
@@ -237,6 +239,7 @@ function QueueRow({
             </span>
           )}
         </div>
+        <JustOpened item={item} className={styles.rowMeta} />
       </div>
       <div className={styles.rowSide}>
         {/* the heading "Nya att ta" says it */}
