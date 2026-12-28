@@ -416,19 +416,22 @@ describe("UploadForm", () => {
   });
 
   describe("Skriv av intyget (#463)", () => {
-    const open = () =>
-      screen
-        .getByText("Skriv av eller kommentera intyget (frivilligt)")
-        .closest("details") as HTMLDetailsElement;
+    const toggle = () =>
+      screen.queryByRole("button", { name: "Skriv av intyget" });
 
     it("is closed to begin with, per picture, and a send without it carries nothing", async () => {
       uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
       render(<UploadForm herds={["G9001"]} />);
-      expect(
-        screen.queryByText("Skriv av eller kommentera intyget (frivilligt)"),
-      ).toBeNull();
+      expect(toggle()).toBeNull();
       pick();
-      expect(open().open).toBe(false);
+      expect(toggle()).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getByText(/Hjälp oss: skriv av allt/)).toBeVisible();
+      expect(
+        screen.getByText("Det går bra att skicka bara fotot."),
+      ).toBeVisible();
+      expect(screen.getByLabelText("Ögonfärg")).not.toBeVisible();
+      fireEvent.click(toggle()!);
+      expect(screen.getByLabelText("Ögonfärg")).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
       await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
       const fd = uploadIntyg.mock.calls[0][0] as FormData;
@@ -464,7 +467,7 @@ describe("UploadForm", () => {
       fireEvent.change(screen.getByLabelText("Stämmer något inte?"), {
         target: { value: "Farfar står fel, det ska vara G9001-2401. " },
       });
-      expect(open().querySelector("summary")).toHaveTextContent("· ifyllt");
+      expect(screen.getByText("· ifyllt")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
       await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
       const fd = uploadIntyg.mock.calls[0][0] as FormData;
@@ -534,9 +537,7 @@ describe("UploadForm", () => {
       uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
       render(<UploadForm herds={["G9001"]} onSent={async () => {}} />);
       pick();
-      expect(
-        screen.queryByText("Skriv av eller kommentera intyget (frivilligt)"),
-      ).toBeNull();
+      expect(toggle()).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
       await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
       expect(

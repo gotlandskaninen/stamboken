@@ -16,6 +16,12 @@ import {
 } from "./lib";
 import { PhotoField, type Photo, type Upload } from "./PurchaseDialog";
 import { reportError } from "./reportError";
+import {
+  TranscriptionFields,
+  withoutNumber,
+  writtenReading,
+  type Reading,
+} from "../inskick/ny/TranscriptionFields";
 import styles from "./arsrapport.module.css";
 
 const WIDE = { width: "100%", boxSizing: "border-box" } as const;
@@ -23,6 +29,7 @@ const WIDE = { width: "100%", boxSizing: "border-box" } as const;
 export function KitDialog({
   herd,
   year,
+  litter,
   upload,
   send,
   onSent,
@@ -30,6 +37,7 @@ export function KitDialog({
 }: {
   herd: string;
   year: number;
+  litter?: PendingLitter; // #756: what the transcription starts with
   upload: Upload;
   send: (
     body: KitCertificate,
@@ -45,6 +53,23 @@ export function KitDialog({
   const [soldOn, setSoldOn] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<React.ReactNode>(null);
+  const [reading, setReading] = useState<Reading>();
+  const parent = (p?: { number?: string | null; name?: string | null }) => ({
+    genbanksnr: p?.number ?? "",
+    namn: p?.name ?? "",
+  });
+  const prefill: Reading = {
+    genbanksnr: INDIVIDUAL_NUMBER_PATTERN.test(number.trim())
+      ? number.trim().toUpperCase()
+      : "",
+    ...(litter && {
+      fodelsedatum: litter.birth_date,
+      fodda_i_kullen: String(litter.litter_size),
+      levande_efter_6_veckor: String(litter.litter_size6w ?? ""),
+      far: parent(litter.father),
+      mor: parent(litter.mother),
+    }),
+  };
   const valid =
     INDIVIDUAL_NUMBER_PATTERN.test(number.trim()) &&
     answer &&
@@ -54,9 +79,11 @@ export function KitDialog({
     if (!valid || !answer || !photo.document_id || sending) return;
     setSending(true);
     setError(null);
+    const written = writtenReading(reading, prefill);
     const result = await send({
       number: number.trim(),
       document_id: photo.document_id,
+      ...(written ? { transcription: written } : {}),
       answer,
       // "2,8 kg" goes as "2.8"; anything unreadable goes as typed and the server says so
       weight:
@@ -76,7 +103,8 @@ export function KitDialog({
       open
       fullWidth
       maxWidth="xs"
-      onClose={sending ? undefined : onClose}
+      // a stray tap must not lose what was written off (#756); Avbryt still closes
+      onClose={sending || reading ? undefined : onClose}
       aria-labelledby="kit-title"
     >
       <DialogTitle id="kit-title">Lämna en unges intyg</DialogTitle>
@@ -87,7 +115,10 @@ export function KitDialog({
             className={styles.field}
             style={WIDE}
             value={number}
-            onChange={(e) => setNumber(e.target.value)}
+            onChange={(e) => {
+              setNumber(e.target.value);
+              setReading(withoutNumber);
+            }}
             required
           />
         </label>
@@ -99,6 +130,16 @@ export function KitDialog({
           photo={photo}
           onChange={setPhoto}
         />
+        {photo.status === "klar" && (
+          <TranscriptionFields
+            label="intyget"
+            pdf={photo.file?.type === "application/pdf"}
+            value={reading}
+            prefill={prefill}
+            disabled={sending}
+            onChange={setReading}
+          />
+        )}
         <fieldset className={styles.choiceSet}>
           <legend>Den 31 december {year}</legend>
           <div className={styles.choices}>

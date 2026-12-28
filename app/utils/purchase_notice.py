@@ -21,6 +21,7 @@ from collections import Counter
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
+import utils.inbox_transcription as transcription
 from utils.arsrapport import ArsrapportError
 from utils.database import (
     DB_PROXY,
@@ -156,7 +157,18 @@ def _check_photo_type(doc_type, year):
 
 
 def report_purchase(
-    herd, round_, access, user, *, number, from_herd, date, photo_document_id=None, doc_type=None, photos=()
+    herd,
+    round_,
+    access,
+    user,
+    *,
+    number,
+    from_herd,
+    date,
+    photo_document_id=None,
+    doc_type=None,
+    photos=(),
+    reading=None,
 ) -> InboxItem:
     """
     The notice that `herd` bought the rabbit `number` from the herd `from_herd` ("utanfor": the genebank's GX1 or
@@ -206,7 +218,12 @@ def report_purchase(
         if photo_document_id is not None:
             document = InboxDocument.get_or_none(InboxDocument.id == photo_document_id)
             if item is not None and document is not None and document.item_id == item.id:
-                return item  # the photo is already this notice's: the same request again
+                # the same request again: what was written or corrected before it, while no one has taken the notice
+                written = transcription.lenient(reading) if doc_type == "intyg" else None
+                if InboxItem.select().where(InboxItem.id == item.id).for_update().get().state == "ny":
+                    mine = (InboxDocument.id == document.id) & InboxDocument.original_path.is_null(False)
+                    InboxDocument.update(transcription=written).where(mine).execute()
+                return item
             photo, item = _locked_photo(herd, document, photos, item)
         elif item is not None:
             return item
@@ -233,7 +250,11 @@ def report_purchase(
             # not read by the model: the queue saves nothing from a notice, a reading claimed before the move drops, and
             # one made before it goes
             read = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
-            moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status="av", **read)
+            # #756: what the sender wrote off the certificate, to be read: a notice has no form to propose it to
+            written = transcription.lenient(reading) if doc_type == "intyg" else None
+            moved = InboxDocument.update(
+                item=item.id, doc_type=doc_type, interpretation_status="av", transcription=written, **read
+            )
             moved.where(InboxDocument.id == photo_document_id).execute()
             InboxItem.delete().where(InboxItem.id == photo.id).execute()  # the photo's own item, empty now
             detail["documents"] = 1
@@ -317,6 +338,7 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
         raise ArsrapportError(409, f"{number} finns i Stamboken. Anmäl köpet i stället.", field="number")
     seller = _seller(herd, year, from_herd, date)
     types = _photo_list(documents, year)
+    readings = {d["id"]: d.get("transcription") for d in documents}
     by_link = access.code is not None
     canonical = [*actor_key(user), herd.id, year, number, seller, date.isoformat(), sorted(types.items())]
     request = hashlib.sha256(json.dumps(canonical).encode()).hexdigest()
@@ -333,6 +355,15 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             receipt = item.ref_data.get("receipt") if item is not None and sent(item) else None
             # its receipt: this actor, herd, year and payload, from photos this session uploaded (photos keeps them)
             if receipt and receipt["request"] == request and set(receipt["staged"]) <= set(photos):
+                # under the item's lock, as the interpreter saves, and only while no one has taken it (#756)
+                locked = InboxItem.select().where(InboxItem.id == item.id).for_update().get()
+                # written or corrected before the retry
+                for document_id, doc_type in types.items() if locked.state == "ny" else ():
+                    written = dict.fromkeys(("transcription", "transcription_proposal"))  # removed: gone
+                    written |= _written(item, doc_type, readings.get(document_id))
+                    mine = (InboxDocument.id == document_id) & (InboxDocument.item == item.id)
+                    mine &= InboxDocument.original_path.is_null(False)
+                    InboxDocument.update(**written).where(mine).execute()
                 return item
         data = {
             "number": number,
@@ -340,11 +371,22 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
             "date": date.isoformat(),
             "receipt": {"staged": held, "request": request},
         }
-        return send_staged_photos(herd, access, user, types, photos, data, found=found)
+        return send_staged_photos(herd, access, user, types, photos, data, found=found, readings=readings)
 
 
-def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None):
-    """Move this session's staged documents to a report upload, under the caller's report lock."""
+def _written(item, doc_type, reading):
+    """The columns for what the sender wrote off a certificate (#756), or {} for a proof or nothing kept."""
+    written = transcription.lenient(reading) if doc_type == "intyg" else None
+    if not written:
+        return {}
+    return {"transcription": written, "transcription_proposal": transcription.propose(written, item)}
+
+
+def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None, readings=None):
+    """
+    Move this session's staged documents to a report upload, under the caller's report lock. `readings` is what
+    the sender wrote off a certificate, {document id: fields} (#756); a proof has none.
+    """
     by_link = access.code is not None
     if found is None:
         found = list(InboxDocument.select().where(InboxDocument.id.in_(sorted(types))))
@@ -373,10 +415,12 @@ def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny
         state=state,
     )
     # read as any upload's certificate: a reading claimed before the move drops (attempts), one made before it goes
-    read = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
+    cleared = dict.fromkeys(("interpretation", "proposal", "interpreter", "interpreted_at"))
     for document_id, doc_type in types.items():
+        read = dict(cleared)
         quality = InboxDocument.select(InboxDocument.quality).where(InboxDocument.id == document_id).scalar()
         status = interpreter.initial_status(quality) if doc_type == "intyg" else "av"
+        read |= _written(item, doc_type, (readings or {}).get(document_id))
         moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status=status, attempts=0, **read)
         moved.where(InboxDocument.id == document_id).execute()
     InboxItem.delete().where(InboxItem.id.in_(held)).execute()  # the photos' own items, empty now

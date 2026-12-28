@@ -168,7 +168,6 @@ alltid Alla kaniner.
 
 Till höger finns:
 
-- **SV / EN** – byter språk.
 - Klockan **Notiser** – meddelanden från systemet medan du arbetar, till exempel
   bekräftelser och fel.
 - Knappen med ditt namn (på skärmar smalare än 1440 pixlar bara dina initialer) –
@@ -939,14 +938,8 @@ via [Ladda upp intyg](https://gotlandskaninen.se/stamboken/inskick/ny).
    **PDF 1**), och över listan står hur många som är valda. Inget skickas förrän du
    klickar **Skicka**. Med **Ta bort** tar du bort en fil ur listan. Högst 10 bilder, 25 MB per fil och 48 MB
    tillsammans per inskick; en PDF räknas sida för sida.
-4. Vill du hjälpa till kan du skriva av intyget. Klicka **Skriv av eller kommentera intyget
-   (frivilligt)** under bilden. Vet du att något är fel, på intyget eller i Stamboken, skriver du
-   det under **Stämmer något inte?** Skriv vad som är fel och vad som är rätt. Till exempel: Farfar
-   står fel på intyget, det ska vara G1274-2401. Under det kan du skriva det du ser:
-   individnummer, intygsnummer, födelsedatum, kön, namn, färg, föräldrarna och antalet ungar. Du behöver inte fylla i allt,
-   och du kan hoppa över det helt. Den som lägger in kaninen ser det du skrev och jämför det med
-   bilden. Det du skriver ger ingen rätt att registrera kaninen. Det gör fortfarande de som
-   arbetar med inläsningen.
+4. Hjälp oss gärna: skriv av allt som står på intyget. Klicka **Skriv av intyget** under
+   bilden. Se [Skriv av intyget](#skriv-av-intyget). Det går bra att skicka bara fotot.
 5. Skriv ett **Meddelande** om du vill (valfritt).
 6. Klicka **Skicka**. Saknas besättning eller bild säger sidan **Välj besättning** eller
    **Välj minst en bild** vid fältet i stället för att skicka.
@@ -962,6 +955,24 @@ egen adress kommer svaret till ärendet. Vill du skicka fler bilder till ett är
 mejlat in, svara på ditt eget mejl. Du kan också lägga till en kommentar under
 [**Mina inskick**](https://gotlandskaninen.se/stamboken/inskick) (se nedan). Inskicket hittar du där.
 Är det klart får du en notis och ett mejl.
+
+#### Skriv av intyget
+
+När du har lagt till ett foto av ett intyg kan du skriva av det. Då behöver den som lägger in
+kaninen bara jämföra med fotot, och kaninen kommer in i Stamboken fortare. Knappen
+**Skriv av intyget** finns på sidan **Ladda upp intyg** och i årsrapporten, i **Lägg till en
+kanin som saknas** och **Lämna en unges intyg**. Den visas inte för ett försäljningsbevis.
+Registrerar du kaninen själv från intyget fyller du i ögonfärg, klofärg och färg på buken i
+registreringen, och de sparas på kaninen.
+
+Fälten står i samma ordning som på intyget: individnummer, intygsnummer, namn, kön,
+födelsedatum, färg, ögonfärg, klofärg, färg på buken, antal ungar, och sedan far, farfar,
+farmor, mor, morfar och mormor. Det Stamboken redan vet är ifyllt. Du behöver inte fylla i allt.
+Stämmer något inte skriver du det längst ner under **Stämmer något inte?** Till exempel: Farfar
+står fel på intyget, det ska vara G1274-2401.
+
+Du får ingen rätt att registrera kaninen av det du skriver. Det gör fortfarande de som arbetar
+med inläsningen.
 
 ### Ändra en kanins uppgifter
 
@@ -1982,7 +1993,7 @@ genbankens namn när du har flera),
 knappen **Ta foto eller välj filer**, som heter **Lägg till fler bilder** när en fil är
 vald och har en rad under sig om att välja flera på en gång. Över listan står hur många
 filer som är valda och att de skickas först när du klickar **Skicka**. Listan visar
-en liten bild, **Bild 1**, **Bild 2** med filens namn under i grått (en PDF heter **PDF 1**) och **Ta bort** på samma rad. Därefter **Skriv av eller kommentera intyget (frivilligt)**, **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
+en liten bild, **Bild 1**, **Bild 2** med filens namn under i grått (en PDF heter **PDF 1**) och **Ta bort** på samma rad. Därefter **Skriv av intyget**, **Meddelande** och **Skicka**. Bilderna skickas en gång. Visas en
 varning under en bild har inget sparats, **Skicka** byts mot **Skicka ändå**, och bilden har
 knappen **Ta om**. Har du ingen
 besättning säger sidan det. Se [Ladda upp intyg](#ladda-upp-intyg).
@@ -2060,10 +2071,12 @@ Under listan:
     **Mor** står **(kullen är full)** eller **(saknar kullnummer)** vid kullar som inte går att välja.
     När du sparar registreras kaninen direkt och finns kvar även om du drar tillbaka rapporten.
   - Saknas kaninen i Stamboken och är född i en annan besättning laddar du upp ett foto av intyget.
-    Ange **Säljarens besättning** (**Besättning i genbanken** eller **Utanför genbanken**) och
-    **Säljdatum**. Klicka **Skicka till genbanksansvarig**.
+    Under fotot av intyget kan du klicka **Skriv av intyget** (se
+    [Skriv av intyget](#skriv-av-intyget)). Ange **Säljarens besättning** (**Besättning i genbanken**
+    eller **Utanför genbanken**) och **Säljdatum**. Klicka **Skicka till genbanksansvarig**.
   - Är kaninen registrerad som död, saknar den intyg eller har säljaren rapporterat en annan
-    försäljning av den kan du också skicka en anmälan till genbanksansvarig.
+    försäljning av den kan du också skicka en anmälan till genbanksansvarig. Visar fotot intyget
+    kan du skriva av det under **Skriv av intyget**.
 - Under **Väntande kaniner** ser du kaniner du har köpt som ännu inte står i din besättning.
   Du kan välja **Finns kvar** eller **Död** redan nu eller skicka årsrapporten utan att svara för dem.
   När kaninen kommer in i besättningen fylls ditt sparade svar i på kaninens rad, där du kan granska det innan du skickar rapporten.
@@ -2083,7 +2096,8 @@ Under listan:
   kanin som saknas**. Sedan står hon i listan över mödrar som "intyg inskickat, väntar på
   genbanksansvarig".
   Har du skrivit intyg på ungar i kullen klickar du på **Lämna en unges intyg** på kullens
-  rad. Skriv ungens nummer, lägg till ett foto av intyget och välj om ungen fanns kvar eller
+  rad. Skriv ungens nummer och lägg till ett foto av intyget. Under fotot kan du klicka
+  **Skriv av intyget**: nummer, mor, far, födelsedatum och antal är redan ifyllda. Välj sedan om ungen fanns kvar eller
   var såld den 31 december. Är den såld kan du också skriva köparens besättning och
   säljdatum. Du behöver bara göra det en gång: när genbanksansvarig har registrerat ungen
   finns ditt svar på kaninens rad.
