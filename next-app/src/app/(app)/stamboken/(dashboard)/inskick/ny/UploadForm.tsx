@@ -11,6 +11,7 @@ import type { GenebankHerd } from "@/utils/saleRules";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
 import { uploadIntyg } from "./actions";
+import { checkCertificate } from "./certificateCheck";
 import { prepare } from "./prepare";
 import {
   TranscriptionFields,
@@ -434,6 +435,12 @@ export function UploadForm({
                     pdf={f.type === "application/pdf"}
                     value={reads.get(f)}
                     colors={herdColors}
+                    checkFor={herdCode}
+                    check={
+                      herdCode
+                        ? (numbers) => checkCertificate(herdCode, numbers, mode)
+                        : undefined
+                    }
                     disabled={pending}
                     onChange={(next) =>
                       setReads((m) => new Map(m).set(f, next))

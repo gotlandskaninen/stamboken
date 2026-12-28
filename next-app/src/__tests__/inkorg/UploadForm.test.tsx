@@ -17,6 +17,7 @@ vi.mock("@/lib/mode-context", () => ({ useMode: vi.fn() }));
 
 const push = vi.fn();
 const uploadIntyg = vi.fn();
+const checkCertificate = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/components/SnackbarProvider", () => ({
@@ -25,6 +26,12 @@ vi.mock("@/components/SnackbarProvider", () => ({
 vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/actions", () => ({
   uploadIntyg: (...a: unknown[]) => uploadIntyg(...a),
 }));
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/inskick/ny/certificateCheck",
+  () => ({
+    checkCertificate: (...a: unknown[]) => checkCertificate(...a),
+  }),
+);
 
 import { UploadForm } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/UploadForm";
 
@@ -41,6 +48,7 @@ beforeEach(() => {
   vi.mocked(useMode).mockReturnValue("prod");
   push.mockReset();
   uploadIntyg.mockReset();
+  checkCertificate.mockReset();
 });
 afterEach(cleanup);
 
@@ -653,6 +661,148 @@ describe("UploadForm", () => {
       expect(
         (uploadIntyg.mock.calls[0][0] as FormData).has("transcription"),
       ).toBe(false);
+    });
+  });
+
+  describe("the parents looked up (#786)", () => {
+    const open = (herds = ["G9001"]) => {
+      render(<UploadForm herds={herds} />);
+      pick();
+      fireEvent.click(screen.getByRole("button", { name: "Skriv av intyget" }));
+    };
+    const box = (name: string) =>
+      document.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+    const write = (name: string, value: string) =>
+      fireEvent.change(box(name), { target: { value } });
+    const leave = async (name: string) => {
+      await act(async () => {
+        fireEvent.blur(box(name));
+      });
+    };
+    const HELP = /Stämmer det inte: läs intyget en gång till/;
+
+    it("says nothing while a number is typed, and answers each box when it is left", async () => {
+      checkCertificate.mockResolvedValue({
+        far: "stammer",
+        farfar: "annan_foralder",
+      });
+      open();
+      write("far-genbanksnr", "g1274-2411");
+      write("farfar-genbanksnr", "G1274-2001");
+      expect(checkCertificate).not.toHaveBeenCalled();
+      await leave("farfar-genbanksnr");
+      expect(checkCertificate).toHaveBeenCalledWith(
+        "G9001",
+        { far: "g1274-2411", farfar: "G1274-2001" },
+        "prod",
+      );
+      expect(screen.getByText("Stämmer med Stamboken.")).toBeVisible();
+      expect(
+        screen.getByText("Stamboken har en annan far till G1274-2411."),
+      ).toBeVisible();
+      expect(screen.getByText(HELP)).toBeVisible();
+      // nothing is filled in for the member
+      expect(box("far-namn")).toHaveValue("");
+      // left again unchanged: not asked again
+      await leave("far-genbanksnr");
+      expect(checkCertificate).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops an answer when what it was about is changed", async () => {
+      checkCertificate.mockResolvedValue({ far: "finns", farfar: "annan" });
+      open();
+      write("far-genbanksnr", "G1274-2411");
+      write("farfar-genbanksnr", "G1274-2001");
+      await leave("farfar-genbanksnr");
+      write("far-genbanksnr", "G1274-241");
+      expect(screen.queryByText("Finns i Stamboken.")).toBeNull();
+      expect(screen.queryByText(/en annan farfar/)).toBeNull();
+      expect(screen.queryByText(HELP)).toBeNull();
+    });
+
+    it("names the rabbit itself for its own grandparent, and drops it with the rabbit's number", async () => {
+      checkCertificate.mockResolvedValue({ mormor: "annan" });
+      open();
+      write("genbanksnr", "G1274-2601");
+      write("mormor-genbanksnr", "G1274-2001");
+      await leave("mormor-genbanksnr");
+      expect(
+        screen.getByText("Stamboken har en annan mormor till G1274-2601."),
+      ).toBeVisible();
+      write("genbanksnr", "G1274-2602");
+      expect(screen.queryByText(/en annan mormor/)).toBeNull();
+    });
+
+    it("says a number was not found, and the photo is sent all the same", async () => {
+      checkCertificate.mockResolvedValue({ mor: "saknas" });
+      uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+      open();
+      write("mor-genbanksnr", "G1274-9999");
+      await leave("mor-genbanksnr");
+      expect(
+        screen.getByText("Hittades inte. Kontrollera numret."),
+      ).toBeVisible();
+      // the answer belongs to the number's box, not to the name after it
+      expect(
+        document.querySelector('[name="mor-genbanksnr"]'),
+      ).toHaveAccessibleDescription("Hittades inte. Kontrollera numret.");
+      fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
+    });
+
+    it("says nothing when Stamboken cannot be asked, and asks again at the next field left", async () => {
+      checkCertificate.mockResolvedValueOnce(null);
+      checkCertificate.mockResolvedValueOnce({ mor: "hane" });
+      open();
+      write("mor-genbanksnr", "G1274-2001");
+      await leave("mor-genbanksnr");
+      expect(screen.queryByText(HELP)).toBeNull();
+      await leave("mor-namn");
+      expect(
+        screen.getByText("G1274-2001 är en hane i Stamboken."),
+      ).toBeVisible();
+    });
+
+    it("asks when the herd is chosen after the parents were written", async () => {
+      checkCertificate.mockResolvedValue({ mor: "saknas" });
+      open(["G9001", "M9001"]);
+      write("mor-genbanksnr", "G1274-9999");
+      await leave("mor-genbanksnr");
+      expect(checkCertificate).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText("Besättning"), {
+          target: { value: "G9001" },
+        });
+      });
+      expect(
+        screen.getByText("Hittades inte. Kontrollera numret."),
+      ).toBeVisible();
+    });
+
+    it("says another genebank's number is not checked, and asks for no action", async () => {
+      checkCertificate.mockResolvedValue({ mor: "annan_genbank" });
+      open();
+      write("mor-genbanksnr", "M9001-2001");
+      await leave("mor-genbanksnr");
+      expect(
+        screen.getByText(
+          "M9001-2001 hör till en annan genbank och kontrolleras inte här.",
+        ),
+      ).toBeVisible();
+      expect(screen.queryByText(HELP)).toBeNull();
+    });
+
+    it("asks nothing before a parent is written, or before a herd is chosen", async () => {
+      open(["G9001", "M9001"]);
+      write("far-genbanksnr", "G1274-2411");
+      await leave("far-genbanksnr");
+      write("far-genbanksnr", "");
+      fireEvent.change(screen.getByLabelText("Besättning"), {
+        target: { value: "G9001" },
+      });
+      write("genbanksnr", "G1274-2601");
+      await leave("genbanksnr");
+      expect(checkCertificate).not.toHaveBeenCalled();
     });
   });
 });

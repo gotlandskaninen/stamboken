@@ -26,6 +26,7 @@ import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
 import utils.settings as settings
 from utils.buyer_mail import sv_date
+from utils.certificate_check import SAID
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -2495,6 +2496,14 @@ def turned_since_reading(documents):
     return turned
 
 
+def _transcription_shown(document, user):
+    """What the sender wrote; Stamboken's answers to it (#786) only for those who work the genebank."""
+    written = document.transcription
+    if not written or user is None or can_handle(user, document.item.genebank_id):
+        return written
+    return {key: value for key, value in written.items() if key != SAID}
+
+
 def _transcription_now(document):
     """
     The sender's transcription against the register as it is now (#790): its reasons are shown as facts, and a parent
@@ -2565,8 +2574,8 @@ def documents_json(documents, report=False, user=None):
             "interpretation_status": d.interpretation_status,
             "turned_since_reading": d.id in turned,
             "proposal": _proposal_shown(d, user, d.proposal),
-            "transcription": d.transcription,
-            # the register's part of it only for those who work the genebank: it says which rabbits exist
+            # the register's part of these only for those who work the genebank: it says which rabbits exist
+            "transcription": _transcription_shown(d, user),
             "transcription_proposal": (
                 _transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
             ),
@@ -3790,6 +3799,10 @@ def _move(item, genebank_id, user, **detail):
         **({"herd_id": herd_before} if herd_before else {}),
     }
     log_event(item, user, "flyttad", **moved, **detail)
+    # #786: Stamboken's answers to the sender were worked out in the genebank it left, and say what is there
+    for document in item.documents.where(InboxDocument.transcription.is_null(False)):
+        if document.transcription.pop(SAID, None) is not None:
+            document.save(only=[InboxDocument.transcription])
     rebuild_proposals(item)
     workers = {w.id: w for w in queue_workers(genebank_id)}
     unread = Notice.item == item.id, Notice.read_at.is_null()

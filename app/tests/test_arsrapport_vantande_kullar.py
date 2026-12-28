@@ -16,7 +16,7 @@ from herdbook import APP
 from peewee import IntegrityError
 from utils.individual_commands import record_sale
 
-from tests.arsrapport_fixtures import TRANSCRIPTIONS
+from tests.arsrapport_fixtures import TRANSCRIPTIONS, as_stored
 from tests.concurrency import in_thread, lock_waiter, until
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import _void, ht_row
@@ -915,7 +915,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
                 extra = {} if sent is None else {"transcription": sent}
                 item = self.send_kit(pending, f"{self.h.herd}-25{index + 1:02}", **extra)
                 stored = item.documents.get()
-                self.assertEqual(stored.transcription, kept)
+                self.assertEqual(stored.transcription, as_stored(kept))
                 fields = (stored.transcription_proposal or {}).get("fields", {})
                 self.assertEqual(fields.get("eye_color", {}).get("value"), (kept or {}).get("ogonfarg"))
 

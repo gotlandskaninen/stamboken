@@ -375,6 +375,14 @@ test("9. A kit and its mother from their certificates, then the report", async (
     "M9201-2599",
   );
   await bought.getByLabel("Ögonfärg").fill("Röd");
+  // #786: the parents are looked up through the link when a number is left
+  await bought.locator('input[name="far-genbanksnr"]').fill("M9202-2412");
+  await bought.locator('input[name="mor-genbanksnr"]').fill("M9202-9999");
+  await bought.locator('input[name="mor-genbanksnr"]').blur();
+  await expect(bought.getByText("Finns i Stamboken.")).toBeVisible();
+  await expect(
+    bought.getByText("Hittades inte. Kontrollera numret."),
+  ).toBeVisible();
   // #786: the link has its genebank's list too, without the atlas, which needs a login
   await bought.getByLabel("Kön", { exact: true }).selectOption("Okänt");
   await expect(

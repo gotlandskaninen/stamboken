@@ -1318,6 +1318,27 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
   });
 });
 
+describe("CertificateForm, what the sender was told (#786)", () => {
+  it("lists what did not match beside her transcription", () => {
+    show(
+      doc({
+        transcription_proposal: { fields: {}, checks: [] },
+        transcription: {
+          mor: { genbanksnr: "G9001-2001" },
+          svar: { mor: "hane" },
+        },
+      }),
+    );
+    expect(
+      within(
+        screen.getByRole("list", { name: "Stambokens svar vid inskicket" }),
+      ).getByRole("listitem"),
+    ).toHaveTextContent(
+      "Mor, Stambokens svar vid inskicket: G9001-2001 är en hane i Stamboken.",
+    );
+  });
+});
+
 describe("CertificateForm saves a paper certificate as before the table", () => {
   it("leaves the rows only compared out of the form, so they never stop Spara", () => {
     show(doc({ proposal: FOUND }));
@@ -1810,6 +1831,41 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
     expect(input("Namn")).toHaveValue("Lotta");
     expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+  });
+
+  it("shows what the sender wrote and was answered in Köpt kanin too, without filling", () => {
+    show(
+      doc({
+        held_elsewhere: {
+          id: 1,
+          number: "G9002-2511",
+          name: "Ett",
+          herd: "G9002",
+          waiting: null,
+        },
+        transcription: { ...RAW, svar: { far: "saknas" } },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Köpt kanin" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText(/har skrivit av det/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Stambokens svar vid inskicket" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Fyll i avskriften" }),
+    ).not.toBeInTheDocument();
+    // everything she wrote, to read
+    const written = screen.getByLabelText("Avskriften");
+    for (const [key, value] of Object.entries(RAW))
+      if (typeof value === "string") expect(written).toHaveTextContent(value);
+      else
+        expect(written).toHaveTextContent(
+          (value as { genbanksnr?: string }).genbanksnr ?? "",
+        );
   });
 
   it("says the two are the same, and never that they are confirmed", () => {

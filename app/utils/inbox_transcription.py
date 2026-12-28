@@ -90,6 +90,13 @@ def _labels(picked, genebank_id):
     return (picked.casefold(), *([f"{colour.id} {picked}".casefold()] if colour else []))
 
 
+def _listed(text, genebank_id):
+    """The colour's name for the list's own label "11 Svart", typed before the list was there; else as written."""
+    words = " ".join(text.split()).casefold()
+    colours = Color.select().where(Color.genebank == genebank_id)
+    return next((c.name for c in colours if words == f"{c.id} {c.name}".casefold()), text)
+
+
 def propose(reading, item):
     """
     The proposal from the sender's reading, built as the interpreter's is, for the item's genebank and herd; None
@@ -98,7 +105,9 @@ def propose(reading, item):
     fields = {key: text for key, text in reading.items() if key != NOTE}
     if not fields:
         return None
-    proposal = build_proposal(fields, item.genebank_id, item.herd_id)
+    if picked := fields.get("farg"):
+        fields["farg"] = _listed(picked, item.genebank_id)
+    proposal = build_proposal(fields, item.genebank_id, item.herd_id, typed=True)
     for key, field in COLOURS.items():
         if text := fields.get(key):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}

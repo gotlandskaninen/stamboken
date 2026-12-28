@@ -20,6 +20,7 @@ import {
   TranscriptionFields,
   withoutNumber,
   writtenReading,
+  type CertificateCheck,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
 import type { ColorOption } from "../min-besattning/actions";
@@ -32,6 +33,7 @@ export function KitDialog({
   year,
   litter,
   colors,
+  check,
   upload,
   send,
   onSent,
@@ -40,6 +42,7 @@ export function KitDialog({
   herd: string;
   year: number;
   colors?: ColorOption[];
+  check?: CertificateCheck;
   litter?: PendingLitter; // #756: what the transcription starts with
   upload: Upload;
   send: (
@@ -57,10 +60,7 @@ export function KitDialog({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<React.ReactNode>(null);
   const [reading, setReading] = useState<Reading>();
-  const parent = (p?: { number?: string | null; name?: string | null }) => ({
-    genbanksnr: p?.number ?? "",
-    namn: p?.name ?? "",
-  });
+  // Never the parents: the member copies them off the paper, or a wrong one there is not seen (#786).
   const prefill: Reading = {
     genbanksnr: INDIVIDUAL_NUMBER_PATTERN.test(number.trim())
       ? number.trim().toUpperCase()
@@ -69,8 +69,6 @@ export function KitDialog({
       fodelsedatum: litter.birth_date,
       fodda_i_kullen: String(litter.litter_size),
       levande_efter_6_veckor: String(litter.litter_size6w ?? ""),
-      far: parent(litter.father),
-      mor: parent(litter.mother),
     }),
   };
   const valid =
@@ -140,6 +138,7 @@ export function KitDialog({
             value={reading}
             prefill={prefill}
             colors={colors}
+            check={check}
             disabled={sending}
             onChange={setReading}
           />

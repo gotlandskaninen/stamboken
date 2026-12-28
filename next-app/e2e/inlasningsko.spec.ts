@@ -132,6 +132,15 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       .first()
       .click();
     await page.getByLabel("Så står det på intyget").fill("Kolsvart");
+    // #786: a parent's number is looked up when its box is left
+    const far = page.locator('input[name="far-genbanksnr"]');
+    await far.fill("G1274-99999");
+    await far.blur();
+    await expect(
+      page.getByText("Hittades inte. Kontrollera numret."),
+    ).toBeVisible();
+    await expect(page.getByText(/Stämmer det inte: läs intyget/)).toBeVisible();
+    await far.fill(""); // made up: the handler's part below fills in the form from what was written
     // on a desk the sex, date and colour stand in one row, whatever text a field has under it
     const phone = page.viewportSize()!;
     await page.setViewportSize({ width: 1280, height: 900 });

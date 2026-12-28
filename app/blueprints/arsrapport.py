@@ -17,6 +17,7 @@ import utils.arsrapport as arsrapport
 import utils.arsrapport_invite as invite
 import utils.arsrapport_pdf as arsrapport_pdf
 import utils.arsrapport_remind as remind
+import utils.certificate_check as certificate_check
 import utils.inbox as inbox
 import utils.member_changes as member_changes
 import utils.purchase_notice as purchase_notice
@@ -39,6 +40,7 @@ from utils.database import (
     YearlyReportRound,
 )
 from utils.herd_tracking import HerdTrackingError
+from utils.inbox_reconcile import View
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
 from utils.matrikel import LinkError, resolve_own_membership
@@ -994,6 +996,16 @@ def find_rabbit(herd, year):
     if found is None:
         raise ArsrapportError(404, "Kaninen finns inte i Stamboken.", code="saknas")  # not a 404 for the herd
     return jsonify(found)
+
+
+# [Next.js] The parents written off a certificate, looked up before it is sent in (#786), for a code session too.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/intygskontroll", methods=["GET"])
+@report_actor_required
+def certificate_lookup(herd, year):
+    herd, _, access = _report_target(herd, year)
+    # A link reads the herd's genebank, as kanin-sok does; an account no more than the rabbit pages show it.
+    sees = (lambda _rabbit: True) if access.code else View(current_user).sees
+    return jsonify({"rows": certificate_check.check(request.args, herd.genebank_id, sees)})
 
 
 # [Next.js] The number a certificate of a litter would get (suggest-number), for a code session too (FC1).

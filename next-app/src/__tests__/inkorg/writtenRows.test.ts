@@ -37,6 +37,19 @@ it("compares the paper's own words for a colour, not the sentence about them (#7
   ).toBe(true);
 });
 
+it("lists what the sender was told that did not match (#786)", () => {
+  expect(
+    writtenRows({
+      far: { genbanksnr: "g9001-2411" },
+      farfar: { genbanksnr: "G9001-2001" },
+      svar: { farfar: "annan_foralder" },
+    }).at(-1),
+  ).toEqual([
+    "Farfar, Stambokens svar vid inskicket",
+    "Stamboken har en annan far till G9001-2411.",
+  ]);
+});
+
 it("compares a chosen date as understood, not as typed (#786)", () => {
   const born = (read: string) => ({
     fields: {
