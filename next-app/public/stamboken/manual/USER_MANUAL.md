@@ -2042,8 +2042,8 @@ Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin
 **Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du
 vill hull: mager, normal eller fet), **Död**
 (med år och om kaninen slaktades; månad och dag är frivilliga) eller **Såld** (till en
-besättning i genbanken, eller köparen utanför genbanken). Utanför genbanken frågar
-dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
+besättning i genbanken, eller köparen utanför genbanken). Är du inloggad väljer du först om köparen är **Utanför föreningen** eller **Medlem utan
+besättning**. Utanför genbanken frågar dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
 **Ja**, **Nej, men köparen har e-post** och **Nej, och köparen har ingen e-post: såld
 utanför genbanken**; före 2027 frågar den **Har köparen e-post?**. Med e-post skriver du
 köparens namn, ort, postadress och e-post, och föreningen mejlar köparen. Utan bevis väljer
@@ -2116,7 +2116,7 @@ Under listan:
   Finns honan inte i Stamboken alls skickar du först in hennes intyg med **Lägg till en
   kanin som saknas**. Sedan står hon i listan över mödrar som "intyg inskickat, väntar på
   genbanksansvarig".
-  Har du skrivit intyg på ungar i kullen klickar du på **Lämna en unges intyg** på kullens
+  Har du skrivit intyg på ungar i en kull som väntar på köpet klickar du på **Lämna en unges intyg** på kullens
   rad. Skriv ungens nummer och lägg till ett foto av intyget. Under fotot kan du klicka
   **Skriv av intyget**: nummer, mor, far, födelsedatum och antal är redan ifyllda. Välj sedan om ungen fanns kvar eller
   var såld den 31 december. Är den såld kan du också skriva köparens besättning och
@@ -2152,8 +2152,7 @@ Under listan:
 försäljningen direkt. I dialogen fyller du i köparen, kryssar i rutan för att ta bort
 kaninen från din besättning och klickar **Spara försäljningen**. Det gäller huvudmedlem,
 familjemedlem och skötare. Inom 7 dagar kan du klicka **Ångra** vid försäljningen, om inget
-annat har registrerats på kaninen efteråt. Efter sista dagen, när du ändrar en skickad rapport,
-och för en kanin under **Äldre kaniner** eller en försäljning före rapportåret registreras
+annat har registrerats på kaninen efteråt. När du ändrar en skickad rapport, och för en kanin under **Äldre kaniner** eller en försäljning före rapportåret registreras
 försäljningen först när du skickar. Rapporterar du via länken i inbjudan och säljer en kanin, väntar
 försäljningen på genbanksansvarig.
 Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills
@@ -2197,13 +2196,14 @@ adressen får ett meddelande. En ändring som inte bekräftats i tid står på k
 på, står **Skapa konto**: du loggar in med en kod som mejlas till din adress, och ett konto
 skapas som är kopplat till ditt medlemskap.
 
-Skicka in i tid även om något saknas – första inskicket räknas och du kan rätta
+Skicka in i tid även om en kanin eller kull saknas i listan – första inskicket räknas och du kan rätta
 rapporten till och med rundans slutdatum.
 Det du fyller i sparas medan du skriver. Är någon kanin inte klar när du klickar **Skicka
 årsrapporten**, visar en röd ruta överst varje sådan kanin och vad som saknas, och raderna
 blir röda i listan. Räknaren (till exempel "12 av 13 klara") tar inte med **Äldre kaniner**
 och **Väntande kaniner**, så rutan säger hur många av kaninerna som står där. **Visa bara dem
 som inte är klara** visar bara de raderna. Annars visar **Skicka årsrapporten** ett kvitto.
+Huvudmedlemmen får också kvittot i ett mejl.
 Flyttas en kanin medan du fyller i rapporten och du redan har svarat för den, står flytten på
 raden. Klicka **Ta bort svaret**, så räknas kaninen via flytten. Är svaret redan inskickat
 gäller det, och då går det inte att ändra. Står det **Ladda om sidan** vid en kanin har
@@ -2221,12 +2221,12 @@ Under **Villkor för stödet** förklaras varje ✗, med råd om hur du lägger 
 eller kull när knappen **Ändra** finns.
 Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 december**,
 **Döda**, **Sålda** (med läge), **Ej angivna på blanketten**, **Hälsa** och om besättningen
-avslutas. Under **I Stamboken för** året står kullar och köp som de är i Stamboken nu. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det
-går till och med det datum som står bredvid knappen). Rutan **Dra tillbaka rapporten**
+avslutas. Under **I Stamboken för** året står kullar och köp som de är i Stamboken nu. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det går i 7
+dagar efter att du skickade första gången, medan rundan är öppen; datumet står bredvid knappen). Rutan **Dra tillbaka rapporten**
 säger vad som händer: kaninerna räknas inte som levande 31 december förrän du skickar
 igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Är du inloggad ångras
-också försäljningar som registrerades när rapporten skickades; en försäljning som
-genbanksansvarig har godkänt står kvar. Säger rutan
+också försäljningar som registrerades när rapporten skickades; en försäljning som genbanksansvarig har godkänt står kvar. Kullar du har lagt till och
+försäljningar som registrerades innan du skickade står också kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas.
 
 **Från blankett.** Genbanksansvarig och genbankshjälpare matar in en pappersblankett
@@ -2249,7 +2249,7 @@ frågar sidan om du vill fortsätta på utkastet eller börja från blanketten. 
 redan rapporterad kan du **Arkivera blanketten** eller **Ändra rapporten** med en orsak.
 Skickar någon annan rapporten medan du matar in blanketten kommer du till samma val. Klicka
 **Ändra rapporten**, och välj sedan **Använd den lokala kopian** om det du fyllde i ska gälla.
-Orsak krävs också när blanketten kommer efter sista dagen. **Skicka och nästa blankett**
+Orsak krävs också när du matar in blanketten efter rundans slutdatum. **Skicka och nästa blankett**
 öppnar nästa tillgängliga pappersblankett, eller inkorgen om det inte finns någon; kvittot stannar kvar när matrikeln ändrades eller när en
 ändring hoppades över för att matrikeln ändrats efter blankettens datum.
 
@@ -2364,7 +2364,8 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Stamboken vet inte var modern stod på födelsedagen … | Ny kull, Registrera födsel, ny kanin | En gammal flytt saknar besättning. Kontakta genbanksansvarig. |
 | Datumet får inte vara tidigare än … | Sälj eller flytta | Kaninen är yngre än 43 dagar eller såldes nyligen. |
 | Kaninen är registrerad som död … Säljdatumet kan inte vara senare. | Årsrapport | Kaninen dog enligt Stamboken före säljdagen. Välj ett tidigare säljdatum. Är dödsdatumet fel rättas det först: **Ångra dödsrapportering** på kaninens sida, eller be genbanksansvarig. |
-| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes, fick en kull eller årsrapporterades efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
+| Stamboken visar att kaninen levde … Dödsdatumet kan inte vara tidigare. | Rapportera död, Årsrapport | Kaninen köptes eller fick en kull efter dagen du skrev. Kontrollera datumet, eller kontakta genbanksansvarig om uppgiften i Stamboken är fel. |
+| Kaninen levde … enligt en årsrapport. Välj ett senare datum. | Rapportera död, Årsrapport | En tidigare årsrapport säger att kaninen fanns kvar den dagen. Kontrollera datumet, eller kontakta genbanksansvarig om rapporten är fel. |
 | Årsrapporten säger att kaninen finns kvar 31 december … Har den dött, ändra det i årsrapporten. | Rapportera död | Årsrapporten är skickad med svaret att kaninen finns kvar. Öppna den, välj **Ändra** och svara **Död** för kaninen. |
 | Försäljningen registrerades för mer än 7 dagar sedan | Ångra försäljning | Kontakta genbanksansvarig. |
 | Texten innehåller en e-postadress eller ett telefonnummer | Ångra, korrigera | Ta bort personuppgiften ur anledningen. |

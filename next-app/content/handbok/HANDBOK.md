@@ -1162,7 +1162,8 @@ adminpanelen.
 <!-- route: /stamboken/arsrapport/status/[year] -->
 
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
-**Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
+**Status för genbanken** finns på **Årsrapport** för genbanksansvariga
+och administratörer. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
 blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
