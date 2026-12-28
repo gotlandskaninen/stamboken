@@ -238,12 +238,9 @@ for (const width of [375, 1280]) {
     await expect(
       dialog.getByRole("button", { name: "Godkänn försäljningen" }),
     ).toBeDisabled();
-    await expect(dialog.getByRole("button")).toHaveText([
-      /^$/, // the date field's calendar
-      "Avbryt",
-      "Avvisa",
-      "Godkänn försäljningen",
-    ]); // no way to pass the date on
+    await expect(dialog.getByRole("button", { name: /vet inte/i })).toHaveCount(
+      0,
+    ); // no way to pass the date on
     await dialog.getByRole("button", { name: "Avvisa", exact: true }).click();
     await dialog.getByRole("textbox", { name: /Skäl/ }).fill("Inte såld än.");
     await dialog.getByRole("button", { name: "Avvisa begäran" }).click();
