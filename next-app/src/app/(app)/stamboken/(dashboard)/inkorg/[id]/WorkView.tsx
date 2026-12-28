@@ -942,6 +942,7 @@ export function WorkView({
           {notice} <Link href="/stamboken/inkorg">Till kön</Link>
         </p>
       )}
+      <AskedToLook item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div className={styles.work} data-documents={!!doc && !purchase}>
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
@@ -950,7 +951,6 @@ export function WorkView({
             <SexCase key={item.id} item={item} />
           </div>
         )}
-        <AskedToLook item={item} userId={user.id} />
         <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
           {(asks || item.note_choices || item.answer_to) && (
             <>

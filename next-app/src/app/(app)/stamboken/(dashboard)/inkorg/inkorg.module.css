@@ -1679,6 +1679,7 @@
 .caseSkipped form {
   margin-top: var(--sb-s-2);
 }
+.caseTask .ask,
 .caseSkipped .ask {
   border: 0;
   padding: 0;
