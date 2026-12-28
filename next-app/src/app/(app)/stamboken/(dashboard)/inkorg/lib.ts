@@ -218,6 +218,8 @@ export type ProposedField = {
   source: Source;
   /** What the reading saw on the certificate. */
   read?: string;
+  /** The sender's own words for a colour the list does not say (#786) */
+  paper?: string;
   /** The registry's value, where it differs. */
   registry?: string | number;
 };
@@ -288,6 +290,7 @@ const RAW_KEYS: Record<string, keyof CertForm> = {
   kon: "sex",
   namn: "name",
   farg: "color",
+  farg_pa_intyget: "color",
   ogonfarg: "eye_color",
   klofarg: "claw_color",
   bukfarg: "belly_color",
@@ -318,10 +321,17 @@ export function compareTranscription(
 } | null {
   if (!reading) return null;
   // The value, else what was read when the register could not confirm it: a field the sender wrote is never skipped.
+  // A date or a colour both sides understood is compared as understood: the form sends 2025-05-10 for "10/5-25".
+  const meant = (key: string) =>
+    (key === "birth_date" || key === "color") &&
+    transcription.fields[key]?.value != null &&
+    reading.fields[key]?.value != null;
   const text = (p: Proposal, key: string) => {
     const f = p.fields[key];
+    if (meant(key)) return String(f?.value);
     // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
-    return String(f?.read ?? f?.value ?? "").trim();
+    // `paper`: her own words, where `read` is a sentence about them (#786)
+    return String(f?.paper ?? f?.read ?? f?.value ?? "").trim();
   };
   // Only what she wrote: the register adds parents and counts of its own to the proposal (#790).
   const entered = enteredKeys(raw);
@@ -441,12 +451,23 @@ export function transcriptionGaps(
       });
   }
   for (const { key, field } of empty) {
-    const text = fields[key] && NO_CHECK[key];
+    // `paper`: her own words for the colour stand against the list, whatever she chose there (#786)
+    const text =
+      fields[key] &&
+      (fields[key].paper
+        ? "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald."
+        : key === "sex" && /^okänt$/i.test(field.read ?? "")
+          ? "Avsändaren har valt Okänt som kön."
+          : NO_CHECK[key]);
     if (field.source !== "osäker" || !text) continue;
     // the server has already said what is wrong with the date or the counts
     if (
       key === "birth_date" &&
-      reasons.some((c) => c.ok === false && /ödelsedat|född/.test(c.text))
+      reasons.some(
+        (c) =>
+          (c.ok === false && /ödelsedat|född/.test(c.text)) ||
+          c.text.includes("födelsedatumet"),
+      )
     )
       continue;
     if (
@@ -467,10 +488,12 @@ export function transcriptionGaps(
     reasons,
     unfilled: empty.map(({ label, field, read }) => {
       const theirs =
-        field.registry === undefined
-          ? ""
+        field.registry === undefined || sameNumber(read, field.registry)
+          ? "" // the number is hers: saying Stamboken has it too reads as nonsense
           : ` (Stamboken har ${registryText(field.registry)})`;
-      return `${label} ${read}${theirs}`;
+      // the paper's words alone are a phrase of their own, not a colour's name
+      const written = read.startsWith("på intyget") ? `(${read})` : read;
+      return `${label} ${written}${theirs}`;
     }),
   };
 }

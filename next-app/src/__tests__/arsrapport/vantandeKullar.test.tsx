@@ -4,11 +4,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
   waitFor,
 } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 import {
   ReportForm,
   forgetTabWrites,

@@ -254,6 +254,29 @@ class _Registry:
         return None if how == _SEVERAL else "differs"
 
 
+def _untried(raw, struck, parents, birth):
+    """Why a new rabbit's number is not tried against its litter: written and not confirmed is not missing."""
+    missing = {True: [], False: []}  # keyed by whether the sender wrote the parent's number
+    for role, (key, *_, label) in _PARENTS.items():
+        if not parents[role]:
+            missing[bool(_number_text(_entry(raw, key)))].append(label.lower())
+    why = []
+    if roles := missing[True]:
+        state = "bekräftade" if len(roles) > 1 else "bekräftad"
+        why.append(f"{' och '.join(roles)} är inte {state} i Stamboken")
+    if roles := missing[False]:  # a name may well be written: only the number is what is looked up
+        state = "skrivna" if len(roles) > 1 else "skrivet"
+        why.append(f"{' och '.join(f'{role}s' for role in roles)} individnummer är inte {state}")
+    if not birth:
+        if "fodelsedatum" in struck:
+            why.append("födelsedatumet är överstruket eller rättat på intyget")
+        elif _text(raw.get("fodelsedatum")):
+            why.append("födelsedatumet går inte att läsa")
+        else:
+            why.append("födelsedatumet är inte skrivet")
+    return f"Individnumret går inte att pröva mot kullen: {', och '.join(why)}."
+
+
 def _branch(registry, raw, struck, role, fields, checks):
     """
     A parent and its parents (rule 3). The parent is confirmed when its number is in the registry and the
@@ -834,7 +857,7 @@ def _proposal(registry, raw, struck, herd_id, registered):
             _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks)
     if paper and "paper_number" not in fields:
         fields["paper_number"] = _field(UNSURE, read=own_text)
-        checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
+        checks.append(_check(None, _untried(raw, struck, parents, birth)))
 
     _litter_counts(raw, struck, litter, fields, checks)
     _certificate(registry, raw, struck, None, fields, checks)

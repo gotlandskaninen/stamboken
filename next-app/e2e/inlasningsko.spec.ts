@@ -114,6 +114,43 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
     await page.getByLabel("Ögonfärg").fill("Brun");
     await page.getByLabel("Klofärg").fill("Mörk");
     await page.getByLabel("Färg på buken").fill("Vit");
+    // #786: sex, date and colour are chosen; a date ahead is refused at its field
+    await page.getByLabel("Kön", { exact: true }).selectOption("Hona");
+    const born = page.getByRole("group", { name: "Födelsedatum" });
+    await born.getByRole("spinbutton").first().click();
+    await page.keyboard.type("20991231");
+    await expect(
+      page.getByText("Datumet kan inte vara senare än i dag."),
+    ).toBeVisible();
+    await born.getByRole("spinbutton").first().click();
+    await page.keyboard.type(BIRTH_DATE.replaceAll("-", ""));
+    await page
+      .getByRole("combobox", { name: "Färg", exact: true })
+      .fill("svart");
+    await page
+      .getByRole("option", { name: /^11 Svart/ })
+      .first()
+      .click();
+    await page.getByLabel("Så står det på intyget").fill("Kolsvart");
+    // on a desk the sex, date and colour stand in one row, whatever text a field has under it
+    const phone = page.viewportSize()!;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const tops = await Promise.all(
+      [
+        page.getByLabel("Kön", { exact: true }),
+        born.locator(
+          "xpath=ancestor-or-self::*[contains(@class,'InputBase-root')]",
+        ),
+        page
+          .getByRole("combobox", { name: "Färg", exact: true })
+          .locator("xpath=ancestor::*[contains(@class,'InputBase-root')]"),
+      ].map(async (field) => Math.round((await field.boundingBox())!.y)),
+    );
+    expect(Math.max(...tops) - Math.min(...tops), `${tops}`).toBeLessThan(2);
+    await page.setViewportSize(phone);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
     await page.getByRole("button", { name: "Skicka", exact: true }).click();
     // One upload: the API either stores the photo or answers 409 with warnings
     // and stores nothing, and then "Skicka ändå" sends the same photo again.
@@ -297,6 +334,15 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       await expect(desk.getByLabel("Ögonfärg")).toHaveValue("Brun");
       await expect(desk.getByLabel("Klofärg")).toHaveValue("Mörk");
       await expect(desk.getByLabel("Färg på buken")).toHaveValue("Vit");
+      await expect(desk.getByLabel("Kön", { exact: true })).toHaveValue(
+        "female",
+      );
+      await expect(desk.getByLabel("Födelsedatum")).toHaveValue(BIRTH_DATE);
+      // the paper says another colour than the list's: none is chosen, both are shown
+      await expect(desk.getByLabel("Färg", { exact: true })).toHaveValue("");
+      await expect(
+        desk.getByText("Svart (på intyget står: Kolsvart)"),
+      ).toBeVisible();
     });
 
     await test.step("4. Hjälparen lägger in en ny kanin från intyget", async () => {
