@@ -1,6 +1,7 @@
 // Shapes of /api/v2/arsrapport/* and the form's own logic. Kept free of React
 // and of server actions so the paper page (Task 14) and the status view
 // (Task 15) can reuse it.
+import type { Reading } from "../inskick/ny/TranscriptionFields";
 import type { SaleBuyer } from "@/components/individual/BuyerFields";
 import { newOperationId } from "@/lib/herdTracking";
 import { NO_PROOF_REASONS, type NoProofReason } from "@/lib/noProofReason";
@@ -75,6 +76,7 @@ export interface PurchaseBody {
   date: string;
   document_id?: number; // a photo this session uploaded through …/foto, and what it shows
   doc_type?: "bevis" | "intyg";
+  transcription?: Reading; // #756: what the sender wrote off the certificate
 }
 
 export interface PurchaseNotice {
@@ -137,7 +139,7 @@ export interface PurchaseRequest {
   number: string;
   name: string | null;
   seller: string;
-  date: string;
+  date: string | null; // null while the seller is asked for it (#761)
   state: "vantar" | "godkand" | "avvisad" | "atertagen";
   escalated: boolean;
   reason: string | null;
@@ -149,7 +151,11 @@ export interface PurchasePhotosBody {
   number: string;
   from_herd: string;
   date: string;
-  documents: { id: number; doc_type: "bevis" | "intyg" }[];
+  documents: {
+    id: number;
+    doc_type: "bevis" | "intyg";
+    transcription?: Reading; // #756: the certificate as the sender wrote it off
+  }[];
 }
 
 // "Ärenden hos genbanksansvarig" (S8): one queue item that concerns the report.
@@ -199,6 +205,7 @@ export interface KitCertificate {
   buyer_herd: string | null;
   sold_on?: string;
   document_id: number;
+  transcription?: Reading;
 }
 
 export interface PendingLitter {
@@ -665,9 +672,10 @@ export function requestStateText(r: PurchaseRequest): string {
   if (r.state === "avvisad")
     return r.reason ? `inte godkänd: ${r.reason}` : "inte godkänd";
   if (r.state === "atertagen") return "tillbakadragen";
-  return r.escalated
+  const waits = r.escalated
     ? "hos genbanksansvarig"
     : `väntar på svar från ${r.seller}`;
+  return r.date ? waits : `${waits}, säljdatum okänt`;
 }
 export const TIMEOUT_TEXT =
   "Vi vet inte om rapporten kom fram. Tryck Försök igen. Den skickas inte två gånger.";

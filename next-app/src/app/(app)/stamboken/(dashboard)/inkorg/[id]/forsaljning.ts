@@ -53,7 +53,8 @@ export async function createSaleRequest(
   rabbit: string,
   seller: string,
   buyer: string,
-  saleDate: string,
+  /** Null: nobody knows it, and the seller is asked for it (#761). */
+  saleDate: string | null,
   env: Mode,
   decide = false,
   /** #617: `compared` and `registry_kept`, the table's rows the handler let the registry stand for. */
@@ -72,6 +73,7 @@ export async function createSaleRequest(
           seller,
           buyer,
           sale_date: saleDate,
+          date_unknown: saleDate === null,
           decide,
           signed,
           ...extra,

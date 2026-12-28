@@ -627,6 +627,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
             "herd": "G2",
             "escalated": False,
             "from_item": True,
+            "undated": False,
             "request": None,
             "item": None,
         }
@@ -1650,6 +1651,212 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual((self.holder(), self.state()), ("G2", "vantar_uppfodare"))  # the first still waits
         self.assertEqual(self.answer(first.get_json()["id"], "godkann").status_code, 200)
         self.assertEqual((self.holder(), self.state()), ("G1", "tagen"))  # both copies are left to make
+
+    def undated(self, **extra):
+        """#761: the handler asks without a date; the request's id."""
+        self.take()
+        response = self.from_item(sale_date=None, date_unknown=True, **extra)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        return response.get_json()["id"]
+
+    def listed(self, side, herd, user):
+        self.as_(user)
+        [row] = self.client.get(URL, query_string={"herd": herd}).get_json()[side]
+        return row
+
+    def notice_text(self, user, kind="forsaljning_begard"):
+        self.as_(user)
+        notices = self.client.get("/api/v2/inkorg/notiser").get_json()["notices"]
+        return next(n["text"] for n in notices if n["kind"] == kind)
+
+    def test_an_undated_request_asks_the_seller_for_the_date(self):
+        request_id = self.undated()
+        self.assertIsNone(db.SaleRequest.get_by_id(request_id).sale_date)
+        [(_, _, text)] = self.mails("forsaljning.begaran")
+        self.assertIn("Säljdatumet är okänt, så du behöver skriva det när du godkänner.", text)
+        self.assertNotIn("Köparen anger", text)
+        self.assertNotIn("None", text)
+        [(_, _, text)] = self.mails("forsaljning.skickad")
+        self.assertIn("Säljdatumet är okänt.", text)
+        self.assertEqual(
+            self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet är okänt"
+        )
+        self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["waiting"]["undated"])
+        self.assertIsNone(self.listed("sent", "G1", self.owner)["sale_date"])
+        self.assertIsNone(self.listed("to_answer", "G2", self.seller)["sale_date"])
+
+        response = self.answer(request_id, "godkann")  # never without a date
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+        self.assertEqual((self.holder(), db.SaleRequest.get_by_id(request_id).state), ("G2", "vantar"))
+
+        response = self.answer(request_id, "godkann", sale_date="2026-05-20")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        request = db.SaleRequest.get_by_id(request_id)
+        self.assertEqual((self.holder(), request.state, request.sale_date), ("G1", "godkand", date(2026, 5, 20)))
+        [(_, _, text)] = self.mails("forsaljning.svar")
+        self.assertIn("står i G1 från 20 maj 2026.", text)
+        self.assertEqual(self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning")
+
+    def test_the_dates_rules_are_tried_when_the_seller_gives_it_761(self):
+        request_id = self.undated()
+        for day, text in (
+            ("2025-05-20", "tidigast 43 dagar efter födseln"),
+            ((date.today() + timedelta(days=3)).isoformat(), "framtiden"),
+            ("maj", "ÅÅÅÅ-MM-DD"),
+        ):
+            with self.subTest(day):
+                response = self.answer(request_id, "godkann", sale_date=day)
+                self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+                self.assertIn(text, response.get_json()["detail"])
+        litter = {"breeding_herd_id": self.seller_herd.id, "mother": self.rabbit.id, "birth_date": date(2026, 4, 1)}
+        db.Breeding.create(**litter)
+        response = self.answer(request_id, "godkann", sale_date="2026-03-01")
+        self.assertIn("Säljdatumet kan tidigast vara 1 april 2026.", response.get_json()["detail"])
+        self.assertEqual((self.holder(), db.SaleRequest.get_by_id(request_id).state), ("G2", "vantar"))
+
+    def test_a_date_before_the_sellers_finns_kvar_goes_to_genbanksansvarig_761(self):
+        ht_row("ATTESTATION", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 12, 31))
+        request_id = self.undated()  # the seller is asked: a later date would do
+        self.assertFalse(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
+        response = self.answer(request_id, "godkann", sale_date="2025-10-01")
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (409, sale_request.LATER_EVENT))
+        item = db.InboxItem.get(db.InboxItem.ref_id == request_id, db.InboxItem.ref_type == sale_request.KIND)
+        self.assertEqual(item.ref_data, {"why": "finns_kvar", "seller_date": "2025-10-01"})
+        inbox.take(self.reload(self.queue_item), self.manager, over=True)
+        waiting = self.detail(self.manager)["documents"][0]["held_elsewhere"]["waiting"]
+        self.assertEqual((waiting["undated"], waiting["request"]["seller_date"]), (False, "2025-10-01"))
+        self.assertEqual(waiting["request"]["why"], sale_request.WHY["finns_kvar"])
+
+    def test_the_seller_cannot_leave_the_date_to_genbanksansvarig(self):
+        request_id = self.undated()
+        self.assertIn(self.answer(request_id, "datum-okant").status_code, (404, 405))  # no such answer
+        self.assertFalse(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
+        [(_, _, text)] = self.mails("forsaljning.begaran")
+        self.assertNotIn("genbanksansvarig", text)
+
+    def test_genbanksansvarig_rejects_an_undated_request(self):
+        request_id = self.undated()
+        sale_request.run_deadlines(db.SaleRequest.get_by_id(request_id).created_at + ESCALATED)
+        response = self.answer(request_id, "avvisa", user=self.manager, reason="Ingen vet datumet.")
+        self.assertEqual((response.status_code, response.get_json()["state"]), (200, "avvisad"))
+        for kind in ("forsaljning.svar", "forsaljning.avgjord"):
+            [(_, _, text)] = self.mails(kind)
+            self.assertIn("har avvisat", text)
+            self.assertNotIn("None", text)
+        self.assertIsNone(self.listed("sent", "G1", self.owner)["sale_date"])
+
+    def test_only_an_undated_request_lacks_a_date(self):
+        self.assertEqual(self.ask(sale_date=None).status_code, 400)  # the buyer knows when the rabbit came
+        self.as_(self.owner)
+        body = {"herd": "G1", "number": self.rabbit.number, "sale_date": None, "seller": "G2", "date_unknown": True}
+        self.assertEqual(self.client.post(URL, json=body).status_code, 400)
+        self.take()
+        self.assertEqual(self.from_item(sale_date=None).status_code, 400)  # not said to be unknown
+        response = self.from_item(sale_date=None, date_unknown=True, signed=True)  # registered at once
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+        self.assertEqual((self.holder(), db.SaleRequest.select().count()), ("G2", 0))
+
+    def test_an_undated_request_to_a_seller_who_cannot_be_asked(self):
+        db.Member.update(email=None).where(db.Member.membership == self.seller_herd.membership_id).execute()
+        self.take()
+        response = self.from_item(sale_date=None, date_unknown=True)
+        self.assertEqual((response.status_code, response.get_json()["escalated"]), (201, True), response.get_json())
+        response = self.answer(response.get_json()["id"], "godkann", user=self.manager, sale_date="2026-05-20")
+        self.assertEqual((response.status_code, self.holder()), (200, "G1"), response.get_json())
+
+    def test_an_undated_registration_by_genbanksansvarig_is_refused(self):
+        self.outside()
+        inbox.take(self.reload(self.queue_item), self.manager, over=False)
+        response = self.from_item(seller="GX1", user=self.manager, sale_date=None, date_unknown=True, decide=True)
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+
+    def test_no_request_for_a_rabbit_no_date_could_sell(self):
+        (young,) = self.rabbits(self.seller_herd, 1, born=date.today() - timedelta(days=20))
+        self.take()
+        response = self.from_item(number=young.number, sale_date=None, date_unknown=True)
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertIn("43 dagar", response.get_json()["detail"])
+
+    def test_an_undated_request_for_a_sale_the_seller_has_reported(self):
+        self.round()
+        report = self.reported(self.seller_herd)
+        self.take()
+        for buyer, detail in (
+            (self.buyer_herd, sale_request.HANDLER_TEXTS[sale_request.PROPOSED]),
+            (self.herds[2], sale_request.PROPOSED_OTHER),
+        ):
+            with self.subTest(buyer.herd):
+                proposal = db.SaleProposal.create(
+                    report=report,
+                    submission=db.YearlyReportSubmission.get(db.YearlyReportSubmission.report == report),
+                    individual=self.rabbit,
+                    to_herd=buyer,
+                    sale_date=date(2025, 12, 10),
+                )
+                response = self.from_item(sale_date=None, date_unknown=True)
+                self.assertEqual((response.status_code, response.get_json()["detail"]), (409, detail))
+                proposal.delete_instance()
+
+    def test_an_ordinary_sale_settles_an_undated_request_with_its_date(self):
+        request_id = self.undated()
+        ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2025, 10, 1))
+        ht_row("ATTESTATION", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2025, 12, 31))
+        row = self.listed("sent", "G1", self.owner)
+        self.assertEqual((row["id"], row["state"], row["sale_date"]), (request_id, "godkand", "2025-10-01"))
+
+    def test_a_corrected_history_settles_an_undated_request_with_its_date(self):
+        for herd, day in ((self.buyer_herd, date(2025, 8, 1)), (self.seller_herd, date(2025, 9, 1))):
+            ht_row("TRANSFER", herd=herd, individual=self.rabbit, herd_tracking_date=day)  # an earlier purchase
+        request_id = self.undated()
+        ht_row("CORRECTION", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2025, 10, 1))
+        row = self.listed("sent", "G1", self.owner)
+        self.assertEqual((row["id"], row["state"], row["sale_date"]), (request_id, "godkand", "2025-10-01"))
+
+    def test_a_new_holders_notice_is_not_of_the_former_holders_undated_request(self):
+        self.undated()
+        third = self.herds[2]
+        ht_row("TRANSFER", herd=third, individual=self.rabbit, herd_tracking_date=date(2026, 5, 20))
+        holder = self.user("ny_innehavare", ("owner", third.id))
+        inbox.notify(holder, "forsaljning_begard", None, individual=self.rabbit)
+        self.assertEqual(self.notice_text(holder), "En köpare ber dig godkänna en försäljning")
+        self.assertEqual(
+            self.notice_text(self.seller), "En köpare ber dig godkänna en försäljning. Säljdatumet är okänt"
+        )
+        holder.add_role("owner", self.seller_herd.id)  # both herds are theirs: the notice's own request counts
+        db.SaleRequest.create(
+            individual=self.rabbit, from_herd=third, to_herd=self.buyer_herd, sale_date=date(2026, 6, 1)
+        )
+        inbox.notify(holder, "forsaljning_begard", None, individual=self.rabbit)
+        self.assertEqual(self.notice_text(holder), "En köpare ber dig godkänna en försäljning")
+
+    def test_an_undated_request_is_taken_back_and_sent_with_a_date(self):
+        request_id = self.undated()
+        db.MailMessage.update(status="sent").where(db.MailMessage.kind == "forsaljning.begaran").execute()
+        self.as_(self.helper)
+        url = f"/api/v2/inkorg/{self.queue_item.id}/forsaljningsbegaran/{request_id}/dra-tillbaka"
+        self.assertEqual(self.client.post(url).status_code, 200)
+        self.withdrawn_told()
+        response = self.from_item()
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.SaleRequest.get_by_id(response.get_json()["id"]).sale_date, date(2026, 6, 1))
+
+    def test_the_deadlines_of_an_undated_request(self):
+        request_id = self.undated()
+        created = db.SaleRequest.get_by_id(request_id).created_at
+        sale_request.run_deadlines(created + timedelta(days=sale_request.REMIND_DAYS, hours=1))
+        [(_, _, text)] = self.mails("forsaljning.paminnelse")
+        self.assertIn("Säljdatumet är okänt", text)
+        self.assertNotIn("None", text)
+        sale_request.run_deadlines(created + ESCALATED)
+        self.assertTrue(sale_request.escalated(db.SaleRequest.get_by_id(request_id)))
+        row = self.listed("to_answer", "G2", self.seller)
+        self.assertTrue(row["escalated"])
+        response = self.answer(request_id, "godkann", user=self.manager, manager=True)
+        self.assertEqual((response.status_code, response.get_json()["field"]), (400, "sale_date"))
+        response = self.answer(request_id, "godkann", user=self.manager, manager=True, sale_date="2026-05-20")
+        self.assertEqual((response.status_code, self.holder()), (200, "G1"), response.get_json())
+        [(_, _, text)] = self.mails("forsaljning.avgjord")
+        self.assertIn("Försäljningsdatum: 20 maj 2026.", text)
 
 
 class TestEscalation(SaleRequestCase):

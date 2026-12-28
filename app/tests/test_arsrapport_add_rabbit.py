@@ -105,6 +105,23 @@ class AddRabbitTest(ArsrapportTest):
         return db.InboxItem.get_by_id(item_id)
 
 
+class TestColours(AddRabbitTest):
+    COLOURS = {"eye_color": "Brun", "claw_color": "Mörk", "belly_color": "Vit"}
+
+    def test_the_members_own_colours_are_saved(self):
+        self.open_link()
+        self.assertEqual(self.kit(self.photo_item(), **self.COLOURS).status_code, 201)
+        rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
+        self.assertEqual((rabbit.eye_color, rabbit.claw_color, rabbit.belly_color), ("Brun", "Mörk", "Vit"))
+
+    def test_a_colour_too_long_or_not_text_is_refused(self):
+        self.open_link()
+        item_id = self.photo_item()
+        for value in ("x" * 61, ["Brun"]):
+            response = self.kit(item_id, eye_color=value)
+            self.assertEqual((response.status_code, response.get_json()["field"]), (400, "eye_color"))
+
+
 class TestPhoto(AddRabbitTest):
     def test_upload_creates_kontroll_item_with_intyg_document(self):
         self.open_link()

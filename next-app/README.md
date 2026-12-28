@@ -19,7 +19,8 @@ app; the Flask API (`../app`) is the data backend.
 - Payload CMS 3.x embedded as a Next.js plugin (`src/payload.config.ts`;
   admin UI at `/admin`, REST at `/cms-api`), separate `herdbook_cms`
   database
-- i18next — Swedish default, English via the topbar language toggle
+- i18next — Swedish default, English in `en.json`, with the
+  language button turned off until it is complete (#768)
 
 ## Development
 

@@ -3260,3 +3260,110 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     },
   );
 });
+
+it("fills the three colours and the grandparents from the transcription (#756)", async () => {
+  show(
+    doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription: {
+        ogonfarg: "Brun",
+        klofarg: "Mörk",
+        bukfarg: "Vit",
+        farfar: { genbanksnr: "G9001-2401" },
+      },
+      transcription_proposal: {
+        fields: {
+          eye_color: { value: "Brun", source: "läst" },
+          claw_color: { value: "Mörk", source: "läst" },
+          belly_color: { value: "Vit", source: "läst" },
+        },
+        checks: [],
+      },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  expect(input("Ögonfärg")).toHaveValue("Brun");
+  expect(input("Klofärg")).toHaveValue("Mörk");
+  expect(input("Färg på buken")).toHaveValue("Vit");
+  expect(await screen.findByText("G9001-2401")).toBeTruthy();
+});
+
+it("keeps the reading's grandparent where the sender wrote none, and names whose the other is (#756)", async () => {
+  const api = show(
+    doc({
+      individual: "G9001-2512",
+      proposal: {
+        fields: {
+          individual: { value: "G9001-2512", source: "läst" },
+          farfar: { value: "G9001-2301", source: "läst", read: "G9001-2301" },
+          mormor: { value: "G9001-2302", source: "läst", read: "G9001-2302" },
+        },
+        checks: [],
+      },
+      transcription: { farfar: { genbanksnr: "G9001-2401" } },
+      transcription_proposal: { fields: {}, checks: [] },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  expect(await screen.findByText("G9001-2401")).toBeTruthy();
+  // grandparents are not compared with the reading, so the two are not called the same
+  expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+  expect(api).toBeTruthy();
+  await waitFor(() =>
+    expect(
+      JSON.stringify(vi.mocked(reconcileDocument).mock.calls.at(-1)),
+    ).toContain("G9001-2302"),
+  );
+});
+
+it("shows a written number the register does not confirm, which the fill leaves empty (#756)", () => {
+  show(
+    doc({
+      proposal: null,
+      interpretation_status: "vantar",
+      transcription: { far: { genbanksnr: "G9001-2412" } },
+      transcription_proposal: {
+        fields: {
+          father: { value: null, source: "osäker", read: "G9001-2412" },
+        },
+        checks: [],
+      },
+    }),
+  );
+  expect(screen.getByText(/avsändaren skrev: Far G9001-2412\./)).toBeTruthy();
+});
+
+it('a grandparent from the transcription says so, and offers "Intyget är fel" (#756 with #763)', async () => {
+  vi.mocked(reconcileDocument).mockResolvedValue({
+    rows: { farfar: { registry: "G9001-2301", status: "skiljer" } },
+    checks: [],
+  });
+  show(
+    doc({
+      individual: "G9001-2512",
+      proposal: {
+        fields: { individual: { value: "G9001-2512", source: "läst" } },
+        checks: [],
+      },
+      transcription: { farfar: { genbanksnr: "G9001-2401" } },
+      transcription_proposal: { fields: {}, checks: [] },
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: "Pappersintyg på en kanin som finns",
+    }),
+  );
+  type("Individnummer i Stamboken", "G9001-2512");
+  expect(
+    await screen.findByText(/Farfar skiljer: i avskriften står G9001-2401/),
+  ).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Intyget är fel, Stamboken stämmer" }),
+  );
+  expect(
+    screen.getByText(/Farfar: intyget är fel, Stamboken gäller/),
+  ).toBeTruthy();
+});
