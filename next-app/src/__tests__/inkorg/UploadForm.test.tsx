@@ -25,8 +25,13 @@ vi.mock("@/components/SnackbarProvider", () => ({
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/actions", () => ({
   uploadIntyg: (...a: unknown[]) => uploadIntyg(...a),
-  checkCertificate: (...a: unknown[]) => checkCertificate(...a),
 }));
+vi.mock(
+  "@/app/(app)/stamboken/(dashboard)/inskick/ny/certificateCheck",
+  () => ({
+    checkCertificate: (...a: unknown[]) => checkCertificate(...a),
+  }),
+);
 
 import { UploadForm } from "@/app/(app)/stamboken/(dashboard)/inskick/ny/UploadForm";
 
@@ -677,7 +682,10 @@ describe("UploadForm", () => {
     const HELP = /Stämmer det inte: läs intyget en gång till/;
 
     it("says nothing while a number is typed, and answers each box when it is left", async () => {
-      checkCertificate.mockResolvedValue({ far: "stammer", farfar: "annan" });
+      checkCertificate.mockResolvedValue({
+        far: "stammer",
+        farfar: "annan_foralder",
+      });
       open();
       write("far-genbanksnr", "g1274-2411");
       write("farfar-genbanksnr", "G1274-2001");
@@ -690,7 +698,7 @@ describe("UploadForm", () => {
       );
       expect(screen.getByText("Stämmer med Stamboken.")).toBeVisible();
       expect(
-        screen.getByText("Stamboken har en annan farfar till G1274-2411."),
+        screen.getByText("Stamboken har en annan far till G1274-2411."),
       ).toBeVisible();
       expect(screen.getByText(HELP)).toBeVisible();
       // nothing is filled in for the member
@@ -710,6 +718,19 @@ describe("UploadForm", () => {
       expect(screen.queryByText("Finns i Stamboken.")).toBeNull();
       expect(screen.queryByText(/en annan farfar/)).toBeNull();
       expect(screen.queryByText(HELP)).toBeNull();
+    });
+
+    it("names the rabbit itself for its own grandparent, and drops it with the rabbit's number", async () => {
+      checkCertificate.mockResolvedValue({ mormor: "annan" });
+      open();
+      write("genbanksnr", "G1274-2601");
+      write("mormor-genbanksnr", "G1274-2001");
+      await leave("mormor-genbanksnr");
+      expect(
+        screen.getByText("Stamboken har en annan mormor till G1274-2601."),
+      ).toBeVisible();
+      write("genbanksnr", "G1274-2602");
+      expect(screen.queryByText(/en annan mormor/)).toBeNull();
     });
 
     it("says a number was not found, and the photo is sent all the same", async () => {

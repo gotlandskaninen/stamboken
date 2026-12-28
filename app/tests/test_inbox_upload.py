@@ -538,12 +538,53 @@ class TestCertificateLookup(InboxTest):
         self.login("owner")
         # nothing to compare with: the rabbit on the certificate is not in Stamboken
         found = self.look(far="g1 2101", mor="G1-2102", farfar="1-2001", farmor="G1-2999").get_json()
-        self.assertEqual(found, {"rows": {"far": "finns", "mor": "finns", "farfar": "stammer", "farmor": "annan"}})
+        self.assertEqual(
+            found, {"rows": {"far": "finns", "mor": "finns", "farfar": "stammer", "farmor": "annan_foralder"}}
+        )
         # the rabbit is, so its parents are compared too; no number or name of the register's in the answer
         found = self.look(individ="G1-2301", far="G1-2001", mor="G1-2102").get_data(as_text=True)
         self.assertEqual(json.loads(found), {"rows": {"far": "annan", "mor": "stammer"}})
         self.assertNotIn("Hemlig", found)
         self.assertNotIn("2101", found)
+
+    def test_grandparents_follow_the_rabbits_own_parents_not_the_ones_written(self):
+        self.login("owner")
+        other_farfar = db.Individual.create(number="G1-2003", sex="male", origin_herd=self.herds[0], is_active=True)
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0].id, father=other_farfar, birth_date="2024-06-01", litter_size=1
+        )
+        db.Individual.create(number="G1-2103", sex="male", origin_herd=self.herds[0], is_active=True, breeding=litter)
+        # the written far is another than the rabbit's: its father is not the rabbit's farfar
+        rows = self.look(individ="G1-2301", far="G1-2103", farfar="G1-2003").get_json()["rows"]
+        self.assertEqual(rows, {"far": "annan", "farfar": "annan"})
+        rows = self.look(individ="G1-2301", far="G1-2103", farfar="G1-2001").get_json()["rows"]
+        self.assertEqual(rows, {"far": "annan", "farfar": "stammer"})
+
+    def test_a_parent_of_the_other_sex_is_not_compared_through(self):
+        # a doe whose father is G1-2001, written as far: her father is not a farfar
+        litter = db.Individual.get(db.Individual.number == "G1-2101").breeding_id
+        db.Individual.create(number="G1-2104", sex="female", origin_herd=self.herds[0], is_active=True, breeding=litter)
+        self.login("owner")
+        rows = self.look(far="G1-2104", farfar="G1-2001").get_json()["rows"]
+        self.assertEqual(rows, {"far": "hona", "farfar": "finns"})
+
+    def test_the_kept_answer_is_the_one_the_account_was_given(self):
+        db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)
+        ht_row(
+            "ATTESTATION",
+            individual=db.Individual.get(db.Individual.number == "G1-2401"),
+            herd=db.Herd.get(db.Herd.herd == "M9"),
+            herd_tracking_date="2025-01-01",
+        )
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"far": {"genbanksnr": "G1-2401"}}}))
+        self.assertEqual(db.InboxDocument.get().transcription["svar"], {"far": "saknas"})
+
+    def test_a_number_in_two_parts_is_one_number(self):
+        self.login("owner")
+        reading = {"far": {"genbanksnr": "G1", "ar_kull_individ": "2101"}}
+        self.upload(transcription=json.dumps({"0": reading}))
+        self.assertNotIn("svar", db.InboxDocument.get().transcription)
 
     def test_a_number_that_is_not_there_or_is_of_the_other_sex(self):
         self.login("owner")

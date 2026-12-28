@@ -1331,10 +1331,10 @@ describe("CertificateForm, what the sender was told (#786)", () => {
     );
     expect(
       within(
-        screen.getByRole("list", { name: "Stambokens svar till avsändaren" }),
+        screen.getByRole("list", { name: "Stambokens svar vid inskicket" }),
       ).getByRole("listitem"),
     ).toHaveTextContent(
-      "Mor, Stambokens svar: G9001-2001 är en hane i Stamboken.",
+      "Mor, Stambokens svar vid inskicket: G9001-2001 är en hane i Stamboken.",
     );
   });
 });

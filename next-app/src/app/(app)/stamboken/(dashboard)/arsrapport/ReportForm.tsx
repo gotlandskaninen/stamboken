@@ -96,11 +96,8 @@ import {
   AddRabbitDialog,
   AddRabbitPrompt,
 } from "./AddRabbit";
-import {
-  checkReportCertificate,
-  getFormSetup,
-  uploadPhoto,
-} from "./rabbitActions";
+import { getFormSetup, uploadPhoto } from "./rabbitActions";
+import { checkReportCertificate } from "../inskick/ny/certificateCheck";
 import type { ColorOption } from "../min-besattning/actions";
 import type { CertificateCheck } from "../inskick/ny/TranscriptionFields";
 import { LinkApiBase } from "../../../rapport/apiBase";
@@ -485,6 +482,13 @@ function ReportFormBody({
   );
   const store = link ? "link" : env;
   const linkApi = React.useContext(LinkApiBase);
+  const checkCertificate: CertificateCheck = (numbers) =>
+    checkReportCertificate(
+      herd.herd,
+      year,
+      numbers,
+      link ? { link: linkApi } : { mode: env },
+    );
   const key = localKey(store, herd.herd, year);
   // decided once, before the form adopts anything from this view
   const [staleAtMount] = React.useState(() => outdated(view, key));
@@ -665,13 +669,6 @@ function ReportFormBody({
       current = false;
     };
   }, [transcribing, colors, herd.herd, year, link, env]);
-  const checkCertificate: CertificateCheck = (numbers) =>
-    checkReportCertificate(
-      herd.herd,
-      year,
-      numbers,
-      link ? undefined : env,
-    ).then((r) => (r.ok ? r.data.rows : null));
   const [seenEnd, setSeenEnd] = React.useState(false);
   const [askRest, setAskRest] = React.useState(false);
   const [focusTick, setFocusTick] = React.useState(0);

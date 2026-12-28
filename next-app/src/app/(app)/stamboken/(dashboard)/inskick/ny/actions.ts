@@ -4,7 +4,6 @@ import { cookies } from "next/headers";
 import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
 import { revalidatePath } from "next/cache";
 import { fetchApi, ApiError } from "@/lib/api";
-import type { Answers, Numbers } from "./TranscriptionFields";
 
 export interface UploadedDoc {
   file: number;
@@ -53,26 +52,6 @@ export async function uploadIntyg(
       };
     }
     return { ok: false, error: "Det gick inte att skicka. Försök igen." };
-  }
-}
-
-// The parents written off a certificate, looked up before it is sent (#786). null: nothing is said.
-export async function checkCertificate(
-  herd: string,
-  numbers: Numbers,
-  mode: Mode,
-): Promise<Answers | null> {
-  if (parseMode((await cookies()).get(MODE_COOKIE)?.value) !== mode)
-    return null;
-  try {
-    const query = new URLSearchParams({ ...numbers, herd });
-    const { rows } = await fetchApi<{ rows: Answers }>(
-      `/v2/inkorg/intygskontroll?${query}`,
-      { expectedMode: mode, isolateDemo: true },
-    );
-    return rows;
-  } catch {
-    return null;
   }
 }
 

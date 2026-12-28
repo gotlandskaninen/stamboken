@@ -547,11 +547,14 @@ uppladdningen för besättningen `herd`. Årsrapporten har samma uppslag på
 `farmor`, `morfar` och `mormor`. Bara hela nummer slås upp, i besättningens genbank. Ett inloggat
 konto får inte besked om en kanin det inte får läsa; länken har genbanken, som `kanin-sok`.
 
+Far- och morföräldrar jämförs genom kaninens (`individ`) registrerade föräldrar (`annan`); är de
+inte kända, genom den skrivna fadern eller modern (`annan_foralder`).
+
 **Svar:** `{"rows": {"farfar": "annan", …}}`, en rad per ruta med nummer: `stammer` (jämförd med den
-förälder Stamboken har), `finns`, `saknas`, `annan`, `hona` eller `hane`. Inga namn eller nummer ur
+förälder Stamboken har), `finns`, `saknas`, `annan`, `annan_foralder`, `hona` eller `hane`. Inga namn eller nummer ur
 registret.
 
-Vid inskicket gör servern om uppslaget inom genbanken och sparar det som inte stämde i avskriften,
+Vid inskicket gör servern om uppslaget med samma behörighet och sparar det som inte stämde i avskriften,
 under `svar`. Det avsändaren själv skickar som `svar` tas bort.
 
 ### `POST /api/v2/inkorg/upload`

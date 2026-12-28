@@ -159,7 +159,7 @@ function TranscriptionNote({
         </p>
       )}
       {answered.length > 0 && (
-        <ul aria-label="Stambokens svar till avsändaren">
+        <ul aria-label="Stambokens svar vid inskicket">
           {answered.map(([label, text]) => (
             <li key={label}>
               {label}: {text}

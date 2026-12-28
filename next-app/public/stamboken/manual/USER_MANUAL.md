@@ -983,12 +983,15 @@ jämförs det du skrivit med Stamboken. Hela numret behövs, och inget fylls i �
 - **Stämmer med Stamboken.** Stamboken har samma förälder.
 - **Finns i Stamboken.** Kaninen finns, men det fanns inget att jämföra med.
 - **Hittades inte. Kontrollera numret.**
-- **Stamboken har en annan farfar till …**, eller att kaninen är en hona eller hane i Stamboken.
+- **Stamboken har en annan farfar till …** med kaninens nummer, när Stamboken vet vilka kaninens
+  föräldrar är. Annars **en annan far till …** eller **en annan mor till …** med numret du skrivit för
+  far eller mor.
+- **… är en hona i Stamboken** eller **en hane**.
 
 Stämmer det inte: läs intyget en gång till. Har du köpt kaninen, fråga uppfödaren. Är det din egen
 kanin, rätta ditt intyg och ta ett nytt foto. Felet kan också ligga i Stamboken, och en äldre
 kanin kan saknas där, så du kan alltid skicka ändå. Den som lägger in kaninen ser vad som inte
-stämde.
+stämde när du skickade in.
 
 Stämmer något inte skriver du det längst ner under **Stämmer något inte?** Till exempel: Farfar
 står fel på intyget, det ska vara G1274-2401.

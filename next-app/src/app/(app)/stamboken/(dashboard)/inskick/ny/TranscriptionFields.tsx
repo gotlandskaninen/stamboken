@@ -51,7 +51,14 @@ const PARENT: [string, string][] = [
 ];
 
 // #786: how a box of a parent compares with Stamboken (app/utils/certificate_check.py)
-export type Answer = "stammer" | "finns" | "saknas" | "annan" | "hona" | "hane";
+export type Answer =
+  | "stammer"
+  | "finns"
+  | "saknas"
+  | "annan"
+  | "annan_foralder"
+  | "hona"
+  | "hane";
 export type Numbers = Partial<Record<"individ" | Ancestor, string>>;
 export type Answers = Partial<Record<Ancestor, Answer>>;
 /** null when Stamboken could not be asked. */
@@ -67,10 +74,16 @@ const childOf = (who: Ancestor) =>
 
 const numbersOf = (r: Reading): Numbers => {
   const out: Numbers = {};
-  const own = typeof r.genbanksnr === "string" ? r.genbanksnr.trim() : "";
+  // a number may come in two parts (app/utils/inbox_proposal.py, _number_text)
+  const whole = (...parts: unknown[]) =>
+    parts
+      .filter((p) => typeof p === "string")
+      .join(" ")
+      .trim();
+  const own = whole(r.genbanksnr, r.ar_kull_individ);
   if (own) out.individ = own;
   for (const [who] of ANCESTORS) {
-    const number = r[who]?.genbanksnr?.trim();
+    const number = whole(r[who]?.genbanksnr, r[who]?.ar_kull_individ);
     if (number) out[who] = number;
   }
   return out;
@@ -79,11 +92,14 @@ const numbersOf = (r: Reading): Numbers => {
 function answerText(who: Ancestor, answer: Answer, numbers: Numbers) {
   const written = (key: keyof Numbers) => (numbers[key] ?? "").toUpperCase();
   const legend = ANCESTORS.find(([key]) => key === who)![1].toLowerCase();
+  const parent = who.endsWith("far") ? "far" : "mor";
   return {
     stammer: "Stämmer med Stamboken.",
     finns: "Finns i Stamboken.",
     saknas: "Hittades inte. Kontrollera numret.",
-    annan: `Stamboken har en annan ${legend} till ${written(childOf(who))}.`,
+    // compared with the rabbit's own ancestor, or with the parent of the mother or father written
+    annan: `Stamboken har en annan ${legend} till ${written("individ")}.`,
+    annan_foralder: `Stamboken har en annan ${parent} till ${written(childOf(who))}.`,
     hona: `${written(who)} är en hona i Stamboken.`,
     hane: `${written(who)} är en hane i Stamboken.`,
   }[answer];
@@ -98,7 +114,12 @@ export function answeredRows(r: Reading): [string, string][] {
   return ANCESTORS.flatMap(([who, legend]): [string, string][] => {
     const answer = said[who];
     return answer
-      ? [[`${legend}, Stambokens svar`, answerText(who, answer, numbers)]]
+      ? [
+          [
+            `${legend}, Stambokens svar vid inskicket`,
+            answerText(who, answer, numbers),
+          ],
+        ]
       : [];
   });
 }
@@ -231,7 +252,9 @@ export function TranscriptionFields({
       value?.[who]?.genbanksnr?.trim() &&
       told.herd === checkFor &&
       told.numbers[who] === numbers[who] &&
-      told.numbers[child] === numbers[child]
+      told.numbers[child] === numbers[child] &&
+      // the rabbit's own parents decide its grandparents
+      told.numbers.individ === numbers.individ
       ? answer
       : undefined;
   };

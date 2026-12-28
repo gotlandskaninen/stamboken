@@ -378,7 +378,9 @@ def upload():
                 if index not in first:  # a PDF with no page made no document
                     continue
                 first[index].transcription_proposal = transcription.propose(reading, item)
-                first[index].transcription = certificate_check.with_answers(reading, item.genebank_id)
+                first[index].transcription = certificate_check.with_answers(
+                    reading, item.genebank_id, inbox_reconcile.View(current_user).sees
+                )
                 first[index].save(only=[InboxDocument.transcription, InboxDocument.transcription_proposal])
             if take:
                 inbox.take(item, current_user, over=False)

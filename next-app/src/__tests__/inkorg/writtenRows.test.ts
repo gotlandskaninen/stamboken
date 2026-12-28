@@ -41,10 +41,10 @@ it("lists what the sender was told that did not match (#786)", () => {
     writtenRows({
       far: { genbanksnr: "g9001-2411" },
       farfar: { genbanksnr: "G9001-2001" },
-      svar: { farfar: "annan" },
+      svar: { farfar: "annan_foralder" },
     }).at(-1),
   ).toEqual([
-    "Farfar, Stambokens svar",
-    "Stamboken har en annan farfar till G9001-2411.",
+    "Farfar, Stambokens svar vid inskicket",
+    "Stamboken har en annan far till G9001-2411.",
   ]);
 });

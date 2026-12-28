@@ -10,7 +10,8 @@ import type { ColorOption } from "../../min-besattning/actions";
 import type { GenebankHerd } from "@/utils/saleRules";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
-import { checkCertificate, uploadIntyg } from "./actions";
+import { uploadIntyg } from "./actions";
+import { checkCertificate } from "./certificateCheck";
 import { prepare } from "./prepare";
 import {
   TranscriptionFields,
