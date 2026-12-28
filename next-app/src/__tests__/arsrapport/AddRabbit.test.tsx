@@ -542,7 +542,7 @@ describe("the draft in the browser", () => {
     await closeAll();
     setup.mockImplementation(async () => ({
       ok: true,
-      data: { farger: [], aktor: "code-13" },
+      data: { farger: [], fargval: [], aktor: "code-13" },
     }));
     await opened();
     expect(input(/^Namn/)).toHaveValue("");

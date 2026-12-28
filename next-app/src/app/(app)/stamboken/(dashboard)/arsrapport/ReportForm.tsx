@@ -96,7 +96,8 @@ import {
   AddRabbitDialog,
   AddRabbitPrompt,
 } from "./AddRabbit";
-import { uploadPhoto } from "./rabbitActions";
+import { getFormSetup, uploadPhoto } from "./rabbitActions";
+import type { ColorOption } from "../min-besattning/actions";
 import { LinkApiBase } from "../../../rapport/apiBase";
 import { ReportHelp, reportError } from "./reportError";
 import { HelpDialog } from "./HelpDialog";
@@ -645,6 +646,20 @@ function ReportFormBody({
   const [rabbitSaved, setRabbitSaved] = React.useState(false);
   const [confirming, setConfirming] = React.useState<Litter | null>(null);
   const [buying, setBuying] = React.useState(false);
+  // The colour list of the two dialogs' transcription (#786), read when one opens; without it the colour is typed.
+  const [colors, setColors] = React.useState<ColorOption[]>();
+  const transcribing = buying || kitLitter !== null;
+  React.useEffect(() => {
+    if (!transcribing || colors) return;
+    let current = true;
+    Promise.resolve()
+      .then(() => getFormSetup(herd.herd, year, link ? undefined : env))
+      .then((r) => current && r.ok && setColors(r.data.fargval))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [transcribing, colors, herd.herd, year, link, env]);
   const [seenEnd, setSeenEnd] = React.useState(false);
   const [askRest, setAskRest] = React.useState(false);
   const [focusTick, setFocusTick] = React.useState(0);
@@ -3490,6 +3505,7 @@ function ReportFormBody({
           herd={herd.herd}
           year={year}
           litter={pendingLitters.find((l) => l.id === kitLitter)}
+          colors={colors}
           upload={(data, purpose) =>
             uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
           }
@@ -3523,6 +3539,7 @@ function ReportFormBody({
         }
         year={year}
         genebankId={herd.genebank_id}
+        colors={colors}
         ownHerd={herd.herd}
         loadHerds={actions.getGenebankHerds}
         send={(body) =>

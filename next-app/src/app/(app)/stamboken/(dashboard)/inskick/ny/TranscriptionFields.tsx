@@ -1,6 +1,9 @@
 "use client";
 
 import { useId, useState } from "react";
+import { ColorPicker, optionLabel } from "@/components/herd/ColorPicker";
+import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
+import type { ColorOption } from "../../min-besattning/actions";
 import styles from "../inskick.module.css";
 
 // What the sender read off one certificate, in the keys of the interpreter's reading
@@ -26,6 +29,7 @@ const OWN: [string, string, "numeric"?][] = [
   ["kon", "Kön"],
   ["fodelsedatum", "Födelsedatum"],
   ["farg", "Färg"],
+  ["farg_pa_intyget", "Så står det på intyget"],
   ["ogonfarg", "Ögonfärg"],
   ["klofarg", "Klofärg"],
   ["bukfarg", "Färg på buken"],
@@ -119,6 +123,7 @@ export function TranscriptionFields({
   onChange,
   disabled,
   prefill,
+  colors = [],
 }: {
   label: string;
   pdf: boolean;
@@ -126,8 +131,12 @@ export function TranscriptionFields({
   onChange: (next: Reading) => void;
   disabled: boolean;
   prefill?: Reading;
+  /** The genebank's colours; none (not yet known, or not fetched) leaves the colour a free text. */
+  colors?: ColorOption[];
 }) {
   const id = useId();
+  // what is typed in the colour's list: null while a chosen colour is shown
+  const [typedColour, setTypedColour] = useState<string | null>(null);
   // open when it holds text already, as after "Byt foto": what follows a new photo is seen, not hidden
   const [open, setOpen] = useState(() => !!writtenReading(value));
   const shown = filled(prefill, value);
@@ -156,6 +165,85 @@ export function TranscriptionFields({
       />
     </label>
   );
+  // #786: what can be wrong on sight is chosen, not typed. The keys and their texts stay as the server reads them.
+  const field = (key: string, caption: string, mode?: "numeric") => {
+    const text = shown[key] as string | undefined;
+    if (key === "kon")
+      return (
+        // the label beside, not around: the options are no part of the field's name
+        <div key={key} className={styles.readField}>
+          <label className="sb-label" htmlFor={`${id}-kon`}>
+            {caption}
+          </label>
+          <select
+            className="sb-input"
+            id={`${id}-kon`}
+            name={key}
+            value={text ?? ""}
+            disabled={disabled}
+            onChange={(e) => set(key, e.target.value)}
+          >
+            {["", "Hona", "Hane", "Okänt"].map((sex) => (
+              <option key={sex} value={sex}>
+                {sex || "Välj"}
+              </option>
+            ))}
+          </select>
+        </div>
+      );
+    if (key === "fodelsedatum")
+      return (
+        <SaleDatePicker
+          key={key}
+          label={caption}
+          value={text ?? ""}
+          onChange={(day) => set(key, day)}
+          required={false}
+          disabled={disabled}
+          tooLate="Datumet kan inte vara senare än i dag."
+          helperText="Saknas en del av datumet, skriv det längst ner."
+        />
+      );
+    // No list (no herd chosen yet, or not fetched): the plain input below, which has the 60 characters' limit.
+    if (key === "farg" && colors.length > 0) {
+      const listed = colors.find(
+        (c) => c.name.toLowerCase() === text?.toLowerCase(),
+      );
+      return (
+        <ColorPicker
+          key={key}
+          label={caption}
+          options={colors}
+          genebank=""
+          atlas={false} // the paper's colour is copied, not worked out; the atlas needs a login the link lacks
+          clearable
+          disabled={disabled}
+          value={listed?.name ?? ""}
+          // Typed and never picked is sent as typed, not lost or swapped for the last pick.
+          typed={typedColour ?? (text && !listed ? text : null)}
+          onTyped={(t) => {
+            const typed = t.slice(0, 60);
+            setTypedColour(typed);
+            // "2 Viltgrå" typed as the list shows it is that colour
+            const own = colors.find(
+              (c) => optionLabel(c).toLowerCase() === typed.toLowerCase(),
+            );
+            set(key, own?.name ?? typed);
+          }}
+          onChange={(name) => {
+            setTypedColour(null);
+            set(key, name);
+          }}
+        />
+      );
+    }
+    const change = (t: string) => {
+      // what the plain field now holds is what the list shows when it comes back
+      if (key === "farg") setTypedColour(null);
+      set(key, t);
+    };
+    return input(key, caption, text, change, mode);
+  };
   return (
     <div className={styles.read}>
       <p>
@@ -178,6 +266,8 @@ export function TranscriptionFields({
       <div id={`${id}-fields`} hidden={!open}>
         <p className={styles.help}>
           Skriv det du ser på intyget, uppifrån och ner. Du kan hoppa över fält.
+          Finns inte färgen i listan, välj den närmaste och skriv intygets ord
+          under Så står det på intyget.
           {pdf && " Har PDF:en flera intyg gäller avskriften det första."}
         </p>
         <div
@@ -185,15 +275,7 @@ export function TranscriptionFields({
           role="group"
           aria-label={`Avskrift av ${label}`}
         >
-          {OWN.map(([key, caption, mode]) =>
-            input(
-              key,
-              caption,
-              shown[key] as string | undefined,
-              (t) => set(key, t),
-              mode,
-            ),
-          )}
+          {OWN.map(([key, caption, mode]) => field(key, caption, mode))}
         </div>
         {ANCESTORS.map(([who, legend]) => (
           <fieldset key={who} className={styles.readParent}>

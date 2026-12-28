@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { getInboxCount, searchableHerds } from "@/lib/inkorg-server";
 import { Masthead } from "@/components/shell/Masthead";
+import { getColors } from "../../min-besattning/actions";
 import { UploadForm } from "./UploadForm";
 import styles from "../inskick.module.css";
 
@@ -46,6 +47,7 @@ export default async function NyttInskickPage({
             herdOptions={herdOptions}
             intro={!herdOptions}
             initialHerd={herd}
+            colors={await getColors()}
           />
         )}
       </div>

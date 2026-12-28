@@ -4,10 +4,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 
 import "@/i18n";
 import { useMode } from "@/lib/mode-context";
@@ -413,6 +414,115 @@ describe("UploadForm", () => {
     expect(screen.getByLabelText("Valda filer")).toHaveTextContent("PDF 1");
     // The transition can still be pending when the alert shows: wait for the button to come back.
     expect(await screen.findByRole("button", { name: "Skicka" })).toBeEnabled();
+  });
+
+  describe("Skriv av intyget: det som väljs i stället för att skrivas (#786)", () => {
+    const COLORS = {
+      Gotlandskanin: [
+        { id: 2, name: "Viltgrå", comment: null },
+        { id: 99, name: "Allt annat", comment: null },
+      ],
+      Mellerudskanin: [{ id: 1, name: "Vit", comment: null }],
+    };
+    const open = (herds = ["G9001"]) => {
+      render(<UploadForm herds={herds} colors={COLORS} />);
+      pick();
+      fireEvent.click(screen.getByRole("button", { name: "Skriv av intyget" }));
+    };
+    const born = () =>
+      screen.getByLabelText(/Födelsedatum/, { selector: "input" });
+    async function sent() {
+      uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+      fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+      await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
+      const fd = uploadIntyg.mock.calls[0][0] as FormData;
+      const written = fd.get("transcription") as string | null;
+      return written && JSON.parse(written)["0"];
+    }
+
+    it("sends the chosen sex, date and colour under the old keys, and the paper's own words", async () => {
+      open();
+      fireEvent.change(screen.getByLabelText("Kön"), {
+        target: { value: "Okänt" },
+      });
+      fireEvent.change(born(), { target: { value: "2026-09-26" } });
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "Färg" }));
+      fireEvent.click(screen.getByRole("option", { name: "99 Allt annat" }));
+      fireEvent.change(screen.getByLabelText("Så står det på intyget"), {
+        target: { value: "Blågrå" },
+      });
+      // the atlas's card and guide are not for copying a paper
+      expect(
+        screen.queryByRole("button", { name: /Visa färgen|Hjälp mig/ }),
+      ).toBeNull();
+      expect(await sent()).toEqual({
+        kon: "Okänt",
+        fodelsedatum: "2026-09-26",
+        farg: "Allt annat",
+        farg_pa_intyget: "Blågrå",
+      });
+    });
+
+    it("refuses a date ahead at the field, and the photo is sent all the same", async () => {
+      open();
+      fireEvent.change(born(), { target: { value: "2099-01-01" } });
+      expect(
+        screen.getByText("Datumet kan inte vara senare än i dag."),
+      ).toBeInTheDocument();
+      expect(await sent()).toBeNull();
+    });
+
+    it("sends a colour typed over the picked one and never picked, cut at 60", async () => {
+      open();
+      const box = screen.getByRole("combobox", { name: "Färg" });
+      fireEvent.mouseDown(box);
+      fireEvent.click(screen.getByRole("option", { name: "99 Allt annat" }));
+      fireEvent.change(box, { target: { value: "x".repeat(61) } });
+      fireEvent.blur(box);
+      expect(box).toHaveValue("x".repeat(60));
+      expect(await sent()).toEqual({ farg: "x".repeat(60) });
+    });
+
+    it("takes the list's own label typed out as that colour", async () => {
+      open();
+      const box = screen.getByRole("combobox", { name: "Färg" });
+      fireEvent.change(box, { target: { value: "2 viltgrå" } });
+      fireEvent.blur(box);
+      expect(await sent()).toEqual({ farg: "Viltgrå" });
+    });
+
+    it("shows what it sends after the list has been gone and come back", async () => {
+      open(["G9001", "M9001"]);
+      const herd = (value: string) =>
+        fireEvent.change(screen.getByLabelText("Besättning"), {
+          target: { value },
+        });
+      herd("G9001");
+      const box = () => screen.getByRole("combobox", { name: "Färg" });
+      fireEvent.change(box(), { target: { value: "Blågrå" } });
+      herd("");
+      fireEvent.change(screen.getByLabelText("Färg"), {
+        target: { value: "Vit" },
+      });
+      herd("G9001");
+      expect(box()).toHaveValue("Vit");
+    });
+
+    it("lists the herd's own genebank", () => {
+      open(["M9001"]);
+      fireEvent.mouseDown(screen.getByRole("combobox", { name: "Färg" }));
+      expect(
+        within(screen.getByRole("listbox"))
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual(["1 Vit"]);
+    });
+
+    it("leaves the colour a free text while no herd is chosen", async () => {
+      open(["G9001", "M9001"]);
+      expect(screen.queryByRole("combobox", { name: "Färg" })).toBeNull();
+      expect(screen.getByLabelText("Färg")).toHaveAttribute("maxlength", "60");
+    });
   });
 
   describe("Skriv av intyget (#463)", () => {

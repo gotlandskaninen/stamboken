@@ -17,6 +17,7 @@ import {
   writtenReading,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
+import type { ColorOption } from "../min-besattning/actions";
 import styles from "./arsrapport.module.css";
 import { BackDialog } from "@/components/BackDialog";
 
@@ -26,6 +27,7 @@ export function KitDialog({
   herd,
   year,
   litter,
+  colors,
   upload,
   send,
   onSent,
@@ -33,6 +35,7 @@ export function KitDialog({
 }: {
   herd: string;
   year: number;
+  colors?: ColorOption[];
   litter?: PendingLitter; // #756: what the transcription starts with
   upload: Upload;
   send: (
@@ -132,6 +135,7 @@ export function KitDialog({
             pdf={photo.file?.type === "application/pdf"}
             value={reading}
             prefill={prefill}
+            colors={colors}
             disabled={sending}
             onChange={setReading}
           />

@@ -1287,6 +1287,35 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       "G9001-2411",
     );
   });
+
+  it("Ta inläst never fills the sender's sentence about the paper's colour (#786)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      ...ANSWER,
+      rows: { color: { registry: null, status: "osaker" } },
+    });
+    const color = {
+      value: null,
+      source: "osäker" as const,
+      read: "på intyget står: Blågrå",
+      paper: "Blågrå",
+    };
+    // no list to choose from: any text would be taken as it stands
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ proposal: { fields: { color }, checks: [] } })}
+        colors={[]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    await wait(250);
+    expect(screen.getByText("på intyget står: Blågrå")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Ta inläst: Färg" }),
+    ).toBeNull();
+  });
 });
 
 describe("CertificateForm saves a paper certificate as before the table", () => {
@@ -3346,7 +3375,7 @@ const NOT_COMPARED = [
   "Mor: far- och morföräldrarna går inte att jämföra med registrets för G9001-2211.",
 ];
 const NOT_TRIED =
-  "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum.";
+  "Individnumret går inte att pröva mot kullen: mor och far är inte bekräftade i Stamboken.";
 const written = (
   fields: Proposal["fields"] = {},
   checks: Proposal["checks"] = [],
@@ -3484,6 +3513,61 @@ it("gives a reason for a date and a colour the server has no check for (#790)", 
   expect(notFilled()).toContain(
     "Individnummer G9001 2511, Födelsedatum 20 maj -25, Färg rosa.",
   );
+});
+
+// inbox_transcription.propose: a colour chosen in the list beside other words, and the words alone.
+it.each([
+  ["Svart (på intyget står: Kolsvart)", { farg: "Svart" }],
+  ["på intyget står: Kolsvart", {}],
+])(
+  "does not call a colour unlisted when the paper's words leave it empty: %s (#786)",
+  (read, chosen) => {
+    transcribed(
+      written({
+        color: { value: null, source: "osäker", read, paper: "Kolsvart" },
+      }),
+      { ...chosen, farg_pa_intyget: "Kolsvart" },
+    );
+    expect(toCheck()).toEqual([
+      "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald.",
+    ]);
+    expect(notFilled()).toContain(
+      "farg" in chosen ? `Färg ${read}.` : `Färg (${read}).`,
+    );
+  },
+);
+
+it("says once that the date cannot be read (#786)", () => {
+  const unread =
+    "Individnumret går inte att pröva mot kullen: födelsedatumet går inte att läsa.";
+  transcribed(
+    written(
+      {
+        birth_date: { value: null, source: "osäker", read: "20 maj -25" },
+        paper_number: { value: null, source: "osäker", read: "G9001 2511" },
+      },
+      [{ ok: null, text: unread }],
+    ),
+  );
+  expect(toCheck()).toEqual([unread]);
+});
+
+it("does not call Okänt unreadable, or repeat her own number as Stamboken's (#786)", () => {
+  transcribed(
+    written({
+      sex: { value: null, source: "osäker", read: "Okänt" },
+      paper_number: {
+        value: null,
+        source: "avviker",
+        read: "G9001 2511",
+        registry: "G9001-2511",
+      },
+    }),
+    { ...WROTE, kon: "Okänt" },
+  );
+  expect(toCheck()).toEqual(["Avsändaren har valt Okänt som kön."]);
+  expect(notFilled()).toContain("Individnummer G9001 2511, Kön Okänt.");
+  expect(notFilled()).not.toContain("Stamboken har G9001");
 });
 
 it("tells two equal counts in the litter apart (#790)", () => {

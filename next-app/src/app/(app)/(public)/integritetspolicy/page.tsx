@@ -241,7 +241,7 @@ export default function IntegritetspolicyPage() {
               som rapporterade den. Rapporterar du på papper skickar du
               blanketten till genbanksansvarig för rasen, som för in ändringarna
               för dina kaniner i Stamboken Online och sammanställer övriga
-              uppgifter i årsrapporten. Pappersblanketter och kopior av
+              uppgifter i årsrapporten. Pappersblanketter och papperskopior av
               genbanksintyg förvaras hos genbanksansvarig och förstörs efter tio
               år. Äldre kopior av intyg kan innehålla köparens namn och adress.
               Sammanställningen av årsrapporterna, med bankkonton för
@@ -402,8 +402,10 @@ export default function IntegritetspolicyPage() {
               e-postadress, på intyget eller från säljaren. Det gäller också om
               köpet registreras senare och efter 2027. Vi mejlar dig inom en
               månad vad vi har sparat och varför, och e-postadressen sparar vi
-              inte efter det. En kopia av mejlet finns kvar i föreningens e-post
-              i ungefär en månad till. Namn och postadress sparar vi lika länge
+              inte i köparregistret efter det. Står den på ett foto av intyget
+              finns den kvar där tills fotot tas bort (se Föreningens gemensamma
+              inkorg). En kopia av mejlet finns kvar i föreningens e-post i
+              ungefär en månad till. Namn och postadress sparar vi lika länge
               som ovan. Kommer mejlet inte fram tar vi bort dina uppgifter. Får
               vi ingen e-postadress till dig registrerar vi dig inte som köpare,
               bara att kaninen är såld utanför genbanken. Från 2027 anger
@@ -512,6 +514,41 @@ export default function IntegritetspolicyPage() {
               och mejl till den som anonymiseras, vars ansökan gallras eller som
               har mejlat inläsningen. I papperskorgen ligger kopian i 30 dagar
               innan den raderas.
+            </p>
+          </Section>
+
+          <Section title="Föreningens gemensamma inkorg">
+            <p>
+              Foton av genbanksintyg som du laddar upp eller mejlar kommer till
+              föreningens gemensamma inkorg. Där ses de av genbanksansvariga och
+              deras hjälpare för båda raserna och av föreningens systemansvarig.
+              De kontrollerar uppgifterna och för in dem i Stamboken Online
+              (berättigat intresse). Behöver vi fråga någon om intyget, till
+              exempel uppfödaren, kan vi mejla en del av fotot dit.
+            </p>
+            <p>
+              Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
+              räknas från det som hände sist: att fotot kom in, att någon
+              svarade i ärendet eller att vi noterade att något saknas. Hör
+              fotot till en kull som väntar i årsrapporten sparas det längre,
+              normalt i högst 12 månader efter att väntan eller rapportperioden
+              är slut.
+            </p>
+            <p>
+              På kaninens sida kan vi spara en kopia av intyget så länge
+              stamboken finns. Vi döljer säljarens och köparens uppgifter i den,
+              men uppfödarens kan synas. Kopian ses av den som har kaninen och
+              av uppfödaren, av dem som har fått tillgång till deras
+              besättningar, av genbanksansvariga för rasen och av
+              systemansvarig.
+            </p>
+            <p>
+              De som arbetar i inkorgen kan skriva interna anteckningar i ett
+              ärende, till exempel om vad du eller någon annan har berättat i
+              telefon. Det gör de för att kunna sköta ärendet och lämna över det
+              till varandra (berättigat intresse). Anteckningarna ses bara av
+              dem som kan arbeta med ärendet, och de tas bort 12 månader efter
+              att de skrevs.
             </p>
           </Section>
 
@@ -634,7 +671,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 27 december 2026.
+            ändrades senast den 28 december 2026.
           </p>
         </Box>
       </Box>

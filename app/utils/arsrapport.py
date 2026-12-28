@@ -6309,3 +6309,9 @@ def report_parent(herd, number):
 def genebank_colors(herd):
     """The colour names of the herd's genebank, which the registration accepts (it drops any other name)."""
     return [row.name for row in Color.select(Color.name).where(Color.genebank == herd.genebank_id).order_by(Color.name)]
+
+
+def genebank_color_options(herd):
+    """The same colours with number and comment, in number order: the colour picker's list (#786)."""
+    rows = Color.select().where(Color.genebank == herd.genebank_id).order_by(Color.id)
+    return [{"id": row.id, "name": row.name, "comment": row.comment} for row in rows]
