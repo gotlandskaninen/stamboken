@@ -2877,6 +2877,19 @@ def _notice_text(notice, number):
         if address is None:  # unlinked from the person since
             return "Mejl från Stamboken går till adressen på ditt konto"
         return f"Mejl från Stamboken går nu till adressen i matrikeln: {address}"
+    if notice.kind == "forsaljning_begard":
+        asked = (  # the request _sale_request_herds links to
+            SaleRequest.select()
+            .where(
+                SaleRequest.individual == notice.individual_id,
+                SaleRequest.from_herd.in_(list(notice.user.effective_herd_ids())),
+                SaleRequest.created_at <= notice.created_at,
+            )
+            .order_by(SaleRequest.id.desc())
+            .first()
+        )
+        if asked is not None and asked.state == "vantar" and asked.sale_date is None:  # #761
+            return f"{NOTICE_TEXTS[notice.kind]}. Säljdatumet är okänt"
     return NOTICE_TEXTS.get(notice.kind, notice.kind)
 
 

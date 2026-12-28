@@ -63,7 +63,8 @@ som PDF. Reglerna finns i `app/utils/arsrapport.py` och endpointsen i
     flaggan; ett avvisningsinskick kopierar det senaste inskicket och lägger inte till kaninen.
   - `kop_anmalt` är antalet öppna köpanmälningar och skickade foton av en saknad kanin daterade under
     året, som inget väntande försäljningsförslag matchar och vars köp inte är registrerat (se nedan),
-    plus besättningens väntande försäljningsbegäranden som köpare.
+    plus besättningens väntande försäljningsbegäranden som köpare. En begäran utan säljdatum (#761) räknas inte
+    till något år förrän datumet finns; rapportvyn visar den i `kopbegaranden` med `date` `null` medan den väntar.
 - **Konto:** statusvyn har inga kontouppgifter. En blankettpost visar bara kontots två sista siffror
   (`item.account_end`) i rapportvyn.
 

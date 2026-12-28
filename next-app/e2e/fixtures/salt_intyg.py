@@ -1,7 +1,7 @@
 """Fixture for manager-inkorg-undertecknad.spec.ts, run inside the Playwright API: a member's photo of a paper
 certificate, held by {user}, of a rabbit that stands with another herd whose main member can be asked. {format} is the
 certificate's (cert_format), {outside} puts the rabbit in GX1, {saved} has the certificate saved on the rabbit with its
-copy made, {documents} adds more certificates of the litter.
+copy made, {documents} adds more certificates of the litter, {password} lets the seller and the buyer log in.
 New herds and rabbits each run, so a retry never meets a sold one."""
 
 import json
@@ -24,6 +24,7 @@ def main(arg):
     from utils import inbox
     from utils.database import (
         DB_PROXY,
+        Authenticators,
         Breeding,
         Genebank,
         Herd,
@@ -35,6 +36,7 @@ def main(arg):
         User,
     )
     from utils.inbox_proposal import build_proposal
+    from werkzeug.security import generate_password_hash
 
     born = date(date.today().year - 1, 5, 1)
 
@@ -48,6 +50,8 @@ def main(arg):
             uuid=uuid.uuid4(), username=f"{role}-{run}", email=f"{role}-{run}@example.com", validated=True
         )
         user.add_role("owner", herd.id)
+        if arg.get("password"):
+            Authenticators.create(user=user, auth="password", auth_data=generate_password_hash(arg["password"]))
         Member.create(
             first_name="Test", last_name=role.capitalize(), email=user.email, user=user.id, membership=membership.id
         )
@@ -83,7 +87,7 @@ def main(arg):
 
     with DB_PROXY.connection_context(), DB_PROXY.atomic():
         genebank = Genebank.get(Genebank.name == "Gotlandskanin")
-        (seller, _), (buyer, sender) = party("saljare"), party("kopare")
+        (seller, holder), (buyer, sender) = party("saljare"), party("kopare")
         count = arg.get("documents", 1)
         litter = Breeding.create(breeding_herd_id=seller, birth_date=born, litter_size=count, litter_size6w=count)
         rabbits = []
@@ -130,6 +134,8 @@ def main(arg):
             "certificates": [r.certificate for r in rabbits],
             "seller": seller.herd,
             "buyer": buyer.herd,
+            "seller_user": holder.username,
+            "buyer_user": sender.username,
         }
 
 

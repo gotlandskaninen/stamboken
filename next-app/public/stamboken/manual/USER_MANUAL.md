@@ -1454,9 +1454,14 @@ raden säger att du har avvisat den. Har du svarat **Finns kvar** för kaninen d
 godkänner. En familjemedlem eller skötare med åtkomst svarar på samma sätt. Har begäran gått
 till genbanksansvarig säger raden det, men du kan fortfarande svara.
 
+Ibland säger raden "Säljdatumet är okänt." Då har köparen skickat in ett intyg utan datum, och
+**Säljdatum** är tomt. Skriv dagen då du sålde kaninen och klicka **Godkänn försäljningen**. Utan
+datum går det inte att godkänna.
+
 Har du skickat ett intyg på en kanin som står i en annan besättning, kan den som handlägger
 intyget skicka samma fråga åt dig. Du får då ett mejl om att frågan är skickad, och begäran syns i
-rutan **Köpta kaniner**. Har säljaren redan undertecknat försäljningen på intyget kan den
+rutan **Köpta kaniner**. Saknas datum på intyget står det att säljdatumet är okänt. Vet du vilken dag
+du köpte kaninen, svara på mejlet. Har säljaren redan undertecknat försäljningen på intyget kan den
 registreras direkt. Då får du ett mejl om att kaninen är registrerad i din besättning, och säljaren
 får besked utan att behöva svara.
 
@@ -2081,7 +2086,8 @@ Under listan:
   Du kan välja **Finns kvar** eller **Död** redan nu eller skicka årsrapporten utan att svara för dem.
   När kaninen kommer in i besättningen fylls ditt sparade svar i på kaninens rad, där du kan granska det innan du skickar rapporten.
 - **Köp du har begärt** – årets begäranden och var de står: väntar på svar från säljaren, hos
-  genbanksansvarig, registrerad i din besättning, inte godkänd eller tillbakadragen.
+  genbanksansvarig, registrerad i din besättning, inte godkänd eller tillbakadragen. En begäran med
+  "säljdatum okänt" räknas inte till något år förrän säljaren eller genbanksansvarig har skrivit datumet.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.
 - **Kullar under** året – kullarna med **Kull**, **Född**, **Mor**, **Far**, **Födda** och
   **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. Finns redan en kull efter

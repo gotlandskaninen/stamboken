@@ -139,7 +139,7 @@ export interface PurchaseRequest {
   number: string;
   name: string | null;
   seller: string;
-  date: string;
+  date: string | null; // null while the seller is asked for it (#761)
   state: "vantar" | "godkand" | "avvisad" | "atertagen";
   escalated: boolean;
   reason: string | null;
@@ -672,9 +672,10 @@ export function requestStateText(r: PurchaseRequest): string {
   if (r.state === "avvisad")
     return r.reason ? `inte godkänd: ${r.reason}` : "inte godkänd";
   if (r.state === "atertagen") return "tillbakadragen";
-  return r.escalated
+  const waits = r.escalated
     ? "hos genbanksansvarig"
     : `väntar på svar från ${r.seller}`;
+  return r.date ? waits : `${waits}, säljdatum okänt`;
 }
 export const TIMEOUT_TEXT =
   "Vi vet inte om rapporten kom fram. Tryck Försök igen. Den skickas inte två gånger.";

@@ -171,6 +171,8 @@ export interface HeldElsewhere {
     escalated?: boolean;
     /** Made from this item: its handler may take it back (Jonas 2026-12-07). */
     from_item?: boolean;
+    /** #761: sent without a sale date, and the seller has given none. */
+    undated?: boolean;
     request?: EscalatedSale | null;
     item?: number | null;
   } | null;
