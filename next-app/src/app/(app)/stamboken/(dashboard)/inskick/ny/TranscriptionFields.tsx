@@ -272,6 +272,7 @@ export function TranscriptionFields({
     text: string | undefined,
     change: (t: string) => void,
     inputMode?: "numeric",
+    describedBy?: string,
   ) => (
     <label key={name} className={styles.readField}>
       <span className="sb-label">{caption}</span>
@@ -281,6 +282,7 @@ export function TranscriptionFields({
         maxLength={60}
         autoComplete="off"
         inputMode={inputMode}
+        aria-describedby={describedBy}
         value={text ?? ""}
         disabled={disabled}
         onChange={(e) => change(e.target.value)}
@@ -403,15 +405,33 @@ export function TranscriptionFields({
           <fieldset key={who} className={styles.readParent}>
             <legend>{legend}</legend>
             <div className={styles.readGrid}>
-              {PARENT.map(([key, caption]) =>
-                input(`${who}-${key}`, caption, shown[who]?.[key], (t) =>
-                  setParent(who, key, t),
-                ),
-              )}
+              {PARENT.map(([key, caption]) => {
+                // Stamboken's answer is about the number, so it stands under that box and no other
+                const said = key === "genbanksnr" ? `${id}-${who}-said` : "";
+                const box = input(
+                  `${who}-${key}`,
+                  caption,
+                  shown[who]?.[key],
+                  (t) => setParent(who, key, t),
+                  undefined,
+                  said || undefined,
+                );
+                if (!said) return box;
+                const answer = answerFor(who);
+                return (
+                  <div key={key}>
+                    {box}
+                    <p
+                      className={styles.readAnswer}
+                      id={said}
+                      aria-live="polite"
+                    >
+                      {answer && answerText(who, answer, numbers)}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
-            <p className={styles.readAnswer} aria-live="polite">
-              {answerFor(who) && answerText(who, answerFor(who)!, numbers)}
-            </p>
           </fieldset>
         ))}
         <div aria-live="polite">

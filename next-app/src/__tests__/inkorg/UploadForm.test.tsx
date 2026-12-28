@@ -742,6 +742,10 @@ describe("UploadForm", () => {
       expect(
         screen.getByText("Hittades inte. Kontrollera numret."),
       ).toBeVisible();
+      // the answer belongs to the number's box, not to the name after it
+      expect(
+        document.querySelector('[name="mor-genbanksnr"]'),
+      ).toHaveAccessibleDescription("Hittades inte. Kontrollera numret.");
       fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
       await waitFor(() => expect(uploadIntyg).toHaveBeenCalled());
     });
