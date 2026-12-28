@@ -261,13 +261,12 @@ def _untried(raw, struck, parents, birth):
         if not parents[role]:
             missing[bool(_number_text(_entry(raw, key)))].append(label.lower())
     why = []
-    for written, roles in missing.items():
-        if roles:
-            state = ("bekräftade" if len(roles) > 1 else "bekräftad") if written else (
-                "skrivna" if len(roles) > 1 else "skriven"
-            )
-            where = "i Stamboken" if written else ""
-            why.append(" ".join(filter(None, [" och ".join(roles), "är inte", state, where])))
+    if roles := missing[True]:
+        state = "bekräftade" if len(roles) > 1 else "bekräftad"
+        why.append(f"{' och '.join(roles)} är inte {state} i Stamboken")
+    if roles := missing[False]:  # a name may well be written: only the number is what is looked up
+        state = "skrivna" if len(roles) > 1 else "skrivet"
+        why.append(f"{' och '.join(f'{role}s' for role in roles)} individnummer är inte {state}")
     if not birth:
         if "fodelsedatum" in struck:
             why.append("födelsedatumet är överstruket eller rättat på intyget")
