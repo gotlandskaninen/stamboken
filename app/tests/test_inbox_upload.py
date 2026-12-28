@@ -624,6 +624,13 @@ class TestCertificateLookup(InboxTest):
         rows = self.look(individ="G1-2301", far="G1/2101").get_json()["rows"]
         self.assertEqual(rows, {"far": "saknas"})
 
+    def test_a_registered_number_of_another_shape_is_still_found(self):
+        self.login("owner")
+        db.Individual.create(number="G1-211A", sex="male", origin_herd=self.herds[0], is_active=True)
+        self.assertEqual(self.look(far="G1-211A").get_json()["rows"], {"far": "finns"})
+        # and it is another than the registered father, as said of any rabbit found
+        self.assertEqual(self.look(individ="G1-2301", far="G1-211A").get_json()["rows"], {"far": "annan"})
+
     def test_the_answers_stay_behind_when_the_item_changes_genebank(self):
         self.login("owner")
         item_id = self.upload(transcription=json.dumps({"0": {"mor": {"genbanksnr": "G1-2101"}}})).get_json()["item"][

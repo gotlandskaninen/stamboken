@@ -90,7 +90,8 @@ def check(numbers, genebank_id, sees):
             answers[box] = ELSEWHERE
             continue
         rabbit, (theirs, other) = found[box], compared(box)
-        if not written:  # not a number we can read: not said to be another rabbit than the registered one
+        # not found and not a number's shape (G1-211A is one, and found): never said to be another rabbit
+        if not written and rabbit is None:
             answers[box] = MISSING
         elif theirs is not None and theirs.number != typed[box]:
             answers[box] = other
