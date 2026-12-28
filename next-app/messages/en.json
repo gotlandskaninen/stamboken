@@ -280,7 +280,9 @@
       "answered": "You have answered {{who}}",
       "kollega": "A colleague has answered you",
       "answer": "Answer",
-      "hasAsked": "You have asked {{who}} to take a look"
+      "hasAsked": "You have asked {{who}} to take a look",
+      "followUpToday": "The case was to be followed up today",
+      "followUp": "The case was to be followed up on {{day}}"
     },
     "groups": {
       "nytt": {
@@ -293,7 +295,7 @@
       },
       "folj": {
         "name": "Needs following up",
-        "why": "Has waited a week or more, or stalled"
+        "why": "Has waited a week or more, stalled, or was to be followed up"
       },
       "liggande": {
         "name": "Left waiting with others",
@@ -308,7 +310,7 @@
       },
       "vantar": {
         "name": "Waiting",
-        "why": "Comes back when the answer has come"
+        "why": "Comes back when the answer has come, or on the day you chose"
       },
       "andra": {
         "name": "Handled by others"
@@ -332,7 +334,25 @@
     "photosFrom_other": "{{count}} photos from {{herd}}",
     "noneFound": "Nothing that was found needs you",
     "elsewhere": "What needs you belongs to another gene bank",
-    "opened": "{{name}} opened the case at {{time}}"
+    "opened": "{{name}} opened the case at {{time}}",
+    "followUp": {
+      "remind": "Remind me",
+      "when": "When do you want to be reminded?",
+      "week": "In a week ({{day}})",
+      "twoWeeks": "In two weeks ({{day}})",
+      "month": "In a month ({{day}})",
+      "other": "Another day",
+      "save": "Save the day",
+      "cancel": "Cancel",
+      "how": "Until then the case is under Waiting. On that day it comes back under Needs following up, and you get a notice.",
+      "on": "You will be reminded on {{day}}.",
+      "today": "The case was to be followed up today.",
+      "passed": "The case was to be followed up on {{day}}.",
+      "change": "Choose another day",
+      "remove": "Remove the reminder",
+      "theirs": "{{name}} will follow up the case on {{day}}.",
+      "lost": "The server could not be reached. Try again."
+    }
   },
   "queueDetail": {
     "back": "Back to list",

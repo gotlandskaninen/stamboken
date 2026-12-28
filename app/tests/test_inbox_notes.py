@@ -451,3 +451,113 @@ class TestWaiting(NoteTest):
         self.assertIsNotNone(self.reload(old).reminded_at)
         self.assertIsNone(self.reload(young).reminded_at)
         self.assertEqual(purge.remind_waiting(now), 0)
+
+
+class TestFollowUp(NoteTest):
+    """ "Påminn mig" (#743): the day the handler wants the item back."""
+
+    def setUp(self):
+        super().setUp()
+        self.today = inbox.stockholm_day(NOW)
+        clock = mock.patch.object(inbox, "now", lambda: NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.login("hjalp")
+
+    def choose(self, item, days):
+        on = None if days is None else (self.today + timedelta(days=days)).isoformat()
+        return self.client.put(f"/api/v2/inkorg/{item.id}/paminnelse", json={"on": on})
+
+    def planned(self, days, *, user=None, state="tagen", age=0):
+        item = self.taken(state, state_changed_at=NOW - timedelta(days=age), assigned_at=NOW - timedelta(days=age))
+        db.InboxItem.update(follow_up_on=self.today + timedelta(days=days), assigned_to=user or self.helper).where(
+            db.InboxItem.id == item.id
+        ).execute()
+        return self.reload(item)
+
+    def group(self, item, user):
+        return inbox.queue_groups([item], user)[item.id]
+
+    def told(self, kind="folj_upp"):
+        return [(n.user_id, n.item_id) for n in db.Notice.select().where(db.Notice.kind == kind)]
+
+    def test_the_handler_chooses_changes_and_removes_the_day(self):
+        item = self.taken()
+        for days in (1, 90, None):
+            resp = self.choose(item, days)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            self.assertEqual(resp.get_json()["follow_up_on"], days and (self.today + timedelta(days=days)).isoformat())
+        self.choose(item, None)  # nothing to change, nothing in the history
+        kinds = [e.detail for e in item.events.where(db.InboxEvent.kind == "paminnelse").order_by(db.InboxEvent.id)]
+        self.assertEqual([bool(d) for d in kinds], [True, True, False])
+
+    def test_a_day_out_of_range_or_that_is_none_is_refused(self):
+        item = self.taken()
+        for days in (0, -1, 91):
+            self.assertEqual(self.choose(item, days).status_code, 400, days)
+        for on in ("i morgon", 5, "", ["2027-11-20"]):
+            resp = self.client.put(f"/api/v2/inkorg/{item.id}/paminnelse", json={"on": on})
+            self.assertEqual(resp.status_code, 400, on)
+        self.assertIsNone(self.reload(item).follow_up_on)
+
+    def test_only_the_handler_chooses(self):
+        item = self.taken()
+        db.InboxItem.update(assigned_to=self.manager).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.choose(item, 7).status_code, 409)
+        db.InboxItem.update(assigned_to=None, state="ny").where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.choose(item, 7).status_code, 409)
+
+    def test_the_item_waits_until_the_day_and_then_comes_back(self):
+        later, due = self.planned(1, age=30), self.planned(0)
+        self.assertEqual([self.group(i, self.helper) for i in (later, due)], ["vantar", "folj"])
+
+    def test_a_manager_sees_it_as_left_lying_a_week_after_the_day(self):
+        for days, group in ((1, "andra"), (0, "andra"), (-6, "andra"), (-7, "liggande")):
+            item = self.planned(days, state="ofullstandig", age=30)
+            self.assertEqual(self.group(item, self.manager), group, days)
+
+    def test_the_day_goes_when_the_handler_goes_on_puts_back_or_closes(self):
+        for state, path, body in (
+            ("ofullstandig", "ta", {}),
+            ("tagen", "slapp", {}),
+            ("tagen", "lage", {"state": "skrap"}),
+        ):
+            item = self.planned(5, state=state)
+            resp = self.post(f"/{item.id}/{path}", **body)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            self.assertIsNone(self.reload(item).follow_up_on, path)
+            if undo := resp.get_json().get("undo"):
+                self.assertEqual(self.post("/angra", undo=undo).status_code, 200)
+                self.assertEqual(self.reload(item).follow_up_on, item.follow_up_on, path)
+
+    def test_a_takeover_keeps_the_day(self):
+        item = self.planned(5, user=self.manager)
+        shown = inbox._assignment(item)  # pylint: disable=protected-access
+        resp = self.client.put(f"/api/v2/inkorg/{item.id}/ta-over", json=shown)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).follow_up_on, item.follow_up_on)
+
+    def test_one_notice_on_the_day_and_none_before(self):
+        self.planned(1)
+        item = self.planned(0)
+        self.assertEqual(purge.remind_follow_up(NOW), 1)
+        self.assertEqual(self.told(), [(self.helper.id, item.id)])
+        db.Notice.update(created_at=NOW).execute()
+        self.assertIdempotent(purge.remind_follow_up)
+
+    def test_the_usual_reminders_wait_until_a_week_after_the_day(self):
+        for days, told in ((5, 0), (0, 0), (-6, 0), (-7, 1)):
+            db.InboxItem.delete().execute()
+            waiting, still = self.planned(days, state="ofullstandig", age=30), self.planned(days, age=30)
+            db.InboxEvent.update(at=NOW - timedelta(days=30)).execute()
+            self.assertEqual(purge.remind_waiting(NOW), told, days)
+            self.assertEqual(purge.mark_stalled(NOW), told, days)
+            self.assertEqual(self.reload(still).stalled, bool(told))
+            self.assertEqual(self.reload(waiting).reminded_at is not None, bool(told))
+
+    def test_one_who_lost_the_role_has_no_plan(self):
+        item = self.planned(5, state="ofullstandig", age=30)
+        db.User.update(is_active=False).where(db.User.id == self.helper.id).execute()
+        self.assertEqual(purge.remind_follow_up(NOW), 0)
+        self.assertIsNone(self.reload(item).follow_up_on)
+        self.assertEqual(purge.remind_waiting(NOW), 1)

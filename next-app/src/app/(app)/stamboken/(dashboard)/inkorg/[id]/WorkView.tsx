@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { formatTime } from "@/lib/inkorg";
+import { formatDay, formatTime } from "@/lib/inkorg";
 import { SexCase } from "../SexCase";
 import { useMode } from "@/lib/mode-context";
 import type { GenebankHerd } from "@/utils/saleRules";
@@ -145,6 +145,7 @@ const EVENT_LABEL: Record<string, string> = {
   forsaljning: "Försäljningsbegäran skickad",
   forsaljning_slut: "Försäljningsbegäran avslutad",
   saljaren_svarade: "Säljaren svarade", // #542: a no, or a later event, sends it here
+  paminnelse: "Påminnelse", // "Påminn mig" (#743)
   anteckning: "Anteckning skriven", // its text shows in the thread above (#403)
 };
 
@@ -187,6 +188,8 @@ function eventText(e: InboxEvent): string {
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
     return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}`;
+  if (e.kind === "paminnelse")
+    return d.on ? `${label}: ${formatDay(d.on)}` : "Påminnelsen borttagen";
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
   if (e.kind === "besattning") return `${label}: ${d.herd}`;
   if (e.kind === "flyttad")

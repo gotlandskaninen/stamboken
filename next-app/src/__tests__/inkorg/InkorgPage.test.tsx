@@ -761,6 +761,34 @@ describe("Inkorg", () => {
       expect(link(43)).not.toHaveTextContent("öppnade");
     });
 
+    it("says which day the reader is reminded, and which day that was (#743)", async () => {
+      const day = (days: number) =>
+        new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", {
+          timeZone: "Europe/Stockholm",
+        });
+      const mine = {
+        state: "ofullstandig",
+        assigned_to: { id: 3, name: "Konto 3" },
+      };
+      const old = { state_changed_at: "2026-01-02T08:00:00+00:00" };
+      fetchApi.mockResolvedValue(
+        grouped([
+          item(51, "vantar", { ...mine, ...old, follow_up_on: day(5) }),
+          item(52, "folj", { ...mine, ...old, follow_up_on: day(0) }),
+          item(53, "folj", { ...mine, ...old, follow_up_on: day(-2) }),
+          item(54, "folj", { ...mine, ...old }),
+        ]),
+      );
+      await show();
+      expect(link(51)).toHaveTextContent(/Du blir påmind den \d+ \p{L}+/u);
+      expect(link(51)).not.toHaveTextContent("har väntat länge"); // it is planned
+      expect(link(52)).toHaveTextContent("Ärendet skulle följas upp i dag");
+      expect(link(53)).toHaveTextContent(
+        /Ärendet skulle följas upp den \d+ \p{L}+/u,
+      );
+      expect(link(54)).not.toHaveTextContent("skulle följas upp");
+    });
+
     it("gives a case that is stuck with a colleague to someone else, from its row", async () => {
       const late = {
         state: "vantar_uppfodare",

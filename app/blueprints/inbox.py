@@ -926,6 +926,15 @@ def add_note(item_id):
     return _locked(item_id, _then_item(change))
 
 
+# [Next.js] "Påminn mig" (#743): {"on": "YYYY-MM-DD"}, or null for no reminder.
+@inbox_bp.route("/inkorg/<int:item_id>/paminnelse", methods=["PUT"])
+@json_login_required
+@_queue_worker
+def set_follow_up(item_id):
+    day = _body().get("on")
+    return _locked(item_id, _then_item(lambda item: inbox.set_follow_up(item, current_user, day)))
+
+
 @inbox_bp.route("/inkorg/<int:item_id>/dokument/<int:document_id>", methods=["PATCH"])
 @json_login_required
 @_queue_worker

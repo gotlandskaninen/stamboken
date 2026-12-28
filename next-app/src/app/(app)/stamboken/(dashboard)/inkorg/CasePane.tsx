@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { formatTime } from "@/lib/inkorg";
 import { AccountRef } from "./AccountRef";
 import { AskedToLook } from "./AskedToLook";
+import { FollowUp } from "./FollowUp";
 import { JustOpened } from "./JustOpened";
 import { ItemControls } from "./ItemControls";
 import { AskForAttachment } from "./[id]/AskForAttachment";
@@ -20,6 +21,7 @@ import { MailThread } from "./[id]/MailThread";
 import { OtherCases } from "./[id]/OtherCases";
 import { CasePhotos } from "./[id]/PhotoViewer";
 import {
+  CLOSED_STATES,
   handlerSent,
   itemActions,
   kindLabel,
@@ -219,6 +221,15 @@ export function CasePane({
           // the answer is the step, and after it nothing is
           plain={ask !== null || lastAnswer(item, user.id)?.by === null}
         />
+        {!CLOSED_STATES.includes(item.state) && (
+          <FollowUp
+            key={`remind-${item.id}`}
+            item={item}
+            mine={
+              item.assigned_to?.id === user.id && Boolean(item.note_choices)
+            }
+          />
+        )}
         <div className={styles.caseSteps}>
           <Step href={nextHref} label={t("queueDetail.next")} />
           <Step href={freeHref} label={t("queueDetail.nextFree")} />

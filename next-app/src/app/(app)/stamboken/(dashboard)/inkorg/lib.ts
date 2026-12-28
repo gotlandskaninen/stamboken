@@ -1,7 +1,7 @@
 // The intake queue ("Inkorgen"): types, labels and the rules the two pages
 // share. The API contract is docs/inkorg.md; Flask decides, this only chooses
 // what to offer.
-import type { SexChange } from "@/lib/inkorg";
+import { formatDate, formatDay, type SexChange } from "@/lib/inkorg";
 import type { TFunction } from "i18next";
 import type {
   NumberCheck,
@@ -69,6 +69,8 @@ export interface InboxItem {
   has_asked?: string[];
   /** #410: the colleague who last opened a case that nobody has, within the hour. */
   opened?: { name: string; at: string } | null;
+  /** "Påminn mig" (#743): the day (YYYY-MM-DD) its handler wants it back. */
+  follow_up_on?: string | null;
   /** #743: where the grouped list puts the item for the reader. */
   group?: QueueGroup;
 }
@@ -861,6 +863,7 @@ export function queueTodo(
   userId: number,
   now: number,
   t: TFunction,
+  lang = "sv",
 ) {
   const time = queueWait(item.state_changed_at, now, t);
   const say = (key: string, action: string, who?: string | null) => ({
@@ -892,6 +895,20 @@ export function queueTodo(
       "open",
     );
   }
+  if (
+    item.group === "folj" &&
+    item.follow_up_on &&
+    item.assigned_to?.id === userId
+  )
+    return {
+      ...say("waited", "chase"),
+      text:
+        item.follow_up_on === formatDate(new Date(now).toISOString())
+          ? t("queue.todo.followUpToday")
+          : t("queue.todo.followUp", {
+              day: formatDay(item.follow_up_on, lang),
+            }),
+    };
   if (item.state === "tagen")
     return item.group === "folj" || item.group === "liggande"
       ? say("stalled", item.assigned_to?.id === userId ? "goOn" : "chase")
@@ -912,6 +929,13 @@ export function queueTodo(
 
 const WAITED_LONG = 7 * 86_400_000; // as the first reminder (app/utils/inbox_purge.py REMIND_WAITING_AFTER)
 
+/** The day still to come that the handler has chosen: until then nothing is late (#743). */
+export const plannedDay = (item: InboxItem, now: number) =>
+  item.follow_up_on &&
+  item.follow_up_on > formatDate(new Date(now).toISOString())
+    ? item.follow_up_on
+    : null;
+
 /**
  * #743: how long the row's state has lasted: a new item since it came, any other since it got there. `late` when it
  * has waited a week for someone; an item being worked on is late only when it stands still.
@@ -930,6 +954,7 @@ export function queueSince(item: InboxItem, now: number, t: TFunction) {
         : "waited";
   const late =
     !item.closed_at &&
+    !plannedDay(item, now) &&
     (item.stalled ||
       (item.state !== "tagen" && now - Date.parse(from) >= WAITED_LONG));
   return { text: t(`queue.age.${key}`, { time }), late };

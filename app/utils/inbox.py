@@ -13,9 +13,10 @@ import os
 import re
 import uuid
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import reduce
 from operator import or_
+from zoneinfo import ZoneInfo
 
 from peewee import JOIN, SQL, Case, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
@@ -118,6 +119,7 @@ NOTICE_TEXTS = {
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "titta": "En kollega vill att du tittar på ett ärende",  # #409
+    "folj_upp": "Det är dags att följa upp ett ärende",  # #743: on the day its handler chose
     "vantat_7": "Ett ärende har väntat i 7 dagar",  # #407; the list and the digest add its number
     "vantat_14": "Ett ärende har väntat i 14 dagar",
     "kopare_borttagen": "En köpare har tagit bort sina uppgifter",
@@ -509,6 +511,7 @@ def items_json(items):
             "sender": _person(item.sender_user_id, names),
             "assigned_to": _person(item.assigned_to_id, names),
             "assigned_at": _iso(item.assigned_at),
+            "follow_up_on": item.follow_up_on and item.follow_up_on.isoformat(),
             "duplicate_of": item.duplicate_of_id,
             "stalled": item.stalled,
             "missing_proof": item.missing_proof,
@@ -799,6 +802,32 @@ def news(items, user):
 GROUPS = ("nytt", "beslut", "folj", "liggande", "mina", "nya", "vantar", "andra")  # the list's order
 NEEDS_YOU = ("nytt", "beslut", "folj", "liggande")
 WAITED_LONG, WAITED_TOO_LONG = timedelta(days=7), timedelta(days=14)  # as inbox_purge's reminders (#407)
+FOLLOW_UP_DAYS = 90  # the furthest day of "Påminn mig"
+
+
+def stockholm_day(at):
+    return at.astimezone(ZoneInfo("Europe/Stockholm")).date()
+
+
+def set_follow_up(item, user, day):
+    """
+    "Påminn mig" (#743): the handler chooses the day the item comes back to them ("YYYY-MM-DD", or None for no
+    reminder). Until then, and for a week more, it is nobody's to chase (queue_groups, inbox_purge).
+    """
+    require_handler(item, user)
+    if day is not None:
+        try:
+            day = date.fromisoformat(day)
+        except (TypeError, ValueError) as error:
+            raise InboxError(400, "Välj en dag.") from error
+        today = stockholm_day(now())
+        if not today < day <= today + timedelta(days=FOLLOW_UP_DAYS):
+            raise InboxError(400, f"Välj en dag från i morgon och högst {FOLLOW_UP_DAYS} dagar fram.")
+    if day == item.follow_up_on:
+        return
+    item.follow_up_on, item.stalled = day, False
+    item.save(only=[InboxItem.follow_up_on, InboxItem.stalled])
+    log_event(item, user, "paminnelse", **({"on": day.isoformat()} if day else {}))
 
 
 def queue_groups(items, user, fresh=None):
@@ -818,6 +847,7 @@ def queue_groups(items, user, fresh=None):
     }
     asks_member = _unanswered_sex(items)
     handlers = {u.id: u for u in User.select().where(User.id.in_({i.assigned_to_id for i in items} - {None}))}
+    today = stockholm_day(at)
 
     def group(item):
         if item.id in fresh or item.id in to_look_at:
@@ -832,6 +862,11 @@ def queue_groups(items, user, fresh=None):
         taken = handler is not None and manages(handler, item.genebank_id)
         if item.id in managed and (handed_over or asked.get(item.id) or (for_manager and not taken)):
             return "beslut"
+        if handler and item.follow_up_on:  # the handler's own plan
+            if mine:
+                return "vantar" if item.follow_up_on > today else "folj"
+            if item.follow_up_on > today - WAITED_LONG:
+                return "andra"
         waited = at - item.state_changed_at if item.state not in ("ny", "tagen") else timedelta(0)
         # the nightly flag outlives a new state or handler
         since = max(item.assigned_at or at, item.state_changed_at)
@@ -973,6 +1008,8 @@ def require_handler(item, user):
 
 def _set_state(item, state):
     item.state, item.state_changed_at = state, now()
+    if state not in HELD_STATES:
+        item.follow_up_on = None  # its handler's
     item.closed_at = item.state_changed_at if state in CLOSED_STATES else None
     if item.closed_at is not None:  # a closed item saves no sale: the seller and buyer read off its photos go
         for document in item.documents:
@@ -1089,6 +1126,7 @@ def take(item, user, *, over, expected=None, paper_entry=False):
         item.assigned_to, item.assigned_at = user, now()
     if previous in (None, user.id):
         _set_state(item, "tagen")
+        item.follow_up_on = None  # they are at it now
     item.save()
     if previous not in (None, user.id):
         return log_event(item, user, "overtagen", from_user=previous), notify(previous, "overtagen", item)
@@ -1211,6 +1249,7 @@ def assignment_preview(items):
 
 def record_assignment(item, change):
     """Run a change under the item's lock. Only structured assignment metadata goes into the undo receipt."""
+    day = item.follow_up_on  # beside the assignment: a receipt from before it had one still holds
     before = _assignment(item)
     result = change(item)
     if not result:  # taking an item already held by the caller
@@ -1220,6 +1259,7 @@ def record_assignment(item, change):
         "item": item.id,
         "before": before,
         "after": _assignment(item),
+        "follow_up_on": day and day.isoformat(),
         "event": event.id,
         "notices": [notice.id for notice in notices],
     }
@@ -1284,7 +1324,17 @@ def undo_assignments(receipts, user):
         item.assigned_to = before["assigned_to"]
         item.assigned_at = datetime.fromisoformat(before["assigned_at"]) if before["assigned_at"] else None
         item.state, item.state_changed_at = before["state"], datetime.fromisoformat(before["state_changed_at"])
-        item.save(only=[InboxItem.assigned_to, InboxItem.assigned_at, InboxItem.state, InboxItem.state_changed_at])
+        day = receipt.get("follow_up_on")
+        item.follow_up_on = date.fromisoformat(day) if day else None
+        item.save(
+            only=[
+                InboxItem.assigned_to,
+                InboxItem.assigned_at,
+                InboxItem.state,
+                InboxItem.state_changed_at,
+                InboxItem.follow_up_on,
+            ]
+        )
         notices = receipt.get("notices") or [receipt.get("notice")]  # "notice": a receipt from before #741
         Notice.delete().where(Notice.id.in_(notices), Notice.item == item.id).execute()
         log_event(item, user, "angrad", event=event.id)

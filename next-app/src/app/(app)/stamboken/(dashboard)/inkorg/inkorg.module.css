@@ -1591,6 +1591,23 @@
 .caseActions > :last-child {
   margin-left: auto;
 }
+/* the undo's live region takes no gap between the buttons while it is empty */
+.caseActions > [role="status"]:empty {
+  position: absolute;
+}
+
+/* the chosen day, and the days to choose from: below the buttons, on a phone before the steps to other cases */
+.followUp {
+  flex-basis: 100%;
+}
+@media (width >= 1100px) {
+  .followUp {
+    order: 1;
+  }
+}
+.followUp p {
+  margin: 0;
+}
 
 .caseSteps {
   display: flex;
