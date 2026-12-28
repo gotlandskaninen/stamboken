@@ -1389,7 +1389,7 @@ function ReportFormBody({
       return reportError("Försäljningen", "registreras", res.problem);
     }
     clearPaperRow(id); // its error too: a sold rabbit needs no answer
-    setSoldFor(null);
+    setSoldFor((open) => (open === id ? null : open)); // only the sale that was sent
     refreshView();
     if (isPaper) focusLater("paper-number"); // the next row
     return null;

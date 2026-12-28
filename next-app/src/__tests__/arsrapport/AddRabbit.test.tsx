@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { leavePage } from "@/hooks/useBackStep";
+import { noteUnload } from "@/hooks/useBackStep";
 import "@/i18n";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -401,7 +401,8 @@ describe("the draft in the browser", () => {
     // the warning's own listeners: useBackStep's only notes that the page is leaving
     const unloads = (spy: typeof add) =>
       spy.mock.calls.filter(
-        ([type, listener]) => type === "beforeunload" && listener !== leavePage,
+        ([type, listener]) =>
+          type === "beforeunload" && listener !== noteUnload,
       ).length;
     await opened();
     expect(unloads(add)).toBe(0); // no photo yet

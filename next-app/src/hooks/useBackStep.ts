@@ -38,6 +38,16 @@ export const leavePage = () => {
   pageLeaving = true;
 };
 
+/** beforeunload: the page is leaving, unless a warning asks and the user stays. */
+export const noteUnload = (event: Event) => {
+  const before = pageLeaving;
+  leavePage();
+  // runs after the warning's own listener, and after the question is answered
+  setTimeout(() => {
+    if (event.defaultPrevented) pageLeaving = before;
+  });
+};
+
 const onClick = (event: MouseEvent) => {
   const link = (event.target as Element | null)?.closest?.("a");
   if (link?.protocol === "mailto:") {
@@ -62,12 +72,37 @@ const onClick = (event: MouseEvent) => {
 const push = (reuse = false) => {
   if (!reuse || !window.history.state?.backStep)
     window.history.pushState({ backStep: true }, "");
+  const key = entryKey();
+  if (key) entries.add(key);
   pushed = true;
+  orphan = false;
   href = window.location.href;
 };
 
 // In the capture phase, so that Next does not see a step that stays on the page: it would take it as a navigation
 // and drop a router.refresh() on its way.
+// A dialog's entry with no dialog on it, left by Forward, a link or a reload: Back from it goes past the entry
+// under it too, which shows the same page. Next rewrites an entry's state, so the entry is also known by its key.
+const entries = new Set<string>();
+const entryKey = () =>
+  (window as { navigation?: { currentEntry?: { key: string } | null } })
+    .navigation?.currentEntry?.key;
+const isDialogEntry = () =>
+  !!window.history.state?.backStep || entries.has(entryKey() ?? "");
+let orphan = typeof window !== "undefined" && isDialogEntry();
+let orphanHref = typeof window !== "undefined" ? window.location.href : "";
+
+const onStray = () => {
+  if (stack.length > 0) return;
+  const dialogs = isDialogEntry();
+  const skip = orphan && !dialogs && window.location.href === orphanHref;
+  orphan = dialogs;
+  orphanHref = window.location.href;
+  if (skip) window.history.back();
+};
+// Listens from the start, for the entry a reload left. It steps in only when no dialog is open.
+if (typeof window !== "undefined") window.addEventListener("popstate", onStray);
+
 const onPop = (event: PopStateEvent) => {
   const stays = window.location.href === href;
   if (leaving > 0) {
@@ -81,8 +116,9 @@ const onPop = (event: PopStateEvent) => {
   }
   const top = stack[stack.length - 1];
   if (!top || !pushed) return;
-  if (stays) event.stopImmediatePropagation();
-  pageLeaving = false; // Back stops a page on its way
+  // A page on its way: Next has to see Back to give it up.
+  if (stays && !pageLeaving) event.stopImmediatePropagation();
+  pageLeaving = false;
   pushed = false;
   // put back when the dialog stays open, or there is another one under it
   if (top.current() || stack.length > 1) push();
@@ -110,13 +146,13 @@ export function useBackStep(onBack: () => boolean): () => void {
     stack.push(onBackRef);
     window.addEventListener("popstate", onPop, true);
     window.addEventListener("click", onClick);
-    window.addEventListener("beforeunload", leavePage);
+    window.addEventListener("beforeunload", noteUnload);
     if (!pushed && leaving === 0) push(true);
     return () => {
       remove();
       if (stack.length > 0) return;
       window.removeEventListener("click", onClick);
-      window.removeEventListener("beforeunload", leavePage);
+      window.removeEventListener("beforeunload", noteUnload);
     };
   }, []);
   return () => {

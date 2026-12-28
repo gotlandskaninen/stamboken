@@ -56,7 +56,7 @@ import type { Mode } from "@/lib/mode";
 import { useMode } from "@/lib/mode-context";
 import { useFirstLitter } from "@/components/herd/useFirstLitter";
 import { useUser } from "@/lib/user-context";
-import { afterBackStep, useBackStep } from "@/hooks/useBackStep";
+import { afterBackStep, BackStep, useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
 import {
@@ -2527,7 +2527,7 @@ function CorrectRegistrationDialog({
     !!user.fullname?.trim();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   return (
-    <BackDialog
+    <Dialog
       open
       fullWidth
       maxWidth="sm"
@@ -2538,6 +2538,7 @@ function CorrectRegistrationDialog({
         {t("individual.registration.correctTitle")}
       </DialogTitle>
       <RegistrationCorrectionForm
+        backCloses
         correct={correct}
         canIssue={canIssue}
         onClose={onClose}
@@ -2548,17 +2549,19 @@ function CorrectRegistrationDialog({
             mode,
           );
           if (result.success) {
+            const page = (number: string) =>
+              `/stamboken/individ/${encodeURIComponent(number)}`;
+            // the rabbit's own page is replaced; from a receipt, the page under it stays
+            const own = window.location.pathname === page(correct.number);
             afterBackStep(() =>
-              router.replace(
-                `/stamboken/individ/${encodeURIComponent(result.number)}`,
-              ),
+              router[own ? "replace" : "push"](page(result.number)),
             );
             onSaved();
           }
           return result;
         }}
       />
-    </BackDialog>
+    </Dialog>
   );
 }
 
@@ -2580,6 +2583,7 @@ export function RegistrationCorrectionForm({
   onSave,
   onTrial,
   onClose,
+  backCloses = false,
   optionalReason,
   canIssue = false,
 }: {
@@ -2593,6 +2597,8 @@ export function RegistrationCorrectionForm({
   /** In the inbox only the document grant can preview a correction. */
   onTrial?: (body: CorrectionBody) => Promise<string[] | null>;
   onClose: () => void;
+  /** In a dialog of its own: Back does what Avbryt does (#689). */
+  backCloses?: boolean;
   optionalReason?: boolean;
   canIssue?: boolean;
 }) {
@@ -3316,6 +3322,14 @@ export function RegistrationCorrectionForm({
           {t("individual.registration.saveCorrection")}
         </button>
       </div>
+      {backCloses && (
+        <BackStep
+          onBack={() => {
+            if (!busy) onClose();
+            return true;
+          }}
+        />
+      )}
       {conflict && (
         <NumberConflictDialog
           check={conflict}

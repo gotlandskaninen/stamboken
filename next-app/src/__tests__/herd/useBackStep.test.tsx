@@ -14,6 +14,11 @@ import {
   useBackStep,
 } from "@/hooks/useBackStep";
 import { BackDialog } from "@/components/BackDialog";
+import { ThemeProvider } from "@mui/material/styles";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
+import { MobileDatePicker } from "@mui/x-date-pickers/MobileDatePicker";
+import { stambokenTheme } from "@/theme/stamboken";
 
 function Dialog({ onBack }: { onBack: () => boolean }) {
   const leave = useBackStep(onBack);
@@ -319,5 +324,76 @@ describe("BackDialog (#689)", () => {
     await landed();
     expect(go).toHaveBeenCalledOnce();
     expect(onPage()).toBe(true);
+  });
+});
+
+describe("the browser's history around a dialog (#689)", () => {
+  const Page = ({ open }: { open: boolean }) => (
+    <>
+      <a href={"/annan"} onClick={(event) => event.preventDefault()}>
+        Länk
+      </a>
+      {open && <BackStep onBack={() => false} />}
+    </>
+  );
+  const under = () => {
+    window.history.pushState({ before: true }, "");
+    window.history.pushState({ page: true }, "");
+  };
+  const state = () => window.history.state ?? {};
+
+  it("Forward to an entry with no dialog, then Back, leaves the page at once", async () => {
+    under();
+    const { rerender } = render(<Page open />);
+    rerender(<Page open={false} />);
+    await landed();
+    act(() => window.history.forward());
+    await landed();
+    act(() => window.history.back());
+    await landed();
+    expect(state().before).toBe(true);
+  });
+
+  it("Back gives up a page on its way: the router sees it", async () => {
+    const router = vi.fn();
+    under();
+    render(<Page open />);
+    window.addEventListener("popstate", router);
+    fireEvent.click(screen.getByRole("link"));
+    act(() => window.history.back());
+    await landed();
+    expect(router).toHaveBeenCalled();
+    window.removeEventListener("popstate", router);
+  });
+
+  it("a reload the user stops leaves no extra step", async () => {
+    const warn = (event: Event) => event.preventDefault();
+    under();
+    const { rerender } = render(<Page open />);
+    window.addEventListener("beforeunload", warn);
+    fireEvent(window, new Event("beforeunload", { cancelable: true }));
+    window.removeEventListener("beforeunload", warn);
+    await landed();
+    rerender(<Page open={false} />);
+    await landed();
+    expect(state().page).toBe(true);
+  });
+
+  it("Back closes a date picker's dialog and keeps the one under it", async () => {
+    const onClose = vi.fn();
+    const onPickerClose = vi.fn();
+    render(
+      <ThemeProvider theme={stambokenTheme}>
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <BackDialog open onClose={onClose}>
+            <MobileDatePicker label="Datum" open onClose={onPickerClose} />
+          </BackDialog>
+        </LocalizationProvider>
+      </ThemeProvider>,
+    );
+    act(() => window.history.back());
+    await landed();
+    expect(onPickerClose).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

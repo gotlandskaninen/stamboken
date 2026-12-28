@@ -219,6 +219,7 @@ function Body({
   );
   const [asking, setAsking] = React.useState(false);
   const close = () => {
+    if (busy) return; // the answer decides what happens next
     const initial = buyerDraft(existing?.kopare);
     if (
       (Object.keys(initial) as (keyof BuyerDraft)[]).some(

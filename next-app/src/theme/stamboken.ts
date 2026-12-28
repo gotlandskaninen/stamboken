@@ -1,4 +1,6 @@
 import type {} from "@mui/x-data-grid/themeAugmentation";
+import type {} from "@mui/x-date-pickers/themeAugmentation";
+import { PickerDialog } from "@/components/PickerDialog";
 import { createTheme, type Theme } from "@mui/material/styles";
 import { svSE, enUS, deDE } from "@mui/material/locale";
 import {
@@ -144,6 +146,9 @@ export const stambokenTheme = createTheme({
     },
   },
   components: {
+    MuiMobileDatePicker: {
+      defaultProps: { slots: { dialog: PickerDialog } },
+    },
     MuiCssBaseline: {
       styleOverrides: {
         body: {

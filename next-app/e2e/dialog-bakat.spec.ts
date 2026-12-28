@@ -5,6 +5,7 @@ import { loginInline } from "../e2e-shared/auth";
 // The yearly report's dialog is in arsrapport-typer.spec.ts, which owns the rounds.
 
 const MEMBER = { username: "test-member", password: "test-member-pass" };
+const EMPTY = { username: "test-empty", password: "test-empty-pass" };
 const ADMIN = { username: "test-admin", password: "test-admin-pass" };
 
 // Where Back would land if it left the page.
@@ -92,3 +93,70 @@ for (const width of [375, 1280]) {
     });
   });
 }
+
+test.describe("Bakåt på pekskärm och i historiken", () => {
+  test.use({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  const opener = (page: Page) =>
+    page.getByRole("button", { name: "Begär en kanin du har köpt" });
+  const open = async (page: Page) => {
+    await page.goto(BEFORE);
+    await page.goto("/stamboken/min-besattning");
+    await expect(async () => {
+      await opener(page).click({ timeout: 2000 });
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1000 });
+    }).toPass();
+  };
+
+  test("datumväljaren stängs först, och det ifyllda står kvar", async ({
+    page,
+    context,
+  }) => {
+    // G1500, which may ask for a rabbit of G1274
+    await loginInline(page, context, EMPTY);
+    await open(page);
+    const request = page.getByRole("dialog", {
+      name: "Begär en kanin du har köpt",
+    });
+    await request.getByRole("textbox").first().fill("G1274-2112");
+    await request.getByRole("button", { name: /Sök/ }).click();
+    await request.getByRole("button", { name: "Välj datum" }).click();
+    // the calendar is a dialog of its own, over the request
+    await expect(page.getByRole("grid")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("grid")).toBeHidden();
+    await expect(request.getByRole("textbox").first()).toHaveValue(
+      "G1274-2112",
+    );
+  });
+
+  test("Framåt och sedan Bakåt lämnar sidan direkt", async ({ page }) => {
+    await open(page);
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    // the dialog's own step back has landed: there is something to go Forward to
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { navigation: { canGoForward: boolean } })
+          .navigation.canGoForward,
+    );
+    await page.goForward();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${BEFORE}$`));
+  });
+
+  test("omladdning med öppen ruta: ett Bakåt lämnar sidan", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.reload();
+    await expect(opener(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${BEFORE}$`));
+  });
+});

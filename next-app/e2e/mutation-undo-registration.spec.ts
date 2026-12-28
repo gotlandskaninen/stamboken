@@ -111,6 +111,11 @@ for (const width of [375, 1280]) {
     await receipt.getByRole("button", { name: "Rätta" }).click();
 
     const dialog = page.getByRole("dialog", { name: "Rätta registreringen" });
+    // #689: Back closes the correction, and the receipt stays
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await receipt.getByRole("button", { name: "Rätta" }).click();
     await dialog.getByRole("button", { name: "Byt rad eller kull" }).click();
     await dialog
       .getByLabel("Rad i kullistan")
@@ -122,6 +127,11 @@ for (const width of [375, 1280]) {
       timeout: 30000,
     });
     if (stale) await checkMobileError(stale);
+    // #689: saved from the receipt, the herd's page is still under the rabbit's
+    await page.goBack();
+    await expect(page).toHaveURL(/\/stamboken\/min-besattning\?tab=breeding/);
+    await page.goForward();
+    await expect(page).toHaveURL(`/stamboken/individ/${corrected}`);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.locator(".sb-eyebrow").first()).toHaveText(corrected);
 
