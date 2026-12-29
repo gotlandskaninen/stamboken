@@ -322,7 +322,11 @@ export function AskBreeder({
       )}
       {crop && (
         <p className={styles.muted}>
-          {t(draft !== undefined ? "queueDetail.ask.frameDiffers" : "queueDetail.ask.frame")}{" "}
+          {t(
+            draft !== undefined
+              ? "queueDetail.ask.frameDiffers"
+              : "queueDetail.ask.frame",
+          )}{" "}
           {onShowPhoto && (
             <button
               type="button"

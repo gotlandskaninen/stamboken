@@ -318,8 +318,8 @@ export function enteredKeys(
   raw: Record<string, unknown> | null | undefined,
 ): (keyof CertForm)[] {
   const keys = new Set<keyof CertForm>();
+  // a parent's name alone says nothing of its number
   for (const [k, v] of Object.entries(raw ?? {}))
-    // a parent's name alone says nothing of its number
     if (RAW_KEYS[k] && (typeof v === "string" ? v : boxText(v)))
       keys.add(RAW_KEYS[k]);
   return [...keys];

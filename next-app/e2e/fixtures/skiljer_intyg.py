@@ -4,7 +4,8 @@ impossible birth date (2020-01-01, the number starts with 22). A new herd and ra
 a saved one.
 
 With {"new": true} the certificate is a new rabbit's: its father is in Stamboken, but has another farfar there than
-the paper."""
+the paper. With {"new": true, "sender": true} the sender has also written the number, with another herd ("sender_herd")
+than the reading's, and the farfar was read with a space in its number."""
 
 import json
 import os
@@ -42,17 +43,22 @@ def main(arg):
     run = uuid.uuid4().hex
     with DB_PROXY.connection_context(), DB_PROXY.atomic():
         genebank = Genebank.get(Genebank.name == "Gotlandskanin")
-        membership = Membership.create(membership_status="active")
-        taken = {h for (h,) in Herd.select(Herd.herd).tuples()}
-        code = next(c for c in iter(lambda: f"G{random.randint(20000, 99999)}", None) if c not in taken)
-        herd = Herd.create(genebank=genebank, herd=code, is_active=True, membership=membership.id)
-        owner = User.create(
-            uuid=uuid.uuid4(), username=f"uppfodare-{run}", email=f"uppfodare-{run}@example.com", validated=True
-        )
-        owner.add_role("owner", herd.id)
-        Member.create(
-            first_name="Test", last_name="Uppfödare", email=owner.email, user=owner.id, membership=membership.id
-        )
+
+        def new_herd(who):
+            """A herd with a holder of its own: (code, herd, user)."""
+            membership = Membership.create(membership_status="active")
+            taken = {h for (h,) in Herd.select(Herd.herd).tuples()}
+            code = next(c for c in iter(lambda: f"G{random.randint(20000, 99999)}", None) if c not in taken)
+            herd = Herd.create(genebank=genebank, herd=code, is_active=True, membership=membership.id)
+            name = f"{who}-{run}"
+            owner = User.create(uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True)
+            owner.add_role("owner", herd.id)
+            Member.create(
+                first_name="Test", last_name="Uppfödare", email=owner.email, user=owner.id, membership=membership.id
+            )
+            return code, herd, owner
+
+        code, herd, owner = new_herd("uppfodare")
         litter = Breeding.create(
             breeding_herd_id=herd, birth_date=born, litter_number=1, litter_size=9, litter_size6w=9
         )
@@ -88,7 +94,7 @@ def main(arg):
             "levande_efter_6_veckor": "9",
             "overstruket": [],
         }
-        shown = rabbit.number
+        shown, sender = rabbit.number, {}
         if arg.get("new"):
             old = [born(n, name, sex) for n, name, sex in (("2011", "Gustav", "male"), ("2012", "Greta", "female"))]
             born("1911", "Stamfar", "male")
@@ -98,6 +104,9 @@ def main(arg):
             reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
             reading |= {"mor": box("2212"), "morfar": box("2011"), "mormor": box("2012")}
+        if arg.get("sender"):
+            sender = {"genbanksnr": new_herd("insandare")[0], "ar_kull_individ": "2511"}
+            reading["farfar"] |= {"ar_kull_individ": "19 11"}
         image = Image.new("RGB", (1200, 1600), (225, 238, 215))
         draw = ImageDraw.Draw(image)
         for y, line in enumerate((shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9")):
@@ -113,9 +122,17 @@ def main(arg):
             doc_type="intyg",
             interpretation_status="klar",
             proposal=build_proposal(reading, genebank.id, herd.id),
+            transcription=sender or None,
+            transcription_proposal=build_proposal(sender, genebank.id, herd.id, typed=True) if sender else None,
         ).where(InboxDocument.id == document.id).execute()
         inbox.take(inbox.lock_item(item.id), User.get(User.username == arg["user"]), over=False)
-        return {"item": item.id, "rabbit": shown, "certificate": certificate, "herd": code}
+        return {
+            "item": item.id,
+            "rabbit": shown,
+            "certificate": certificate,
+            "herd": code,
+            "sender_herd": sender.get("genbanksnr"),
+        }
 
 
 print(json.dumps(main(json.loads(sys.argv[1]))))

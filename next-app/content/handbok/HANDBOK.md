@@ -552,7 +552,9 @@ sina egna kaniner blir du alltså avsändare.
      står det redan i radens ruta i tabellen. Står det något annat på fotot klickar du **Rätta i
      tabellen** och skriver det som står på intyget. Frågan, mejlen och historiken använder det du har skrivit.
      Ändrar du rutan efter att ha svarat svarar du en gång till. Står det samma sak som i Stamboken
-     försvinner frågan. En far- eller morförälder får en ruta i tabellen när den skiljer.
+     försvinner frågan. En far- eller morförälder får en ruta i tabellen när den skiljer, eller när
+     tolkningen inte kunde läsa numret: skriv då av det från fotot. Är rutan tom kan du inte svara att
+     intyget är fel, för då vet Stamboken inte vad som står där.
 
      Svaren är:
 
@@ -573,6 +575,10 @@ sina egna kaniner blir du alltså avsändare.
        fotot och skicka. När uppfödaren har svarat väljer du ett annat svar. Är det Stamboken som
        är fel rättas den först på kaninens sida.
 
+     **Ändrar du i tabellen medan mejlet är öppet** följer mejlet med. Har du skrivit något själv i
+     mejlet frågar Stamboken först: **Gör om mejlet** byter ut din text, och **Behåll min text** låter
+     den stå. Mejlet går inte att skicka förrän du har valt.
+
      Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året på intyget med numret. Raden följer med i mejlen.
 
@@ -584,7 +590,9 @@ sina egna kaniner blir du alltså avsändare.
      **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
      intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
      redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Kaninen
-     är inte registrerad än, så båda mejlen går till uppfödaren.
+     är inte registrerad än, så båda mejlen går till uppfödaren. Har fotot och insändaren olika
+     nummer på kaninen väljer du först vilket som står på intyget, så att mejlet går till rätt
+     besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
      **När uppfödaren skickar ett rättat intyg:**
 

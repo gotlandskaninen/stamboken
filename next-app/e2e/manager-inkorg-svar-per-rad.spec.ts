@@ -11,9 +11,9 @@ test.skip(
   "needs the API's container",
 );
 
-type Made = { item: number; rabbit: string; herd: string };
+type Made = { item: number; rabbit: string; herd: string; sender_herd: string };
 
-function fixture(user: string, isNew = false): Made {
+function fixture(user: string, variant = {}): Made {
   const output = execFileSync(
     "docker",
     [
@@ -22,7 +22,7 @@ function fixture(user: string, isNew = false): Made {
       container,
       "python3",
       "-",
-      JSON.stringify({ user, new: isNew }),
+      JSON.stringify({ user, ...variant }),
     ],
     {
       input: readFileSync(
@@ -181,7 +181,9 @@ for (const width of [375, 1280]) {
     page,
     baseURL,
   }) => {
-    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, true);
+    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
+      new: true,
+    });
     await page.setViewportSize({ width, height: 900 });
     await loginInline(page, page.context(), TEST_USERS.manager);
     await page
@@ -226,5 +228,64 @@ for (const width of [375, 1280]) {
         new RegExp(`Intyget är fel: farfar \\(där står ${herd}-1911\\)`),
       ),
     ).toBeAttached();
+  });
+
+  test(`no letter goes to a herd on a guess, and it follows what is shown, at ${width} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    const {
+      item,
+      herd,
+      sender_herd: right,
+    } = fixture(TEST_USERS.manager.username, { new: true, sender: true });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    // read as "19 11", compared as the number it is
+    const farfar = row(page, "Farfar");
+    await expect(farfar).toContainText(`${herd} 19 11 Stamfar`);
+    await farfar.getByRole("radio", { name: UNSURE }).check();
+
+    const write = page.getByRole("button", {
+      name: "Skriv frågan till uppfödaren",
+    });
+    await expect(write).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: `${herd}-2511 (fotot)` }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: `${right}-2511 (insändaren)` })
+      .click();
+    await expect(field(page, "Individnummer på pappret")).toHaveValue(
+      `${right}-2511`,
+    );
+    await expect(farfar.getByRole("radio", { name: UNSURE })).not.toBeChecked(); // the photo's was another rabbit
+    await farfar.getByRole("radio", { name: UNSURE }).check();
+    await write.click();
+    const letter = page.getByRole("textbox", {
+      name: `Det här blir ett mejl till innehavaren av ${right}`,
+    });
+    await expect(letter).toHaveValue(new RegExp(`för ${right}-2511 i `));
+    await noSideScroll(page);
+
+    // the handler's own text is not replaced, and not sent, before they say so
+    await letter.fill("Min egen text");
+    await field(page, "Farfar").fill(`${herd}-1912`);
+    await farfar.getByRole("radio", { name: UNSURE }).check();
+    const send = page.getByRole("button", { name: "Skicka mejlet" });
+    await expect(page.getByText(/har ändrats sedan du började/)).toBeVisible();
+    await expect(send).toBeDisabled();
+    await expect(letter).toHaveValue("Min egen text");
+    await noSideScroll(page);
+    await page.getByRole("button", { name: "Gör om mejlet" }).click();
+    await expect(letter).toHaveValue(new RegExp(`på intyget ${herd}-1912,`));
+    await send.click();
+    await expect(
+      page.getByText(`Väntar på svar från ${right}`).first(),
+    ).toBeVisible();
   });
 }

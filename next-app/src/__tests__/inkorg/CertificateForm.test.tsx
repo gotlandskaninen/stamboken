@@ -4514,7 +4514,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     screen.queryByRole("textbox", {
       name: /Det här blir ett mejl/,
     }) as HTMLTextAreaElement;
-  const useSenders = async () => {
+  const fillWithSenders = async () => {
     fireEvent.click(button("Använd insändarens uppgifter")!);
     await settle();
   };
@@ -4537,7 +4537,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   it("1: sends no letter on a guess when the photo and the sender have different numbers", async () => {
     for (const filled of [false, true]) {
       await open(HER_NUMBER);
-      if (filled) await useSenders();
+      if (filled) await fillWithSenders();
       for (const answer of [UNSURE, WRONG]) {
         pick(answer, "Farfar");
         expect(button(/^Skriv (frågan )?till uppfödaren/)).toBeNull();
@@ -4572,7 +4572,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
         },
       ),
     );
-    await useSenders();
+    await fillWithSenders();
     pick(UNSURE, "Farfar");
     fireEvent.click(button("Skriv frågan till uppfödaren")!);
     fireEvent.click(button("Skicka mejlet")!);
@@ -4628,7 +4628,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     type("Farfar", "G9008-1911");
     await settle();
     pick(UNSURE, "Farfar");
-    await useSenders();
+    await fillWithSenders();
     expect(input("Farfar")).toHaveValue("G9008-1911");
     expect(radio(UNSURE, "Farfar")).toBeChecked();
   });
@@ -4637,7 +4637,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     await open(senders({ far: { namn: "Far" } }, {}));
     type("Far", "G9002-2399");
     await settle();
-    await useSenders();
+    await fillWithSenders();
     expect(input("Far")).toHaveValue("G9002-2399");
   });
 
@@ -4659,7 +4659,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     pick(WRONG, "Farfar");
     type("Farfar", "G9008-1911");
     await settle();
-    await useSenders();
+    await fillWithSenders();
     expect(input("Farfar")).toHaveValue("G9003-1911");
     expect(radio(WRONG, "Farfar")).not.toBeChecked();
   });
@@ -4688,7 +4688,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     await open(SPELLED);
     ask();
     expect(letter().value).toContain("på intyget G9003-1911 Stamfar");
-    await useSenders();
+    await fillWithSenders();
     expect(letter().value).toContain("i avskriften står G9003-1911 Stenfar");
   });
 
@@ -4699,7 +4699,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       fireEvent.change(letter(), { target: { value: "Min egen text" } });
       pick(UNSURE, "Farfar"); // nothing changed
       expect(button("Gör om mejlet")).toBeNull();
-      await useSenders();
+      await fillWithSenders();
       expect(letter().value).toBe("Min egen text");
       expect(button("Skicka mejlet")).toBeDisabled();
       fireEvent.click(button(redo ? "Gör om mejlet" : "Behåll min text")!);
