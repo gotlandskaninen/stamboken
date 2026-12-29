@@ -751,9 +751,12 @@ function NewCertificateForm({
   const tipOf = (key: RowKey) => last?.rows[key]?.tip;
   const withTip = (line: string, key: RowKey) =>
     tipOf(key) ? `${line}. ${tipOf(key)}` : line;
-  // whom the letters are about: a new rabbit has only the paper's number
+  // whom the letters are about: a new rabbit has only the paper's number, as read until it is in its box
   const isNew = effective === "ny_kanin";
-  const subject = (isNew ? form.paper_number : form.individual).trim();
+  const subject = isNew
+    ? form.paper_number.trim() ||
+      (normalNumber(String(reading?.fields.paper_number?.read ?? "")) ?? "")
+    : form.individual.trim();
   const newPhoto = "rätta det och svara på det här mejlet med ett nytt foto.";
   const draft = `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${askRows
     .map((r) =>
@@ -901,7 +904,11 @@ function NewCertificateForm({
         ? `Fyll först i: ${lacking.map((l) => l.toLowerCase()).join(", ")}.`
         : null;
   const early =
-    canSave && !complete && effective === "pappersintyg" && !waiting && left
+    canSave &&
+    !complete &&
+    (effective === "pappersintyg" || locked.length > 0) &&
+    !waiting &&
+    left
       ? locked.length || adds.length
         ? [left, ...adds]
         : null

@@ -204,9 +204,15 @@ for (const width of [375, 1280]) {
       page.getByRole("textbox", {
         name: `Det här blir ett mejl till innehavaren av ${herd}`,
       }),
-    ).toHaveValue(/svara på det här mejlet med ett nytt foto/);
+    ).toHaveValue(
+      new RegExp(
+        `^Hej! Vi lägger in pappersintyget för ${rabbit} i .*på intyget ${herd}-1911 Stamfar, i Stamboken ${herd}-2011 Gustav.*svara på det här mejlet med ett nytt foto`,
+        "s",
+      ),
+    );
 
     await farfar.getByRole("radio", { name: WRONG }).check();
+    await field(page, "Individnummer på pappret").fill(rabbit);
     await field(page, "Färg").selectOption({ index: 1 });
     await expect(plan(page)).toContainText(
       `Farfar markeras som fel på intyget: där står ${herd}-1911.`,

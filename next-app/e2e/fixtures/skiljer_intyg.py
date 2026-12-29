@@ -65,7 +65,9 @@ def main(arg):
         def born(number, name, sex, parents=None):
             """A rabbit in a litter of its own, of `parents` (father, mother)."""
             pair = dict(zip(("father", "mother"), parents or (), strict=False))
-            own = Breeding.create(breeding_herd_id=herd, birth_date=date(2000 + int(number[:2]), 5, 1), **pair)
+            own = Breeding.create(
+                breeding_herd_id=herd, birth_date=date(2000 + int(number[:2]), int(number[2:]), 1), **pair
+            )
             names[number] = name
             return Individual.create(origin_herd=herd, breeding=own, number=f"{code}-{number}", name=name, sex=sex)
 

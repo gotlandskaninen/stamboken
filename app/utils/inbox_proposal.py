@@ -833,7 +833,7 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
         boxes += [(key, key, _entry(raw, key)) for key in (father_key, mother_key)]
     for key, label, entry in boxes:
         name = _text(entry.get("namn"))
-        if label != key and name and proposal["fields"].get(label, {}).get("source") == DEVIATES:
+        if label == key and name and proposal["fields"].get(label, {}).get("source") == DEVIATES:
             proposal["fields"][label]["name"] = name[:50]
         if registry.not_ours(entry):
             why = "numret hör till en annan genbank"

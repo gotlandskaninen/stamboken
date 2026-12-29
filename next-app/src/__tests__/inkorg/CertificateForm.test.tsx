@@ -4183,11 +4183,8 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
 
   const READ: Proposal = {
     fields: {
-      paper_number: {
-        value: "G9001-2511",
-        source: "läst",
-        read: "G9001 2511",
-      },
+      // unsure while the parents confirm no litter
+      paper_number: { value: null, source: "osäker", read: "G9001 2511" },
       father: { value: null, source: "avviker", read: "G9002 2311" },
       farfar: {
         value: null,
@@ -4257,6 +4254,9 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
   it("asks the breeder of the number on the paper for a corrected certificate", async () => {
     await open();
     askNow();
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent("Du har svarat Vet inte om farfar.");
     expect(box().dataset.herd).toBe("G9001");
     expect(box().value).toBe(
       "Hej! Vi lägger in pappersintyget för G9001-2511 i Stamboken. Intyget och Stamboken skiljer sig åt:\n" +
@@ -4272,6 +4272,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
 
   it("keeps Spara shut until answered, and says that the paper is wrong", async () => {
     await open();
+    type("Individnummer på pappret", "G9001-2511");
     type("Intygsnummer", "P-1");
     type("Mor", "G9001-2211");
     type("Födelsedatum", "2025-05-10");
@@ -4313,7 +4314,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       },
     ] as const) {
       await open({ ...READ, fields: { ...READ.fields, father } });
-      expect(input("Far")).toHaveValue("G"); // only the letter
+      expect(input("Far")).toHaveValue("");
       expect(question("Farfar")).toBeNull();
       cleanup();
     }
