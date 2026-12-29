@@ -279,7 +279,7 @@ class _Registry:
 
     def readable(self, rabbit):
         """The rabbit, or None when the viewer may not read it."""
-        if rabbit is None or self.viewer is None or _seen(self.viewer, rabbit.current_herd):
+        if rabbit is None or self.viewer is None or _seen(self.viewer, rabbit.current_herd or rabbit.origin_herd):
             return rabbit
         self.viewer.hid = True  # the reader is owed this build instead of the stored one
         return None
@@ -291,8 +291,18 @@ class _Registry:
         self.viewer.hid = True
         return None
 
+    def litters(self, query):
+        """`query` over Breeding, cut in SQL to the herds the viewer reads, so that a LIMIT still holds."""
+        if self.viewer is None:
+            return query
+        herds = Herd.select(Herd.id).where(Herd.genebank.in_(list(self.viewer.accessible_genebanks)))
+        return query.where(Breeding.breeding_herd_id.in_(herds))
+
     def parent(self, litter, role):
         return self.readable(getattr(litter, role)) if litter is not None else None
+
+    def parent_hidden(self, litter, role):
+        return litter is not None and getattr(litter, role) is not None and self.parent(litter, role) is None
 
     def hidden(self, number):
         """Whether the number is a rabbit's of this genebank that the viewer may not read."""
@@ -334,20 +344,27 @@ class _Registry:
         match = re.fullmatch(r"[A-Z](\d+)-(\d+)", number)
         return match is not None and match[2] == ind and _one_off(match[1], herd)
 
-    def compare(self, parsed, expected):
+    def compare(self, parsed, expected, hidden=False):
         """
         How a number read fits the registry's rabbit `expected`: READ or DERIVED when it finds that rabbit (as
         find does: one character off only when no other rabbit fits), "differs" when it finds another or none,
-        None (unknown) when it cannot be read or fits several; BLOCKED for an UNREADABLE one.
+        None (unknown) when it cannot be read or fits several; BLOCKED for an UNREADABLE one, and for one that may
+        not be shown or set beside a rabbit that may not (`hidden`): never taken for an empty box.
         """
         if parsed == UNREADABLE:
             return BLOCKED
-        if parsed is None or expected is None:
+        if parsed is None:
             return None
+        if hidden:
+            return BLOCKED
+        if expected is None:
+            return BLOCKED if self.find(parsed)[1] == _HIDDEN else None
         rabbit, how = self.find(parsed)
         if rabbit is not None:
             return how if rabbit.id == expected.id else "differs"
-        return None if how in (_SEVERAL, _HIDDEN) else "differs"
+        if how == _HIDDEN:
+            return BLOCKED
+        return None if how == _SEVERAL else "differs"
 
 
 _ROLE = {"mor": "mother", "far": "father"}  # the transcription's key: the form's
@@ -550,8 +567,10 @@ def _branch(registry, raw, struck, role, fields, checks, explained):
             if gp_key in copies or again:
                 on_paper[gp_key] = None
     grandparents = [
-        (gp_key, _number_text(entry), theirs, registry.compare(on_paper[gp_key], theirs))
-        for gp_key, entry, theirs in boxes
+        (gp_key, _number_text(entry), theirs, registry.compare(on_paper[gp_key], theirs, unseen))
+        for (gp_key, entry, theirs), unseen in zip(
+            boxes, (registry.parent_hidden(litter, r) for r in ("father", "mother")), strict=True
+        )
     ]
 
     if any(result == "differs" for *_, result in grandparents):
@@ -646,11 +665,11 @@ def _registry_litter(registry, raw, struck, found, birth, herd_id, year, fields,
         )
     else:
         return None
-    query = query.where(Breeding.mother.is_null(False) & Breeding.father.is_null(False))
-    picked = [b for b in query.where(Breeding.birth_date == birth) if registry.litter(b)] if birth else []
+    query = registry.litters(query.where(Breeding.mother.is_null(False) & Breeding.father.is_null(False)))
+    picked = list(query.where(Breeding.birth_date == birth)) if birth else []
     if registry.typed or len(picked) != 1:  # what she did not write stays empty: the litters are only listed
         newest = query.order_by(Breeding.birth_date.desc())
-        shown = picked if len(picked) == 1 else [b for b in newest if registry.litter(b)][:MAX_LISTED]
+        shown = picked if len(picked) == 1 else list(newest.limit(MAX_LISTED))
         checks.extend(_litter_line(registry, litter) for litter in shown)
         return None
     litter = picked[0]
@@ -841,7 +860,7 @@ def _existing(registry, raw, struck, rabbit, own_text, swapped, rows=True):
     for role in ("mother", "father"):
         key = _PARENTS[role][0]
         parsed = None if key in struck else registry.parse(_entry(raw, key))
-        results.append(registry.compare(parsed, registry.parent(litter, role)))
+        results.append(registry.compare(parsed, registry.parent(litter, role), registry.parent_hidden(litter, role)))
     birth = None if "fodelsedatum" in struck else _date(_text(raw.get("fodelsedatum")))
     born_else = birth and litter is not None and litter.birth_date and birth != litter.birth_date
     if "differs" in results or born_else:  # another rabbit's certificate as likely as a misread one

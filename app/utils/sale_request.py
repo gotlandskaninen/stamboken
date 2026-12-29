@@ -871,7 +871,9 @@ def _paper_number(document, request):
     and all; None otherwise. A number the reading derived from the register, or the form's, is the register's: the
     copy is then never marked checked against it (confirm_mask).
     """
-    field = ((document.proposal or {}).get("fields") or {}).get("individual") if document.proposal else None
+    fields = (document.proposal or {}).get("fields") or {}
+    # a rabbit registered after the reading has its number under paper_number only
+    field = fields.get("individual") or fields.get("paper_number")
     if not isinstance(field, dict):
         return None
     shown = field.get("read") or (field.get("value") if field.get("source") == "läst" else None)

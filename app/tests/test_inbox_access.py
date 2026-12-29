@@ -2,13 +2,16 @@
 
 import json
 from datetime import date
+from types import SimpleNamespace
 from unittest import mock
 
 import utils.database as db
 import utils.inbox_transcription as transcription
+from utils.inbox import _rabbit_numbers, registered_rabbit
 from utils.inbox_proposal import build_proposal
+from utils.sale_request import _paper_number
 
-from tests.ht_helpers import ht_row
+from tests.ht_helpers import count_queries, ht_row
 from tests.test_inbox_proposal import ancestor, reading
 from tests.test_inbox_reconcile import ReconcileTest
 
@@ -21,6 +24,7 @@ class AccessTest(ReconcileTest):
         gotland, mellerud = self.genebanks
         both = self.user("bada", ("helper", gotland.id), ("helper", mellerud.id))
         db.User.update(v2_prod_access=True).where(db.User.id == both.id).execute()
+        self.both = db.User.get_by_id(both.id)
 
     def move(self, number):
         rabbit = db.Individual.get(db.Individual.number == number)
@@ -70,7 +74,7 @@ class TestFilteredWhenRead(AccessTest):
         self.move("G9003-2011")  # the father's father
         fields = self.document_for("hjalp")["proposal"]["fields"]
         self.assertEqual(fields["mother"]["value"], "G9001-2211")
-        self.assertEqual(fields["father"]["value"], "G9003-2311")
+        self.assertIsNone(fields["father"].get("value"))  # its father is written and may not be shown: not confirmed
         self.assertNotIn("G9003-2011", json.dumps(fields["farfar"].get("value")))
         self.assertNotIn("registry", fields["farfar"])
 
@@ -190,3 +194,90 @@ class TestFilteredWhenRead(AccessTest):
             proposal = self.document_for("hjalp")["proposal"]
         self.assertEqual(proposal["checks"], [])
         self.assertNotIn("value", proposal["fields"]["mother"])
+
+
+class TestAHiddenNumberStops(AccessTest):
+    """A written number that may not be shown is not an empty box: the branch is not confirmed."""
+
+    def built(self, typed=False, **changes):
+        reader = SimpleNamespace(accessible_genebanks={self.genebanks[0].id}, is_admin=False, is_manager=[])
+        args = (reading(**changes), self.genebanks[0].id, self.h["G9001"].id)
+        return build_proposal(*args, typed=typed, viewer=reader)
+
+    def test_a_grandparent(self):
+        self.move("G9004-2011")  # someone else's number, moved out of sight, written as the father's mother
+        for typed in (False, True):
+            fields = self.built(typed, farmor=ancestor("G9004", "2011"))["fields"]
+            self.assertNotEqual(fields["father"]["source"], "läst", typed)
+            self.assertIsNone(fields["farfar"].get("value"))
+
+    def test_the_parent_of_a_registered_rabbit(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Bus")])
+        self.move("G9004-2011")
+        mor, far = ancestor("G9001", "2211"), ancestor("G9004", "2011")
+        raw = {"ar_kull_individ": "2511", "namn": "Bus", "kon": "Hona", "mor": mor, "far": far}
+        checks = [c["text"] for c in self.built(**raw)["checks"]]
+        self.assertNotIn("Föräldrarna på intyget stämmer med registret.", checks)
+
+
+class TestNoCurrentHerd(AccessTest):
+    def herdless(self, number):
+        rabbit = db.Individual.get(db.Individual.number == number)
+        ht_row(
+            "TRANSFER",
+            from_herd=rabbit.origin_herd,
+            herd=None,
+            individual=rabbit,
+            herd_tracking_date=date(2025, 8, 1),
+        )
+        return db.Individual.get_by_id(rabbit.id)
+
+    def test_it_is_seen_as_in_its_herd_of_origin(self):
+        rabbit = self.herdless("G9001-2211")
+        self.queue_item.kind, self.queue_item.ref_type = "kontroll", "individual"
+        self.queue_item.ref_id = rabbit.id
+        reader = self.both
+        self.assertEqual(registered_rabbit(self.queue_item, reader)["paper_number"], "G9001-2211")
+
+    def test_a_number_named_in_a_mail(self):
+        self.herdless("G9001-2211")
+        self.queue_item.kind, self.queue_item.message = "mail", "Gäller G9001-2211"
+        reader = self.both
+        self.assertEqual(_rabbit_numbers(self.queue_item, [], reader), ["G9001-2211"])
+
+
+class TestMoreWhenRead(AccessTest):
+    def test_a_report_photo_that_is_done_is_not_built_again(self):
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2211")
+        self.queue_item.kind, self.queue_item.ref_type, self.queue_item.ref_id = "kontroll", "individual", rabbit.id
+        self.queue_item.save()
+        self.store()
+        db.InboxDocument.update(individual=rabbit, done_at=date.today()).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        self.assertEqual(self.document_for("hjalp")["proposal"]["checks"], [])
+
+    def test_litters_are_cut_in_the_query(self):
+        for number in range(1, 9):
+            self.litter("G9001", "G9001-2211", "G9003-2311", date(2016 + number, 5, 10), [], size=3, number=number)
+        reader = SimpleNamespace(accessible_genebanks={self.genebanks[0].id}, is_admin=False, is_manager=[])
+
+        def built():
+            raw = reading(far=ancestor("G9003", "2999"), fodelsedatum="")
+            return build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, viewer=reader)
+
+        with count_queries() as eight:
+            listed = built()
+        self.assertEqual(sum(c["text"].startswith("Kull i Stamboken") for c in listed["checks"]), 5)
+        for number in range(9, 16):
+            self.litter("G9001", "G9001-2211", "G9003-2311", date(2000 + number, 5, 10), [], size=3, number=number)
+        with count_queries() as fifteen:
+            built()
+        self.assertEqual(eight["n"], fifteen["n"])
+
+
+class TestSaleReadsThePaperNumber(AccessTest):
+    def test_registered_after_the_reading(self):
+        document = SimpleNamespace(proposal={"fields": {"paper_number": {"source": "läst", "read": "G9001 2211"}}})
+        request = SimpleNamespace(individual=SimpleNamespace(number="G9001-2211"))
+        self.assertEqual(_paper_number(document, request), "G9001-2211")

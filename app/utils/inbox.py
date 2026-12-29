@@ -2474,8 +2474,7 @@ def _reader(user):
 
 
 def _sees(user, rabbit):
-    herd = rabbit.current_herd
-    return herd is not None and herd.genebank_id in user.accessible_genebanks
+    return held_in(rabbit).genebank_id in user.accessible_genebanks
 
 
 def _reads_every_genebank(reader):
@@ -2507,7 +2506,8 @@ def _image_for(document, reader):
     built = None
     if document.interpretation_status == "klar" and raw is not None:
         # a report photo is set beside its own rabbit, whose it stays; a closed certificate's reading is history
-        if registered is not None and _sees(reader, registered):
+        over = document.done_at or item.state in CLOSED_STATES  # its rabbit is linked from the start: not _closed
+        if registered is not None and not over and _sees(reader, registered):
             built = _scoped(
                 document,
                 lambda: build_proposal(raw, item.genebank_id, item.herd_id, registered, viewer=reader),
@@ -2715,7 +2715,7 @@ def _rabbit_numbers(item, events, user):
         return []
     accessible = user.accessible_genebanks
     rabbits = Individual.select().where(Individual.number.in_(numbers) | (Individual.id == about), not_voided())
-    return sorted(r.number for r in rabbits if r.current_herd.genebank_id in accessible)
+    return sorted(r.number for r in rabbits if held_in(r).genebank_id in accessible)
 
 
 def report_photo(item):
