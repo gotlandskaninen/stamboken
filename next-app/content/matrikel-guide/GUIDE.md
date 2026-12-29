@@ -296,9 +296,10 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
     familjemedlem har skickat. Personens annonser
     tas bort, liksom meddelanden som
     personen har skickat om andras annonser, både inloggad och utan att logga
-    in. Utan inloggning känns personen igen på en e-postadress som står eller har
-    stått på personen i matrikeln. Har någon annan i matrikeln eller har haft
-    samma adress blir de meddelandena kvar tills de raderas efter 30 dagar.
+    in. Utan inloggning känns personen igen på e-postadressen i matrikeln, och på
+    en tidigare adress de närmaste dagarna efter ett byte. Står adressen också på
+    någon annan i matrikeln, eller på någon annans konto, blir de meddelandena
+    kvar tills de raderas efter 30 dagar.
     Är ingen i hushållet kvar
     efteråt töms hushållets adress, fakturaadress, anteckningar, organisationsuppgifter och
     kontot för stödet direkt, även om medlemskapet redan är avslutat. Inget av det går att ångra.

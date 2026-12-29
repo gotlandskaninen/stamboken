@@ -575,6 +575,16 @@ class ErasureTest(CleanupTest):
         matrikel.anonymize_person(db.Member.get_by_id(second.id), self.admin)
         self.assertEqual(self.left(message), [False])
 
+    def test_another_accounts_sign_in_address_keeps_the_messages(self):
+        _, person = self.member("kontakt", 9908, email="familjen@example.com")
+        other, _ = self.member("granne", 9909)
+        db.User.update(google_email="Familjen@example.com").where(db.User.id == other.id).execute()
+        message = self.message(sender_email="familjen@example.com")
+
+        matrikel.anonymize_person(db.Member.get_by_id(person.id), self.admin)
+
+        self.assertEqual(self.left(message), [True])
+
     def test_the_nightly_erasure_takes_what_they_sent_signed_out(self):
         _, person = self.member("slutat", 9907)
         db.Member.update(end_date=date.today() - timedelta(days=500), user=None).where(

@@ -883,8 +883,15 @@ def _addresses_of(persons):
 
 
 def own_addresses(member_id):
-    """The member's addresses that no other person in the register has or has had (drift#240)."""
-    return _addresses_of(lambda id_: id_ == member_id) - _addresses_of(lambda id_: id_ != member_id)
+    """
+    The member's addresses in the register, less those of another person there or of another account (drift#240).
+    Old addresses count only while their rows are kept: days, not the 30 a message is.
+    """
+    others = _addresses_of(lambda id_: id_ != member_id)
+    own_account = Member.select(Member.user).where(Member.id == member_id, Member.user.is_null(False))
+    for row in User.select(User.email, User.google_email).where(User.id.not_in(own_account)).tuples():
+        others.update(address.strip().lower() for address in row if address)
+    return _addresses_of(lambda id_: id_ == member_id) - others
 
 
 def _signed_out_from(addresses):
