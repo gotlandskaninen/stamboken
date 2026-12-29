@@ -405,7 +405,9 @@ def _queue_worker(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not inbox.works_in_queue(current_user):
-            return problem(403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i inkorgen.")
+            return problem(
+                403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i inkorgen."
+            )
         return f(*args, **kwargs)
 
     return decorated
