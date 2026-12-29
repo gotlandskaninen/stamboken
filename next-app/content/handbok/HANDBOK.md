@@ -598,7 +598,7 @@ sina egna kaniner blir du alltså avsändare.
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Stämmer inte numret, födelsedatumet eller en förälder med en kull i Stamboken står det vilken
    kull det gäller och vad som skiljer. "Förmodligen felskrivet på intyget" står bara när de andra
-   uppgifterna pekar på samma kull. Är datumet oklart föreslås inget nytt nummer, och en full
+   uppgifterna pekar på samma kull. Är datumet eller en förälder oklar föreslås inget nytt nummer, och en full
    kull står som full. Inget ändras av sig självt: jämför med fotot. Innan du har fyllt i något kan
    samma förklaring stå under "Bildtolkningen, kontrollera mot fotot".
    Skiljer en far- eller morförälder står vem som står på intyget och vem Stamboken har.

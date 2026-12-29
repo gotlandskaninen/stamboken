@@ -1235,13 +1235,16 @@ kullar nära datumet. Texten säger kullen och vad som skiljer:
 - **Numret.** Mor, far och födelsedatum ger en kull men numret passar inte den: numrets kull och
   unge, kullen, högst fem av dess kaniner och numret Stamboken ger.
 - **Datumet.** Mor och far har ingen kull den dagen, men en inom `DUPLICATE_LITTER_DAYS` dagar eller
-  en som numret pekar ut. Då föreslås inget nytt nummer.
+  en som numret pekar ut.
 - **En förälder.** Numret och datumet pekar på en kull med en annan mor eller far.
 - **Full kull.** Kullen nämns som full, och inget nummer föreslås.
 
+Så länge datumet eller en förälder skiljer föreslås inget nytt nummer.
+
 "Förmodligen felskrivet" står bara när exakt en skriven uppgift avviker, ingen annan kandidatkull
 ligger lika nära och alla skrivna uppgifter gick att använda. Ett nummer som är oläsligt, avvisat
-eller från den andra genbanken räknas som skrivet. Årssiffror efter innevarande år skrivs som de
+eller från den andra genbanken räknas som skrivet, och detsamma gäller en överstruken uppgift. I
+tabellen dras ingen slutsats medan en far- eller morförälder skiljer. Årssiffror efter innevarande år skrivs som de
 står, utan sekel.
 
 En far- eller morförälder som inte är Stambokens får i förslaget en egen mening med båda namnen och
@@ -1251,7 +1254,8 @@ intyget, eller skiljer sig i en siffra. Tabellens förklaringar är #348 nedan.
 Förslaget visar bara det handläggaren har behörighet till: kaniner, kullar och besättningar i postens
 genbank. En post utan genbank visar förslaget bara för den som arbetar i alla genbanker numren på
 intyget pekar på. Med bara bildtolkningen visar formuläret förklaringen under "Bildtolkningen,
-kontrollera mot fotot" tills tabellen säger detsamma.
+kontrollera mot fotot" tills tabellen säger detsamma eller handläggaren har ändrat numret, datumet
+eller en förälder.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 
