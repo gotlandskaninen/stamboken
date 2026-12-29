@@ -31,6 +31,11 @@ describe("adSections (#60)", () => {
     );
   });
 
+  it("finds the notice under a comment", () => {
+    const commented = "### Mina\n\n<!-- route: /x -->\n\n" + ADS_CLOSED;
+    expect(adSections(`${commented}\n\nSteg.`, false)).not.toContain("Steg.");
+  });
+
   it("shows the sections without the notice once on", () => {
     const on = adSections(md, true);
     expect(on).toContain("### Annonsera\n\nHemligt steg.");
@@ -44,10 +49,10 @@ describe("adSections (#60)", () => {
   ])("leaves no notice behind in %s", (file) => {
     const source = readFileSync(file, "utf8");
     expect(source).toContain(ADS_CLOSED);
-    expect(adSections(source, true)).not.toContain("har öppnat)");
+    expect(adSections(source, true)).not.toContain("annonserna har öppnat");
     expect(adSections(source, true)).not.toContain("inte öppna än");
-    expect(adSections(source, false)).not.toMatch(
-      /Klicka \*\*Ladda ner annonserna|Öppna kaninens sida och klicka \*\*Annonsera/,
-    );
+    // every notice is followed by the next heading: nothing of its section is left
+    const after = adSections(source, false).split(ADS_CLOSED).slice(1);
+    for (const rest of after) expect(rest.trimStart()).toMatch(/^(#+ |$)/);
   });
 });

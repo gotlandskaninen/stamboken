@@ -19,7 +19,11 @@ export function adSections(markdown: string, open: boolean): string {
     if (hidden && (!level || level > hidden)) return;
     hidden = 0;
     out.push(line);
-    if (level && lines[i + 2] === ADS_CLOSED) {
+    if (!level) return;
+    // the manual has route comments between a heading and its first text
+    let first = i + 1;
+    while (/^(<!--.*-->)?$/.test(lines[first] ?? "-")) first++;
+    if (lines[first] === ADS_CLOSED) {
       hidden = level;
       out.push("", ADS_CLOSED, "");
     }
