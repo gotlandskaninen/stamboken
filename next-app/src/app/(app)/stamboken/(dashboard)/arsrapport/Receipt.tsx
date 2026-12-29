@@ -318,6 +318,7 @@ export function Receipt({
       )}
       <BackDialog
         open={asking}
+        busy={busy}
         onClose={() => setAsking(false)}
         aria-labelledby="wd-title"
       >

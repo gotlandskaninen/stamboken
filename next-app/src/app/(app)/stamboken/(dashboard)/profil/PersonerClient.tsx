@@ -336,7 +336,12 @@ export function PersonerClient({
         </p>
       )}
 
-      <BackDialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth>
+      <BackDialog
+        open={addOpen}
+        busy={pending}
+        onClose={() => setAddOpen(false)}
+        fullWidth
+      >
         <DialogTitle>Lägg till person</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 2 }}>
@@ -403,6 +408,7 @@ export function PersonerClient({
 
       <BackDialog
         open={grantPerson !== null}
+        busy={pending}
         onClose={() => setGrantPersonId(null)}
         fullWidth
       >
@@ -472,6 +478,7 @@ export function PersonerClient({
 
       <BackDialog
         open={personToRemove !== null}
+        busy={pending}
         onClose={() => setPersonToRemove(null)}
       >
         <DialogTitle>Ta bort person?</DialogTitle>
