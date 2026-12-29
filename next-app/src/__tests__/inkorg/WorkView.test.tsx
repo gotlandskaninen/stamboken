@@ -117,8 +117,9 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
   ),
 }));
 const oneMoreRabbit = vi.hoisted(() => vi.fn((_props: object) => null));
+const salePanel = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SalePanel", () => ({
-  SalePanel: () => null,
+  SalePanel: salePanel,
   OneMoreRabbit: oneMoreRabbit,
 }));
 const certificateForm = vi.hoisted(() => vi.fn((_props: object) => null));
@@ -1242,6 +1243,83 @@ describe("WorkView: the line at the form of a waiting item (#758)", () => {
     for (const text of named)
       expect(text.closest('[data-tyck-till="dolj"]')).not.toBeNull();
     expect(screen.getByText(/Klicka på Arbeta vidare/)).toBeInTheDocument();
+  });
+});
+
+describe("WorkView: why Spara is locked, beside it (#827)", () => {
+  const certificate = doc({ status: "ny", interpretation_status: "klar" });
+  /** The note as the form got it last, in a form of its own. */
+  const beside = (type: "intyg" | "bevis") => {
+    const { lockNote } = (type === "bevis" ? salePanel : certificateForm).mock
+      .lastCall![0] as { lockNote: React.ReactNode };
+    return within(render(<form>{lockNote}</form>).container);
+  };
+
+  it.each(["intyg", "bevis"] as const)(
+    "says it and has the button for a waiting, another's and an untaken case: %s",
+    async (type) => {
+      for (const [changes, why, button, over] of [
+        [
+          { state: "vantar_uppfodare" },
+          /Klicka på Arbeta vidare om du vill spara ändå/,
+          "Arbeta vidare",
+          false,
+        ],
+        [
+          { assigned_to: other },
+          /Konto 9 har ärendet\. Ta över det för att spara/,
+          "Ta över",
+          true,
+        ],
+        [
+          { assigned_to: null, state: "ny" },
+          /Ta ärendet för att spara/,
+          "Jag tar den",
+          false,
+        ],
+      ] as const) {
+        actions.takeItem.mockClear();
+        actions.takeItem.mockResolvedValueOnce({
+          ok: false,
+          problem: { status: 409, title: "Konflikt", detail: "Upptaget." },
+        });
+        render(
+          view(
+            item({
+              documents: [{ ...certificate, doc_type: type }],
+              ...changes,
+            }),
+          ),
+        );
+        const form = beside(type);
+        expect(form.getByText(why)).toBeInTheDocument();
+        await act(async () =>
+          fireEvent.click(form.getByRole("button", { name: button })),
+        );
+        expect(actions.takeItem).toHaveBeenCalledTimes(1);
+        expect(actions.takeItem.mock.lastCall![3]).toBe(over);
+        // the alert is at the top of the page, far from here
+        expect(beside(type).getByText("Upptaget.")).toBeInTheDocument();
+        actions.takeItem.mockResolvedValueOnce({
+          ok: true,
+          data: { undo: null },
+        });
+        await act(async () =>
+          fireEvent.click(form.getByRole("button", { name: button })),
+        );
+        // the click keeps its place: the focus is on the form, not on the page's heading
+        expect(document.activeElement?.tagName).toBe("FORM");
+        cleanup();
+      }
+    },
+  );
+
+  it("says nothing there when the case may be saved", () => {
+    render(view(item({ documents: [certificate] })));
+    expect(
+      (certificateForm.mock.lastCall![0] as { lockNote: React.ReactNode })
+        .lockNote,
+    ).toBeFalsy();
   });
 });
 

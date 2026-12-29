@@ -292,3 +292,55 @@ for (const width of [375, 1280]) {
     ).toBeVisible();
   });
 }
+
+// #827: Spara is locked for a case that waits, is another's or is not taken, and says so beside it.
+for (const width of [375, 1280])
+  for (const [state, why, take] of [
+    ["waits", /Klicka på Arbeta vidare om du vill spara ändå/, "Arbeta vidare"],
+    ["another's", /har ärendet\. Ta över det för att spara/, "Ta över"],
+    ["not taken", /Ta ärendet för att spara/, "Jag tar den"],
+  ] as const)
+    test(`Spara says why it is locked, and the name typed is still there: ${state}, at ${width} px`, async ({
+      page,
+      baseURL,
+    }, info) => {
+      const { item, rabbit } = fixture(
+        TEST_USERS[state === "another's" ? "helper" : "manager"].username,
+      );
+      await page.setViewportSize({ width, height: 900 });
+      await loginInline(page, page.context(), TEST_USERS.manager);
+      await page
+        .context()
+        .addCookies([{ name: "sb_mode", value: "prod", url: baseURL! }]);
+      if (state !== "another's") {
+        const moved = await page.request.post(
+          `/api/v2/inkorg/${item}/${state === "waits" ? "lage" : "slapp"}`,
+          { data: { state: "ofullstandig", note: "Skicka baksidan." } },
+        );
+        expect(moved.ok(), await moved.text()).toBeTruthy();
+      }
+      await page.goto(`/stamboken/inkorg/${item}`);
+      await page.waitForLoadState("networkidle");
+      await field(page, "Individnummer i Stamboken").fill(rabbit);
+      await field(page, "Individnummer på pappret").fill(rabbit);
+      await expect(row(page, "Namn")).toContainText("Fårö Runa");
+      await field(page, "Namn").fill("Runa Ändrad");
+      await expect(row(page, "Namn")).toContainText("Runa Ändrad");
+      const form = page.locator("form").filter({ has: save(page) });
+      await expect(save(page)).toBeDisabled();
+      await expect(form.getByText(why)).toBeVisible();
+      await noSideScroll(page);
+      await save(page).scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("last.png") });
+      await form.getByRole("button", { name: take, exact: true }).click();
+      await expect(form.getByText(why)).toHaveCount(0);
+      await expect(plan(page)).toBeInViewport(); // just above Spara: what is left to answer
+      await expect(field(page, "Namn")).toHaveValue("Runa Ändrad");
+      await row(page, "Namn").getByRole("radio", { name: CHANGE }).check();
+      await row(page, "Födelsedatum")
+        .getByRole("radio", { name: WRONG })
+        .check();
+      await save(page).click();
+      await expect(page.getByText(/är sparad\./)).toBeVisible();
+      expect((await rabbitOf(page, rabbit)).name).toBe("Runa Ändrad");
+    });

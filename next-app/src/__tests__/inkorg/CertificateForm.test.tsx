@@ -5353,6 +5353,42 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     expect(to().dataset.blocked).toBe("false");
   });
 
+  it("why Spara is locked stands beside it, and what is typed is there after the click (#827)", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(twoRows);
+    const form = (canSave: boolean) => (
+      <CertificateForm
+        itemId={12}
+        doc={doc({ proposal: DIFFERENT, held_elsewhere: null })}
+        colors={["viltgrå"]}
+        canSave={canSave}
+        lockNote={<button type="button">Arbeta vidare</button>}
+        buyer="G9001"
+        canBuy
+        onSaved={vi.fn()}
+        onSkip={vi.fn()}
+      />
+    );
+    const { rerender } = render(form(false));
+    await settle();
+    fireEvent.click(button("Pappersintyg på en kanin som finns")!);
+    await settle();
+    const name = () => screen.getByLabelText<HTMLInputElement>("Namn");
+    fireEvent.change(name(), { target: { value: "Ändrat" } });
+    await settle();
+    const save = button("Spara och nästa")!;
+    expect(save).toBeDisabled();
+    expect(save.closest("form")).toContainElement(button("Arbeta vidare")!);
+    rerender(form(true));
+    await settle();
+    expect(button("Arbeta vidare")).toBeNull();
+    expect(name().value).toBe("Ändrat");
+    // Köpt kanin has it too, where the sale cannot be asked for
+    rerender(form(false));
+    fireEvent.click(button("Köpt kanin")!);
+    await settle();
+    expect(button("Arbeta vidare")).toBeInTheDocument();
+  });
+
   it("a letter refused because the rabbit has moved says so, and the rows are compared again", async () => {
     // the rabbit is in Stamboken, so the letter is to who has it: asked for as such, unless another herd is typed
     const HELD = "Mejlet är inte skickat. Kaninen står nu i besättning G9005.";

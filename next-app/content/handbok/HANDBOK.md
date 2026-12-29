@@ -1153,7 +1153,9 @@ status på varje rad, och kontrollerna under fälten; medan
 fotot tolkas står det "Fotot tolkas". Gäller ärendet en genbank där du inte har rollen står det "Du kan läsa det här ärendet men inte
 spara: du har inte rollen för den här genbanken." överst, och knapparna för att ta, byta läge och
 spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
-den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
+den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Samma text och knapp står vid
+**Spara och nästa** när den är grå av det skälet, också **Arbeta vidare** när ärendet väntar. Det du har
+skrivit i formuläret står kvar när du klickar. Ett mejlat ärende visar
 avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
 mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar i inkorgen skickade
 mejlet vidare, **Det här kan vara ett svar i** när det kan höra till ett annat ärende, och

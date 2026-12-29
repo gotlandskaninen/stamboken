@@ -291,6 +291,8 @@ interface CertificateFormProps {
   /** The item's genebank's letter (G or M): the empty number fields start with it (#445). */
   genebankLetter?: string;
   canSave: boolean;
+  /** Why it may not be saved, with the button that changes it (#827): beside Spara. */
+  lockNote?: ReactNode;
   /** Köpt kanin may send a request: also while the item waits for its other requests (#450). */
   canAsk?: boolean;
   /** Köpt kanin may take back the item's waiting request: its handler (Jonas 2026-12-07). */
@@ -388,6 +390,7 @@ function NewCertificateForm({
   colorsByLetter,
   genebankLetter,
   canSave,
+  lockNote,
   canAsk = canSave,
   canRetract,
   buyer = null,
@@ -1451,6 +1454,7 @@ function NewCertificateForm({
             canRetract={canRetract}
             signable={hasSellerBox(doc.cert_format)}
           />
+          {!canAsk && lockNote}
           <div className={styles.row}>{skipButton}</div>
           {skipQuestion}
         </section>
@@ -1626,6 +1630,7 @@ function NewCertificateForm({
         footer={
           <>
             {skipQuestion}
+            {!canSave && lockNote}
             {canSave && noList && unfetched && (
               <p className={styles.error}>
                 Färglistan kunde inte hämtas, så en ny kanin kan inte sparas här
