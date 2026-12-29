@@ -10,7 +10,7 @@ import json
 import os
 import re
 import uuid
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 
 import utils.arsrapport as arsrapport
@@ -530,6 +530,71 @@ class ClosedLinkTest(CodeApiCase):
         rows = view["report"]["submitted"]["rabbits"]
         self.assertEqual(rows[str(sold.id)]["sald"]["till"], "utanfor")  # the receipt's own answer stays
         self.assertTrue(view["report"]["submitted"]["ending_genbank"])
+
+    def test_a_closed_link_shows_nothing_that_happened_after_the_closing(self):
+        """A sale, a death and an attestation of next summer: an account sees them on the rows, the link does not."""
+        sold, dead, attested = self.rabbits_
+        self.close()
+        buyer = db.Herd.create(genebank=self.gotland, herd="G9077", is_active=True)
+        for rabbit, herd, day, kind in (
+            (sold, buyer, date(2026, 6, 10), "TRANSFER"),
+            (attested, self.h, date(2026, 6, 14), "ATTESTATION"),
+        ):
+            db.HerdTracking.create(
+                individual=rabbit,
+                herd=herd,
+                from_herd=self.h if kind == "TRANSFER" else None,
+                herd_tracking_date=day,
+                kind=kind,
+                operation_id=str(uuid.uuid4()),
+                signature=self.admin,
+            )
+        db.Individual.update(death_date=date(2026, 6, 12)).where(db.Individual.id == dead.id).execute()
+        self.at(date(2026, 7, 1))
+        self.open_link()
+        view = self.view()
+        self.assertTrue(view.get_json()["read_only"])
+        account = APP.test_client(use_cookies=True)
+        account.post("/api/login", json={"username": "owner", "password": "pass"})
+        login = self.view(client=account).get_data(as_text=True)
+        for value in ("2026-06-10", "2026-06-12", "2026-06-14", "G9077", "via_flytt"):
+            self.assertIn(value, login)  # so the guard is real
+            self.assertNotIn(value, view.get_data(as_text=True))
+
+    def past_midnight(self):
+        """The last day, a minute before midnight: whoever waits for the report's lock gets it the day after."""
+        lock, end = arsrapport.lock_report, self.round_.end_date
+        self.at(datetime.combine(end, time(23, 59), arsrapport.STOCKHOLM))
+
+        def wait(*args):
+            lock(*args)
+            self.at(datetime.combine(end + timedelta(days=1), time(0, 1), arsrapport.STOCKHOLM))
+
+        return mock.patch.object(arsrapport, "lock_report", side_effect=wait)
+
+    def test_a_write_that_waits_past_midnight_is_refused(self):
+        change = {**self.body_for(self.rabbits_, revision=1, message="Ändrad"), "submission_key": str(uuid.uuid4())}
+        for method, path, body in (
+            ("PUT", "/utkast", {"data": self.body_for(self.rabbits_), "revision": 1}),
+            ("POST", "/skicka", change),
+            ("POST", "/dra-tillbaka", {"revision": 1}),
+            ("POST", "/hjalp", {"text": "Hur gör jag?"}),
+        ):
+            with self.subTest(path=path), self.past_midnight() as lock:
+                self.open_link()
+                before = digest()
+                response = self.api(method, f"/besattning/G9001/2025{path}", **body)
+                self.assertTrue(lock.called)
+                self.assertEqual((response.status_code, response.get_json().get("code")), (409, "rundan_stangd"))
+                self.assertEqual(digest(), before)
+        self.login("owner")  # the same rule without a link
+        with self.past_midnight() as lock:
+            before = digest()
+            response = self.api("POST", "/besattning/G9001/2025/skicka", **change)
+            self.assertTrue(lock.called)
+            self.assertNotEqual(response.status_code, 200)
+            self.assertIn("rundan_stangd", response.get_data(as_text=True))
+            self.assertEqual(digest(), before)
 
     def test_reading_a_closed_report_settles_nothing(self):
         """The open view closes a registered purchase's notice; the closed one only reads."""

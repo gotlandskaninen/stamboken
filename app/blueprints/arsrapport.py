@@ -906,9 +906,9 @@ def upload_photo(herd, year):
 
     def recheck():  # under the report's locks: a round closed or a link revoked while the photo was read is seen here
         locked = arsrapport._lock_round(round_)  # pylint: disable=protected-access
-        on = arsrapport.require_round_open(herd, locked, access)
         arsrapport.lock_report(locked, herd)
-        arsrapport._recheck_access(access, _actor(access), herd, on)  # pylint: disable=protected-access
+        arsrapport.require_round_open(herd, locked, access)
+        arsrapport._recheck_access(access, _actor(access), herd)  # pylint: disable=protected-access
 
     try:
         item, documents = hold_photo(
