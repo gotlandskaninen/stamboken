@@ -85,6 +85,7 @@ ROWS = (
     "sex",
     "birth_date",
     "color",
+    "color_note",
     "eye_color",
     "claw_color",
     "belly_color",
@@ -104,6 +105,7 @@ LABELS = {
     "sex": "Kön",
     "birth_date": "Födelsedatum",
     "color": "Färg",
+    "color_note": "Färganteckning",
     "eye_color": "Ögonfärg",
     "claw_color": "Klofärg",
     "belly_color": "Färg på buken",
@@ -117,7 +119,7 @@ LABELS = {
     "mormor": "Mormor",
 }
 # #729: optional free text on a genebank certificate, not read by the interpreter.
-PAPER_TEXTS = ("eye_color", "claw_color", "belly_color")
+PAPER_TEXTS = ("color_note", "eye_color", "claw_color", "belly_color")
 EMPTY_HERE = "tomt i Stamboken"
 
 

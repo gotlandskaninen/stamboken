@@ -536,8 +536,9 @@ sina egna kaniner blir du alltså avsändare.
      Saknas bara antal födda fyller du i det på kullen. Har kaninen en
      platshållare från det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
      ett ledigt intygsnummer ersätter platshållaren.
-   - **Ögonfärg**, **Klofärg** och **Färg på buken** står efter **Färg**, i samma ordning som på
-     intyget. Fälten är frivilliga, tolkningen läser dem inte och du skriver av dem från fotot.
+   - **Färganteckning**, **Ögonfärg**, **Klofärg** och **Färg på buken** står efter **Färg**.
+     Fälten är frivilliga, tolkningen läser dem inte och du skriver av dem från fotot. Har
+     insändaren skrivit en färganteckning följer den med när du använder insändarens uppgifter.
      För en ny kanin sparas det du skriver. För en kanin som finns står **tomt i Stamboken** när
      uppgiften saknas där, och då sparas den med intyget; får du inte ändra kaninen står det, och
      fältet lämnas tomt. Ett tomt fält tar aldrig bort något. Stora bokstäver och mellanslag är
@@ -565,7 +566,7 @@ sina egna kaniner blir du alltså avsändare.
      som skiljer; kryssa i **Skicka med en del av fotot**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
      väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
      Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
-   - Skiljer **bara namnet, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
+   - Skiljer **bara namnet, färganteckningen, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
      klicka **Intyget stämmer: ändra … i Stamboken**. Skiljer flera av dem ändras alla. Ändringen
      görs när du sparar, i samma steg som intyget. För namnet: knappen heter **Intyget stämmer: ändra namnet i
      Stamboken till …**. Namnet ändras när du sparar, i samma steg som intyget, och **När du
@@ -597,7 +598,8 @@ sina egna kaniner blir du alltså avsändare.
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Har insändaren också skrivit av uppgifterna på intyget står det ovanför tabellen, och **Använd
-   insändarens uppgifter** lägger in dem i fälten. Jämför dem med fotot. Under **Det här behöver du
+   insändarens uppgifter** lägger in dem i fälten. Knappen försvinner sedan och rutan säger att
+   formuläret har insändarens uppgifter; med **Fyll i det inlästa** byter du tillbaka. Jämför dem med fotot. Under **Det här behöver du
    kontrollera** står vad Stamboken inte kan bekräfta i det insändaren skrev. Har bildtolkningen
    läst ett annat nummer i samma ruta och funnit det i Stamboken står det direkt efter: jämför med
    fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Efter **Fylls inte i** står vad insändaren
@@ -612,18 +614,18 @@ sina egna kaniner blir du alltså avsändare.
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
    inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För en
    kanin som finns gäller **Vad gäller?** ovan.
-   Fyller du i ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
+   Fyller du i färganteckning, ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
    står det genast bland kontrollerna, till exempel "Ögonfärgen läggs till: brun.". **När du sparar**
    visar samma rader redan innan allt är klart, överst med vad som återstår, till exempel "Svara
    först på vad som gäller för namnet.". För en ny kanin står allt som sparas: namn, kön, färg,
-   ögonfärg, klofärg, färg på buken och päls.
+   färganteckning, ögonfärg, klofärg, färg på buken och päls.
    När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
    kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det inte är det
-   bildtolkningen läste, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
+   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det varken är det
+   bildtolkningen läste eller det insändaren skrev, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.
    Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
@@ -843,7 +845,7 @@ adress som inte finns i matrikeln räknas det som ditt: se då själv efter att 
 fattas.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
-dagar, som säljaren inte kan få, som säljaren har avvisat, där säljaren inte vet säljdatumet, eller
+dagar, som säljaren inte kan få, som säljaren har avvisat, eller
 där säljaren har svarat att kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
 ett ärende **Försäljningsbegäran** med kaninens nummer i inkorgen, med köparens
 besättning som avsändare. Det visar kaninen, köparen, säljaren,

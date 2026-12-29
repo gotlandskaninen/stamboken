@@ -575,7 +575,12 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
       screen.getByRole("button", { name: "Registrera försäljningen" }),
     ).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: NO }));
-    expect(screen.getByText(/G9002 skriver säljdatumet\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /G9002 skriver säljdatumet, och kan inte godkänna utan det\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Vet säljaren det inte heller/)).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
     );
@@ -1018,4 +1023,35 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
       cleanup();
     }
   });
+});
+
+it("says how to go on for a rabbit without certificate, offers no sale and keeps the search", async () => {
+  vi.mocked(findSaleRabbit).mockResolvedValue({
+    ok: true,
+    data: held({ id: 8, number: "G2-2502" }),
+  });
+  show(held({ uncertified: true }));
+  expect(
+    screen.getByText(/Spara intyget på kaninen först/),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /Skicka försäljningsbegäran/ }),
+  ).toBeNull();
+  // a wrong rabbit hit: another number can be searched for
+  fireEvent.change(screen.getByLabelText("Individnummer eller intygsnummer"), {
+    target: { value: "G2-2502" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+  await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
+  expect(screen.queryByText(/Spara intyget på kaninen först/)).toBeNull();
+});
+
+it("believes the latest search about the certificate", async () => {
+  vi.mocked(findSaleRabbit).mockResolvedValue({ ok: true, data: held() });
+  show(held({ uncertified: true }));
+  fireEvent.change(screen.getByLabelText("Individnummer eller intygsnummer"), {
+    target: { value: "100071" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+  await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
 });

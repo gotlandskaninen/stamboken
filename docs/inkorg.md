@@ -597,7 +597,7 @@ nekade också, räknas i en andra gräns på 60 i timmen per användare.
 | `files` | krävs, upprepas | 1–10 filer: JPEG, PNG, WebP, HEIC eller PDF, högst 25 MB styck och 50 MB allt som allt (se nedan) |
 | `message` | valfritt | uppladdarens meddelande, högst 2000 tecken |
 | `accept_warnings` | valfritt | `1` eller `true`: spara också när någon bild har en varning |
-| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `farg_pa_intyget` (intygets egna ord när de inte är listans; då lämnas färgen tom i förslaget och båda visas), `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
+| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `farganteckning` (blir `color_note`), `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
 | `take` | valfritt | `1` eller `true`: posten blir avsändarens direkt, i läget `tagen`, och kön får ingen notis om den (Registrera kanin). Bara för den som arbetar i besättningens genbank |
 
 Filtypen avgörs av filens innehåll, inte av namnet. Varje bild avkodas, vrids efter telefonens
@@ -1447,7 +1447,7 @@ en rad i både `registry_kept` och `registry_changed` 400. Händelsen `sparad` f
 bara i kaninens historik: hela kön läser händelsen, också den andra genbankens). `…/forsaljningsbegaran`
 ändrar aldrig något på kaninen.
 
-**Ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
+**Färganteckning (#802), ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
 Har Stamboken inget värde skriver `…/spara` det i `compared` på kaninen utan att `registry_changed` behövs,
 med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då vara den kanin som numret
 pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
@@ -1459,7 +1459,7 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
 
-**Vad som läggs till (#762).** För en kanin som finns får varje ögonfärg, klofärg eller bukfärg som
+**Vad som läggs till (#762).** För en kanin som finns får varje färganteckning, ögonfärg, klofärg eller bukfärg som
 Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
 läggs till: brun.". Samma ord står i `…/provspara`. Formuläret upprepar raderna under "När du sparar"
 också innan allt är besvarat, efter en rad om vad som återstår. För en ny kanin säger `…/provspara`
@@ -1497,7 +1497,7 @@ byggs om.
 
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
-  - om individnumret på pappret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är
+  - om individnumret på pappret är inskrivet för hand, alltså varken det bildtolkningen läste eller det insändaren skrev: `Numret G1-2511 är
     inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning vad den läste eller att den inte
     läste något (#602). Stambokens nummer som valts i nummerrutan räknas inte;
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
