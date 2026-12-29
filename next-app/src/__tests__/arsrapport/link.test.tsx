@@ -894,5 +894,6 @@ describe("a closed link", () => {
     );
     expect(screen.getByRole("button", { name: "Ändra" })).toBeTruthy();
     expect(screen.queryByText(RECEIPT)).toBeNull();
+    expect(screen.queryByText(/till och med 30 mars 2026/)).toBeNull(); // the last day has passed
   });
 });

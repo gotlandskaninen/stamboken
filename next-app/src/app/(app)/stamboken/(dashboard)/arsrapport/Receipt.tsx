@@ -280,7 +280,8 @@ export function Receipt({
             className={styles.meta}
             style={{ alignSelf: "center", margin: 0 }}
           >
-            {view.round.end_date
+            {/* an editor changes it after the last day too */}
+            {view.round.end_date && view.round.end_date >= todayStockholm()
               ? `till och med ${fmtDate(view.round.end_date)}`
               : ""}
           </span>
