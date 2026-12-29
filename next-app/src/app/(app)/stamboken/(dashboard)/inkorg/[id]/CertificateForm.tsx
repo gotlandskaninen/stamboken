@@ -141,18 +141,15 @@ function TranscriptionNote({
       className="sb-btn sb-btn-secondary sb-btn-sm"
       onClick={onFill}
     >
-      Fyll i avskriften
+      Använd insändarens uppgifter
     </button>
   );
   return (
     <div className={styles.note}>
       <p>
-        Den som skickade in intyget{" "}
         {!proposal
-          ? "skriver:"
-          : note
-            ? "har skrivit av det och skriver:"
-            : "har skrivit av det."}
+          ? "Insändaren skriver:"
+          : `Insändaren har också skrivit av uppgifterna på intyget${note ? " och skriver:" : "."}`}
         {proposal && !note && fill && <> {fill}</>}
       </p>
       {note && (
@@ -798,8 +795,8 @@ function NewCertificateForm({
         filledFrom === "transcription" &&
         !buying && (
           <p className={styles.note}>
-            Formuläret har avskriften. Jämför varje rad med fotot innan du
-            sparar.
+            Formuläret har insändarens uppgifter. Jämför varje rad med fotot
+            innan du sparar.
           </p>
         )}
       {latest && applied && filledFrom === "reading" && !buying && (

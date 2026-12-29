@@ -412,6 +412,18 @@ class TestTranscription(InboxTest):
         sex = transcription.propose({"kon": "Okänt"}, item)["fields"]["sex"]
         self.assertEqual((sex["value"], sex["read"]), (None, "Okänt"))
 
+    def test_the_image_reading_is_heard_only_while_it_stands(self):
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"namn": "Lotta"}}))
+        document = db.InboxDocument.get()
+        document.proposal = {"fields": {}, "checks": []}
+        for status, heard in (("vantar", None), ("klar", document.proposal)):
+            with self.subTest(status):
+                document.interpretation_status = status
+                with mock.patch.object(inbox.transcription, "propose", return_value={"fields": {}}) as propose:
+                    inbox._transcription_now(document)  # pylint: disable=protected-access
+                self.assertEqual(propose.call_args.args[2], heard)
+
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
         note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."
         self.login("owner")
@@ -620,6 +632,8 @@ class TestCertificateLookup(InboxTest):
         )
         self.assertNotIn("svar", db.InboxDocument.get().transcription)
         self.assertEqual(self.look(mor="M9-211A").get_json()["rows"], {"mor": "annan_genbank"})
+        for text in ("M-9-2001", "M.9-2001"):
+            self.assertEqual(self.look(mor=text).get_json()["rows"], {"mor": "annan_genbank"}, text)
 
     def test_the_kept_answer_is_the_one_the_account_was_given(self):
         db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)

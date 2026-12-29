@@ -859,9 +859,9 @@ class TestWaitingForAParent(GrantTest):
             shown = inbox.documents_json([db.InboxDocument.get_by_id(document.id)], user=self.helper)[0]
             return [c["text"] for c in shown["transcription_proposal"]["checks"]]
 
-        self.assertIn("Mor: G1-2431 finns inte i Stamboken.", reasons())
+        self.assertIn("Insändaren skrev G1-2431 som mor, men numret finns inte i Stamboken.", reasons())
         self.register("G1-2431")
-        self.assertNotIn("Mor: G1-2431 finns inte i Stamboken.", reasons())
+        self.assertNotIn("Insändaren skrev G1-2431 som mor, men numret finns inte i Stamboken.", reasons())
         self.assertNotIn("gammalt skäl", reasons())
         db.InboxDocument.update(individual=db.Individual.get(number="G1-2431")).where(
             db.InboxDocument.id == document.id

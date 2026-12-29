@@ -6,8 +6,8 @@ registry's: the sender goes back to her own paper, nothing is filled in for her.
 
 import re
 
-from utils.database import Breeding, Herd, Individual
-from utils.inbox_proposal import _number_text, _Registry
+from utils.database import Breeding, Individual
+from utils.inbox_proposal import _elsewhere, _number_text, _Registry
 
 # box: (whose parent it is, which parent, the sexes it may have)
 ANCESTORS = {
@@ -41,11 +41,6 @@ def _number(text, letter):
     text = str(text or "").strip().upper()[:MAX_NUMBER]
     match = NUMBER.fullmatch(text)
     return f"{match[1] or letter}{match[2]}-{match[3]}" if match else text
-
-
-def _letters():
-    """The genebanks' letters, as their herds' codes begin."""
-    return {code[0] for (code,) in Herd.select(Herd.herd).where(Herd.genebank.is_null(False)).tuples()}
 
 
 def check(numbers, genebank_id, sees):
@@ -91,7 +86,7 @@ def check(numbers, genebank_id, sees):
         if not typed[box]:
             continue
         written = NUMBER.fullmatch(typed[box])
-        if written and written[1] != registry.letter and written[1] in _letters():
+        if _elsewhere(typed[box], registry.letter, typed=True):  # the letter read as the proposal reads it
             answers[box] = ELSEWHERE
             continue
         rabbit, (theirs, other) = found[box], compared(box)

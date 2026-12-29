@@ -427,7 +427,7 @@
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
       "part": "Med en del av fotot",
-      "noteTo": "Till {{name}}",
+      "askedColleague": "{{name}} bad {{to}} titta",
       "colleagueAnswer": "{{name}} svarade"
     },
     "wait": {
@@ -1802,6 +1802,7 @@
     "cancel": "Avbryt",
     "ask": "Be en kollega titta",
     "asks": "Din kollega ser ärendet under Nytt till dig tills frågan är besvarad. Ärendet ligger kvar hos dig.",
+    "notified": "Kollegan får en notis i Stamboken. Är den oläst nästa morgon kommer den också i det dagliga mejlet, om kollegan har det påslaget.",
     "wants": "{{name}} vill att du tittar",
     "stays": "Ärendet ligger kvar hos {{name}}.",
     "answer": "Svara {{name}}",
