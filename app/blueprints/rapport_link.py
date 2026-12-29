@@ -15,7 +15,7 @@ import utils.member_changes as member_changes
 import utils.report_code as report_code
 import utils.settings as settings
 from extensions import limiter
-from flask import Blueprint, current_app, g, jsonify, make_response, request, session
+from flask import Blueprint, current_app, g, jsonify, request, session
 from utils.arsrapport import ArsrapportError
 from utils.database import Herd, ReportAccessCode
 
@@ -37,9 +37,9 @@ def _invalid():
     return problem(403, "Åtkomst nekad", arsrapport.LINK_INVALID, code="lank_ogiltig")
 
 
-def _answer(response):
-    # nosemgrep: make-response-with-unknown-content -- `response` is this module's own jsonify or problem() reply
-    response = make_response(response)
+@rapport_link_bp.after_request
+def not_stored(response):
+    """No answer is cached, the errors included."""
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -85,22 +85,22 @@ def rate_limited(_exc):
 @limiter.limit("20 per minute")
 def open_link():
     if request.mimetype != "application/json":  # not is_json: that accepts application/*+json too
-        return _answer(problem(415, "Fel innehållstyp", "Skicka JSON."))
+        return problem(415, "Fel innehållstyp", "Skicka JSON.")
     now = arsrapport.now()
     body = request.get_json(silent=True)
     token = body.get("token") if isinstance(body, dict) else None
     # Canonical form first, before anything is looked up; the same answer as for a forged token.
     if not isinstance(token, str) or not _CANONICAL.fullmatch(token):
-        return _answer(_invalid())
+        return _invalid()
     try:
         code = report_code.resolve(token)
         herd = code.herd if code is not None else None
-        if code is None or report_code.refusal(code, herd, today=arsrapport.today()) is not None:
-            return _answer(_invalid())
+        if code is None or report_code.refusal(code, herd, today=arsrapport.today(), for_read=True) is not None:
+            return _invalid()
         ReportAccessCode.update(last_opened_at=now).where(ReportAccessCode.id == code.id).execute()
     except Exception as exc:  # pylint: disable=broad-except  # the answer is the same, and the log never names the token
         current_app.logger.error("Report link exchange failed: %s", type(exc).__name__)
-        return _answer(_invalid())
+        return _invalid()
     # As login: a new session id, so a sid planted before the exchange gets nothing. user_id stays. The rotation comes
     # first: if it fails, the grant is never made, so it cannot be saved under the old id.
     had_codes = "rapport" in session
@@ -111,15 +111,15 @@ def open_link():
         if not had_codes:
             session.pop("rapport", None)
         current_app.logger.error("Report link session rotation failed: %s", type(exc).__name__)
-        return _answer(problem(500, "Serverfel", "Det gick inte att öppna länken. Försök igen."))
+        return problem(500, "Serverfel", "Det gick inte att öppna länken. Försök igen.")
     session_codes(now)  # E3: an idle session loses its codes before this one joins, so they are not revived
     others = [entry for entry in session.get("rapport") or [] if entry[0] != code.id]
     session["rapport"] = (others + [[code.id, _environment()]])[-MAX_CODES:]
     touch(now)
-    return _answer(jsonify({"herd": herd.herd, "year": code.round.report_year}))
+    return jsonify({"herd": herd.herd, "year": code.round.report_year})
 
 
-# [Next.js] The session's valid codes, for the page and its list of herds.
+# [Next.js] The session's codes that open a report, to write or only to read, for the page and its list of herds.
 @rapport_link_bp.route("/v2/rapport/mina", methods=["GET"])
 def mine():
     now = arsrapport.now()
@@ -129,7 +129,7 @@ def mine():
     rows = []
     for code in ReportAccessCode.select().where(ReportAccessCode.id.in_(ids)):
         herd = Herd.get_by_id(code.herd_id)
-        if report_code.refusal(code, herd, today=arsrapport.today()) is None:
+        if report_code.refusal(code, herd, today=arsrapport.today(), for_read=True) is None:
             rows.append(
                 {
                     "code_id": code.id,
@@ -155,15 +155,15 @@ def contacts():
 # JSON only, as the exchange above.
 def _changes(action):
     if request.mimetype != "application/json":
-        return _answer(problem(415, "Fel innehållstyp", "Skicka JSON."))
+        return problem(415, "Fel innehållstyp", "Skicka JSON.")
     body = request.get_json(silent=True)
     token = body.get("token") if isinstance(body, dict) else None
     if not isinstance(token, str) or not _CANONICAL.fullmatch(token):
-        return _answer(_invalid())
+        return _invalid()
     try:
-        return _answer(jsonify(action(token, body)))
+        return jsonify(action(token, body))
     except ArsrapportError as exc:
-        return _answer(problem(exc.status, exc.title, exc.detail, **exc.extra))
+        return problem(exc.status, exc.title, exc.detail, **exc.extra)
 
 
 # [Next.js] The changes of one submission, the stored and the asked value of each waiting one (the account masked).

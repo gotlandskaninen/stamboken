@@ -10,6 +10,7 @@ isort:skip_file
 import io
 import os
 import re
+import threading
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 from unittest import mock
@@ -255,6 +256,50 @@ class TestPhoto(AddRabbitTest):
         refused = self.upload_photo("/besattning/M9001/2025")
         self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "rundan_stangd"))
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.herd << [self.h.id, mellerud.id]).exists())
+
+    def test_close_or_revoke_while_upload_waits_changes_nothing(self):
+        """The round closes, or the link is revoked, in another transaction while the photo is read."""
+
+        def close():
+            query = db.YearlyReportRound.update(end_date=date(2026, 1, 10))
+            query.where(db.YearlyReportRound.id == self.round_.id).execute()
+
+        for change, answer in (
+            (lambda: report_code.revoke(self.code2, now=arsrapport.now()), (403, "lank_ogiltig")),
+            (close, (409, "rundan_stangd")),
+        ):
+            code, path = (self.code2, OTHER) if answer[0] == 403 else (self.code, REPORT)
+            with self.subTest(answer=answer):
+                client = APP.test_client(use_cookies=True)
+                self.open_link(code, client)
+                reading, changed, result = threading.Barrier(2), threading.Barrier(2), {}
+                write = inbox.write_jpeg
+                stored = []
+
+                def pause(*args, write=write, stored=stored, reading=reading, changed=changed):
+                    kept = write(*args)
+                    stored.append(kept[0])
+                    reading.wait(20)
+                    changed.wait(20)
+                    return kept
+
+                def upload(client=client, path=path, result=result):
+                    try:
+                        result["response"] = self.upload_photo(path, client=client)
+                    finally:
+                        db.DB_PROXY.close()
+
+                with mock.patch.object(inbox, "write_jpeg", pause):
+                    thread = threading.Thread(target=upload)
+                    thread.start()
+                    reading.wait(20)
+                    change()
+                    changed.wait(20)
+                    thread.join(30)
+                response = result["response"]
+                self.assertEqual((response.status_code, response.get_json()["code"]), answer)
+                self.assertFalse(db.InboxItem.select().exists())
+                self.assertEqual([os.path.exists(inbox.private_path(name)) for name in stored], [False])
 
     def test_upload_and_registration_ask_the_same_right(self):
         """Opus L4: a caretaker (a herd-access grant) may register in the herd, so may upload for it; whoever may not

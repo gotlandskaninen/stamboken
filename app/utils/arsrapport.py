@@ -427,6 +427,7 @@ class Access:
     role: str  # owner | caretaker | manager | admin | helper | code
     item: InboxItem | None = None  # paper only: the taken item with an arsblankett document
     code: ReportAccessCode | None = None  # the personal link (step 3): role "code"
+    read_only: bool = False  # the link after its round closed (#302)
 
     @property
     def source(self):
@@ -485,34 +486,47 @@ def report_access(user, herd, item_id=None):
     return None
 
 
-def code_access(herd, round_, code_ids):
+def _link_refused(reads):
+    """The refusal of a link that may not do this: 409 `rundan_stangd` while it still `reads` (#302), else 403."""
+    if reads:
+        return ArsrapportError(409, "Rundan är inte öppen.", code="rundan_stangd")
+    return ArsrapportError(403, LINK_INVALID, code="lank_ogiltig")
+
+
+def code_access(herd, round_, code_ids, *, for_read=False):
     """
     The link's access: the session's valid code for this herd and round, else None. A code for the herd that is
-    no longer valid (revoked, expired, a new main member) is a 403 `lank_ogiltig`, which the page shows as 5.13.
+    no longer valid (revoked, a new main member, the next round begun) is a 403 `lank_ogiltig`, which the page shows
+    as 5.13. One whose round has closed reads the report (`for_read`) and is a 409 `rundan_stangd` for the rest.
     """
     codes = list(
         ReportAccessCode.select().where(
             ReportAccessCode.id.in_(code_ids), ReportAccessCode.herd == herd.id, ReportAccessCode.round == round_.id
         )
     )
-    for code in codes:
+    reading = [code for code in codes if report_code.refusal(code, herd, today=today(), for_read=True) is None]
+    for code in reading:
         if report_code.refusal(code, herd, today=today()) is None:
             return Access("code", code=code)
+    if reading and for_read:
+        return Access("code", code=reading[0], read_only=True)
     if codes:
-        raise ArsrapportError(403, LINK_INVALID, code="lank_ogiltig")
+        raise _link_refused(bool(reading))
     return None
 
 
 def require_valid_code(code_id, herd, on=None, *, lock=False):
     """
-    E4 on rows read afresh: 403 `lank_ogiltig` unless the code is valid for the herd. With `lock` the code row is
+    E4 on rows read afresh, for a write: 403 `lank_ogiltig` unless the code is valid for the herd, 409
+    `rundan_stangd` when only its round has closed. With `lock` the code row is
     read FOR SHARE and held to the end of the transaction, so a revoke (an UPDATE of that row) waits for the write
     that passed this check, and a revoke that came first is seen.
     """
     query = ReportAccessCode.select().where(ReportAccessCode.id == code_id)
     code = (query.for_update("FOR SHARE") if lock else query).get()
-    if report_code.refusal(code, Herd.get_by_id(herd.id), today=on or today()) is not None:
-        raise ArsrapportError(403, LINK_INVALID, code="lank_ogiltig")
+    herd, on = Herd.get_by_id(herd.id), on or today()
+    if report_code.refusal(code, herd, today=on) is not None:
+        raise _link_refused(report_code.refusal(code, herd, today=on, for_read=True) is None)
 
 
 def _recheck_access(access, user, herd, on=None):
@@ -1213,8 +1227,17 @@ def withdraw_until(report, access):
     return report.received_at + timedelta(days=WITHDRAW_DAYS)
 
 
+def _receipt_data(data):
+    """
+    A submission's data for the link after its round closed (#302): without the membership choice, the reason, which
+    may name a buyer, and what was answered about a buyer (the "Nej" beside a sale, _with_marks).
+    """
+    return {k: v for k, v in data.items() if k not in ("membership_after_end", "reason", "utan_kopare")}
+
+
 def _report_json(report, round_, access, is_open):
     submissions = _submissions(report)
+    shown = _receipt_data if access.read_only else _with_marks
     until = withdraw_until(report, access)
     if access.editor:
         can_withdraw = True
@@ -1228,7 +1251,7 @@ def _report_json(report, round_, access, is_open):
         "received_at": _iso(report.received_at),
         "report_date": _iso(report.report_date),
         "on_time": on_time(report, round_),
-        "submitted": _with_marks(submissions[-1].data) if submissions else None,
+        "submitted": shown(submissions[-1].data) if submissions else None,
         "submission_id": submissions[-1].id if submissions else None,  # the receipt waits for a view this new
         # fråga 16, P39c: after end_date only an editor changes the report; the others read it
         "can_change": is_open or access.editor,
@@ -1590,7 +1613,11 @@ def _require_waiting(keys, waiting):
 
 
 def report_view(herd, round_, access, user):
-    """ReportView for the herd and the round's year, as `access` sees it ."""
+    """
+    ReportView for the herd and the round's year, as `access` sees it. `read_only` (#302), the link after its round
+    closed, gets what the receipt shows: no draft and nothing of the membership, the account, the contact details or
+    a buyer, also masked. That view settles no purchase either: reading it writes nothing.
+    """
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel  # it imports this module
     import utils.sale_request as sale_request  # pylint: disable=import-outside-toplevel  # it imports this module
 
@@ -1599,7 +1626,7 @@ def report_view(herd, round_, access, user):
     activated = _activations(round_).where(YearlyReportRoundGenebank.genebank == herd.genebank_id).exists()
     is_open = round_open(round_, herd.genebank_id, today())
     report = current_report(herd, round_)
-    draft = _draft(herd, round_)
+    draft = None if access.read_only else _draft(herd, round_)
     ToHerd = Herd.alias()
     # shortcut: a sale is found by from_herd, which older rows may lack; read the holder before it if they matter.
     sales = (
@@ -1631,7 +1658,8 @@ def report_view(herd, round_, access, user):
     )
     # 5.7: the membership choices are hidden when the main member's membership has another active herd
     other_active = (
-        herd.membership_id is not None
+        not access.read_only
+        and herd.membership_id is not None
         and Herd.select()
         .where(Herd.membership == herd.membership_id, Herd.id != herd.id, Herd.is_active == True)  # noqa: E712
         .exists()
@@ -1639,7 +1667,7 @@ def report_view(herd, round_, access, user):
     item = access.item
     rabbits = {row["id"]: row for row in report_list(herd, year, report)}
     ops = report_ops(report) if report else set()
-    removed, removed_dates = _removed_buyers(herd, round_, list(rabbits), ops)
+    removed, removed_dates = _removed_buyers(herd, round_, [] if access.read_only else list(rabbits), ops)
     for rabbit, dates in removed_dates.items():
         rabbits[rabbit]["removed_buyer_dates"] = sorted(day.isoformat() for day in dates)
     for rabbit in removed:
@@ -1678,7 +1706,7 @@ def report_view(herd, round_, access, user):
     for row_id, (rabbit, to) in later_sales.items():  # `undo_to`: the buyer's herd, for Ångra's question
         rabbits[rabbit] |= {"undo": row_id if row_id in undo else None, "undo_to": to}
     claims = _kept_claims(draft.data) if draft and access.can_sell else {}
-    if ops or claims:
+    if (ops or claims) and not access.read_only:
         dates = HerdTracking.select(
             HerdTracking.individual, HerdTracking.herd_tracking_date, HerdTracking.voided_at
         ).where(
@@ -1694,8 +1722,9 @@ def report_view(herd, round_, access, user):
         for sale in dates:
             key = "registered_buyer_date" if sale.voided_at is None else "kept_buyer_date"
             rabbits[sale.individual_id][key] = _iso(sale.herd_tracking_date)
-    notices = purchase_notice.report_notices(herd, round_, access)
-    requests = sale_request.report_requests(herd, year)  # settle registered purchases before listing waiting rabbits
+    # settle registered purchases before listing waiting rabbits
+    notices = [] if access.read_only else purchase_notice.report_notices(herd, round_, access)
+    requests = [] if access.read_only else sale_request.report_requests(herd, year)
     report_json = _report_json(report, round_, access, is_open) if report else None
     submitted = (report_json or {}).get("submitted") or {}
     data = draft.data if draft else submitted
@@ -1729,7 +1758,7 @@ def report_view(herd, round_, access, user):
         sent = (submitted.get("rabbits") or {}).get(key) or {}
         if not (isinstance(own, dict) and own.get("val")) and not sent.get("val"):
             row["svar"] = answers[key]
-    waiting = _waiting_rabbits(herd, year)
+    waiting = {} if access.read_only else _waiting_rabbits(herd, year)
     draft_view = draft_json(draft, user) if draft else None
     if draft_view:
         # Keep answers that can still prefill an ordinary row after the purchase.
@@ -1750,6 +1779,7 @@ def report_view(herd, round_, access, user):
         "round": {**{key: _iso(getattr(round_, key)) for key in DATE_FIELDS}, "activated": activated, "open": is_open},
         "access": access.role,
         "source": access.source,
+        "read_only": access.read_only,
         "can_sell": access.can_sell,
         "other_active_herd": other_active,
         "rabbits": list(rabbits.values()),
