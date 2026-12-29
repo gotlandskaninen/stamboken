@@ -16,6 +16,7 @@ from functools import partial, wraps
 
 import pillow_heif
 import pypdfium2
+import utils.certificate_check as certificate_check
 import utils.data_access as da
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
@@ -67,6 +68,7 @@ from utils.herd_tracking import (
     reads_matrikel,
     set_no_proof_reason,
 )
+from utils.inbox_proposal import number_key
 from utils.individual_commands import (
     AssignPaperCertificate,
     EditDescription,
@@ -283,6 +285,21 @@ def certificate_upload_refusal():
     return None
 
 
+# [Next.js] The parents written off a certificate, looked up before it is sent in (#786).
+@inbox_bp.route("/inkorg/intygskontroll", methods=["GET"])
+@json_login_required
+def certificate_lookup():
+    if (refused := certificate_upload_refusal()) is not None:
+        return refused
+    herd = Herd.get_or_none(Herd.herd == request.args.get("herd"))
+    if herd is None:
+        return problem(400, "Bad Request", "Välj besättning.")
+    if not (inbox.works_in_queue(current_user) or herd.id in current_user.effective_herd_ids()):
+        return problem(403, "Forbidden", "Du kan bara skicka in för dina egna besättningar.")
+    sees = inbox_reconcile.View(current_user).sees  # no more than the rabbit pages show the account
+    return jsonify({"rows": certificate_check.check(request.args, herd.genebank_id, sees)})
+
+
 # [Next.js] Upload photos of certificates from the phone (docs/inkorg.md).
 @inbox_bp.route("/inkorg/upload", methods=["POST"])
 @json_login_required
@@ -324,7 +341,7 @@ def upload():
     except transcription.TranscriptionError as exc:
         return problem(400, "Bad Request", str(exc))
     if take and transcribed:  # the one who works the item fills the form herself
-        return problem(400, "Bad Request", "Den som arbetar i kön skriver inte av intyget här.")
+        return problem(400, "Bad Request", "Den som arbetar i inkorgen skriver inte av intyget här.")
 
     results, encoded, stored = [], [], []
 
@@ -362,8 +379,10 @@ def upload():
             for index, reading in transcribed.items():
                 if index not in first:  # a PDF with no page made no document
                     continue
-                first[index].transcription = reading
                 first[index].transcription_proposal = transcription.propose(reading, item)
+                first[index].transcription = certificate_check.with_answers(
+                    reading, item.genebank_id, inbox_reconcile.View(current_user).sees
+                )
                 first[index].save(only=[InboxDocument.transcription, InboxDocument.transcription_proposal])
             if take:
                 inbox.take(item, current_user, over=False)
@@ -387,7 +406,9 @@ def _queue_worker(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not inbox.works_in_queue(current_user):
-            return problem(403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i kön.")
+            return problem(
+                403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i inkorgen."
+            )
         return f(*args, **kwargs)
 
     return decorated
@@ -1787,11 +1808,6 @@ def _refusal(answer, action):
     return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 
-def _bare(number):
-    """An individual number without case, spaces or dashes: g9001 2511 is G9001-2511."""
-    return re.sub(r"[^0-9A-Z]", "", number.upper()) if isinstance(number, str) else None
-
-
 def _written(body, result, before, grant, user, item, document):
     """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
     view = inbox_reconcile.View(user)
@@ -1864,7 +1880,6 @@ def _saved_on_rabbit(rabbit):
         "name": rabbit.name,
         "sex": {"female": "hona", "male": "hane"}.get(rabbit.sex),
         "color": rabbit.color.name if rabbit.color_id else None,
-        "color_note": rabbit.color_note,
         **{key: getattr(rabbit, key) for key in inbox_reconcile.PAPER_TEXTS},
         "rex": "rex" if rabbit.rex else "normal",
     }
@@ -1873,14 +1888,19 @@ def _saved_on_rabbit(rabbit):
 
 def _hand_typed(document, number):
     """
-    #602: the paper's number, when the reading did not give it: typed by hand, so checked against the paper. A
-    reading that gave it (läst, härlett) is the form's own value; anything else was the handler's. Stamboken's number
+    #602: the paper's number, when neither the reading nor the sender wrote it: typed by hand, so checked against
+    the paper. Stamboken's number
     chosen in the number dialog is not the paper's, so it is not asked about.
     """
     fields = (document.proposal or {}).get("fields") if document.interpretation_status == "klar" else None
     read = (fields or {}).get("paper_number") if isinstance(fields, dict) else None
     read = read if isinstance(read, dict) else {}
-    if not isinstance(number, str) or _bare(read.get("value")) == _bare(number):
+    wrote = document.transcription or {}
+    sender = " ".join(str(wrote.get(key) or "") for key in ("genbanksnr", "ar_kull_individ"))
+    genebank = document.item.genebank_id
+    # the same number as the reading gave or saw, or as the sender wrote, is not one typed by hand
+    same = {number_key(text, genebank) for text in (read.get("value"), read.get("read"), sender)}
+    if not isinstance(number, str) or number_key(number, genebank) in same:
         return []
     line = f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget."
     if fields is None:  # no reading, or none yet: nothing to say about what it read

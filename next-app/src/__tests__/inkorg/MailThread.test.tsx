@@ -124,6 +124,30 @@ describe("MailThread: who wrote what to whom (#758)", () => {
     ).toBeVisible();
   });
 
+  it("says whom a colleague was asked to look, and that the reply is an answer (#800)", () => {
+    const note = (
+      id: number,
+      detail: Record<string, unknown>,
+      rest: Record<string, unknown>,
+    ) => event(id, "anteckning", { anteckning: "Text", ...detail }, rest);
+    show(
+      item([
+        note(1, { ask: 9 }, { user: you, to: "Seed Admin" }),
+        note(2, { answers: 1 }, { user: { id: 9, name: "Seed Admin" } }),
+        note(
+          3,
+          { ask: 9 },
+          { user: { id: 8, name: "Ulla" }, to: "Seed Admin" },
+        ),
+      ]),
+    );
+    expect(message("Du bad Seed Admin titta")).toBeTruthy();
+    expect(message("Seed Admin svarade")).toBeTruthy();
+    expect(message("Ulla bad Seed Admin titta")).toBeTruthy();
+    expect(screen.queryByText(/skrev en anteckning/)).toBeNull();
+    expect(screen.queryByText(/Till Seed Admin/)).toBeNull();
+  });
+
   it("shows the sender's own text as the answer to them, also after a question to someone else", () => {
     show(
       item([

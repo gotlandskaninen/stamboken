@@ -10,7 +10,9 @@ import type { ColorOption } from "../../min-besattning/actions";
 import type { GenebankHerd } from "@/utils/saleRules";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
+import { useLeaveWarning } from "../../arsrapport/useLeaveWarning";
 import { uploadIntyg } from "./actions";
+import { checkCertificate } from "./certificateCheck";
 import { prepare } from "./prepare";
 import {
   TranscriptionFields,
@@ -138,6 +140,9 @@ export function UploadForm({
   // What the sender read off each picture, kept with the File so it follows a removal.
   const [reads, setReads] = useState<Map<File, Reading>>(new Map());
   const carried = useRef<Reading | null>(null);
+  const [sent, setSent] = useState(false);
+  // Nothing is kept of what is chosen or typed: a reload or a closed tab asks first (#802).
+  useLeaveWarning(!sent && (files.length > 0 || message.trim() !== ""));
   // A cancelled retake leaves no transcription to hand on to the next file.
   useEffect(() => {
     const input = inputRef.current;
@@ -246,6 +251,7 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
+      setSent(true);
       if (remembers) {
         try {
           localStorage.setItem(
@@ -434,6 +440,12 @@ export function UploadForm({
                     pdf={f.type === "application/pdf"}
                     value={reads.get(f)}
                     colors={herdColors}
+                    checkFor={herdCode}
+                    check={
+                      herdCode
+                        ? (numbers) => checkCertificate(herdCode, numbers, mode)
+                        : undefined
+                    }
                     disabled={pending}
                     onChange={(next) =>
                       setReads((m) => new Map(m).set(f, next))

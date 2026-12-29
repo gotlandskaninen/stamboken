@@ -289,6 +289,11 @@ class TestSaleRequest(SaleRequestCase):
         found = self.client.get(f"{URL}/kanin", query_string={"herd": "G1", "number": self.rabbit.number})
         self.assertEqual((found.status_code, found.get_json()["detail"]), (409, sale_request.NO_CERTIFICATE))
 
+    def test_the_handler_is_told_what_to_do_about_a_rabbit_without_certificate(self):
+        self.assertIn(
+            "Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE]
+        )
+
     def test_a_rabbit_dead_since_the_request(self):
         request_id = self.ask().get_json()["id"]
         db.Individual.update(death_date=date(2026, 6, 5)).where(db.Individual.id == self.rabbit.id).execute()
@@ -494,6 +499,9 @@ class TestSaleRequestFromItem(SaleRequestCase):
         expected = {"id": self.rabbit.id, "number": self.rabbit.number, "name": "Kanel", "herd": "G2"}
         expected |= {"decides": False, "waiting": None}
         self.assertEqual(document["held_elsewhere"], expected)
+        where = db.Individual.id == self.rabbit.id
+        db.Individual.update(certificate=None, digital_certificate=None).where(where).execute()
+        self.assertTrue(self.detail()["documents"][0]["held_elsewhere"]["uncertified"])
         ht_row("TRANSFER", herd=self.buyer_herd, individual=self.rabbit, herd_tracking_date=date(2026, 6, 1))
         self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])  # the sender's own herd holds it
 
@@ -671,7 +679,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.mails("inlasning.klar"), [])  # the answer's own mail tells the sender
 
     def test_closing_by_hand_after_an_approval_mails_the_sender_nothing_more_599(self):
-        # Opus 2026-12-20: the masking leaves the item open; Gör ärendet klart tells no more than the answer did
+        # Opus 2026-12-20: the masking leaves the item open; Stäng ärendet tells no more than the answer did
         self.take()
         request_id = self.from_item().get_json()["id"]
         self.assertEqual(self.answer(request_id, "godkann").status_code, 200)

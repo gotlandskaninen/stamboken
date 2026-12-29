@@ -114,6 +114,15 @@ class TestColours(AddRabbitTest):
         rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
         self.assertEqual((rabbit.eye_color, rabbit.claw_color, rabbit.belly_color), ("Brun", "Mörk", "Vit"))
 
+    def test_the_colour_note_is_saved_and_held_to_the_same_length(self):
+        self.open_link()
+        item_id = self.photo_item()
+        self.assertEqual(self.kit(item_id, color_note="x" * 61).get_json()["field"], "color_note")
+        self.assertEqual(self.kit(item_id, color_note="vit bläs").status_code, 201)
+        rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
+        self.assertEqual(rabbit.color_note, "vit bläs")
+        self.assertEqual(inbox.registered_rabbit(self.reload(item_id))["color_note"], "vit bläs")
+
     def test_a_colour_too_long_or_not_text_is_refused(self):
         self.open_link()
         item_id = self.photo_item()
@@ -649,6 +658,20 @@ class TestParentLookup(AddRabbitTest):
             {row["id"]: row["registration_closed"] for row in litters},
             {full.id: "litter_size", unnumbered.id: "no_litter_number"},
         )
+
+    def test_the_certificates_parents_are_looked_up_for_a_code_session(self):  # #786
+        path = f"/api/v2/arsrapport{REPORT}/intygskontroll"
+        mellerud = db.Herd.create(genebank=self.mellerud, herd="M9001", is_active=True)
+        boxes = {"far": self.buck.number, "mor": self.buck.number, "farfar": self.rabbits(mellerud, 1)[0].number}
+        self.assertEqual(self.client.get(path, query_string=boxes).status_code, 401)
+        self.open_link()
+        rows = self.client.get(path, query_string=boxes).get_json()["rows"]
+        # as kanin-sok: the herd's genebank, nothing outside it
+        self.assertEqual(rows, {"far": "finns", "mor": "hane", "farfar": "annan_genbank"})
+        other = f"/api/v2/arsrapport{OTHER}/intygskontroll"
+        self.assertEqual(self.client.get(other, query_string=boxes).status_code, 404)
+        self.login("owner")
+        self.assertEqual(self.client.get(path, query_string=boxes).get_json()["rows"], rows)
 
     def test_the_forms_colours_and_actor_for_a_code_session(self):
         db.Color.create(name="viltgrå", genebank=self.gotland)

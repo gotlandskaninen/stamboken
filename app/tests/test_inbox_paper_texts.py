@@ -13,7 +13,7 @@ import utils.inbox as inbox
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
 NUMBER = "G9001-2411"
-TEXTS = {"eye_color": "Brun", "claw_color": "Ljus", "belly_color": "Vit buk"}
+TEXTS = {"color_note": "Vit bläs", "eye_color": "Brun", "claw_color": "Ljus", "belly_color": "Vit buk"}
 PAPER = {"action": "pappersintyg", "individual": NUMBER, "paper_number": NUMBER, "paper_certificate": "620801"}
 
 
@@ -97,7 +97,11 @@ class TestExistingRabbit(PaperTextsTest):
         added = [c["text"] for c in checks if c.get("adds")]
         self.assertEqual(
             added,
-            [f"Klofärgen läggs till: {TEXTS['claw_color']}.", f"Färgen på buken läggs till: {TEXTS['belly_color']}."],
+            [
+                f"Färganteckningen läggs till: {TEXTS['color_note']}.",
+                f"Klofärgen läggs till: {TEXTS['claw_color']}.",
+                f"Färgen på buken läggs till: {TEXTS['belly_color']}.",
+            ],
         )
 
     def test_nothing_is_promised_for_a_document_that_cannot_be_saved(self):

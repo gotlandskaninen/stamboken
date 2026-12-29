@@ -38,6 +38,7 @@ import {
   TranscriptionFields,
   withoutNumber,
   writtenReading,
+  type CertificateCheck,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
 import type { ColorOption } from "../min-besattning/actions";
@@ -83,6 +84,7 @@ interface Props {
   year: number;
   genebankId: number;
   colors?: ColorOption[];
+  check?: CertificateCheck;
   ownHerd: string;
   canNotify: boolean;
   onRegister?: (number: string) => void; // available when the report allows registration
@@ -232,6 +234,7 @@ function Body({
   year,
   genebankId,
   colors,
+  check,
   ownHerd,
   canNotify,
   onRegister,
@@ -280,6 +283,7 @@ function Body({
         value={reads[i]}
         prefill={prefill}
         colors={colors}
+        check={check}
         disabled={busy}
         onChange={(next) =>
           setReads((all) => {

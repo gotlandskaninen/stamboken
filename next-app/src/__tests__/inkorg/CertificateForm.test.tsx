@@ -147,6 +147,7 @@ const ALL_ROWS = [
   "Kön",
   "Födelsedatum",
   "Färg",
+  "Färganteckning",
   "Ögonfärg",
   "Klofärg",
   "Färg på buken",
@@ -1287,34 +1288,26 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       "G9001-2411",
     );
   });
+});
 
-  it("Ta inläst never fills the sender's sentence about the paper's colour (#786)", async () => {
-    vi.mocked(reconcileDocument).mockResolvedValue({
-      ...ANSWER,
-      rows: { color: { registry: null, status: "osaker" } },
-    });
-    const color = {
-      value: null,
-      source: "osäker" as const,
-      read: "på intyget står: Blågrå",
-      paper: "Blågrå",
-    };
-    // no list to choose from: any text would be taken as it stands
-    render(
-      <CertificateForm
-        itemId={12}
-        doc={doc({ proposal: { fields: { color }, checks: [] } })}
-        colors={[]}
-        canSave
-        onSaved={() => undefined}
-        onSkip={() => undefined}
-      />,
+describe("CertificateForm, what the sender was told (#786)", () => {
+  it("lists what did not match beside her transcription", () => {
+    show(
+      doc({
+        transcription_proposal: { fields: {}, checks: [] },
+        transcription: {
+          mor: { genbanksnr: "G9001-2001" },
+          svar: { mor: "hane" },
+        },
+      }),
     );
-    await wait(250);
-    expect(screen.getByText("på intyget står: Blågrå")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Ta inläst: Färg" }),
-    ).toBeNull();
+      within(
+        screen.getByRole("list", { name: "Stambokens svar vid inskicket" }),
+      ).getByRole("listitem"),
+    ).toHaveTextContent(
+      "Mor, Stambokens svar vid inskicket: G9001-2001 är en hane i Stamboken.",
+    );
   });
 });
 
@@ -1805,11 +1798,60 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: WRITTEN,
       }),
     );
-    expect(screen.getByText(/har skrivit av det/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/har också skrivit av uppgifterna/),
+    ).toBeInTheDocument();
     expect(input("Namn")).toHaveValue("");
-    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
     expect(input("Namn")).toHaveValue("Lotta");
     expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+    // the button has done its job: one line says so, and has the focus
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).toBeNull();
+    expect(screen.queryByText(/har också skrivit av uppgifterna/)).toBeNull();
+    expect(
+      screen.getByText(/Formuläret har insändarens uppgifter/),
+    ).toHaveFocus();
+  });
+
+  it("shows what the sender wrote and was answered in Köpt kanin too, without filling", () => {
+    show(
+      doc({
+        held_elsewhere: {
+          id: 1,
+          number: "G9002-2511",
+          name: "Ett",
+          herd: "G9002",
+          waiting: null,
+        },
+        transcription: { ...RAW, svar: { far: "saknas" } },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    expect(screen.getByRole("button", { name: "Köpt kanin" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(
+      screen.getByText(/har också skrivit av uppgifterna/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Stambokens svar vid inskicket" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).not.toBeInTheDocument();
+    // everything she wrote, to read
+    const written = screen.getByLabelText("Avskriften");
+    for (const [key, value] of Object.entries(RAW))
+      if (typeof value === "string") expect(written).toHaveTextContent(value);
+      else
+        expect(written).toHaveTextContent(
+          (value as { genbanksnr?: string }).genbanksnr ?? "",
+        );
   });
 
   it("says the two are the same, and never that they are confirmed", () => {
@@ -1826,6 +1868,109 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/bekräftat/i)).toBeNull();
   });
+
+  it("keeps everything to check once her words are in the form", () => {
+    const why =
+      "Individnumret G1398-2101 hör inte till kullen. G1398-2011 gör det.";
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: {
+          ...RAW,
+          far: { genbanksnr: "G1398-2101" },
+          anteckning: "Farfar står fel.",
+        },
+        transcription_proposal: {
+          ...WRITTEN,
+          fields: {
+            ...WRITTEN.fields,
+            father: { value: null, source: "osäker", read: "G1398-2101" },
+          },
+          checks: [{ ok: false, text: why }],
+        },
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("list", { name: "Det här behöver du kontrollera" }),
+    ).toHaveTextContent(why);
+    expect(screen.getByText(/^Fylls inte i: Far/)).toBeInTheDocument();
+    expect(screen.getByText("Farfar står fel.")).toBeInTheDocument();
+  });
+
+  it("shows the free texts the reading cannot compare, and calls nothing the same", () => {
+    show(
+      doc({
+        proposal: { ...WRITTEN, fields: { ...WRITTEN.fields } },
+        transcription: {
+          ...RAW,
+          farganteckning: "Kolsvart",
+          ogonfarg: "Brun",
+        },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    const list = screen.getByRole("list", {
+      name: "Det bildtolkningen inte läser",
+    });
+    expect(list).toHaveTextContent("Färganteckning: Kolsvart");
+    expect(list).toHaveTextContent("Ögonfärg: Brun");
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+  });
+
+  it("tells two numbers apart where only the herd ends elsewhere, also after a switch", () => {
+    const number = (read: string) => ({
+      fields: {
+        ...WRITTEN.fields,
+        paper_number: { value: read, source: "läst" as const, read },
+      },
+      checks: [],
+    });
+    show(
+      doc({
+        proposal: number("G1232 2111"),
+        transcription: { ...RAW, genbanksnr: "G123-22111" },
+        transcription_proposal: number("G123-22111"),
+      }),
+    );
+    const differs = () =>
+      expect(
+        screen.getByRole("list", {
+          name: "Avskriften och bildtolkningen skiljer sig",
+        }),
+      ).toHaveTextContent("G123-22111");
+    differs();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
+    differs();
+  });
+
+  it.each(["vantar", "misslyckad"] as const)(
+    "shows the free texts also with the reading %s",
+    (status) => {
+      show(
+        doc({
+          proposal: null,
+          interpretation_status: status,
+          transcription: { ...RAW, farganteckning: "Kolsvart" },
+          transcription_proposal: WRITTEN,
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+      );
+      expect(
+        screen.getByRole("list", { name: "Det bildtolkningen inte läser" }),
+      ).toHaveTextContent("Färganteckning: Kolsvart");
+    },
+  );
 
   it("shows both values where they differ", () => {
     const reading: Proposal = {
@@ -1858,7 +2003,9 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       transcription_proposal: WRITTEN,
     });
     const { rerender } = show(waiting);
-    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
     expect(input("Namn")).toHaveValue("Lotta");
     const read: Proposal = {
       fields: { name: { value: "Lena", source: "läst", read: "Lena" } },
@@ -1889,7 +2036,9 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       }),
     );
     type("Färg", "viltgrå");
-    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
     expect(input("Namn")).toHaveValue("Lotta");
     expect(input("Färg")).toHaveValue("viltgrå");
   });
@@ -1912,7 +2061,9 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       }),
     );
     type("Mor", "G9001-1111");
-    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
     expect(input("Födelsedatum")).toHaveValue("2026-05-01");
     expect(input("Mor")).toHaveValue("G9001-1111");
   });
@@ -1946,7 +2097,9 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: written,
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
     expect(screen.getByRole("button", { name: "Ny kanin" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -2009,14 +2162,12 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: null,
       }),
     );
-    expect(
-      screen.getByText("Den som skickade in intyget skriver:"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Insändaren skriver:")).toBeInTheDocument();
     expect(
       screen.getByText("Farfar står fel, det ska vara G9001-2401."),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Fyll i avskriften" }),
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
     ).toBeNull();
   });
 
@@ -2030,16 +2181,20 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       }),
     );
     expect(
-      screen.getByText(/har skrivit av det och skriver:/),
+      screen.getByText(
+        /har också skrivit av uppgifterna på intyget och skriver:/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("Mor är fel i registret.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
     expect(input("Namn")).toHaveValue("Lotta");
   });
 
   it("shows nothing when there is no transcription", () => {
     show(doc());
-    expect(screen.queryByText(/har skrivit av det/)).toBeNull();
+    expect(screen.queryByText(/har också skrivit av uppgifterna/)).toBeNull();
   });
 });
 
@@ -2802,6 +2957,32 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       });
     });
 
+    it("changes a colour note too, alone and with the name", async () => {
+      const row = { status: "skiljer" as const, may_change: true, rabbit: 5 };
+      await typed(
+        answer(true, { color_note: { registry: "ljus nos", ...row } }),
+        { Färganteckning: "vit fläck" },
+      );
+      expect(
+        button(
+          "Intyget stämmer: ändra färganteckningen i Stamboken till vit fläck",
+        ),
+      ).toBeInTheDocument();
+      cleanup();
+      await typed(
+        answer(true, {
+          color_note: { registry: "ljus nos", ...row },
+          name: { registry: "Elsa", ...row },
+        }),
+        { Färganteckning: "vit fläck", Namn: "Elsie" },
+      );
+      expect(
+        button(
+          "Intyget stämmer: ändra namnet och färganteckningen i Stamboken",
+        ),
+      ).toBeInTheDocument();
+    });
+
     it("offers no change while another row differs too", async () => {
       await typed(
         answer(true, { litter_size: { registry: "5", status: "skiljer" } }),
@@ -3317,7 +3498,9 @@ it("fills the three colours and the grandparents from the transcription (#756)",
       },
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+  );
   expect(input("Ögonfärg")).toHaveValue("Brun");
   expect(input("Klofärg")).toHaveValue("Mörk");
   expect(input("Färg på buken")).toHaveValue("Vit");
@@ -3340,7 +3523,9 @@ it("keeps the reading's grandparent where the sender wrote none, and names whose
       transcription_proposal: { fields: {}, checks: [] },
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+  );
   expect(await screen.findByText("G9001-2401")).toBeTruthy();
   // grandparents are not compared with the reading, so the two are not called the same
   expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
@@ -3507,35 +3692,13 @@ it("gives a reason for a date and a colour the server has no check for (#790)", 
   );
   expect(toCheck()).toEqual([
     NOT_TRIED,
-    "Födelsedatumet går inte att läsa.",
-    "Färgen finns inte i genbankens lista.",
+    "Födelsedatumet som insändaren skrev går inte att läsa.",
+    "Färgen som insändaren skrev finns inte i genbankens lista.",
   ]);
   expect(notFilled()).toContain(
     "Individnummer G9001 2511, Födelsedatum 20 maj -25, Färg rosa.",
   );
 });
-
-// inbox_transcription.propose: a colour chosen in the list beside other words, and the words alone.
-it.each([
-  ["Svart (på intyget står: Kolsvart)", { farg: "Svart" }],
-  ["på intyget står: Kolsvart", {}],
-])(
-  "does not call a colour unlisted when the paper's words leave it empty: %s (#786)",
-  (read, chosen) => {
-    transcribed(
-      written({
-        color: { value: null, source: "osäker", read, paper: "Kolsvart" },
-      }),
-      { ...chosen, farg_pa_intyget: "Kolsvart" },
-    );
-    expect(toCheck()).toEqual([
-      "Intygets ord för färgen skiljer sig från listan, så ingen färg är vald.",
-    ]);
-    expect(notFilled()).toContain(
-      "farg" in chosen ? `Färg ${read}.` : `Färg (${read}).`,
-    );
-  },
-);
 
 it("says once that the date cannot be read (#786)", () => {
   const unread =
@@ -3552,6 +3715,12 @@ it("says once that the date cannot be read (#786)", () => {
   expect(toCheck()).toEqual([unread]);
 });
 
+it("shows the litters listed for parents she did not write, as information (#801)", () => {
+  const litter = "Kull i Stamboken: född 2025-05-10, far G9003-2311.";
+  transcribed(written({}, [{ ok: null, text: litter }]));
+  expect(toCheck()).toEqual([litter]);
+});
+
 it("does not call Okänt unreadable, or repeat her own number as Stamboken's (#786)", () => {
   transcribed(
     written({
@@ -3565,7 +3734,7 @@ it("does not call Okänt unreadable, or repeat her own number as Stamboken's (#7
     }),
     { ...WROTE, kon: "Okänt" },
   );
-  expect(toCheck()).toEqual(["Avsändaren har valt Okänt som kön."]);
+  expect(toCheck()).toEqual(["Insändaren har valt Okänt som kön."]);
   expect(notFilled()).toContain("Individnummer G9001 2511, Kön Okänt.");
   expect(notFilled()).not.toContain("Stamboken har G9001");
 });
@@ -3601,8 +3770,8 @@ it("another genebank's number, or another rabbit's, is named beside the one fill
   );
   expect(toCheck()).toEqual([
     ...NOT_COMPARED,
-    "Far: avsändaren skrev M9003 2311, Stamboken har G9003-2311.",
-    "Mor: avsändaren skrev G9002 2211, Stamboken har G9001-2211.",
+    "Insändaren skrev M9003 2311 som far, men Stamboken har G9003-2311.",
+    "Insändaren skrev G9002 2211 som mor, men Stamboken har G9001-2211.",
   ]);
 });
 
@@ -3620,7 +3789,7 @@ it("names a grandparent that is not the registered rabbit's, which no check says
     }),
   );
   expect(toCheck()).toEqual([
-    "Farfar: avsändaren skrev G9002-2011, Stamboken har G9003-2011.",
+    "Insändaren skrev G9002-2011 som farfar, men Stamboken har G9003-2011.",
   ]);
 });
 
@@ -3711,7 +3880,9 @@ it('a grandparent from the transcription says so, and offers "Intyget är fel" (
       transcription_proposal: { fields: {}, checks: [] },
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Fyll i avskriften" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+  );
   fireEvent.click(
     screen.getByRole("button", {
       name: "Pappersintyg på en kanin som finns",

@@ -97,7 +97,9 @@ import {
   AddRabbitPrompt,
 } from "./AddRabbit";
 import { getFormSetup, uploadPhoto } from "./rabbitActions";
+import { checkReportCertificate } from "../inskick/ny/certificateCheck";
 import type { ColorOption } from "../min-besattning/actions";
+import type { CertificateCheck } from "../inskick/ny/TranscriptionFields";
 import { LinkApiBase } from "../../../rapport/apiBase";
 import { ReportHelp, reportError } from "./reportError";
 import { HelpDialog } from "./HelpDialog";
@@ -480,6 +482,13 @@ function ReportFormBody({
   );
   const store = link ? "link" : env;
   const linkApi = React.useContext(LinkApiBase);
+  const checkCertificate: CertificateCheck = (numbers) =>
+    checkReportCertificate(
+      herd.herd,
+      year,
+      numbers,
+      link ? { link: linkApi } : { mode: env },
+    );
   const key = localKey(store, herd.herd, year);
   // decided once, before the form adopts anything from this view
   const [staleAtMount] = React.useState(() => outdated(view, key));
@@ -3506,6 +3515,7 @@ function ReportFormBody({
           year={year}
           litter={pendingLitters.find((l) => l.id === kitLitter)}
           colors={colors}
+          check={checkCertificate}
           upload={(data, purpose) =>
             uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
           }
@@ -3540,6 +3550,7 @@ function ReportFormBody({
         year={year}
         genebankId={herd.genebank_id}
         colors={colors}
+        check={checkCertificate}
         ownHerd={herd.herd}
         loadHerds={actions.getGenebankHerds}
         send={(body) =>

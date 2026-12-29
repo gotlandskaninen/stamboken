@@ -146,6 +146,7 @@
   border-radius: var(--sb-r-3);
 }
 .read > p:first-child {
+  max-width: 60ch;
   margin: 0 0 8px;
 }
 .readDone {
@@ -154,6 +155,7 @@
 }
 .read .help {
   margin: 8px 0 12px;
+  max-width: 60ch; /* a line the eye can follow back on a wide screen */
 }
 .readField .help {
   margin: 0 0 8px;
@@ -172,9 +174,13 @@
   /* from the top: a help or error text under one field moves none of its neighbours */
   align-items: start;
 }
-.readField {
+.readField,
+.readStack {
   display: flex;
   flex-direction: column;
+}
+.readStack {
+  gap: 12px;
 }
 .readField :global(.sb-label) {
   line-height: 20px;
@@ -190,7 +196,10 @@
   }
 }
 .readGrid :global(.MuiInputBase-root),
-.readGrid :global(.MuiInputBase-root.MuiInputBase-formControl.MuiAutocomplete-inputRoot),
+.readGrid
+  :global(
+    .MuiInputBase-root.MuiInputBase-formControl.MuiAutocomplete-inputRoot
+  ),
 .readGrid :global(.MuiPickersInputBase-root) {
   min-height: 44px;
 }
@@ -199,6 +208,14 @@
   padding: 0;
   border: 0;
   min-width: 0;
+}
+.readAnswer {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.readAnswer:empty {
+  margin: 0;
 }
 .readParent legend {
   padding: 0;

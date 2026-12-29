@@ -268,7 +268,22 @@ export function SaleRequestFromItem({
         </p>
       </section>
     );
+  // The latest lookup's answer: a refresh that changes `held` remounts the box.
+  const uncertified = found?.uncertified;
+  const noCertificate = (
+    <p className={styles.muted}>
+      Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först
+      (Pappersintyg på en kanin som finns), och registrera sedan försäljningen.
+    </p>
+  );
   // The item's note says how to go on: take it, or work on.
+  if (!canAsk && uncertified)
+    return (
+      <section aria-label="Köpt kanin" className={styles.saleRequest}>
+        {where}
+        {noCertificate}
+      </section>
+    );
   if (!canAsk)
     return (
       where ?? (
@@ -349,7 +364,13 @@ export function SaleRequestFromItem({
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
-        if (found && !blocked && !waiting && !(asksSigned && signed === null))
+        if (
+          found &&
+          !uncertified &&
+          !blocked &&
+          !waiting &&
+          !(asksSigned && signed === null)
+        )
           send();
         else search();
       }}
@@ -387,7 +408,8 @@ export function SaleRequestFromItem({
         </>
       )}
       {where}
-      {found && (
+      {found && uncertified && noCertificate}
+      {found && !uncertified && (
         <>
           {asksSigned && (
             <fieldset className={styles.noteAbout} disabled={pending}>
@@ -469,7 +491,7 @@ export function SaleRequestFromItem({
               {undated &&
                 (isOutsideGenebankHerd(found.herd)
                   ? "Genbanksansvarig skriver säljdatumet. "
-                  : `${found.herd} skriver säljdatumet. Vet säljaren det inte heller går begäran till genbanksansvarig. `)}
+                  : `${found.herd} skriver säljdatumet, och kan inte godkänna utan det. `)}
               Avsändaren får veta att begäran är skickad. Ärendet väntar på
               svaret.
             </p>

@@ -150,6 +150,7 @@ export function WriteNote({
           </select>
         </label>
       )}
+      {asking && <p className={styles.muted}>{t("inboxNote.notified")}</p>}
       <label className="sb-label">
         {t(asking ? "inboxNote.question" : "inboxNote.label")}
         <textarea

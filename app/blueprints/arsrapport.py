@@ -17,6 +17,7 @@ import utils.arsrapport as arsrapport
 import utils.arsrapport_invite as invite
 import utils.arsrapport_pdf as arsrapport_pdf
 import utils.arsrapport_remind as remind
+import utils.certificate_check as certificate_check
 import utils.inbox as inbox
 import utils.member_changes as member_changes
 import utils.purchase_notice as purchase_notice
@@ -39,6 +40,7 @@ from utils.database import (
     YearlyReportRound,
 )
 from utils.herd_tracking import HerdTrackingError
+from utils.inbox_reconcile import View
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
 from utils.matrikel import LinkError, resolve_own_membership
@@ -799,7 +801,7 @@ SEND_LIMITED = (
 PHOTOS_KEPT = 60  # the session's own uploads a registration may bind (FC1): an hour's worth
 PHOTO_FIRST = "Ladda upp ett foto av intyget först."
 ONE_PAGE = "Ladda upp ett intyg i taget. PDF:en har fler än en sida."
-PAPER_IN_QUEUE = "Intyg på papper läggs in i kön."
+PAPER_IN_QUEUE = "Intyg på papper läggs in i inkorgen."
 NO_RIGHT_TO_ADD = "Du har inte rätt att lägga till kaniner i besättningen."
 
 
@@ -933,7 +935,7 @@ def add_rabbit(herd, year):
     actor = _actor(access)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"  # from the paper certificate only, a link above all (FC1)
-    for key in ("eye_color", "claw_color", "belly_color"):  # #756: the member's own free texts
+    for key in ("color_note", "eye_color", "claw_color", "belly_color"):  # #756: the member's own free texts
         if form.get(key) is not None and not (isinstance(form[key], str) and len(form[key]) <= 60):
             raise ArsrapportError(400, "Färgen får vara högst 60 tecken.", field=key)
     created = []
@@ -994,6 +996,16 @@ def find_rabbit(herd, year):
     if found is None:
         raise ArsrapportError(404, "Kaninen finns inte i Stamboken.", code="saknas")  # not a 404 for the herd
     return jsonify(found)
+
+
+# [Next.js] The parents written off a certificate, looked up before it is sent in (#786), for a code session too.
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/intygskontroll", methods=["GET"])
+@report_actor_required
+def certificate_lookup(herd, year):
+    herd, _, access = _report_target(herd, year)
+    # A link reads the herd's genebank, as kanin-sok does; an account no more than the rabbit pages show it.
+    sees = (lambda _rabbit: True) if access.code else View(current_user).sees
+    return jsonify({"rows": certificate_check.check(request.args, herd.genebank_id, sees)})
 
 
 # [Next.js] The number a certificate of a litter would get (suggest-number), for a code session too (FC1).

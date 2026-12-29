@@ -78,10 +78,7 @@ import { AccountRef } from "../AccountRef";
 import { AssignItem } from "../QueueControls";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "../QueueUndo";
 import HelpTooltip from "@/components/genetics/HelpTooltip";
-import {
-  writtenRows,
-  type Reading,
-} from "../../inskick/ny/TranscriptionFields";
+import { type Reading } from "../../inskick/ny/TranscriptionFields";
 import { AskBreeder } from "./AskBreeder";
 import { MailThread, waitFacts } from "./MailThread";
 import { labelOf } from "./ReconcileTable";
@@ -98,7 +95,7 @@ import {
   openRegistrationCorrection,
   type RegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
-import { CertificateForm } from "./CertificateForm";
+import { CertificateForm, WrittenList } from "./CertificateForm";
 import {
   ItemMails,
   MailFacts,
@@ -367,8 +364,8 @@ export function WorkView({
   // Köpt kanin: also while the item waits for its requests, for the next certificate (#450).
   const requesting = saving || (editable && !!item.waits_for_sales);
   const allActions = noRole ? [] : itemActions(item, user);
-  // #602: "Klar utan försäljning" was the handler's decision: the closed item does not ask for the sale again
-  // #602: "Klar utan försäljning" was the handler's decision for the rabbits it named, and no other (Codex
+  // #602: "Stäng utan försäljning" was the handler's decision: the closed item does not ask for the sale again
+  // #602: "Stäng utan försäljning" was the handler's decision for the rabbits it named, and no other (Codex
   // 2026-12-18): the closed item asks for those no more; an old event names one rabbit as a string
   const excused =
     item.state === "klar"
@@ -774,8 +771,8 @@ export function WorkView({
 
   const renderAction = (a: ItemAction) => {
     const text = actionLabel(a);
-    // #599: Gör ärendet klart on an item with documents: disabled, and says what is left, until all is done.
-    // Klar utan försäljning is the handler's own exception (#602): never locked, and it says nothing is left.
+    // #599: Stäng ärendet on an item with documents: disabled, and says what is left, until all is done.
+    // Stäng utan försäljning is the handler's own exception (#602): never locked, and it says nothing is left.
     const finish = a === "klar" && !item.ref_type && item.documents.length > 0;
     const blocked = finish && left.length > 0;
     const tip =
@@ -808,7 +805,9 @@ export function WorkView({
         )}
         {finish && (
           <p id="klar-kvar" className={styles.muted}>
-            {left.length ? `Kvar: ${left.join(", ")}.` : "Allt är gjort."}
+            {left.length
+              ? `Kvar: ${left.join(", ")}.`
+              : "Allt är gjort. När du stänger ärendet får den som skickade in besked, om hen inte redan har fått det."}
           </p>
         )}
         {asking === a && (
@@ -939,7 +938,7 @@ export function WorkView({
       )}
       {notice && (
         <p role="status" className={styles.muted}>
-          {notice} <Link href="/stamboken/inkorg">Till kön</Link>
+          {notice} <Link href="/stamboken/inkorg">Till inkorgen</Link>
         </p>
       )}
       <JustOpened item={item} className={styles.opened} />
@@ -1248,21 +1247,7 @@ export function WorkView({
           )}
           {/* #756: a notice has no form, so what the member wrote off the certificate is read here */}
           {purchase && doc?.transcription && (
-            <dl
-              aria-label="Avskriften"
-              className={styles.written}
-              data-tyck-till="dolj"
-            >
-              <dt>Avskriften, som medlemmen skrev den</dt>
-              {writtenRows(doc.transcription as Reading).map(
-                ([label, value]) => (
-                  <div key={label}>
-                    <dt className="sb-label">{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ),
-              )}
-            </dl>
+            <WrittenList reading={doc.transcription as Reading} />
           )}
           {doc && (
             <>
@@ -1558,7 +1543,7 @@ export function WorkView({
                 {CLOSED_STATES.includes(item.state)
                   ? "Ärendet är stängt."
                   : item.ref_type && !reportPhoto
-                    ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i kön.`
+                    ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i inkorgen.`
                     : null}
                 {!CLOSED_STATES.includes(item.state) &&
                   (!item.ref_type || reportPhoto) && (
@@ -1761,7 +1746,7 @@ export function WorkView({
                     doc.status === "klar" &&
                     left.length === 0 &&
                     actions.includes("klar") &&
-                    " Allt är gjort. Gör ärendet klart med knappen under Klart när."}
+                    " Allt är gjort. Stäng ärendet med knappen under Klart när."}
                 </p>
               )}
               {saving && (
@@ -2020,7 +2005,7 @@ export function WorkView({
                             <>
                               <p className={styles.muted}>
                                 Kopian tas bort från kaninsidan. Fotot finns
-                                kvar i kön, och uppfödaren ser att det är
+                                kvar i inkorgen, och uppfödaren ser att det är
                                 avfärdat.
                               </p>
                               <button

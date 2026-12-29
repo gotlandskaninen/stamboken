@@ -56,6 +56,11 @@ import {
   type TrialSave,
 } from "../lib";
 import {
+  answeredRows,
+  writtenRows,
+  type Reading,
+} from "../../inskick/ny/TranscriptionFields";
+import {
   DATA_ROWS,
   differingRows,
   GRANDPARENTS,
@@ -84,6 +89,25 @@ const asMatched = (payload: Record<string, unknown>) =>
     ]),
   );
 
+/** What the sender wrote off the certificate, read-only: where no form compares it (#756, Köpt kanin). */
+export function WrittenList({ reading }: { reading: Reading }) {
+  return (
+    <dl
+      aria-label="Avskriften"
+      className={styles.written}
+      data-tyck-till="dolj"
+    >
+      <dt>Avskriften, som medlemmen skrev den</dt>
+      {writtenRows(reading).map(([label, value]) => (
+        <div key={label}>
+          <dt className="sb-label">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
  * What the sender wrote off the certificate (#463) beside the image reading: a button fills the form with it, and
  * the lines say only whether the two are the same. The handler compares with the photo either way. Her note on what
@@ -96,44 +120,69 @@ function TranscriptionNote({
   reading,
   onFill,
   grandparents,
+  answered,
+  filled = false,
+  filledRef,
 }: {
+  /** The form has her words: the box says so instead of offering them again. */
+  filled?: boolean;
+  filledRef?: (el: HTMLParagraphElement | null) => void;
+  answered: [string, string][];
   proposal: Proposal | null;
   /** What she wrote, without what the register added to the proposal. */
   raw: InboxDocument["transcription"];
   note: string | null;
   reading: Proposal | null;
-  onFill: () => void;
+  /** None where the form is not hers to fill (Köpt kanin). */
+  onFill?: () => void;
   /** #756: she wrote grandparents, which the comparison below does not cover. */
   grandparents: boolean;
 }) {
   const compared = proposal && compareTranscription(proposal, reading, raw);
   const gaps = proposal && transcriptionGaps(proposal, raw);
-  const fill = (
+  // The reading has no free texts (#729): they are shown here, and never called the same.
+  const unread = (
+    [
+      ["farganteckning", "Färganteckning"],
+      ["ogonfarg", "Ögonfärg"],
+      ["klofarg", "Klofärg"],
+      ["bukfarg", "Färg på buken"],
+    ] as const
+  ).filter(([key]) => raw?.[key]);
+  const fill = onFill && !filled && (
     <button
       type="button"
       className="sb-btn sb-btn-secondary sb-btn-sm"
       onClick={onFill}
     >
-      Fyll i avskriften
+      Använd insändarens uppgifter
     </button>
   );
   return (
     <div className={styles.note}>
-      <p>
-        Den som skickade in intyget{" "}
-        {!proposal
-          ? "skriver:"
-          : note
-            ? "har skrivit av det och skriver:"
-            : "har skrivit av det."}
-        {proposal && !note && <> {fill}</>}
-      </p>
+      {filled ? (
+        <>
+          {/* its own element, so that it takes the focus the button leaves */}
+          <p key="filled" ref={filledRef} tabIndex={-1}>
+            Formuläret har insändarens uppgifter. Jämför varje rad med fotot
+            innan du sparar.
+          </p>
+          {note && <p>Insändaren skriver:</p>}
+        </>
+      ) : (
+        <p>
+          {!proposal
+            ? "Insändaren skriver:"
+            : `Insändaren har också skrivit av uppgifterna på intyget${note ? " och skriver:" : "."}`}
+          {proposal && !note && fill && <> {fill}</>}
+        </p>
+      )}
       {note && (
         <blockquote className={styles.senderNote} data-tyck-till="dolj">
           {note}
         </blockquote>
       )}
-      {proposal && note && <p>{fill}</p>}
+      {proposal && note && fill && <p>{fill}</p>}
       {gaps && gaps.reasons.length > 0 && (
         <>
           <p>Det här behöver du kontrollera:</p>
@@ -165,7 +214,28 @@ function TranscriptionNote({
           in själv.
         </p>
       )}
-      {compared?.same && !grandparents && (
+      {answered.length > 0 && (
+        <ul aria-label="Stambokens svar vid inskicket">
+          {answered.map(([label, text]) => (
+            <li key={label}>
+              {label}: {text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {unread.length > 0 && (
+        <>
+          <p>Det här läser inte bildtolkningen, jämför med fotot:</p>
+          <ul aria-label="Det bildtolkningen inte läser" data-tyck-till="dolj">
+            {unread.map(([key, label]) => (
+              <li key={key}>
+                {label}: {String(raw?.[key])}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {compared?.same && !grandparents && unread.length === 0 && (
         <p>Samma i avskriften och bildtolkningen.</p>
       )}
       {compared && !compared.same && (
@@ -312,6 +382,13 @@ function NewCertificateForm({
     "reading",
   );
   const [touched, setTouched] = useState(false);
+  // A button that fills the form goes away: the line saying what was done takes its focus.
+  const focusFilled = useRef(false);
+  const takeFocus = (el: HTMLElement | null) => {
+    if (!el || !focusFilled.current) return;
+    focusFilled.current = false;
+    el.focus();
+  };
   const [mode, setModeState] = useState<SaveMode>(() =>
     initialSaveMode(latest),
   );
@@ -691,6 +768,47 @@ function NewCertificateForm({
         : null
       : null;
 
+  const fillWritten = () => {
+    // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
+    // the register could not confirm hers; the rest of the form stays.
+    const tp = doc.transcription_proposal ?? null;
+    const written = initialCertForm(tp);
+    const keys = enteredKeys(doc.transcription);
+    setTouched(true);
+    setVersion((v) => v + 1);
+    setFilledFrom("transcription");
+    if (keys.includes("paper_number")) {
+      // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
+      setModeState(initialSaveMode(tp));
+      keys.push("individual");
+    }
+    setForm((f) => ({
+      ...f,
+      ...Object.fromEntries(keys.map((k) => [k, written[k]])),
+    }));
+  };
+  const senderWrote = (onFill?: () => void) =>
+    (doc.transcription_proposal || senderNote) && (
+      <TranscriptionNote
+        proposal={doc.transcription_proposal ?? null}
+        raw={doc.transcription}
+        note={senderNote}
+        reading={latest}
+        answered={answeredRows((doc.transcription ?? {}) as Reading)}
+        grandparents={["farfar", "farmor", "morfar", "mormor"].some(
+          (key) => doc.transcription?.[key],
+        )}
+        filled={!!onFill && filledFrom === "transcription"}
+        filledRef={takeFocus}
+        onFill={
+          onFill &&
+          (() => {
+            focusFilled.current = true;
+            onFill();
+          })
+        }
+      />
+    );
   const header = (
     <>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
@@ -718,52 +836,18 @@ function NewCertificateForm({
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => fill(latest)}
+            onClick={() => {
+              focusFilled.current = true;
+              fill(latest);
+            }}
           >
             Fyll i det inlästa
           </button>
         </p>
       )}
-      {(doc.transcription_proposal || senderNote) && !buying && (
-        <TranscriptionNote
-          proposal={doc.transcription_proposal ?? null}
-          raw={doc.transcription}
-          note={senderNote}
-          reading={latest}
-          grandparents={["farfar", "farmor", "morfar", "mormor"].some(
-            (key) => doc.transcription?.[key],
-          )}
-          onFill={() => {
-            // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
-            // the register could not confirm hers; the rest of the form stays.
-            const tp = doc.transcription_proposal ?? null;
-            const written = initialCertForm(tp);
-            const keys = enteredKeys(doc.transcription);
-            setTouched(true);
-            setVersion((v) => v + 1);
-            setFilledFrom("transcription");
-            if (keys.includes("paper_number")) {
-              // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
-              setModeState(initialSaveMode(tp));
-              keys.push("individual");
-            }
-            setForm((f) => ({
-              ...f,
-              ...Object.fromEntries(keys.map((k) => [k, written[k]])),
-            }));
-          }}
-        />
-      )}
-      {doc.transcription_proposal &&
-        filledFrom === "transcription" &&
-        !buying && (
-          <p className={styles.note}>
-            Formuläret har avskriften. Jämför varje rad med fotot innan du
-            sparar.
-          </p>
-        )}
+      {!buying && senderWrote(fillWritten)}
       {latest && applied && filledFrom === "reading" && !buying && (
-        <p className={styles.note}>
+        <p className={styles.note} ref={takeFocus} tabIndex={-1}>
           Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
           osäker eller där pappret avviker från registret är tomma: skriv av dem
           från fotot.
@@ -875,10 +959,18 @@ function NewCertificateForm({
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
   );
+
   if (buying)
     return (
       <section className={styles.card} aria-label="Det intyget visar">
         {header}
+        {senderWrote()}
+        {doc.transcription && (
+          // the answers are in the note above
+          <WrittenList
+            reading={{ ...(doc.transcription as Reading), svar: undefined }}
+          />
+        )}
         {/* what the paper does not share with the registry: another rabbit's certificate, or misread */}
         {latest && (
           <ProposalChecks

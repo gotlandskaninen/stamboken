@@ -687,6 +687,15 @@ describe("the lookups", () => {
     expect(screen.getByLabelText("Hona")).not.toBeChecked();
   });
 
+  it("has the paper's colour note directly under Färg", async () => {
+    await open();
+    const note = input("Färganteckning");
+    const after = (a: Element, b: Element) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(input("Färg"), note)).toBe(true);
+    expect(after(note, input("Ögonfärg"))).toBe(true);
+  });
+
   it("is the member's variant: larger fields, and Kön as choices", async () => {
     open();
     const form = input(/^Namn/).closest("form")!;
