@@ -128,7 +128,7 @@ med `…/lage`, förrän kaninen står i postens besättning, eller en försälj
 efter att intyget senast sparades. Det som avgör är var kaninen står nu: en makulerad försäljning räknas inte, och
 ett gammalt nej gäller inte en kanin som intyget har sparats som sedan dess. Kaninen är den som intyget sparades,
 såldes eller begärdes som, annars den som tolkningen läste. `skrap` och `dubblett` går som
-förut, och handläggaren kan välja "Klar utan försäljning" (`…/lage` med `without_sale`), till exempel när en
+förut, och handläggaren kan välja "Stäng utan försäljning" (`…/lage` med `without_sale`), till exempel när en
 begäran har dragits tillbaka för att köpet inte blev av. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
 Ett avfärdat intyg håller den inte heller. `GET /api/v2/inkorg/{id}` ger `sale_missing`
 (`{"document": 31, "number": "G2-2501", "herd": "G2", "rabbits": [{"number": "G2-2501", "herd": "G2"}]}`, där
@@ -179,7 +179,7 @@ Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/
 5. Ett försäljningsbevis: typen `bevis`, sedan `…/overlat`. Beviset blir klart med försäljningen.
 6. Ett foto som inte ska sparas: `dismissed: true`.
 7. Blir det sista dokumentet avfärdat blir posten `klar` av sig själv. Annars gör handläggaren den klar
-   när alla dokument är klara eller avfärdade ("Gör ärendet klart"), och uppladdaren får en notis och ett mejl.
+   när alla dokument är klara eller avfärdade ("Stäng ärendet"), och uppladdaren får en notis och ett mejl.
 
 Saknas en förälder i Stamboken: ange numret i `waiting_for` och byt läge till `vantar_foralder`.
 Behövs en korrigering eller ett beslut: lämna posten till genbanksansvarig
@@ -331,7 +331,7 @@ skickas.
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
 [Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)). `sales_waiting` är sant medan en försäljningsbegäran från posten väntar på svar: svaret stänger posten, och
-"Gör ärendet klart" är låst så länge (#599).
+"Stäng ärendet" är låst så länge (#599).
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
@@ -472,6 +472,11 @@ dokumentet. Andra poster har inte nyckeln.
   Med digitalt intyg och allt i ordning finns bara `individual`. `checks` är kontrollerna i ord; `ok` är
   `true`, `false` eller `null` (upplysning). Den som inte arbetar i postens genbank, men ser posten i kön,
   får bara det fotot visar: varje fälts `source` och `read`, och inga `checks`.
+  Även den som arbetar i genbanken får bara det den har behörighet till (#808). Det sparade är byggt ur
+  hela registret och går ut som det är bara till den som arbetar i alla genbanker. För övriga byggs
+  förslaget och avskriftens förslag om genom läsarens behörighet; sparade och stängda dokument, och det
+  som inte går att bygga om, visar bara det fotot visar. Av Stambokens svar till insändaren visas bara
+  dem läsaren själv skulle få, och `registered` följer samma regel.
   Förslaget sparas aldrig av sig självt: det är handläggarens `…/spara` som skriver.
   Ett intyg i kön kan också ha `sale`, säljaren och köparen från fotot: se
   [Säljare och köpare](#tolkning) under Tolkning.
@@ -597,7 +602,7 @@ nekade också, räknas i en andra gräns på 60 i timmen per användare.
 | `files` | krävs, upprepas | 1–10 filer: JPEG, PNG, WebP, HEIC eller PDF, högst 25 MB styck och 50 MB allt som allt (se nedan) |
 | `message` | valfritt | uppladdarens meddelande, högst 2000 tecken |
 | `accept_warnings` | valfritt | `1` eller `true`: spara också när någon bild har en varning |
-| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `farg_pa_intyget` (intygets egna ord när de inte är listans; då lämnas färgen tom i förslaget och båda visas), `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
+| `transcription` | valfritt | JSON `{"<filens index>": {fält}}`: det avsändaren själv har läst av på intyget (#463), nycklarna som tolkningens svar har (`genbanksnr`, `ar_kull_individ`, `intygsnummer`, `fodelsedatum`, `kon`, `namn`, `farg`, `farganteckning` (blir `color_note`), `ogonfarg`, `klofarg`, `bukfarg`, `fodda_i_kullen`, `levande_efter_6_veckor`, och `far`, `mor`, `farfar`, `farmor`, `morfar` och `mormor` med `genbanksnr`, `ar_kull_individ`, `namn`), högst 60 tecken per fält, och `anteckning`: vad avsändaren säger är fel och vad som är rätt, högst 500 tecken. Ett helt individnummer i `genbanksnr` ("G1274-2512") delas av förslaget. Sparas på filens första sida. Okända fält tas bort, 400 för text som inte är text, för långa fält, en fil som inte skickades, och tillsammans med `take` |
 | `take` | valfritt | `1` eller `true`: posten blir avsändarens direkt, i läget `tagen`, och kön får ingen notis om den (Registrera kanin). Bara för den som arbetar i besättningens genbank |
 
 Filtypen avgörs av filens innehåll, inte av namnet. Varje bild avkodas, vrids efter telefonens
@@ -1041,7 +1046,7 @@ för ett nummer flyttar inget, och en post som har flyttats en gång flyttas ald
 | `state` | `tagen`, `vantar_foralder`, `hos_genbanksansvarig`, `ofullstandig`, `dubblett`, `skrap`, eller `klar` för ett meddelande eller en post där inget dokument återstår |
 | `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen, för `hos_genbanksansvarig`, `dubblett` och `skrap` som `varfor` |
 | `duplicate_of` | krävs för `dubblett`: id för den andra posten |
-| `without_sale` | med `klar`: "Klar utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
+| `without_sale` | med `klar`: "Stäng utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
 
 Reglerna står i [Lägen](#lägen). Vid `hos_genbanksansvarig` tas handläggaren bort och
 genbanksansvariga i postens genbank får notisen `lamnad`. Vid `ofullstandig` köas mejlet
@@ -1225,37 +1230,13 @@ posten och dokumentet inte pekar på samma registrerade kanin, eller när dokume
 
 ## Avstämning
 
-### Vilken kull det gäller
+### Kullen bredvid pappret
 
-Förslaget, tabellen och nummerraden bygger på samma svar (#808, `explain_litter` i
-`utils/inbox_proposal.py`): kandidatkullarna är numrets (kullen för kaninen med numret, annars
-besättningens kull det året med det kullnumret, uppslaget som resten av inkorgen) och mor och fars
-kullar nära datumet. Texten säger kullen och vad som skiljer:
-
-- **Numret.** Mor, far och födelsedatum ger en kull men numret passar inte den: numrets kull och
-  unge, kullen, högst fem av dess kaniner och numret Stamboken ger.
-- **Datumet.** Mor och far har ingen kull den dagen, men en inom `DUPLICATE_LITTER_DAYS` dagar eller
-  en som numret pekar ut.
-- **En förälder.** Numret och datumet pekar på en kull med en annan mor eller far.
-- **Full kull.** Kullen nämns som full, och inget nummer föreslås.
-
-Så länge datumet eller en förälder skiljer föreslås inget nytt nummer.
-
-"Förmodligen felskrivet" står bara när exakt en skriven uppgift avviker, ingen annan kandidatkull
-ligger lika nära och alla skrivna uppgifter gick att använda. Ett nummer som är oläsligt, avvisat
-eller från den andra genbanken räknas som skrivet, och detsamma gäller en överstruken uppgift. I
-tabellen dras ingen slutsats medan en far- eller morförälder skiljer. Årssiffror efter innevarande år skrivs som de
-står, utan sekel.
-
-En far- eller morförälder som inte är Stambokens får i förslaget en egen mening med båda namnen och
-numren. En förklaring står bara när uppgifterna visar den: numret står i en annan sådan ruta på
-intyget, eller skiljer sig i en siffra. Tabellens förklaringar är #348 nedan.
-
-Förslaget visar bara det handläggaren har behörighet till: kaniner, kullar och besättningar i postens
-genbank. En post utan genbank visar förslaget bara för den som arbetar i alla genbanker numren på
-intyget pekar på. Med bara bildtolkningen visar formuläret förklaringen under "Bildtolkningen,
-kontrollera mot fotot" tills tabellen säger detsamma eller handläggaren har ändrat numret, datumet
-eller en förälder.
+När mor och far är bekräftade men numret eller födelsedatumet inte passar säger både förslaget och
+avstämningen vad Stamboken har (#808): parets kullar inom `DUPLICATE_LITTER_DAYS` dagar från datumet,
+och den kull numret pekar ut, med nummer på kaninerna, och sedan vad intyget säger. Ingen slutsats dras
+och inget fylls i eller föreslås utöver det som förut. Skiljer en far- eller morförälder står vem
+intyget och Stamboken har, och om numret står i en annan sådan ruta.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 
@@ -1479,7 +1460,7 @@ en rad i både `registry_kept` och `registry_changed` 400. Händelsen `sparad` f
 bara i kaninens historik: hela kön läser händelsen, också den andra genbankens). `…/forsaljningsbegaran`
 ändrar aldrig något på kaninen.
 
-**Ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
+**Färganteckning (#802), ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
 Har Stamboken inget värde skriver `…/spara` det i `compared` på kaninen utan att `registry_changed` behövs,
 med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då vara den kanin som numret
 pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
@@ -1491,7 +1472,7 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
 intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
 
-**Vad som läggs till (#762).** För en kanin som finns får varje ögonfärg, klofärg eller bukfärg som
+**Vad som läggs till (#762).** För en kanin som finns får varje färganteckning, ögonfärg, klofärg eller bukfärg som
 Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
 läggs till: brun.". Samma ord står i `…/provspara`. Formuläret upprepar raderna under "När du sparar"
 också innan allt är besvarat, efter en rad om vad som återstår. För en ny kanin säger `…/provspara`
@@ -1529,7 +1510,7 @@ byggs om.
 
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
-  - om individnumret på pappret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är
+  - om individnumret på pappret är inskrivet för hand, alltså varken det bildtolkningen läste eller det insändaren skrev: `Numret G1-2511 är
     inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning vad den läste eller att den inte
     läste något (#602). Stambokens nummer som valts i nummerrutan räknas inte;
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
@@ -2492,7 +2473,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 
 | `kind` | `text` | Till |
 |---|---|---|
-| `ny_post` | Ny post i inläsningskön | genbanksansvarig och hjälpare i postens genbank (alla i kön när genbanken är okänd) |
+| `ny_post` | Nytt ärende i inkorgen | genbanksansvarig och hjälpare i postens genbank (alla i kön när genbanken är okänd) |
 | `tilldelad` | En post har tilldelats dig | den som får posten |
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
@@ -2526,7 +2507,7 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 ```json
 {
   "notices": [
-    {"id": 40, "kind": "ny_post", "text": "Ny post i inläsningskön", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
+    {"id": 40, "kind": "ny_post", "text": "Nytt ärende i inkorgen", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
   ],
   "unread": 3
 }

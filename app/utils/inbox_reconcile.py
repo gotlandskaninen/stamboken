@@ -26,6 +26,7 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
+from datetime import date
 from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
@@ -37,6 +38,7 @@ from utils.inbox_proposal import (
     DEVIATES,
     MAX_LISTED,
     READ,
+    _as_written,
     _check,
     _count,
     _date,
@@ -45,9 +47,8 @@ from utils.inbox_proposal import (
     _one_off,
     _Registry,
     _sex,
-    explain_litter,
-    say_unfitting,
-    year_sure,
+    add_litter_facts,
+    litter_facts,
 )
 from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
@@ -87,6 +88,7 @@ ROWS = (
     "sex",
     "birth_date",
     "color",
+    "color_note",
     "eye_color",
     "claw_color",
     "belly_color",
@@ -106,6 +108,7 @@ LABELS = {
     "sex": "Kön",
     "birth_date": "Födelsedatum",
     "color": "Färg",
+    "color_note": "Färganteckning",
     "eye_color": "Ögonfärg",
     "claw_color": "Klofärg",
     "belly_color": "Färg på buken",
@@ -119,7 +122,7 @@ LABELS = {
     "mormor": "Mormor",
 }
 # #729: optional free text on a genebank certificate, not read by the interpreter.
-PAPER_TEXTS = ("eye_color", "claw_color", "belly_color")
+PAPER_TEXTS = ("color_note", "eye_color", "claw_color", "belly_color")
 EMPTY_HERE = "tomt i Stamboken"
 
 
@@ -450,24 +453,14 @@ def reconcile(item, document, body, user):
             )
 
     if not existing:
-        found_litter = explain_litter(
-            registry,
-            user,
-            number=typed["paper_number"],
-            paper=paper,
-            birth=birth,
-            date_written=bool(typed["birth_date"]),
-            parents=fit,
-            written={role: numbers[role] or typed[role] for role in ("mother", "father")},
-            unusable=any(rows[gp]["status"] == DIFFERS for gp in _GRANDPARENTS),
-        )
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
-        disputed = found_litter and found_litter["differ"] & {"date", "mother", "father"}
-        if disputed and rows["paper_number"].get("note") != TAKEN:
-            rows["paper_number"] = {"registry": None, "status": NOTHING}  # no new number while the litter is disputed
-        say_unfitting(checks, found_litter)
         if litter is None:
-            checks.extend(_litters(view, fit, found_litter and found_litter["named"]))
+            checks.extend(_litters(view, fit))
+        mother, father = fit["mother"], fit["father"]
+        if mother and father and birth and (litter is None or rows["paper_number"]["status"] == DIFFERS):
+            number = _as_written(typed["paper_number"], paper) or None
+            facts = litter_facts("Intyget säger", mother, father, birth, number, view.rabbit, view.litter)
+            add_litter_facts(checks, facts)
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
     theirs = (rabbit.name or None) if rabbit else None
@@ -520,7 +513,7 @@ def reconcile(item, document, body, user):
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = valued(compare(key, theirs, lambda text, theirs: _count(text) == theirs), theirs)
 
-    if tip := _year_tip(paper or numbers["individual"], birth, litter):
+    if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
         rows["birth_date"]["tip"] = tip
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
@@ -536,7 +529,7 @@ def _year_tip(number, birth, litter):
     against the year of the rabbit's litter in Stamboken (a number kept through a move or an old one).
     """
     parts = parse_number(number)
-    if not parts or not birth or parts[1] == f"{birth:%y}" or not year_sure(parts[1]):
+    if not parts or not birth or parts[1] == f"{birth:%y}" or int(parts[1]) > date.today().year % 100:
         return None
     if litter is not None and litter.birth_date and f"{litter.birth_date:%y}" != parts[1]:
         return None
@@ -619,13 +612,6 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
             checks.append(_check(None, f"{_LABELS[gp]}: Stamboken har {theirs}, men det numret är makulerat."))
         elif typed_number == theirs:  # the registry's own number, its rabbit found only outside the genebank
             continue
-        elif (other := next((o for o in _GRANDPARENTS if o != gp and numbers[o] == typed_number), None)) and any(
-            rows[o]["status"] == MATCH
-            for o in keys
-            if o != gp  # else the parent itself may be the wrong one
-        ):
-            text = f"{_LABELS[gp]}: {typed_number} står också som {_LABELS[other].lower()}, troligen i fel ruta."
-            checks.append(_check(None, f"{text} Stamboken har {theirs}."))
         elif _one_off(typed_number, theirs):  # a typo: one character off, the rule of "Menar du"
             text = f"{_LABELS[gp]}: troligen felskrivet eller felläst. Stamboken har {theirs}."
             checks.append({**_check(None, text), "fill": {"key": gp, "value": theirs}})
@@ -732,7 +718,7 @@ def _voided_here(registry, *numbers):
     return voided.where(where & (Herd.genebank == registry.genebank_id)).exists()
 
 
-def _litters(view, fit, named=None):
+def _litters(view, fit):
     """With no litter of the parents born that day: a parent's litters in Stamboken, to read the right one off."""
     anchor = next(((role, fit[role]) for role in ("mother", "father") if fit[role]), None)
     if anchor is None:
@@ -741,7 +727,7 @@ def _litters(view, fit, named=None):
     query = Breeding.select().where((getattr(Breeding, anchor[0]) == anchor[1].id) & both)
     lines = []
     for other in query.order_by(Breeding.birth_date.desc()).limit(MAX_LISTED):
-        if view.litter(other) is None or other in (named or ()):  # named in words already
+        if view.litter(other) is None:
             continue
         parts = [f"född {other.birth_date}"]
         for role, word in (("father", "far"), ("mother", "mor")):

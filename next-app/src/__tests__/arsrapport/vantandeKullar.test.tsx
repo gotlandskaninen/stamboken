@@ -640,6 +640,11 @@ it.each([
       },
     });
     await dialog.findByText("Fotot är uppladdat.");
+    const leaving = () =>
+      !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(leaving()).toBe(true); // an unsent photo
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(await dialog.findByRole("button", { name: "Fortsätt" }));
     fireEvent.click(dialog.getByRole("button", { name: "Skriv av intyget" }));
     expect(dialog.getAllByDisplayValue("G9001-2611")).toHaveLength(2);
     expect(dialog.getByDisplayValue("2026-05-14")).toBeTruthy();
@@ -655,6 +660,7 @@ it.each([
       fireEvent.change(dialog.getByLabelText(label), { target: { value } });
     fireEvent.click(dialog.getByRole("button", { name: "Skicka intyget" }));
     await waitFor(() => expect(sendKit).toHaveBeenCalled());
+    await waitFor(() => expect(leaving()).toBe(false)); // sent: nothing to lose
     const body = (sendKit.mock.calls[0] as unknown[])[3] as {
       transcription?: Record<string, unknown>;
     };

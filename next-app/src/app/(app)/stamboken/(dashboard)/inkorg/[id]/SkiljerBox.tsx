@@ -7,6 +7,7 @@ import styles from "../inkorg.module.css";
 /** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
 export const THE: Partial<Record<RowKey, string>> = {
   name: "namnet",
+  color_note: "färganteckningen",
   eye_color: "ögonfärgen",
   claw_color: "klofärgen",
   belly_color: "färgen på buken",

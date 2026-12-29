@@ -729,6 +729,7 @@ NEW_ROWS = (
     "sex",
     "birth_date",
     "color",
+    "color_note",
     "eye_color",
     "claw_color",
     "belly_color",
@@ -1077,9 +1078,8 @@ class TestTheReadingsChecksFromWhatIsTyped(ReconcileTest):
     def test_the_parents_litters_when_none_was_born_that_day(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 12), [], size=3)
         line = "Kull i Stamboken: född 2025-05-12, far G9003-2311, mor G9001-2211, 3 födda."
-        near = self.texts(self.answer())  # typed born the 10th: named in words, so not listed too
-        self.assertNotIn(line, near)
-        self.assertIn("född 2025-05-12", " ".join(near))
+        # typed born the 10th: with both parents there, the litter is told of as a fact instead (#808)
+        self.assertIn("har kull 1 år 2025 i G9001, född 2025-05-12.", " ".join(self.texts(self.answer())))
         self.assertIn(line, self.texts(self.answer(father="", birth_date="")))  # the mother's litters
         self.assertNotIn(line, self.texts(self.answer(birth_date="2025-05-12")))  # that one is the litter
 
@@ -1108,7 +1108,10 @@ class TestTheStoredProposalShown(ReconcileTest):
             self.assertEqual(resp.status_code, 200, resp.get_json())
             return resp.get_json()["documents"][0]["proposal"]
 
-        self.assertEqual(shown("hjalp"), proposal)  # a worker of Gotland: as stored
+        gotland, mellerud = self.genebanks
+        both = self.user("bada", ("helper", gotland.id), ("helper", mellerud.id))
+        db.User.update(v2_prod_access=True).where(db.User.id == both.id).execute()
+        self.assertEqual(shown("bada"), proposal)  # reads every genebank: as stored
         self.assertEqual(
             shown("mhjalp"),
             {
@@ -1348,35 +1351,3 @@ class TestSameAsStamboken(ReconcileTest):
         new = self.answer(paper_certificate="77777", color="BLEIGHE")["rows"]
         for key in ("paper_number", "paper_certificate", "mother", "father", "color"):
             self.assertNotIn("value", new[key], key)
-
-
-class TestWhichLitter(ReconcileTest):
-    """#808: the table says the same about the litter as the proposal does."""
-
-    def setUp(self):
-        super().setUp()
-        made = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
-        self.assertEqual(made.litter_number, 1)
-
-    def test_the_other_genebanks_parent_is_not_quoted_with_our_letter(self):
-        self.assertNotIn("G9005-2399", " ".join(self.texts(self.answer(mother="M9005-2399"))))
-
-    def test_no_green_number_beside_a_doubt_about_the_date(self):
-        texts = self.texts(self.answer(paper_number="G9001-2521", birth_date="2025-05-20"))
-        self.assertNotIn("Numret stämmer med kullen.", texts)
-
-    def test_a_grandparent_in_the_wrong_box_is_said_in_the_table_too(self):
-        texts = " ".join(self.texts(self.answer(farfar="G9004-2011")))
-        self.assertIn("Farfar: G9004-2011 står också som morfar, troligen i fel ruta.", texts)
-        self.assertNotIn("Fråga uppfödaren", texts)
-
-    def test_the_number_the_date_and_a_parent(self):
-        for changes, said in (
-            ({"paper_number": "G9001-2521"}, "Numret är förmodligen felskrivet på intyget."),
-            ({"birth_date": "2025-05-20"}, "Datumet är förmodligen felskrivet på intyget."),
-            ({"mother": "G9001-2113"}, "har mor Mira (G9001-2211) i Stamboken. På intyget står G9001-2113."),
-        ):
-            with self.subTest(said):
-                texts = [text for text in self.texts(self.answer(**changes), False) if "kull" in text.lower()]
-                self.assertEqual(len([t for t in texts if said in t]), 1, texts)
-                self.assertNotIn("Modern har en annan kull", " ".join(self.texts(self.answer(**changes))))

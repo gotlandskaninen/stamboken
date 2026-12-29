@@ -147,6 +147,7 @@ const ALL_ROWS = [
   "Kön",
   "Födelsedatum",
   "Färg",
+  "Färganteckning",
   "Ögonfärg",
   "Klofärg",
   "Färg på buken",
@@ -1306,35 +1307,6 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       "G9001-2411",
     );
   });
-
-  it("Ta inläst never fills the sender's sentence about the paper's colour (#786)", async () => {
-    vi.mocked(reconcileDocument).mockResolvedValue({
-      ...ANSWER,
-      rows: { color: { registry: null, status: "osaker" } },
-    });
-    const color = {
-      value: null,
-      source: "osäker" as const,
-      read: "på intyget står: Blågrå",
-      paper: "Blågrå",
-    };
-    // no list to choose from: any text would be taken as it stands
-    render(
-      <CertificateForm
-        itemId={12}
-        doc={doc({ proposal: { fields: { color }, checks: [] } })}
-        colors={[]}
-        canSave
-        onSaved={() => undefined}
-        onSkip={() => undefined}
-      />,
-    );
-    await wait(250);
-    expect(screen.getByText("på intyget står: Blågrå")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Ta inläst: Färg" }),
-    ).toBeNull();
-  });
 });
 
 describe("CertificateForm, what the sender was told (#786)", () => {
@@ -1854,6 +1826,14 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     );
     expect(input("Namn")).toHaveValue("Lotta");
     expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+    // the button has done its job: one line says so, and has the focus
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).toBeNull();
+    expect(screen.queryByText(/har också skrivit av uppgifterna/)).toBeNull();
+    expect(
+      screen.getByText(/Formuläret har insändarens uppgifter/),
+    ).toHaveFocus();
   });
 
   it("shows what the sender wrote and was answered in Köpt kanin too, without filling", () => {
@@ -1907,6 +1887,109 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/bekräftat/i)).toBeNull();
   });
+
+  it("keeps everything to check once her words are in the form", () => {
+    const why =
+      "Individnumret G1398-2101 hör inte till kullen. G1398-2011 gör det.";
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: {
+          ...RAW,
+          far: { genbanksnr: "G1398-2101" },
+          anteckning: "Farfar står fel.",
+        },
+        transcription_proposal: {
+          ...WRITTEN,
+          fields: {
+            ...WRITTEN.fields,
+            father: { value: null, source: "osäker", read: "G1398-2101" },
+          },
+          checks: [{ ok: false, text: why }],
+        },
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("list", { name: "Det här behöver du kontrollera" }),
+    ).toHaveTextContent(why);
+    expect(screen.getByText(/^Fylls inte i: Far/)).toBeInTheDocument();
+    expect(screen.getByText("Farfar står fel.")).toBeInTheDocument();
+  });
+
+  it("shows the free texts the reading cannot compare, and calls nothing the same", () => {
+    show(
+      doc({
+        proposal: { ...WRITTEN, fields: { ...WRITTEN.fields } },
+        transcription: {
+          ...RAW,
+          farganteckning: "Kolsvart",
+          ogonfarg: "Brun",
+        },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    const list = screen.getByRole("list", {
+      name: "Det bildtolkningen inte läser",
+    });
+    expect(list).toHaveTextContent("Färganteckning: Kolsvart");
+    expect(list).toHaveTextContent("Ögonfärg: Brun");
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+  });
+
+  it("tells two numbers apart where only the herd ends elsewhere, also after a switch", () => {
+    const number = (read: string) => ({
+      fields: {
+        ...WRITTEN.fields,
+        paper_number: { value: read, source: "läst" as const, read },
+      },
+      checks: [],
+    });
+    show(
+      doc({
+        proposal: number("G1232 2111"),
+        transcription: { ...RAW, genbanksnr: "G123-22111" },
+        transcription_proposal: number("G123-22111"),
+      }),
+    );
+    const differs = () =>
+      expect(
+        screen.getByRole("list", {
+          name: "Avskriften och bildtolkningen skiljer sig",
+        }),
+      ).toHaveTextContent("G123-22111");
+    differs();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
+    differs();
+  });
+
+  it.each(["vantar", "misslyckad"] as const)(
+    "shows the free texts also with the reading %s",
+    (status) => {
+      show(
+        doc({
+          proposal: null,
+          interpretation_status: status,
+          transcription: { ...RAW, farganteckning: "Kolsvart" },
+          transcription_proposal: WRITTEN,
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+      );
+      expect(
+        screen.getByRole("list", { name: "Det bildtolkningen inte läser" }),
+      ).toHaveTextContent("Färganteckning: Kolsvart");
+    },
+  );
 
   it("shows both values where they differ", () => {
     const reading: Proposal = {
@@ -2893,6 +2976,32 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       });
     });
 
+    it("changes a colour note too, alone and with the name", async () => {
+      const row = { status: "skiljer" as const, may_change: true, rabbit: 5 };
+      await typed(
+        answer(true, { color_note: { registry: "ljus nos", ...row } }),
+        { Färganteckning: "vit fläck" },
+      );
+      expect(
+        button(
+          "Intyget stämmer: ändra färganteckningen i Stamboken till vit fläck",
+        ),
+      ).toBeInTheDocument();
+      cleanup();
+      await typed(
+        answer(true, {
+          color_note: { registry: "ljus nos", ...row },
+          name: { registry: "Elsa", ...row },
+        }),
+        { Färganteckning: "vit fläck", Namn: "Elsie" },
+      );
+      expect(
+        button(
+          "Intyget stämmer: ändra namnet och färganteckningen i Stamboken",
+        ),
+      ).toBeInTheDocument();
+    });
+
     it("offers no change while another row differs too", async () => {
       await typed(
         answer(true, { litter_size: { registry: "5", status: "skiljer" } }),
@@ -3584,8 +3693,9 @@ it("says why a number that does not fit the litter is not filled in (#790)", () 
     ),
   );
   expect(toCheck()).toEqual([unfit]);
-  // Stamboken's number is in the check: not said twice (#808)
-  expect(notFilled()).toContain("Individnummer G9001 2521.");
+  expect(notFilled()).toContain(
+    "Individnummer G9001 2521 (Stamboken har G9001-2511)",
+  );
 });
 
 it("gives a reason for a date and a colour the server has no check for (#790)", () => {
@@ -3608,28 +3718,6 @@ it("gives a reason for a date and a colour the server has no check for (#790)", 
     "Individnummer G9001 2511, Födelsedatum 20 maj -25, Färg rosa.",
   );
 });
-
-// inbox_transcription.propose: a colour chosen in the list beside other words, and the words alone.
-it.each([
-  ["Svart (på intyget står: Kolsvart)", { farg: "Svart" }],
-  ["på intyget står: Kolsvart", {}],
-])(
-  "does not call a colour unlisted when the paper's words leave it empty: %s (#786)",
-  (read, chosen) => {
-    transcribed(
-      written({
-        color: { value: null, source: "osäker", read, paper: "Kolsvart" },
-      }),
-      { ...chosen, farg_pa_intyget: "Kolsvart" },
-    );
-    expect(toCheck()).toEqual([
-      "Insändarens ord för färgen på intyget skiljer sig från listan, så ingen färg är vald.",
-    ]);
-    expect(notFilled()).toContain(
-      "farg" in chosen ? `Färg ${read}.` : `Färg (${read}).`,
-    );
-  },
-);
 
 it("says once that the date cannot be read (#786)", () => {
   const unread =

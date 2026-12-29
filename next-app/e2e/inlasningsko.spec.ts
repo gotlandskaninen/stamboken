@@ -131,7 +131,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
       .getByRole("option", { name: /^11 Svart/ })
       .first()
       .click();
-    await page.getByLabel("Så står det på intyget").fill("Kolsvart");
+    await page.getByLabel("Färganteckning").fill("Kolsvart");
     // #786: a parent's number is looked up when its box is left
     const far = page.locator('input[name="far-genbanksnr"]');
     await far.fill("G1274-99999");
@@ -349,11 +349,11 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
         "female",
       );
       await expect(desk.getByLabel("Födelsedatum")).toHaveValue(BIRTH_DATE);
-      // the paper says another colour than the list's: none is chosen, both are shown
-      await expect(desk.getByLabel("Färg", { exact: true })).toHaveValue("");
-      await expect(
-        desk.getByText("Svart (på intyget står: Kolsvart)"),
-      ).toBeVisible();
+      // #802: the chosen colour is filled, and the paper's words beside it as the colour note
+      await expect(desk.getByLabel("Färg", { exact: true })).toHaveValue(
+        "Svart",
+      );
+      await expect(desk.getByLabel("Färganteckning")).toHaveValue("Kolsvart");
     });
 
     await test.step("4. Hjälparen lägger in en ny kanin från intyget", async () => {
@@ -406,7 +406,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
         timeout: 30000,
       });
       // #599: the masking no longer closes the item; the handler does.
-      const finish = desk.getByRole("button", { name: "Gör ärendet klart" });
+      const finish = desk.getByRole("button", { name: "Stäng ärendet" });
       await finish.click();
       await expect(finish).toHaveCount(0);
     });

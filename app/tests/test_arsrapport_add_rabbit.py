@@ -114,6 +114,15 @@ class TestColours(AddRabbitTest):
         rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
         self.assertEqual((rabbit.eye_color, rabbit.claw_color, rabbit.belly_color), ("Brun", "Mörk", "Vit"))
 
+    def test_the_colour_note_is_saved_and_held_to_the_same_length(self):
+        self.open_link()
+        item_id = self.photo_item()
+        self.assertEqual(self.kit(item_id, color_note="x" * 61).get_json()["field"], "color_note")
+        self.assertEqual(self.kit(item_id, color_note="vit bläs").status_code, 201)
+        rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
+        self.assertEqual(rabbit.color_note, "vit bläs")
+        self.assertEqual(inbox.registered_rabbit(self.reload(item_id))["color_note"], "vit bläs")
+
     def test_a_colour_too_long_or_not_text_is_refused(self):
         self.open_link()
         item_id = self.photo_item()

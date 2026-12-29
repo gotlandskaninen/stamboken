@@ -99,7 +99,7 @@ export default async function InkorgItemPage({
             href="/stamboken/inkorg"
             className="sb-btn sb-btn-secondary sb-btn-sm"
           >
-            Till kön
+            Till inkorgen
           </Link>
         }
       />

@@ -801,7 +801,7 @@ SEND_LIMITED = (
 PHOTOS_KEPT = 60  # the session's own uploads a registration may bind (FC1): an hour's worth
 PHOTO_FIRST = "Ladda upp ett foto av intyget först."
 ONE_PAGE = "Ladda upp ett intyg i taget. PDF:en har fler än en sida."
-PAPER_IN_QUEUE = "Intyg på papper läggs in i kön."
+PAPER_IN_QUEUE = "Intyg på papper läggs in i inkorgen."
 NO_RIGHT_TO_ADD = "Du har inte rätt att lägga till kaniner i besättningen."
 
 
@@ -935,7 +935,7 @@ def add_rabbit(herd, year):
     actor = _actor(access)
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form["certificate_type"] = "paper"  # from the paper certificate only, a link above all (FC1)
-    for key in ("eye_color", "claw_color", "belly_color"):  # #756: the member's own free texts
+    for key in ("color_note", "eye_color", "claw_color", "belly_color"):  # #756: the member's own free texts
         if form.get(key) is not None and not (isinstance(form[key], str) and len(form[key]) <= 60):
             raise ArsrapportError(400, "Färgen får vara högst 60 tecken.", field=key)
     created = []
