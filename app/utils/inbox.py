@@ -354,6 +354,7 @@ def release_undone_registration(individual_id, user):
                 document.individual = document.done_at = document.public_path = None
                 document.verified_at = document.verified_by = None
                 document.saved_number = document.saved_certificate = None
+                document.herd_tracking_id = None  # a standing sale stops the undo: this one is voided
                 document.save()
                 released.append(document.id)
         named = {"documents": released} if released else {}
@@ -374,7 +375,8 @@ def _registration_undone(events, document, names):
             continue
         detail = event.detail or {}
         if document.individual_id is None:
-            if document.id not in detail.get("documents", ()):
+            # dismissed or done some other way since: it says that itself
+            if document.done_at or document.id not in detail.get("documents", ()):
                 continue
         elif detail.get("individual") != document.individual_id:
             continue
@@ -2645,7 +2647,11 @@ def documents_json(documents, report=False, user=None):
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
             "first_sale": first_sales.get(d.herd_tracking_id),
-            "second_individual": rabbits[d.second_individual_id].number if d.second_individual_id in rabbits else None,
+            "second_individual": (
+                rabbits[d.second_individual_id].number
+                if d.second_individual_id in rabbits and not rabbits[d.second_individual_id].voided
+                else None
+            ),
             "second_herd_tracking_id": d.second_herd_tracking_id,
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
@@ -4029,7 +4035,11 @@ def bound_rabbit(document):
         return document.individual_id
     if document.herd_tracking_id is not None:
         return HerdTracking.get_by_id(document.herd_tracking_id).individual_id
-    return _requests_from(document, "vantar", "godkand").scalar()
+    bound = _requests_from(document, "vantar", "godkand").scalar()
+    # an undone registration's rabbit (#803) no longer binds its approved request's document
+    if bound is None or Individual.get_by_id(bound).voided:
+        return None
+    return bound
 
 
 def require_same_rabbit(document, individual=None):
@@ -4457,7 +4467,7 @@ def _item_done_mail(params):
     query = (
         InboxDocument.select(Individual.number)
         .join(Individual)
-        .where(InboxDocument.item == item.id, InboxDocument.id.not_in(others or [0]))
+        .where(InboxDocument.item == item.id, InboxDocument.id.not_in(others or [0]), not_voided())
         .order_by(InboxDocument.id)
     )
     numbers = list(dict.fromkeys(number for (number,) in query.tuples()))

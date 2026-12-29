@@ -133,6 +133,8 @@ class TestInboxRegistration(GrantTest):
         item, doc, rabbit = self.registered()
         self.mask(item, doc)
         copy = Path(inbox.private_path(db.InboxDocument.get_by_id(doc.id).public_path))
+        birth = db.HerdTracking.get(db.HerdTracking.individual == rabbit.id)  # as a sale voided since would be left
+        db.InboxDocument.update(herd_tracking_id=birth.id).where(db.InboxDocument.id == doc.id).execute()
         self.undo_on_rabbit_page(rabbit)
         self.assertFalse(copy.exists())
         case = self.case(item)
@@ -147,6 +149,23 @@ class TestInboxRegistration(GrantTest):
         again = self.save(item, doc, **NEW_RABBIT)
         self.assertEqual(again.status_code, 201, again.get_json())
         self.assertIsNone(self.case(item)["documents"][0]["registration_undone"])
+
+    def test_a_released_document_that_is_dismissed_says_so_and_no_number_is_mailed(self):  # #803
+        item, doc, rabbit = self.registered(count=2)
+        self.mask(item, doc)
+        self.undo_on_rabbit_page(rabbit)
+        dismissed = self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{doc.id}", json={"dismissed": True})
+        self.assertEqual(dismissed.status_code, 200, dismissed.get_json())
+        document = next(d for d in self.case(item)["documents"] if d["id"] == doc.id)
+        self.assertEqual((document["status"], document["registration_undone"]), ("avfardad", None))
+
+    def test_the_done_mail_names_no_undone_registration(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        self.login("man")
+        self.post(f"/{item.id}/dokument/{doc.id}/radera-original")
+        self.undo_on_rabbit_page(rabbit)  # the document keeps its link
+        self.assertEqual(inbox._item_done_mail({"item_id": item.id})["numbers"], [])
 
     def test_undo_on_the_rabbit_page_after_the_original_was_erased_keeps_the_copy_and_the_case(self):  # #803
         item, doc, rabbit = self.registered()

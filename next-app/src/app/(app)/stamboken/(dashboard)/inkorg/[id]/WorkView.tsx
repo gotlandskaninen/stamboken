@@ -1652,7 +1652,7 @@ export function WorkView({
             />
           )}
           {doc?.registration_undone && (
-            <p className={styles.note} role="status">
+            <p className={styles.note} role="status" data-tyck-till="dolj">
               Registreringen ångrades {formatTime(doc.registration_undone.at)}
               {doc.registration_undone.by && (
                 <>
@@ -1661,11 +1661,13 @@ export function WorkView({
                 </>
               )}
               .{" "}
-              {!undoneKept(doc)
-                ? "Spara kaninen igen från originalet."
-                : doc.has_original
-                  ? "Fotot kan inte längre kontrolleras mot kaninen."
-                  : "Originalet är gallrat, så kaninen kan inte sparas igen härifrån."}
+              {!doc.has_original
+                ? "Originalet är gallrat, så kaninen kan inte sparas igen härifrån."
+                : !undoneKept(doc)
+                  ? "Spara kaninen igen från originalet."
+                  : item.kind === "kontroll"
+                    ? "Fotot kan inte längre kontrolleras mot kaninen."
+                    : "Kaninen kan inte sparas igen härifrån."}
             </p>
           )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
@@ -1679,8 +1681,8 @@ export function WorkView({
                 {docStatusLabel(doc)}
               </OutcomeHeading>
               <div className={styles.row}>
-                {/* a report photo waiting in the queue is closed by dismissing it */}
-                {checking && doc.status === "sparad" && (
+                {/* one still waiting for its copy is finished by dismissing it */}
+                {(saving || checking) && doc.status === "sparad" && (
                   <button
                     type="button"
                     className="sb-btn sb-btn-secondary"
@@ -1701,7 +1703,7 @@ export function WorkView({
                       )
                     }
                   >
-                    Avfärda fotot
+                    Avfärda
                   </button>
                 )}
                 <button

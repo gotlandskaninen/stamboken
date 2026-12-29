@@ -539,6 +539,30 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     expect(screen.queryByText(/pappersintyget ligger på kaninen/)).toBeNull();
   });
 
+  it("lets an uncopied document whose original is erased be dismissed after the undo (#803)", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "sparad",
+              individual: null,
+              has_original: false,
+              registration_undone: {
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Originalet är gallrat");
+    expect(screen.getByRole("button", { name: "Avfärda" })).toBeEnabled();
+  });
+
   it("closed without the sale on purpose: the history says so, and no line asks for it", () => {
     render(
       view(
