@@ -446,14 +446,14 @@ kommer från Stamboken, och rubriken säger vad de gäller och vilken kanin: **J
 **Anmält köp**, **Försäljning i årsrapporten**, **Försäljningsbegäran** och **Vill ändra kön**.
 Överst i ärendet bredvid listan står vad som har hänt och vad du ska göra, med knappen dit.
 Inkorgen är för
-administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
+administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela inkorgen.
 
 Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
 besättning. Pekar alla intyg i ett nytt ärende ut den andra genbanken flyttas ärendet dit av sig
 självt, och historiken säger varför. Annars flyttar du det med knappen **Flytta till
 mellerudskanin** (eller gotlandskanin) vid **Genbank** i ärendets uppgifter. Knappen finns för
 dig som arbetar i någon av de två genbankerna, så länge ingen annan har ärendet, inget är sparat
-genom det och det inte väntar på svar. Arbetar du inte i den nya genbanken läggs ärendet i kön där,
+genom det och det inte väntar på svar. Arbetar du inte i den nya genbanken läggs ärendet i inkorgen där,
 och de som arbetar där får en notis. Har den som har ärendets besättning ingen besättning i den nya
 genbanken blir ärendet utan besättning.
 
@@ -816,7 +816,7 @@ det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Sv
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
 igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
 direkt till genbanksansvarig. Är du själv genbanksansvarig heter knappen då **Registrera
-försäljningen**, och försäljningen registreras direkt utan något nytt ärende i kön. Avsändaren får
+försäljningen**, och försäljningen registreras direkt utan något nytt ärende i inkorgen. Avsändaren får
 ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
 är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
@@ -845,7 +845,7 @@ fattas.
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
 dagar, som säljaren inte kan få, som säljaren har avvisat, där säljaren inte vet säljdatumet, eller
 där säljaren har svarat att kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
-ett ärende **Försäljningsbegäran** med kaninens nummer i kön, med köparens
+ett ärende **Försäljningsbegäran** med kaninens nummer i inkorgen, med köparens
 besättning som avsändare. Det visar kaninen, köparen, säljaren,
 säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
 Har säljaren angett ett annat säljdatum än köparen står det också. Står det att säljdatumet är okänt
@@ -863,8 +863,8 @@ Har avsändaren flera besättningar och ärendet ingen, väljer du besättning u
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
 att ändra tills något har sparats genom ärendet.
 
-Intyg på ungar vars mor ännu inte är överförd visas inte i kön. De har läget **Väntar på att
-modern överförs** och kommer till kön när modern stod i besättningen på födelsedagen.
+Intyg på ungar vars mor ännu inte är överförd visas inte i inkorgen. De har läget **Väntar på att
+modern överförs** och kommer till inkorgen när modern stod i besättningen på födelsedagen.
 Registrera därför modern och köpet först. När du sedan registrerar den första ungen
 registreras kullen från årsrapporten samtidigt, om medlemmen inte redan har slutfört den.
 Mor, far och födelsedatum måste stämma med kullen i rapporten. I ärendet står medlemmens
@@ -1012,7 +1012,7 @@ bara för administratör.
 i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
-till listan** går tillbaka. Den som inte arbetar i kön får "Sidan kunde inte hittas".
+till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
 
 **Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 

@@ -936,7 +936,7 @@ export function WorkView({
       )}
       {notice && (
         <p role="status" className={styles.muted}>
-          {notice} <Link href="/stamboken/inkorg">Till kön</Link>
+          {notice} <Link href="/stamboken/inkorg">Till inkorgen</Link>
         </p>
       )}
       <JustOpened item={item} className={styles.opened} />
@@ -1541,7 +1541,7 @@ export function WorkView({
                 {CLOSED_STATES.includes(item.state)
                   ? "Ärendet är stängt."
                   : item.ref_type && !reportPhoto
-                    ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i kön.`
+                    ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i inkorgen.`
                     : null}
                 {!CLOSED_STATES.includes(item.state) &&
                   (!item.ref_type || reportPhoto) && (
@@ -2003,7 +2003,7 @@ export function WorkView({
                             <>
                               <p className={styles.muted}>
                                 Kopian tas bort från kaninsidan. Fotot finns
-                                kvar i kön, och uppfödaren ser att det är
+                                kvar i inkorgen, och uppfödaren ser att det är
                                 avfärdat.
                               </p>
                               <button

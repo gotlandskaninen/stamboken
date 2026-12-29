@@ -2460,7 +2460,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 
 | `kind` | `text` | Till |
 |---|---|---|
-| `ny_post` | Ny post i inläsningskön | genbanksansvarig och hjälpare i postens genbank (alla i kön när genbanken är okänd) |
+| `ny_post` | Nytt ärende i inkorgen | genbanksansvarig och hjälpare i postens genbank (alla i kön när genbanken är okänd) |
 | `tilldelad` | En post har tilldelats dig | den som får posten |
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
@@ -2494,7 +2494,7 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 ```json
 {
   "notices": [
-    {"id": 40, "kind": "ny_post", "text": "Ny post i inläsningskön", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
+    {"id": 40, "kind": "ny_post", "text": "Nytt ärende i inkorgen", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
   ],
   "unread": 3
 }

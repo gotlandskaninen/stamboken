@@ -113,7 +113,7 @@ PLAIN_STATES = {
     "skrap": "avslutat",
 }
 NOTICE_TEXTS = {
-    "ny_post": "Ny post i inläsningskön",
+    "ny_post": "Nytt ärende i inkorgen",
     "tilldelad": "En post har tilldelats dig",
     "overtagen": "Någon har tagit över din post",
     "omfordelad": "Ett ärende har flyttats från dig till någon annan",  # #741: assigned away by someone else
@@ -1207,7 +1207,7 @@ def assign(item, by, to, *, expected=None):
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
     if not can_handle(to, item.genebank_id):
-        raise InboxError(400, "Posten kan bara tilldelas någon som arbetar i kön för postens genbank.")
+        raise InboxError(400, "Ärendet kan bara tilldelas någon som arbetar i inkorgen för ärendets genbank.")
     previous = item.assigned_to_id
     if expected is not None:
         holder = f"{person_names([previous])[previous]} har" if previous is not None else "Ingen har"
@@ -3524,7 +3524,7 @@ def require_saving(item, document, user, *, report_photo_ok=False, second_rabbit
     still take its second rabbit (`second_rabbit`, #507): the item must be open again, as for any write.
     """
     if item.ref_type is not None and not (report_photo_ok and bound_report_photo(item, document)):
-        raise InboxError(409, f"Posten gäller {item.ref_type} {item.ref_id} och avgörs där, inte i kön.")
+        raise InboxError(409, f"Ärendet gäller {item.ref_type} {item.ref_id} och avgörs där, inte i inkorgen.")
     require_handler(item, user)
     if item.state != "tagen":
         raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
