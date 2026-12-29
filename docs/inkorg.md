@@ -1225,6 +1225,20 @@ posten och dokumentet inte pekar på samma registrerade kanin, eller när dokume
 
 ## Avstämning
 
+### Vilken kull det gäller
+
+Både förslaget och avstämningen säger vilken kull som menas och vad som skiljer (#808,
+`_wrong_number` och `unfitting_litter` i `utils/inbox_proposal.py`):
+
+- **Numret.** Mor, far och födelsedatum ger en kull men numret passar inte den: numrets kull och
+  unge, kullen, högst fem av dess kaniner och numret Stamboken ger.
+- **Datumet.** Mor och far har ingen kull den dagen, men en inom `DUPLICATE_LITTER_DAYS` dagar eller
+  en som numret pekar ut.
+- **En förälder.** Numret och datumet pekar på en kull med en annan mor eller far.
+
+"Förmodligen felskrivet" står bara när de andra uppgifterna pekar på samma kull. Bara kaniner och
+kullar i en genbank läsaren får se nämns. Inget fylls i eller ändras av texten.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 
 Avstämningstabellen i intygsformuläret: det handläggaren har skrivit av från pappret, rad för rad

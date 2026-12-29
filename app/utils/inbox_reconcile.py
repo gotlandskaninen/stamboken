@@ -46,6 +46,8 @@ from utils.inbox_proposal import (
     _one_off,
     _Registry,
     _sex,
+    say_unfitting,
+    unfitting_litter,
 )
 from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
@@ -449,6 +451,11 @@ def reconcile(item, document, body, user):
 
     if not existing:
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
+        unfitting = None
+        if litter is None and birth and not (paper and registry.rabbit(paper)):
+            written = {role: numbers[role] for role in ("mother", "father")}
+            unfitting = unfitting_litter(registry, user, paper, birth, fit, written)
+        say_unfitting(checks, unfitting)
         if litter is None:
             checks.extend(_litters(view, fit))
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)

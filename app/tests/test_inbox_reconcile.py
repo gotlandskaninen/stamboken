@@ -1346,3 +1346,23 @@ class TestSameAsStamboken(ReconcileTest):
         new = self.answer(paper_certificate="77777", color="BLEIGHE")["rows"]
         for key in ("paper_number", "paper_certificate", "mother", "father", "color"):
             self.assertNotIn("value", new[key], key)
+
+
+class TestWhichLitter(ReconcileTest):
+    """#808: the table says the same about the litter as the proposal does."""
+
+    def setUp(self):
+        super().setUp()
+        made = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
+        self.assertEqual(made.litter_number, 1)
+
+    def test_the_number_the_date_and_a_parent(self):
+        for changes, said in (
+            ({"paper_number": "G9001-2521"}, "Numret är förmodligen felskrivet på intyget."),
+            ({"birth_date": "2025-05-20"}, "Datumet är förmodligen felskrivet på intyget."),
+            ({"mother": "G9001-2113"}, "har mor Mira (G9001-2211) i Stamboken. På intyget står G9001-2113."),
+        ):
+            with self.subTest(said):
+                texts = [text for text in self.texts(self.answer(**changes), False) if "kull" in text.lower()]
+                self.assertEqual(len([t for t in texts if said in t]), 1, texts)
+                self.assertNotIn("Modern har en annan kull", " ".join(self.texts(self.answer(**changes))))

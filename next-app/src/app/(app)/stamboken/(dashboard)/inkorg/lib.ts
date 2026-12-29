@@ -494,9 +494,18 @@ export function transcriptionGaps(
     );
   return {
     reasons,
-    unfilled: empty.map(({ label, field, read }) => {
+    unfilled: empty.map(({ key, label, field, read }) => {
+      // a check above may have named it already (#808); a short count would match by chance
+      const named =
+        (key === "paper_number" || key === "birth_date") &&
+        field.registry !== undefined &&
+        reasons.some((c) =>
+          c.text.includes(String(registryText(field.registry!))),
+        );
       const theirs =
-        field.registry === undefined || sameNumber(read, field.registry)
+        field.registry === undefined ||
+        sameNumber(read, field.registry) ||
+        named
           ? "" // the number is hers: saying Stamboken has it too reads as nonsense
           : ` (Stamboken har ${registryText(field.registry)})`;
       // the paper's words alone are a phrase of their own, not a colour's name

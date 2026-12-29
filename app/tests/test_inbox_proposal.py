@@ -71,7 +71,7 @@ class ProposalTest(DatabaseTest):
         mellerud_buck = make_individual(self.h["M9005"], "M9005-2399", date(2023, 4, 1), sex="male")
         self.r[mellerud_buck.number] = mellerud_buck
 
-    def litter(self, herd, mother, father, born, rabbits, size=None, **extra):
+    def litter(self, herd, mother, father, born, rabbits, size=None, number=1, **extra):
         breeding = db.Breeding.create(
             breeding_herd_id=self.h[herd],
             mother=self.r[mother],
@@ -80,7 +80,7 @@ class ProposalTest(DatabaseTest):
             breed_date=date.fromordinal(born.toordinal() - 31),
             litter_size=size or max(len(rabbits), 1),
             litter_size6w=size or max(len(rabbits), 1),
-            litter_number=1,
+            litter_number=number,
         )
         made = []
         for number, sex, name, *rest in rabbits:
@@ -562,7 +562,13 @@ class TestTranscriptionReasons(ProposalTest):
         self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
         self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2511")
         self.assertEqual(
-            self.texts(proposal, False), ["Individnumret stämmer inte med kullen. Stamboken ger G9001-2511."]
+            self.texts(proposal, False),
+            [
+                "G9001-2521 stämmer inte med kullen. Numret säger kull 2, unge 1 år 2025. Mor Mira (G9001-2211) och "
+                "far "
+                "Max (G9003-2311) har kull 1 år 2025 i G9001, född 2025-05-10. Stamboken ger G9001-2511. Numret är "
+                "förmodligen felskrivet på intyget."
+            ],
         )
 
     def test_two_counts_alike_are_told_apart(self):
@@ -896,3 +902,96 @@ class TestSale(ProposalTest):
                 raw = reading() if read is None else reading(forsaljning=read)
                 self.assertIsNone(sale_part(raw, self.genebanks[0].id, {}))
         self.assertNotIn("sale", self.propose(reading(forsaljning={"kopare_namn": "Köpa Testsson"})))
+
+
+class TestWhichLitter(ProposalTest):
+    """#808: the text says which litter is meant and what on the certificate is probably wrong."""
+
+    PARENTS = "Mor Mira (G9001-2211) och far Max (G9003-2311)"
+
+    def born(self, when=date(2025, 5, 10), numbers=(), number=1):
+        kits = [(n, "female", f"Unge {n}") for n in numbers]
+        self.litter("G9001", "G9001-2211", "G9003-2311", when, kits, size=9 if kits else 5, number=number)
+
+    def said(self, typed=False, **changes):
+        raw = reading(**{"levande_efter_6_veckor": "5", **changes})
+        proposal = self.propose(raw)
+        if typed:
+            proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+        return proposal, [
+            t for t in self.texts(proposal, False) if "kull" in t.lower() and not t.startswith(("Födda", "Levande"))
+        ]
+
+    def test_the_number_is_wrong_and_the_litter_is_there(self):
+        self.born(numbers=("G9001-2511", "G9001-2512", "G9001-2513"))
+        proposal, texts = self.said(ar_kull_individ="2524")
+        self.assertEqual(
+            texts,
+            [
+                f"G9001-2524 stämmer inte med kullen. Numret säger kull 2, unge 4 år 2025. {self.PARENTS} har kull 1 "
+                "år 2025 i G9001, född 2025-05-10. Där finns G9001-2511, G9001-2512 och G9001-2513, och Stamboken ger "
+                "G9001-2514. Numret är förmodligen felskrivet på intyget."
+            ],
+        )
+        self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
+        self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2514")
+        _, typed = self.said(typed=True, ar_kull_individ="2524")
+        self.assertIn("G9001-2524, som insändaren skrev, stämmer inte med kullen.", typed[0])
+
+    def test_five_of_the_litter_are_named_and_a_hidden_one_is_not(self):
+        numbers = [f"G9001-251{n}" for n in range(1, 8)]
+        self.born(numbers=numbers)
+        hidden = db.Individual.get(db.Individual.number == "G9001-2511")
+        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=self.h["M9005"], individual=hidden,
+               herd_tracking_date=date(2025, 8, 1))  # fmt: skip
+        proposal, texts = self.said(ar_kull_individ="2528", fodda_i_kullen="9", levande_efter_6_veckor="9")
+        self.assertEqual(len(texts), 1, self.texts(proposal))
+        (text,) = texts
+        self.assertNotIn("G9001-2511", text)
+        self.assertIn("Där finns G9001-2512, G9001-2513, G9001-2514, G9001-2515, G9001-2516 och 1 till,", text)
+
+    def test_the_date_is_wrong(self):
+        self.born()
+        for birth, iso in (("250520", "2025-05-20"), ("250801", "2025-08-01")):  # near it, or only the number's
+            with self.subTest(birth):
+                proposal, texts = self.said(fodelsedatum=birth)
+                self.assertEqual(
+                    texts,
+                    [
+                        f"{self.PARENTS} har ingen kull född {iso}. De har kull 1 år 2025 i G9001, född 2025-05-10, "
+                        "och numret på intyget hör dit. Datumet är förmodligen felskrivet på intyget."
+                    ],
+                )
+        self.assertEqual(self.source(proposal, "birth_date"), ("läst", "2025-08-01"))  # fields as before
+        _, (typed,) = self.said(typed=True, fodelsedatum="250520")
+        self.assertIn("2025-05-20, som insändaren skrev.", typed)
+        self.assertIn("numret insändaren skrev hör dit.", typed)
+
+    def test_no_conclusion_when_number_and_date_point_to_two_litters(self):
+        self.born()
+        self.born(date(2025, 8, 1), number=2)
+        _, (text,) = self.said(fodelsedatum="250515", ar_kull_individ="2521")
+        self.assertIn("född 2025-08-01, och numret på intyget hör dit.", text)
+        self.assertNotIn("förmodligen", text)
+
+    def test_no_conclusion_when_the_number_belongs_to_another_parents_litter(self):
+        self.born()
+        self.litter("G9001", "G9001-2212", "G9003-2311", date(2025, 7, 1), [], number=2)
+        _, texts = self.said(fodelsedatum="250515", ar_kull_individ="2521")
+        self.assertIn("Numret på intyget hör till kull 2 år 2025 i G9001, född 2025-07-01.", texts[0])
+        self.assertNotIn("förmodligen", " ".join(texts))
+
+    def test_a_parent_is_wrong(self):
+        self.born()
+        said = "Kull 1 år 2025 i G9001, född 2025-05-10, har mor Mira (G9001-2211) i Stamboken."
+        for number in ("2212", "2113"):  # her sister, or a number nobody has
+            with self.subTest(number):
+                _, texts = self.said(mor=ancestor("G9001", number))
+                self.assertIn(f"{said} På intyget står G9001-{number}.", texts)
+
+    def test_a_hidden_parents_litter_is_not_named(self):
+        self.born()
+        ht_row("TRANSFER", from_herd=self.h["G9001"], herd=self.h["M9005"], individual=self.mother,
+               herd_tracking_date=date(2025, 8, 1))  # fmt: skip
+        proposal, _ = self.said(mor=ancestor("G9001", "2212"), fodelsedatum="250510")
+        self.assertNotIn("G9001-2211", " ".join(self.texts(proposal)))

@@ -3565,9 +3565,8 @@ it("says why a number that does not fit the litter is not filled in (#790)", () 
     ),
   );
   expect(toCheck()).toEqual([unfit]);
-  expect(notFilled()).toContain(
-    "Individnummer G9001 2521 (Stamboken har G9001-2511)",
-  );
+  // Stamboken's number is in the check: not said twice (#808)
+  expect(notFilled()).toContain("Individnummer G9001 2521.");
 });
 
 it("gives a reason for a date and a colour the server has no check for (#790)", () => {
