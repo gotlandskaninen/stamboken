@@ -434,24 +434,29 @@ export default async function IntegritetspolicyPage() {
               <ul>
                 <li>
                   Ditt telefonnummer och din e-postadress visas bara om du
-                  kryssar för det (samtycke), och bara för dem du säljer till.
-                  Du kan ta bort krysset när du vill.
+                  kryssar för det (samtycke), och bara för dem du säljer till
+                  och för genbanksansvariga och administratörer. Du kan ta bort
+                  krysset när du vill.
                 </li>
                 <li>
                   Kryssar du för <strong>Koharen</strong> får vi trycka annonsen
-                  i medlemstidningen (samtycke). Då trycks också ditt namn, ditt
-                  besättningsnummer och de kontaktuppgifter du har valt att
-                  visa. Genbanksansvariga och administratörer laddar ned
-                  annonserna till tidningen, och varje nedladdning loggas. Du
-                  kan ta bort krysset när du vill, men det som redan är tryckt
-                  finns kvar.
+                  i medlemstidningen (samtycke). Då trycks också ditt namn och
+                  de kontaktuppgifter du har valt att visa. Säljer du en kanin
+                  trycks dessutom ditt besättningsnummer och kaninens nummer,
+                  födelsedatum och föräldrarnas nummer, även om du inte har
+                  kryssat för att andra ska se numret. Säljer du en kull trycks
+                  ditt besättningsnummer, mor och far och när ungarna är födda.
+                  Genbanksansvariga och administratörer laddar ned annonserna
+                  till tidningen, och varje nedladdning loggas. Du kan ta bort
+                  krysset när du vill, men det som redan är tryckt finns kvar.
                 </li>
                 <li>
                   Annonsen visas i 90 dagar, om du inte förlänger den eller tar
-                  bort den tidigare. 30 dagar efter att den har slutat visas
-                  raderar vi den. Har föreningen tagit bort annonsen sparar vi
-                  den i 90 dagar, för att kunna svara på frågor. Ett utkast som
-                  du inte har ändrat på 30 dagar raderas också.
+                  bort den tidigare. 30 dagar efter sitt slutdatum, eller efter
+                  att den har tagits bort, raderar vi den. Har föreningen tagit
+                  bort annonsen sparar vi den i 90 dagar, för att kunna svara på
+                  frågor. Ett utkast som du inte har ändrat på 30 dagar raderas
+                  också.
                 </li>
               </ul>
               <p>
@@ -461,8 +466,8 @@ export default async function IntegritetspolicyPage() {
                 också ditt medlemsnummer och din besättnings nummer. Du ser vad
                 annonsören får veta innan du skickar. Är du inte inloggad som
                 medlem mejlar vi först en kod, så att ingen annan kan skriva i
-                ditt namn. Skriver du inte in koden raderas meddelandet efter
-                ett dygn.
+                ditt namn. Skriver du inte in koden raderas meddelandet inom två
+                dygn.
               </p>
               <p>
                 <strong>Du som anmäler en annons.</strong> Anmälan mejlas till
@@ -472,7 +477,12 @@ export default async function IntegritetspolicyPage() {
               <p>
                 Meddelanden och anmälningar raderas efter 30 dagar. Då flyttar
                 vi också vår kopia av mejlet till papperskorgen. Mejlet som
-                annonsören har fått finns kvar hos annonsören.
+                annonsören har fått finns kvar hos annonsören. Mejlet om en
+                anmälan ligger kvar hos genbanksansvariga tills de tar bort det.
+              </p>
+              <p>
+                Annonsen kan visa en bild på kaninens mor och far, också om de
+                står i en annan besättning.
               </p>
             </Section>
           )}
