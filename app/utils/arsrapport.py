@@ -5964,8 +5964,8 @@ HELP_MAX_TEXT = inbox.MAX_NOTE
 def report_help(herd, round_, access, user, *, text):
     """
     #473, "Få hjälp": the member's question about the report to the genebank's queue, as a text item like
-    report_missing_parent's, with the report year and the page it came from. It can be sent as long as the report
-    opens (a valid link or the account's access), also after the round has closed (Jonas 2026-12-16), and at most
+    report_missing_parent's, with the report year and the page it came from. It can be sent through a
+    link to the round's end date and with the account's access also after it (Jonas 2026-12-16; #302), and at most
     HELP_LIMIT per herd and report year; the receipt invites replies to the same item instead.
     """
     if not isinstance(text, str) or len(text) > HELP_MAX_TEXT:

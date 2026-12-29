@@ -11,6 +11,7 @@ import io
 import os
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 from unittest import mock
@@ -258,7 +259,11 @@ class TestPhoto(AddRabbitTest):
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.herd << [self.h.id, mellerud.id]).exists())
 
     def test_close_or_revoke_while_upload_waits_changes_nothing(self):
-        """The round closes, or the link is revoked, in another transaction while the photo is read."""
+        """
+        The round closes, or the link is revoked, in another transaction while the photo is read: the upload waits
+        for its commit on the round's row or the code's, and then sees the change.
+        """
+        waiting = "SELECT count(*) FROM pg_locks WHERE NOT granted AND pid <> pg_backend_pid()"
 
         def close():
             query = db.YearlyReportRound.update(end_date=date(2026, 1, 10))
@@ -293,9 +298,16 @@ class TestPhoto(AddRabbitTest):
                     thread = threading.Thread(target=upload)
                     thread.start()
                     reading.wait(20)
-                    change()
-                    changed.wait(20)
+                    with db.DB_PROXY.atomic():
+                        change()
+                        changed.wait(20)
+                        deadline = time.monotonic() + 20
+                        while not (waits := db.DATABASE.execute_sql(waiting).fetchone()[0]):
+                            if time.monotonic() > deadline or not thread.is_alive():
+                                break
+                            time.sleep(0.05)
                     thread.join(30)
+                self.assertTrue(waits, "the upload did not wait for the other transaction")
                 response = result["response"]
                 self.assertEqual((response.status_code, response.get_json()["code"]), answer)
                 self.assertFalse(db.InboxItem.select().exists())

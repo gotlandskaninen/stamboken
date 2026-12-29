@@ -357,7 +357,8 @@ meddelanden och köparuppgifter är inte med. Köp och försäljningar från ett
 - `what`: `inskick`, `kop_saknas` (S7), `kopanmalan`, `foto` eller `forsaljning`.
 - `state`: `tolkas` (ny, med ett intyg som väntar på bildmodellen), `vantar` (ny), `arbetar`
   (någon har posten, eller avsändaren har fått en fråga), `registrerad` (skickade foton vars
-  `TRANSFER` är registrerad, medan posten är öppen) eller `klart` (stängd, också som dubblett eller
+  `TRANSFER` är registrerad, medan posten är öppen; efter rundans slut också en köpanmälan, som bara den öppna
+  vyn stänger) eller `klart` (stängd, också som dubblett eller
   skräp).
 
 ## Påminnelser

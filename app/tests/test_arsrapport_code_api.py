@@ -504,7 +504,11 @@ class ClosedLinkTest(CodeApiCase):
         db.YearlyReportDraft.create(
             herd=self.h, round=self.round_, data=data, updated_at=arsrapport.now(), updated_by_access_code=self.code
         )
+        db.SaleProposal.create(  # its buyer has been erased
+            report=report, submission=submission, individual=kept, sale_date=date(2025, 10, 3)
+        )
         opened = self.view()
+        self.assertIn("removed_buyer_dates", opened.get_data(as_text=True))
         self.assertIn(SECRET, opened.get_data(as_text=True))  # the open link shows its draft, so the guard is real
         self.assertTrue(opened.get_json()["other_active_herd"], other.herd)
         self.assertIn("registered_buyer_date", str(opened.get_json()["rabbits"]))
@@ -517,7 +521,7 @@ class ClosedLinkTest(CodeApiCase):
         self.assertEqual([view["report"][flag] for flag in flags], [False] * 3)
         for value in (SECRET, "avsluta_medlemskap", "777 666", "7666", "••", phone, "minns_inte", "g9001@example"):
             self.assertNotIn(value, json.dumps(view, ensure_ascii=False), value)
-        for key in ("kopare", "not_recorded", "buyer", "membership_after_end", "account_end", "reason"):
+        for key in ("kopare", "not_recorded", "buyer", "membership_after_end", "account_end", "reason", "removed_buyer"):
             self.assertNotIn(key, text)
         self.assertFalse(view["other_active_herd"])
         (change,) = view["member_details"]["changes"]  # the state and the date, never the value
@@ -529,9 +533,13 @@ class ClosedLinkTest(CodeApiCase):
 
     def test_reading_a_closed_report_settles_nothing(self):
         """The open view closes a registered purchase's notice; the closed one only reads."""
-        doe = self.rabbits2[0]
-        notice = self.api("POST", "/besattning/G9001/2025/kop", number=doe.number, from_herd="G9002", date="2025-06-01")
-        self.assertEqual(notice.status_code, 200, notice.get_data(as_text=True))
+        doe, buck = self.rabbits2[:2]
+        for rabbit in (doe, buck):
+            body = {"number": rabbit.number, "from_herd": "G9002", "date": "2025-06-01"}
+            notice = self.api("POST", "/besattning/G9001/2025/kop", **body)
+            self.assertEqual(notice.status_code, 200, notice.get_data(as_text=True))
+        opened = self.view().get_json()
+        self.assertEqual([len(opened[key]) for key in ("vantande", "kopanmalningar")], [2, 2])
         db.HerdTracking.create(
             individual=doe,
             herd=self.h,
@@ -543,8 +551,11 @@ class ClosedLinkTest(CodeApiCase):
         )
         self.close()
         before = digest()
-        self.assertEqual(self.view().status_code, 200)
+        view = self.view().get_json()
         self.assertEqual(digest(), before)
+        self.assertEqual([view[key] for key in ("vantande", "kopanmalningar", "kopbegaranden")], [[], [], []])
+        states = {case["number"]: case["state"] for case in view["arenden"]}
+        self.assertEqual(states, {doe.number: "registrerad", buck.number: "vantar"})
 
     def test_closed_link_keeps_session_and_log_protections(self):
         self.close()

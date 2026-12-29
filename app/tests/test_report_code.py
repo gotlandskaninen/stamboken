@@ -152,12 +152,18 @@ class ReportCodeTest(ArsrapportTest):
     def test_extending_round_cannot_revive_after_successor(self):
         """#264: once the next round runs, the old one cannot be opened again, so its codes stay dead."""
         code = self.issue()
-        self.activated(2026, date(2026, 12, 31), self.gotland)
-        day = date(2027, 1, 15)
+        self.activated(2026, date(2026, 5, 1), self.gotland)  # to the end of June
+        day = date(2026, 5, 10)
         self.at(day)
-        with self.assertRaises(arsrapport.ArsrapportError) as refused:
-            arsrapport.save_round(2025, self.admin, end_date=day)
-        self.assertIn(refused.exception.status, (400, 409))
+        later = {"start_date": date(2026, 7, 5), "deadline": date(2026, 7, 6), "end_date": date(2026, 7, 7)}
+        for dates, status, text in (
+            ({"end_date": day}, 400, "skulle överlappa rundan 2026"),
+            (later, 409, "Rundan 2026 är aktiverad för genbanken"),
+        ):
+            with self.assertRaises(arsrapport.ArsrapportError) as refused:
+                arsrapport.save_round(2025, self.admin, **dates)
+            self.assertEqual(refused.exception.status, status)
+            self.assertIn(text, refused.exception.detail)
         code = db.ReportAccessCode.get_by_id(code.id)
         for for_read in (False, True):
             self.assertEqual(report_code.refusal(code, self.herd, today=day, for_read=for_read), "utgangen")
