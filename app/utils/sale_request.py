@@ -407,6 +407,7 @@ def create_for_item(
     signed=False,
     compared=None,
     registry_kept=None,
+    paper_wrong=None,
     compared_rabbit=None,
     date_unknown=False,
 ) -> SaleRequest:
@@ -455,6 +456,7 @@ def create_for_item(
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
     try:  # #617: a row of the table that differs needs the handler's word, as in …/spara
         kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user, buying=True)
+        wrong = inbox_reconcile.paper_wrong(compared, paper_wrong, kept, registry_kept)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
     _seller_for(rabbit, item)
@@ -476,6 +478,8 @@ def create_for_item(
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
     if kept:
         sent["registry_kept"] = kept
+    if wrong:  # #813: what the paper says on the rows it has wrong, as …/spara records it
+        sent["paper_wrong"] = wrong
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))

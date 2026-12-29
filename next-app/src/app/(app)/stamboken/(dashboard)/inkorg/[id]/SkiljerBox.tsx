@@ -45,7 +45,6 @@ export type Question = Differing & {
  */
 export function SkiljerBox({
   rows,
-  canBeWrong,
   onAnswer,
   canEdit,
   onEdit,
@@ -53,7 +52,7 @@ export function SkiljerBox({
   onAsk,
   telling,
   onTell,
-  toBreeder,
+  tellTo,
   numbers,
   onNumber,
   newName,
@@ -62,8 +61,6 @@ export function SkiljerBox({
   onUndoName,
 }: {
   rows: Question[];
-  /** #763: false where "the paper is wrong" is not recorded (Köpt kanin). */
-  canBeWrong: boolean;
   onAnswer: (row: Question, answer: Answer) => void;
   /** Whether the row has a field in the table, and a click to it. */
   canEdit: (key: RowKey) => boolean;
@@ -75,8 +72,8 @@ export function SkiljerBox({
   telling: boolean;
   /** Write to who has the rabbit that the paper needs correcting; left out when this handler may not ask. */
   onTell?: () => void;
-  /** That letter goes to the breeder: a new rabbit is in no herd yet. */
-  toBreeder: boolean;
+  /** Whom that letter goes to: the breeder of a new rabbit, in no herd yet, and in Köpt kanin the seller (#813). */
+  tellTo: "holder" | "breeder" | "seller";
   /**
    * The rabbit's number has to be chosen before a letter: the ones read off the photo and by the sender, none when
    * neither is a number. Null when the number is known.
@@ -129,7 +126,7 @@ export function SkiljerBox({
           {(
             [
               r.mayChange && "change",
-              canBeWrong && !r.empty && "wrong",
+              !r.empty && "wrong",
               "misread",
               "ask",
             ] as const
@@ -203,13 +200,15 @@ export function SkiljerBox({
             aria-expanded={telling}
             onClick={onTell}
           >
-            {t(
-              toBreeder
-                ? "queueDetail.differs.tellBreeder"
-                : "queueDetail.differs.tell",
-            )}
+            {t(`queueDetail.differs.tell.${tellTo}`)}
           </button>
-          <p>{t("queueDetail.differs.tellNote")}</p>
+          <p>
+            {t(
+              tellTo === "seller"
+                ? "queueDetail.differs.tellNoteSale"
+                : "queueDetail.differs.tellNote",
+            )}
+          </p>
         </div>
       )}
       {newName && (

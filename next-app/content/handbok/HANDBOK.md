@@ -565,7 +565,7 @@ sina egna kaniner blir du alltså avsändare.
        ändringshistorik och i ärendets historik.
      - **Stamboken stämmer: intyget är fel.** Pappret har verkligen fel uppgift, till exempel ett
        födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
-       vilken uppgift som är fel och vad det står på pappret. Svaret finns inte för **Köpt kanin**.
+       vilken uppgift som är fel och vad det står på pappret.
      - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
        avskrift hade fel. Stamboken ändras inte.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
@@ -590,7 +590,10 @@ sina egna kaniner blir du alltså avsändare.
      Är något fel på intyget kan du klicka **Skriv till den som har kaninen att pappret behöver
      rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
      **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på svar; gör det till tagen
-     igen för att spara.
+     igen för att spara. I **Köpt kanin** går mejlet till säljaren.
+
+     Står det **Jämförelsen med Stamboken misslyckades** under tabellen klickar du **Försök igen**.
+     Det du har skrivit står kvar.
 
      **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
      intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då

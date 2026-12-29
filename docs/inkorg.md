@@ -492,7 +492,7 @@ dokumentet. Andra poster har inte nyckeln.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
-- `paper_wrong`: den senaste sparningen sa att intyget är fel och Stamboken stämmer (#763).
+- `paper_wrong`: den senaste sparningen (#763), eller en försäljningsbegäran efter den (#813), sa att intyget är fel och Stamboken stämmer.
   En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
@@ -1459,7 +1459,8 @@ fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när ing
 
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
-intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
+intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt. Den tar också `paper_wrong`
+(#813), se nedan.
 
 **Vad som läggs till (#762).** För en kanin som finns får varje färganteckning, ögonfärg, klofärg eller bukfärg som
 Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
@@ -1468,10 +1469,11 @@ också innan allt är besvarat, efter en rad om vad som återstår. För en ny k
 allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
 färganteckning, ögonfärg, klofärg, färg på buken och päls.
 
-**Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
+**Pappret är fel (#763, #813).** `…/spara`, `…/provspara` och `…/forsaljningsbegaran` tar också `paper_wrong`, en
 lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
-Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
-längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet. `…/provspara` säger raden i
+Händelsen `sparad`, eller `forsaljning`, får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad
+som inte längre skiljer lämnas utanför. Intyget kan då inte märkas som kontrollerat. En senare begäran utan `paper_wrong`
+tar bort det en begäran sa, men inte det en sparning sa. `…/provspara` säger raden i
 `plan`: "Födelsedatum markeras som fel på intyget: där står 2020-01-01. Stamboken ändras inte."
 
 **Ett svar per rad (#809).** Raderna i samma sparande kan ha olika svar: en rad i `registry_changed`, en
@@ -1516,11 +1518,12 @@ raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts u
 En behållen text går till det nya numrets besättning. Har handläggaren själv valt en annan mottagare visas båda och hen
 väljer igen, och en bifogad del av fotot tas bort. En jämförelse gäller bara för exakt det som skickades in, med far-
 och morföräldrarna och läget Köpt kanin: mejlet går inte att skicka medan raderna jämförs eller när jämförelsen har
-misslyckats. Har handläggaren skrivit i det går det inte att spara förrän det är skickat eller avbrutet, och Hoppa över
+misslyckats. Under tabellen står då att jämförelsen misslyckades, med knappen Försök igen (#812), och i Köpt kanin är
+försäljningen låst till dess. Har handläggaren skrivit i det går det inte att spara förrän det är skickat eller avbrutet, och Hoppa över
 frågar innan texten tas bort.
 
 Båda mejlen går genom `…/fraga-besattning`. Frågan går till besättningen i kaninens nummer. Mejlet om att pappret
-behöver rättas går till `holder`, och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
+behöver rättas går till `holder` (i Köpt kanin säljaren), och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
 nytt foto blir ett nytt dokument i samma ärende, se
 [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 

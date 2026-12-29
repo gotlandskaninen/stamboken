@@ -476,7 +476,7 @@
       "keepText": "Keep my text",
       "closed": "The mail was closed, because no answer needs it any longer.",
       "unsent": "Send the mail you have written, or click Cancel in it",
-      "notCompared": "The comparison with Stamboken failed. Change something in the table to try again. Then the mail can be sent.",
+      "notCompared": "The comparison with Stamboken failed. Click Try again below the table. Then the mail can be sent.",
       "numberFirst": "First choose the rabbit's number under What is right?, so that the mail goes to the right herd.",
       "reply": "Reply to {{name}}",
       "replyHelp": "What does Reply do?",
@@ -505,6 +505,13 @@
       "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
       "showPhoto": "Show the photo",
       "backToForm": "Back to the question"
+    },
+    "compare": {
+      "failed": "The comparison with Stamboken failed.",
+      "again": "Try again",
+      "asking": "Comparing again …",
+      "done": "The comparison is done.",
+      "first": "The comparison with Stamboken, click Try again below the table"
     },
     "differs": {
       "number": {
@@ -535,9 +542,13 @@
       },
       "askBreeder": "Write the question to the breeder",
       "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
-      "tell": "Write to whoever has the rabbit that the paper needs correcting",
-      "tellBreeder": "Write to the breeder that the paper needs correcting",
+      "tell": {
+        "holder": "Write to whoever has the rabbit that the paper needs correcting",
+        "breeder": "Write to the breeder that the paper needs correcting",
+        "seller": "Write to the seller that the paper needs correcting"
+      },
       "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
+      "tellNoteSale": "Optional. If you send it, the case waits for an answer: take the case again to register the sale.",
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",
       "naming": "The name becomes {{name}} when you save.",

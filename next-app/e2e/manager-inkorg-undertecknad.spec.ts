@@ -211,6 +211,18 @@ test("a row that differs is decided before the sale is registered", async ({
     .getByRole("radio", { name: /^Stamboken stämmer: fotot lästes fel/ })
     .check();
   await expect(register(page)).toBeEnabled();
+  // #813: or the paper is wrong, and the case's history says so
+  await page
+    .getByRole("radio", { name: "Stamboken stämmer: intyget är fel" })
+    .check();
+  await register(page).click();
+  await expect(box(page)).toHaveCount(0);
+  await page.getByText(/^Historik/).click();
+  await expect(
+    page.getByText(
+      /Försäljning registrerad direkt.*Intyget är fel: antal födda \(där står 7\)/,
+    ),
+  ).toBeVisible();
 });
 
 test("a sale date before the rabbit was born is refused with the reason", async ({

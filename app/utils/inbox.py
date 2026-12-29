@@ -2157,13 +2157,24 @@ PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontro
 
 def wrong_papers(item_ids):
     """
-    The ids of the documents whose certificate was last saved as wrong (#763): never marked as checked. A sale or a
-    proof from the photo is a "sparad" too, and says nothing of the paper.
+    The ids of the documents whose certificate was last saved as wrong (#763), or said to be in the last sale asked for
+    since (#813): never marked as checked. A sale or a proof from the photo is a "sparad" too, and says nothing of the
+    paper; a sale asked for never takes back what a save said, for it could not say it before #813.
     """
-    saves = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "sparad")
-    details = [e.detail for e in saves.order_by(InboxEvent.id) if "document" in (e.detail or {})]
-    latest = {d["document"]: d for d in details if d.get("action") not in ("overlatelse", "bevis")}
-    return {document for document, detail in latest.items() if detail.get("paper_wrong")}
+    said = InboxEvent.select(InboxEvent.kind, InboxEvent.detail).where(
+        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("sparad", SALE_REQUEST_EVENT))
+    )
+    saved, sold = {}, {}
+    for event in said.order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if "document" not in detail or detail.get("action") in ("overlatelse", "bevis"):
+            continue
+        wrong = bool(detail.get("paper_wrong"))
+        if event.kind == "sparad":
+            saved[detail["document"]], sold[detail["document"]] = wrong, False
+        else:
+            sold[detail["document"]] = wrong
+    return {document for said_wrong in (saved, sold) for document, wrong in said_wrong.items() if wrong}
 
 
 def _require_current_comparison(item, document, seen_correction, seen_individual_id):

@@ -94,6 +94,8 @@ export function AskBreeder({
   const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [wrote, setWrote] = useState(false);
+  // the question about a changed letter goes away when it is answered, and the text takes its focus
+  const box = useRef<HTMLTextAreaElement>(null);
   const shown = herd ?? breederHerd ?? "";
   // The draft and the herd the text stands for.
   const latest = `${breederHerd}|${draft}`;
@@ -182,14 +184,14 @@ export function AskBreeder({
     tellOwn.current?.(typed);
     return () => tellOwn.current?.(false);
   }, [typed]);
-  const close = () => {
+  const close = (gone = false) => {
     setTo(null);
     setText("");
     setRecalled(false);
     setError(null);
     setUnsure(null);
     onFrame(false);
-    onClose?.();
+    onClose?.(gone);
   };
 
   const chosen = shown.trim().toUpperCase();
@@ -332,6 +334,7 @@ export function AskBreeder({
           t("queueDetail.ask.question")
         )}
         <textarea
+          ref={box}
           className="sb-input"
           value={text}
           onChange={(e) => {
@@ -393,7 +396,10 @@ export function AskBreeder({
                   key={name}
                   type="button"
                   className="sb-btn sb-btn-secondary"
-                  onClick={() => rewrite(i === 1)}
+                  onClick={() => {
+                    rewrite(i === 1);
+                    box.current?.focus();
+                  }}
                 >
                   {t("queueDetail.ask.redoTo", { to: name })}
                 </button>
@@ -402,7 +408,11 @@ export function AskBreeder({
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary"
-                onClick={draft ? () => rewrite() : close}
+                onClick={() => {
+                  if (!draft) return close(true);
+                  rewrite();
+                  box.current?.focus();
+                }}
               >
                 {t(
                   draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText",
@@ -419,6 +429,7 @@ export function AskBreeder({
                     standNow();
                     if (twoTo && i === 0) setTo("innehavaren");
                     if (!chose || (twoTo && i === 0)) setHerd(null);
+                    box.current?.focus();
                   }}
                 >
                   {name

@@ -31,7 +31,7 @@ const outcomeKey = (env: string, item: number, document: number) =>
 const told = (key: string) =>
   done?.key === key && Date.now() - done.at < 10_000 ? done.text : null;
 /** Focus `target` only when nothing else has it: the replaced button's focus fell away, never the handler's next. */
-const takeFocus = (target: HTMLElement | null) => {
+export const takeFocus = (target: HTMLElement | null) => {
   const now = document.activeElement;
   if (!target || (now && now !== document.body && !target.contains(now)))
     return false;

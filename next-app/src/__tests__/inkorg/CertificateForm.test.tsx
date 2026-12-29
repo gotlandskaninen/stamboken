@@ -536,7 +536,7 @@ describe("CertificateForm's table for a new rabbit", () => {
       screen.getByRole("region", { name: "När du sparar" }),
     ).toHaveAttribute("data-state", "unknown"); // never the green of a plan
     expect(
-      screen.queryByText("Kontrollerna kunde inte räknas om just nu."),
+      screen.queryByText("Jämförelsen med Stamboken misslyckades."),
     ).toBeNull(); // the table's answer stands
   });
 
@@ -1214,7 +1214,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     expect(screen.queryByRole("list", { name: "Kontroller" })).toBeNull();
     await wait(250); // the new mode's recompute fails
     expect(
-      screen.getByText("Kontrollerna kunde inte räknas om just nu."),
+      screen.getByText("Jämförelsen med Stamboken misslyckades."),
     ).toBeInTheDocument();
     expect(screen.queryByText("stämmer med registret")).toBeNull();
     expect(screen.queryByText("Jämför med registret …")).toBeNull();
@@ -1228,7 +1228,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       .mockResolvedValueOnce(ANSWER);
     show(doc({ proposal: FOUND }));
     await wait(250);
-    const failed = "Kontrollerna kunde inte räknas om just nu.";
+    const failed = "Jämförelsen med Stamboken misslyckades.";
     expect(screen.queryByText(failed)).toBeNull();
     expect(
       within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
@@ -1252,7 +1252,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     show(doc({ proposal: FOUND }));
     await wait(250);
     expect(
-      screen.getByText("Kontrollerna kunde inte räknas om just nu."),
+      screen.getByText("Jämförelsen med Stamboken misslyckades."),
     ).toBeInTheDocument();
     type("Namn", "Elsa");
     await wait(250);
@@ -2602,15 +2602,6 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(screen.queryByTestId("ask")).toBeNull();
     });
 
-    it("is not offered in Köpt kanin, where it would not be recorded", async () => {
-      await shownWith(
-        { doc: doc({ proposal: FOUND, held_elsewhere: held }), buyer: "G9001" },
-        false,
-      );
-      expect(radio(MISREAD)).toBeInTheDocument();
-      expect(radio(WRONG)).toBeNull();
-    });
-
     it("offers no mail when Stamboken has not said who has the rabbit", async () => {
       await shownWith({ askBreeder: ask });
       pick(WRONG);
@@ -2632,7 +2623,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       });
     });
 
-    it("drops the paper-is-wrong choice in Köpt kanin, where it is not recorded", async () => {
+    it("keeps the paper-is-wrong choice in Köpt kanin, and sends it with the sale (#813)", async () => {
       // the same rabbit in both views: its certificate, not yet asked for
       const held = {
         id: 7,
@@ -2656,9 +2647,55 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
         "G9001-2411",
       );
-      expect(radio(MISREAD)).toBeChecked();
-      expect(radio(WRONG)).toBeNull();
+      expect(radio(WRONG)).toBeChecked();
+      fireEvent.change(
+        screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+        { target: { value: "2026-06-01" } },
+      );
+      fireEvent.click(screen.getByLabelText(/^Nej eller osäkert/));
+      vi.mocked(createSaleRequest).mockResolvedValue({
+        ok: true,
+        data: { id: 5, state: "vantar" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
+      );
+      await wait(0);
+      expect(vi.mocked(createSaleRequest).mock.lastCall?.[8]).toMatchObject({
+        registry_kept: { litter_size: "5" },
+        paper_wrong: ["litter_size"],
+      });
+    });
+
+    it("writes to the seller that the paper needs correcting, from Köpt kanin (#813)", async () => {
+      await shownWith(
+        {
+          doc: doc({ proposal: FOUND, held_elsewhere: held }),
+          buyer: "G9001",
+          askBreeder: ask,
+        },
+        false,
+      );
+      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+        ...(await answerFor(
+          args[0],
+          args[1],
+          args[2] as Record<string, string>,
+        )),
+        holder: "G9002",
+      }));
+      type("Namn", "Elsa"); // asked again, now with the holder
+      await wait(250);
+      pick(WRONG);
       expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Skriv till säljaren att pappret behöver rättas",
+        }),
+      );
+      expect(screen.getByTestId("ask")).toHaveTextContent(
+        "har fel uppgifter och behöver rättas",
+      );
     });
 
     it("opens a new letter when the other one is asked for", async () => {
@@ -4818,9 +4855,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     type("Far", "G9002-2312");
     await settle();
     expect(button("Skicka mejlet")).toBeDisabled();
-    expect(
-      screen.getByText(/Jämförelsen med Stamboken misslyckades/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Sedan går mejlet att skicka/)).toBeInTheDocument();
   });
 
   it("another letter goes to its own recipient", async () => {
@@ -5092,5 +5127,95 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     fireEvent.click(button("Ny kanin")!);
     await settle();
     expect(sent()?.farfar).toBe("G9003-1912");
+  });
+
+  // #812
+  it("Köpt kanin says that the comparison failed, and compares again when asked", async () => {
+    const bought = {
+      id: 7,
+      number: "G9002-2501",
+      name: "Kanel",
+      herd: "G9002",
+      waiting: null,
+    };
+    vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ proposal: null, held_elsewhere: bought })}
+        colors={["viltgrå"]}
+        canSave
+        canAsk
+        canBuy
+        buyer="G9001"
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    await settle();
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
+    );
+    fireEvent.click(screen.getByLabelText(/^Nej eller osäkert/));
+    const send = () => button("Skicka försäljningsbegäran");
+    expect(send()).toBeDisabled();
+    expect(
+      screen.getByText("Jämförelsen med Stamboken misslyckades."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Kvar att fylla i:/)).toHaveTextContent(
+      "Försök igen",
+    );
+    // failing once more says so again, and the button is still there to click
+    const again = button("Försök igen")!;
+    again.focus();
+    fireEvent.click(again);
+    expect(button("Jämför igen …")).toHaveFocus();
+    await settle();
+    expect(button("Försök igen")).toHaveFocus();
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    fireEvent.click(button("Försök igen")!);
+    await settle();
+    expect(send()).toBeEnabled();
+    expect(button("Försök igen")).toBeNull();
+    expect(screen.getByText("Jämförelsen är gjord.")).toHaveFocus();
+  });
+
+  it("the letter waiting on a failed comparison goes after Försök igen", async () => {
+    await open();
+    await ask();
+    vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
+    type("Namn", "Annan");
+    await settle();
+    expect(button("Skicka mejlet")).toBeDisabled();
+    vi.mocked(reconcileDocument).mockImplementation(respond);
+    fireEvent.click(button("Försök igen")!);
+    await settle();
+    expect(button("Skicka mejlet")).toBeEnabled();
+  });
+
+  it("the focus goes on to the letter from the question about a changed one", async () => {
+    for (const name of ["Gör om mejlet", "Behåll min text"]) {
+      await open();
+      await ask();
+      fireEvent.change(letter(), { target: { value: "Min egen text" } });
+      await other();
+      button(name)!.focus();
+      fireEvent.click(button(name)!);
+      expect(letter()).toHaveFocus();
+      cleanup();
+    }
+  });
+
+  it("the focus goes to the line saying that the letter was closed", async () => {
+    await open();
+    await ask();
+    fireEvent.change(letter(), { target: { value: "Min egen text" } });
+    pick(MISREAD, "Farfar");
+    await settle();
+    button("Stäng mejlet")!.focus();
+    fireEvent.click(button("Stäng mejlet")!);
+    expect(letter()).toBeNull();
+    expect(screen.getByText(/^Mejlet stängdes/)).toHaveFocus();
   });
 });

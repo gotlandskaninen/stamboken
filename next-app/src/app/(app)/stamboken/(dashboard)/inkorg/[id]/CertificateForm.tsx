@@ -79,7 +79,10 @@ import {
   type Answer,
   type Question,
 } from "./SkiljerBox";
-import { SaleRequestFromItem } from "./SaleRequestFromItem";
+import {
+  SaleRequestFromItem,
+  takeFocus as focusIfLost,
+} from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
 import styles from "../inkorg.module.css";
@@ -448,6 +451,8 @@ function NewCertificateForm({
     latest?.fields[key]?.value ?? latest?.fields[key]?.read;
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [edits, setVersion] = useState(0);
+  // "Försök igen" after a failed comparison (#812): asked, and then done, which the line that replaces it says
+  const [again, setAgain] = useState<"asked" | "done" | null>(null);
   const setMode = (value: SaveMode) => {
     setTouched(true);
     setVersion((v) => v + 1);
@@ -455,6 +460,7 @@ function NewCertificateForm({
   };
   const set = (key: RowKey, value: string) => {
     setTouched(true);
+    setAgain(null);
     setVersion((v) => v + 1);
     setEdited((keys) => [...keys.filter((k) => k !== key), key]);
     if (GRANDPARENTS.has(key))
@@ -656,7 +662,7 @@ function NewCertificateForm({
   // the save never waits behind a recompute it does not need. An answer shows
   // only for the version of the values it was asked for; until the current
   // one has its answer the table waits. A failed recompute, or one the
-  // network rejected, shows the error line, and the next change asks again.
+  // network rejected, shows the error line with "Försök igen"; the next change asks again too.
   // Spara waits until nothing mandatory is left, as in "Registrera kanin" (Jonas 2026-11-27).
   // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
   const noList = mode === "ny_kanin" && colors.length === 0;
@@ -748,8 +754,6 @@ function NewCertificateForm({
       return writes && row?.may_change && given.rabbit === row.rabbit
         ? "change"
         : null;
-    // Köpt kanin: the sale request does not record that the paper is wrong
-    if (given?.answer === "wrong" && buying) return "misread";
     return given?.answer ?? null;
   };
   const rowsWith = (...wanted: (Answer | null)[]) =>
@@ -892,6 +896,36 @@ function NewCertificateForm({
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const [failed, setFailed] = useState(false);
+  const compareLine = useRef<HTMLParagraphElement>(null);
+  const closedLine = useRef<HTMLParagraphElement>(null);
+  // a button that went away gives its focus to the line that says why
+  useEffect(() => {
+    if (again === "done") focusIfLost(compareLine.current);
+  }, [again]);
+  useEffect(() => {
+    if (letterGone) focusIfLost(closedLine.current);
+  }, [letterGone]);
+  const compareFailed = (failed || again === "done") && (
+    <div className={styles.row}>
+      <p role="status" className={styles.muted} ref={compareLine} tabIndex={-1}>
+        {t(`queueDetail.compare.${failed ? "failed" : "done"}`)}
+      </p>
+      {failed && (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          aria-disabled={again === "asked"}
+          onClick={() => {
+            if (again === "asked") return;
+            setAgain("asked");
+            setVersion((v) => v + 1);
+          }}
+        >
+          {t(`queueDetail.compare.${again === "asked" ? "asking" : "again"}`)}
+        </button>
+      )}
+    </div>
+  );
   const [letterOwn, setLetterOwn] = useState(false);
   // Hoppa över with a letter the handler has written in asks first: another click takes the text away
   const [skipAsked, setSkipAsked] = useState(false);
@@ -968,6 +1002,7 @@ function NewCertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
+    setAgain((a) => (a === "asked" && result ? "done" : null));
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
     if (result) setAnswer({ version: sent.version, result, trial });
@@ -1184,7 +1219,6 @@ function NewCertificateForm({
             ? !!last?.rows[r.key]?.may_change
             : undefined,
       }))}
-      canBeWrong={!buying}
       onAnswer={(r, given) => {
         setAnswers((all) => [
           ...all.filter((a) => a.id !== r.id),
@@ -1203,7 +1237,7 @@ function NewCertificateForm({
           ? () => openLetter("tell")
           : undefined
       }
-      toBreeder={isNew}
+      tellTo={isNew ? "breeder" : buying ? "seller" : "holder"}
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>
@@ -1255,7 +1289,12 @@ function NewCertificateForm({
           {t("queueDetail.ask.notCompared")}
         </p>
       )}
-      <p role="status" className={letterGone ? styles.note : undefined}>
+      <p
+        role="status"
+        className={letterGone ? styles.note : undefined}
+        ref={closedLine}
+        tabIndex={-1}
+      >
         {letterGone && t("queueDetail.ask.closed")}
       </p>
     </>
@@ -1319,10 +1358,13 @@ function NewCertificateForm({
             onExisting={() => {}}
             fixed={["individual"]}
           />
+          {compareFailed}
           {skiljer}
           <SaleRequestFromItem
             blocked={
-              blockedBy ?? (letterOwn ? t("queueDetail.ask.unsent") : null)
+              (failed && !shown && t("queueDetail.compare.first")) ||
+              blockedBy ||
+              (letterOwn ? t("queueDetail.ask.unsent") : null)
             }
             waiting={waiting}
             onRefused={() => setVersion((v) => v + 1)}
@@ -1460,11 +1502,7 @@ function NewCertificateForm({
                 )}
               </fieldset>
             )}
-            {failed && (
-              <p className={styles.muted} role="status">
-                Kontrollerna kunde inte räknas om just nu.
-              </p>
-            )}
+            {compareFailed}
             {shown && (
               <ProposalChecks
                 // a grandparent has a field to fill only where it differs
