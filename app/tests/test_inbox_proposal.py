@@ -254,7 +254,9 @@ class TestPedigree(ProposalTest):
         self.assertEqual(self.source(proposal, "father"), ("avviker", None))
         self.assertEqual(proposal["fields"]["farfar"]["registry"], "G9002-2011")
         self.assertIn(
-            "Far: far- och morföräldrarna på intyget är inte registrets för G9002-2311.", self.texts(proposal, False)
+            "Farfar skiljer sig. På intyget står G9003-2011. I Stamboken har far G9002-2311 Max fadern G9002-2011. "
+            "Numren skiljer sig i en siffra, så det är förmodligen felskrivet.",
+            self.texts(proposal, False),
         )
 
     def test_a_misread_box_does_not_lead_to_another_rabbits_litter(self):
@@ -1024,3 +1026,37 @@ class TestWhichLitter(ProposalTest):
                herd_tracking_date=date(2025, 8, 1))  # fmt: skip
         proposal, _ = self.said(mor=ancestor("G9001", "2212"), fodelsedatum="250510")
         self.assertNotIn("G9001-2211", " ".join(self.texts(proposal)))
+
+
+class TestWhichGrandparent(ProposalTest):
+    """#808: one sentence for a grandparent that is not Stamboken's, with both named."""
+
+    def said(self, typed=False, **changes):
+        raw = reading(**changes)
+        if typed:
+            return self.texts(build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True))
+        return self.texts(self.propose(raw))
+
+    def test_both_named_and_no_conclusion_without_a_clue(self):
+        texts = self.said(farfar=ancestor("G9002", "2112", "Fel Farfar"))
+        sentence = (
+            "Farfar skiljer sig. På intyget står G9002-2112 Fel Farfar. "
+            "I Stamboken har far G9003-2311 Max fadern G9003-2011."
+        )
+        self.assertIn(sentence, texts)
+        self.assertNotIn("far- och morföräldrarna", " ".join(texts))
+        self.assertNotIn("Individnumret går inte", " ".join(texts))
+        typed = self.said(typed=True, farfar=ancestor("G9002", "2112"))
+        self.assertIn("Farfar skiljer sig. Insändaren skrev G9002-2112.", " ".join(typed))
+
+    def test_the_wrong_box_and_one_digit(self):
+        box = " ".join(self.said(farfar=ancestor("G9004", "2011")))
+        self.assertIn("G9004-2011 står också som morfar på intyget, så det är förmodligen skrivet i fel ruta.", box)
+        digit = " ".join(self.said(farfar=ancestor("G9003", "2012")))
+        self.assertIn("Numren skiljer sig i en siffra, så det är förmodligen felskrivet.", digit)
+
+    def test_a_hidden_grandparent_is_not_named(self):
+        ht_row("TRANSFER", from_herd=self.h["G9003"], herd=self.h["M9005"], individual=self.r["G9003-2011"],
+               herd_tracking_date=date(2025, 8, 1))  # fmt: skip
+        texts = " ".join(self.said(farfar=ancestor("G9002", "2112")))
+        self.assertNotIn("G9003-2011", texts)

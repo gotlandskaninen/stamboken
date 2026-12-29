@@ -319,11 +319,14 @@ def _elsewhere(text, letter, typed=False):
     return Herd.select().where(Herd.herd.startswith(written[1].upper()) & Herd.genebank.is_null(False)).exists()
 
 
-def _untried(raw, struck, parents, birth):
-    """Why a new rabbit's number is not tried against its litter: written and not confirmed is not missing."""
+def _untried(raw, struck, parents, birth, explained=()):
+    """
+    Why a new rabbit's number is not tried against its litter: written and not confirmed is not missing. None when
+    the only reasons are parents in `explained`, whose doubt is said already.
+    """
     missing = {True: [], False: []}  # keyed by whether the sender wrote the parent's number
     for role, (key, *_, label) in _PARENTS.items():
-        if not parents[role]:
+        if not parents[role] and role not in explained:
             missing[bool(_number_text(_entry(raw, key)))].append(label.lower())
     why = []
     if roles := missing[True]:
@@ -339,10 +342,54 @@ def _untried(raw, struck, parents, birth):
             why.append("födelsedatumet går inte att läsa")
         else:
             why.append("födelsedatumet är inte skrivet")
+    if not why:
+        return None
     return f"Individnumret går inte att pröva mot kullen: {', och '.join(why)}."
 
 
-def _branch(registry, raw, struck, role, fields, checks):
+def _grandparent_texts(registry, raw, struck, role, parent, grandparents):
+    """
+    A sentence per grandparent that is not the registry's (#808): who the certificate says, who Stamboken has, and
+    why only where the certificate itself shows it. None when one of the rabbits may not be named.
+    """
+    viewer = _viewer(registry.genebank_id)
+    texts = []
+    for gp_key, gp_text, theirs, result in grandparents:
+        if result != "differs":
+            continue
+        if not (_seen(viewer, parent.current_herd) and theirs is not None and _seen(viewer, theirs.current_herd)):
+            return None
+        parts = registry.parse(_entry(raw, gp_key))
+        number = f"{registry.letter}{parts[0]}-{parts[1]}"
+        mine, normal = (re.sub(r"[^0-9A-Z]", "", t.upper()) for t in (gp_text, number))
+        written = number if mine in (normal, normal[1:]) else gp_text
+        name = _text(_entry(raw, gp_key).get("namn"))
+        said = " ".join(filter(None, (registry.say("På intyget står", "Insändaren skrev"), written, name)))
+        of = "fadern" if gp_key.endswith("far") else "modern"
+        has = " ".join(filter(None, (_PARENTS[role][4].lower(), parent.number, parent.name)))
+        ours = " ".join(filter(None, (theirs.number, theirs.name)))
+        text = f"{gp_key.capitalize()} skiljer sig. {said}. I Stamboken har {has} {of} {ours}."
+        elsewhere = next(
+            (
+                other
+                for _, father_key, mother_key, _, _ in _PARENTS.values()
+                for other in (father_key, mother_key)
+                if other != gp_key
+                and other not in struck
+                and (p := registry.parse(_entry(raw, other)))
+                and p[:2] == parts[:2]
+            ),
+            None,
+        )
+        if elsewhere:
+            text += f" {number} står också som {elsewhere} på intyget, så det är förmodligen skrivet i fel ruta."
+        elif _one_off(number, theirs.number):
+            text += " Numren skiljer sig i en siffra, så det är förmodligen felskrivet."
+        texts.append(text)
+    return texts
+
+
+def _branch(registry, raw, struck, role, fields, checks, explained):
     """
     A parent and its parents (rule 3). The parent is confirmed when its number is in the registry and the
     registry's parents of it agree with the certificate's: one of them at least, and neither against; a parent
@@ -408,6 +455,10 @@ def _branch(registry, raw, struck, role, fields, checks):
         fields[role] = _field(source, read=text)
         for gp_key, gp_text, theirs, _ in grandparents:
             fields[gp_key] = _field(source, read=gp_text or None, registry=theirs.number if theirs else None)
+        if texts := _grandparent_texts(registry, raw, struck, role, rabbit, grandparents):
+            checks.extend(_check(False, text) for text in texts)
+            explained.add(role)  # the number is then not said to be untried for this parent too
+            return None, None
         ours = f"{label}: far- och morföräldrarna på intyget är inte registrets för {rabbit.number}."
         hers = f"far- och morföräldrarna som insändaren skrev är inte registrets för {rabbit.number}"
         checks.append(registry.say(_check(False, ours), _check(False, f"{label}: {hers}.", role)))
@@ -1120,8 +1171,9 @@ def _proposal(registry, raw, struck, herd_id, registered):
         fields["birth_date"] = _field(READ, birth.isoformat(), read=birth_text)
 
     parents, found = {}, {}
+    explained = set()  # the parents whose doubt is a grandparent already named
     for role in ("father", "mother"):
-        parents[role], found[role] = _branch(registry, raw, struck, role, fields, checks)
+        parents[role], found[role] = _branch(registry, raw, struck, role, fields, checks, explained)
     litter, confirmed = None, dict(parents)  # as read off the certificate, before any litter fills them
     if parents["mother"] and parents["father"]:
         certified = all(_has_certificate(parent) for parent in parents.values())
@@ -1160,7 +1212,8 @@ def _proposal(registry, raw, struck, herd_id, registered):
     if paper and "paper_number" not in fields:
         fields["paper_number"] = _field(UNSURE, read=own_text)
         which = registry.say("Individnumret", "Individnumret som insändaren skrev")
-        checks.append(_general(None, _untried(raw, struck, parents, birth).replace("Individnumret", which, 1)))
+        if untried := _untried(raw, struck, parents, birth, explained):
+            checks.append(_general(None, untried.replace("Individnumret", which, 1)))
 
     unfitting = None
     if (birth or off_year) and litter is None:

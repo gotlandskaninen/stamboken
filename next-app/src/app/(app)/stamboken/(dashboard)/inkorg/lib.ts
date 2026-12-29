@@ -452,7 +452,12 @@ export function transcriptionGaps(
     const field = fields[key];
     const theirs =
       field?.value ?? (key in GRANDPARENTS ? field?.registry : null);
-    if (field?.read && theirs != null && !sameNumber(field.read, theirs))
+    if (
+      field?.read &&
+      theirs != null &&
+      !sameNumber(field.read, theirs) &&
+      !reasons.some((c) => c.text.startsWith(`${label} skiljer sig`)) // (#808)
+    )
       reasons.push({
         ok: false,
         text: `Insändaren skrev ${field.read} som ${label.toLowerCase()}, men Stamboken har ${theirs}.`,
@@ -497,7 +502,7 @@ export function transcriptionGaps(
     unfilled: empty.map(({ key, label, field, read }) => {
       // a check above may have named it already (#808); a short count would match by chance
       const named =
-        (key === "paper_number" || key === "birth_date") &&
+        !key.startsWith("litter_size") &&
         field.registry !== undefined &&
         reasons.some((c) =>
           c.text.includes(String(registryText(field.registry!))),

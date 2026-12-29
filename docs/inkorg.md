@@ -1236,6 +1236,10 @@ Både förslaget och avstämningen säger vilken kull som menas och vad som skil
   en som numret pekar ut.
 - **En förälder.** Numret och datumet pekar på en kull med en annan mor eller far.
 
+En far- eller morförälder som inte är Stambokens får i förslaget en egen mening med båda namnen och
+numren. En förklaring står bara när uppgifterna visar den: numret står i en annan sådan ruta på
+intyget, eller skiljer sig i en siffra. Tabellens förklaringar är #348 nedan.
+
 "Förmodligen felskrivet" står bara när de andra uppgifterna pekar på samma kull. Bara kaniner och
 kullar i en genbank läsaren får se nämns. Inget fylls i eller ändras av texten.
 

@@ -3811,3 +3811,23 @@ it('a grandparent from the transcription says so, and offers "Intyget är fel" (
     screen.getByText(/Farfar: intyget är fel, Stamboken gäller/),
   ).toBeTruthy();
 });
+
+it("says a differing grandparent once (#808)", () => {
+  const sentence =
+    "Farfar skiljer sig. Insändaren skrev G9003-2012. I Stamboken har far G9003-2311 fadern G9003-2011.";
+  transcribed(
+    written(
+      {
+        farfar: {
+          value: null,
+          source: "avviker",
+          read: "G9003 2012",
+          registry: "G9003-2011",
+        },
+      },
+      [{ ok: false, text: sentence }],
+    ),
+    { ...WROTE, farfar: { genbanksnr: "G9003", ar_kull_individ: "2012" } },
+  );
+  expect(toCheck()).toEqual([sentence]);
+});
