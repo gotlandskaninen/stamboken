@@ -491,6 +491,34 @@
       "showPhoto": "Show the photo",
       "backToForm": "Back to the question"
     },
+    "differs": {
+      "label": "Differs from Stamboken",
+      "title": "What is right?",
+      "source": {
+        "paper": "The certificate says",
+        "written": "The transcription says",
+        "read": "The photo was read as"
+      },
+      "registry": "Stamboken says",
+      "other": "Does the photo say something else?",
+      "edit": "Correct it in the table",
+      "mayNot": "You may not change this in Stamboken. If the certificate is right, leave the case to the gene bank manager.",
+      "answer": {
+        "change": "The certificate is right: change Stamboken",
+        "wrong": "Stamboken is right: the certificate is wrong",
+        "misread": "Stamboken is right: the photo was misread, the certificate says the same",
+        "ask": "I do not know: ask the breeder",
+        "unsure": "I do not know"
+      },
+      "askBreeder": "Write the question to the breeder",
+      "askNote": "You can save once you have changed I do not know to another answer.",
+      "tell": "Write to whoever has the rabbit that the paper needs correcting",
+      "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
+      "noName": "Stamboken has no name for the rabbit.",
+      "addName": "Add the name {{name}} in Stamboken",
+      "naming": "The name becomes {{name}} when you save.",
+      "undoName": "Do not change the name"
+    },
     "move": {
       "label": "Maybe an answer in another case",
       "maybe": "This may be an answer in",
@@ -658,16 +686,16 @@
   "individual": {
     "offspring": {
       "title": "Litters and offspring",
-      "counts": "Litters:\u00a0{{litters}} · Offspring in Stamboken:\u00a0{{offspring}}",
+      "counts": "Litters: {{litters}} · Offspring in Stamboken: {{offspring}}",
       "show": "Show offspring",
       "hide": "Hide offspring",
-      "born_one": "Born in the litter:\u00a0{{born}}",
-      "born_other": "Born in the litters:\u00a0{{born}}",
-      "bornPartly": "Born in {{known}} of {{litters}} litters:\u00a0{{born}}",
-      "summary": "Active:\u00a0{{active}} · Inactive:\u00a0{{inactive}} · Dead or missing:\u00a0{{dead}} · Outside the genebank:\u00a0{{outside}}",
+      "born_one": "Born in the litter: {{born}}",
+      "born_other": "Born in the litters: {{born}}",
+      "bornPartly": "Born in {{known}} of {{litters}} litters: {{born}}",
+      "summary": "Active: {{active}} · Inactive: {{inactive}} · Dead or missing: {{dead}} · Outside the genebank: {{outside}}",
       "litter": "Litter born {{date}}",
       "litterUndated": "Litter without a birth date",
-      "littersNotListed": "Litters with no offspring in the list:\u00a0{{litters}}",
+      "littersNotListed": "Litters with no offspring in the list: {{litters}}",
       "with": "with {{parent}}",
       "herd": "herd {{herd}}",
       "unnamed": "Unnamed",
@@ -1156,7 +1184,7 @@
     "certificateErrorRetry": "The rabbit is registered, but the certificate could not be created. See or create the certificate on the rabbit's page.",
     "unusedNote": "not used",
     "unusedTooltip": "The individual number is not used, because the kit is not registered. It leaves a gap in the numbering, and that is fine.",
-    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets\u00a0…⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
+    "numbersHelp": "The individual number belongs to the row and ends with the row's number: row 4 gets …⁠4. If you move a kit to another row, it changes individual number. Once the kit is registered, the number is fixed.",
     "kitName": "Kit {{position}}",
     "kitFemale": "doe",
     "kitMale": "buck",

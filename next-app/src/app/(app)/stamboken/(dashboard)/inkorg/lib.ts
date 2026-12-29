@@ -411,6 +411,8 @@ const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
 export function transcriptionGaps(
   { fields, checks }: Proposal,
   raw: Record<string, unknown> | null | undefined,
+  /** #809: the rows whose box has what she wrote though Stamboken has another value: the form asks about them. */
+  inBox: readonly string[] = [],
 ): {
   reasons: Check[];
   unfilled: string[];
@@ -490,15 +492,17 @@ export function transcriptionGaps(
     );
   return {
     reasons,
-    unfilled: empty.map(({ label, field, read }) => {
-      const theirs =
-        field.registry === undefined || sameNumber(read, field.registry)
-          ? "" // the number is hers: saying Stamboken has it too reads as nonsense
-          : ` (Stamboken har ${registryText(field.registry)})`;
-      // the paper's words alone are a phrase of their own, not a colour's name
-      const written = read.startsWith("på intyget") ? `(${read})` : read;
-      return `${label} ${written}${theirs}`;
-    }),
+    unfilled: empty
+      .filter(({ key }) => !inBox.includes(key))
+      .map(({ label, field, read }) => {
+        const theirs =
+          field.registry === undefined || sameNumber(read, field.registry)
+            ? "" // the number is hers: saying Stamboken has it too reads as nonsense
+            : ` (Stamboken har ${registryText(field.registry)})`;
+        // the paper's words alone are a phrase of their own, not a colour's name
+        const written = read.startsWith("på intyget") ? `(${read})` : read;
+        return `${label} ${written}${theirs}`;
+      }),
   };
 }
 

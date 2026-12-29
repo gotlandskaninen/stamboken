@@ -276,7 +276,7 @@ function RabbitField({
  * registry's value and a status in words, recomputed by the caller as she
  * types. A number not in the registry offers those one character off, an
  * osäker row offers to take what was read, and a row the registry has a value
- * for offers "Samma som Stamboken" (#706). The grandparents have no field. A new rabbit's number already in
+ * for offers "Samma som Stamboken" (#706). A grandparent has a field only in `typedGrandparents`. A new rabbit's number already in
  * the registry offers to switch to that rabbit. In a narrow pane each row is a
  * card.
  */
@@ -295,6 +295,8 @@ export function ReconcileTable({
   genebankLetter,
   onLetter,
   written,
+  idPrefix,
+  typedGrandparents = [],
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -316,8 +318,13 @@ export function ReconcileTable({
   onLetter?: (on: boolean) => void;
   /** #756: the sender's grandparents, which the reading column does not have. */
   written?: Partial<Grandparents> | null;
+  /** The fields' ids start with it, so that the question below the table can take the handler to a row's field. */
+  idPrefix?: string;
+  /** #809: the grandparents with a field: those that differ from Stamboken, where the reading may be wrong. */
+  typedGrandparents?: RowKey[];
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = idPrefix ?? ownId;
 
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
@@ -477,6 +484,7 @@ export function ReconcileTable({
               const row = answer?.rows[key];
               const read = proposal?.fields[key]?.read;
               const gp = GRANDPARENTS.has(key) || undefined;
+              const bare = gp && !typedGrandparents.includes(key);
               const take =
                 !gp && row?.status === "osaker" && read
                   ? takeRead(key, read, colors)
@@ -514,7 +522,7 @@ export function ReconcileTable({
                   data-missing={lacks(mode, key, values, colors) || undefined}
                 >
                   <th scope="row">
-                    {gp ? (
+                    {bare ? (
                       label
                     ) : (
                       <label htmlFor={`${id}-${key}`}>{label}</label>
@@ -542,7 +550,7 @@ export function ReconcileTable({
                         onChange(key, "");
                     }}
                   >
-                    {gp
+                    {bare
                       ? written?.[key as keyof Grandparents] || null
                       : field(key, label)}
                     {(take !== null || same !== null || spelled !== null) && (
