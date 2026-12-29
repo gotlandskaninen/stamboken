@@ -131,3 +131,34 @@ class TestSave(ReconcileTest):
         saved = self.save(**body, compared={"litter_size": "3"}, registry_kept={"litter_size": 1})
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(db.Breeding.get_by_id(litter).litter_size, 1)
+
+    def test_each_row_has_its_own_answer(self):
+        """#809: the paper is right about the name and wrong about the birth date, in the same save."""
+        rabbit = db.Individual.get(db.Individual.number == "G9001-2411")
+        body = {
+            **PAPER,
+            "compared": {"name": "Fårö Elsa", "birth_date": "2021-01-01", "sex": "male", "farfar": "G9004-2011"},
+            "registry_changed": {"name": "Elsa", "rabbit": rabbit.id},
+            "registry_kept": {"birth_date": "2024-04-20", "sex": "female", **KEPT},
+            "paper_wrong": ["birth_date", "sex"],
+        }
+        path = f"/{self.queue_item.id}/dokument/{self.document.id}"
+        trial = self.post(f"{path}/provspara", **body)
+        self.assertEqual(trial.status_code, 200, trial.get_json())
+        plan = trial.get_json()["plan"]
+        for line in (
+            "Namnet ändras från Elsa till Fårö Elsa.",
+            "Födelsedatum markeras som fel på intyget: där står 2021-01-01. Stamboken ändras inte.",
+            "Kön markeras som fel på intyget: där står hane. Stamboken ändras inte.",
+        ):
+            self.assertIn(line, plan)
+        self.assertNotIn("Farfar", " ".join(plan))  # kept, and nothing said of the paper
+        resp = self.post(f"{path}/spara", **body)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        rabbit = db.Individual.get_by_id(rabbit.id)
+        self.assertEqual((rabbit.name, rabbit.sex, rabbit.certificate), ("Fårö Elsa", "female", "620801"))
+        self.assertEqual(rabbit.breeding.birth_date, date(2024, 4, 20))
+        saved = self.sparad()
+        self.assertEqual(saved["name_to"], "Fårö Elsa")
+        self.assertEqual(saved["registry_kept"], ["sex", "birth_date", "farfar"])
+        self.assertEqual(saved["paper_wrong"], {"sex": "male", "birth_date": "2021-01-01"})

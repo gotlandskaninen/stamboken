@@ -1538,6 +1538,8 @@ def _save(item_id, document_id, body, user):
         result = _register_new(body, user, grant, item)
     elif action == "pappersintyg":
         result = _assign_certificate(body, user, grant, document, change, texts)
+        if wrong:  # the preview tells it (_written)
+            result = {**result[0], "paper_wrong": wrong}, result[1]
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
     written = result[0].get("written") or {}
@@ -1849,6 +1851,11 @@ def _written(body, result, before, grant, user, item, document):
                 lines.append(f"{inbox_reconcile.THE[key].capitalize()} ändras från {seen} till {new}.")
             else:
                 lines.append(inbox_reconcile.added(key, new))
+        for key, said in (result[0].get("paper_wrong") or {}).items():  # #809: marked, and nothing changed
+            said = {"female": "hona", "male": "hane"}.get(said, said) if key == "sex" else said
+            lines.append(
+                f"{inbox_reconcile.LABELS[key]} markeras som fel på intyget: där står {said}. Stamboken ändras inte."
+            )
         if not inbox_reconcile.may_edit(user, rabbit):  # #729: typed, but not the handler's to write
             for key in inbox_reconcile.paper_texts(body.get("compared")):
                 if not inbox_reconcile.paper_text(rabbit, key):
