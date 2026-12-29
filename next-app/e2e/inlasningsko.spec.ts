@@ -406,7 +406,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
         timeout: 30000,
       });
       // #599: the masking no longer closes the item; the handler does.
-      const finish = desk.getByRole("button", { name: "Gör ärendet klart" });
+      const finish = desk.getByRole("button", { name: "Stäng ärendet" });
       await finish.click();
       await expect(finish).toHaveCount(0);
     });

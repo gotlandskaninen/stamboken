@@ -380,12 +380,10 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
         /G9002-2501 står i G9002\. Registrera försäljningen till G9001 innan ärendet blir/,
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Gör ärendet klart" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stäng ärendet" })).toBeNull();
     actions.changeState.mockResolvedValue({ ok: true, data: item() });
     fireEvent.click(
-      screen.getByRole("button", { name: "Klar utan försäljning" }),
+      screen.getByRole("button", { name: "Stäng utan försäljning" }),
     );
     expect(actions.changeState).not.toHaveBeenCalled(); // asked first
     expect(
@@ -394,7 +392,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
       ),
     ).toBeInTheDocument();
     const confirm = screen.getAllByRole("button", {
-      name: "Klar utan försäljning",
+      name: "Stäng utan försäljning",
     });
     fireEvent.click(confirm[confirm.length - 1]);
     await waitFor(() =>
@@ -404,7 +402,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     );
   });
 
-  it("Klar utan försäljning names every bought rabbit and sends them all", async () => {
+  it("Stäng utan försäljning names every bought rabbit and sends them all", async () => {
     // Codex and Opus 2026-12-18: the second rabbit went unnamed
     render(
       view(
@@ -428,7 +426,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     );
     actions.changeState.mockResolvedValue({ ok: true, data: item() });
     fireEvent.click(
-      screen.getByRole("button", { name: "Klar utan försäljning" }),
+      screen.getByRole("button", { name: "Stäng utan försäljning" }),
     );
     expect(
       screen.getByText(
@@ -436,7 +434,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
       ),
     ).toBeInTheDocument();
     const confirm = screen.getAllByRole("button", {
-      name: "Klar utan försäljning",
+      name: "Stäng utan försäljning",
     });
     fireEvent.click(confirm[confirm.length - 1]);
     await waitFor(() =>
@@ -2871,7 +2869,7 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
       "Ärendet stängs utan att något sparas, till exempel reklam eller ett tomt mejl. Avsändaren får inget mejl.",
     );
     // Klar stays outside the group
-    const klar = screen.getByRole("button", { name: "Gör ärendet klart" });
+    const klar = screen.getByRole("button", { name: "Stäng ärendet" });
     expect(more().contains(klar)).toBe(false);
   });
 
@@ -2928,9 +2926,8 @@ describe("WorkView: Fler åtgärder and the tooltips (#599)", () => {
   });
 });
 
-describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
-  const finish = () =>
-    screen.getByRole("button", { name: "Gör ärendet klart" });
+describe("WorkView: Stäng ärendet and Klart när (#599)", () => {
+  const finish = () => screen.getByRole("button", { name: "Stäng ärendet" });
 
   it("is disabled with what is left, tied to the button", () => {
     render(view(item({ documents: [doc({ status: "ny" })] })));
@@ -2941,7 +2938,7 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
     expect(finish()).toHaveClass("sb-btn-secondary");
   });
 
-  it("waits for a sale request's answer, and leaves Klar utan försäljning unlocked (Codex 2026-12-20)", () => {
+  it("waits for a sale request's answer, and leaves Stäng utan försäljning unlocked (Codex 2026-12-20)", () => {
     const { unmount } = render(
       view(item({ documents: [doc({ status: "klar" })], sales_waiting: true })),
     );
@@ -2964,12 +2961,12 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
       ),
     );
     expect(
-      screen.getByRole("button", { name: "Klar utan försäljning" }),
+      screen.getByRole("button", { name: "Stäng utan försäljning" }),
     ).toBeEnabled();
-    expect(screen.queryByText("Allt är gjort.")).toBeNull();
+    expect(screen.queryByText(/^Allt är gjort\./)).toBeNull();
   });
 
-  it("waits for a request before Klar utan försäljning, when both hold (Codex 2026-12-20)", () => {
+  it("waits for a request before Stäng utan försäljning, when both hold (Codex 2026-12-20)", () => {
     render(
       view(
         item({
@@ -2985,7 +2982,7 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
       ),
     );
     expect(
-      screen.queryByRole("button", { name: "Klar utan försäljning" }),
+      screen.queryByRole("button", { name: "Stäng utan försäljning" }),
     ).toBeNull();
     expect(finish()).toBeDisabled();
     expect(finish()).toHaveAccessibleDescription(
@@ -3021,7 +3018,9 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
   it("is enabled and says all is done when nothing is left", () => {
     render(view(item({ documents: [doc({ status: "klar" })] })));
     expect(finish()).toBeEnabled();
-    expect(finish()).toHaveAccessibleDescription("Allt är gjort.");
+    expect(finish()).toHaveAccessibleDescription(
+      "Allt är gjort. När du stänger ärendet får den som skickade in besked, om hen inte redan har fått det.",
+    );
     expect(finish()).not.toHaveClass("sb-btn-secondary");
   });
 
@@ -3049,7 +3048,7 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
     const { unmount } = render(view(item({ documents: [done] })));
     expect(
       screen.getByText(
-        /Allt är gjort\. Gör ärendet klart med knappen under Klart när\./,
+        /Allt är gjort\. Stäng ärendet med knappen under Klart när\./,
       ),
     ).toBeInTheDocument();
     unmount();
@@ -3069,9 +3068,7 @@ describe("WorkView: Gör ärendet klart and Klart när (#599)", () => {
     render(
       view(item({ assigned_to: other, documents: [doc({ status: "klar" })] })),
     );
-    expect(
-      screen.queryByRole("button", { name: "Gör ärendet klart" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stäng ärendet" })).toBeNull();
     expect(screen.queryByText("Klart när")).toBeNull();
   });
 });

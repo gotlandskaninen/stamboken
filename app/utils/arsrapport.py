@@ -4352,7 +4352,7 @@ def _mail(kind, herd, user, params, ref, *, other_actor_only=False, with_member=
 def check_paper(sub, access, on):
     """5.5 rules 1 and 5, for the dry run and Skicka: the body's item is the route's, and the form came by `on`."""
     if sub.paper["inbox_item_id"] != access.item.id:
-        raise _bad("inbox_item_id", "Blanketten hör till en annan post i kön.")
+        raise _bad("inbox_item_id", "Blanketten hör till ett annat ärende i inkorgen.")
     if sub.paper["received_on"] > on:
         raise _bad("received_on", "Mottagningsdagen kan inte vara senare än i dag.")
 
@@ -4366,7 +4366,7 @@ def _lock_form(access, user, herd):
     item = inbox.lock_item(access.item.id)
     inbox.require_handler(item, user)  # its 409 says who holds the item now
     if not _form_item(item, user, herd):
-        raise ArsrapportError(409, "Posten kan inte matas in längre. Öppna den i kön.")
+        raise ArsrapportError(409, "Ärendet kan inte matas in längre. Öppna det i inkorgen.")
     if inbox.blocking_paper_documents().where(InboxDocument.item == item.id).exists():
         raise ArsrapportError(409, "Registrera intygen i posten först.")
     return item, list(item.documents.where(InboxDocument.doc_type == "arsblankett").order_by(InboxDocument.id))

@@ -40,7 +40,7 @@ export function MoveItem({
       <p>
         Ärendet flyttas till {target.name}, och de som arbetar där får en notis.
         {target.loses &&
-          ` Du arbetar inte i ${target.name}, så ärendet läggs i kön där.`}
+          ` Du arbetar inte i ${target.name}, så ärendet läggs i inkorgen där.`}
       </p>
       {error && (
         <p role="alert" className={styles.error}>

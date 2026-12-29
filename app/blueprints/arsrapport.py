@@ -801,7 +801,7 @@ SEND_LIMITED = (
 PHOTOS_KEPT = 60  # the session's own uploads a registration may bind (FC1): an hour's worth
 PHOTO_FIRST = "Ladda upp ett foto av intyget först."
 ONE_PAGE = "Ladda upp ett intyg i taget. PDF:en har fler än en sida."
-PAPER_IN_QUEUE = "Intyg på papper läggs in i kön."
+PAPER_IN_QUEUE = "Intyg på papper läggs in i inkorgen."
 NO_RIGHT_TO_ADD = "Du har inte rätt att lägga till kaniner i besättningen."
 
 
