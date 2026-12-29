@@ -925,8 +925,10 @@ def own_addresses(member_id=None, user_id=None):
 
 def _signed_out_from(addresses):
     """Messages sent with no account and no member on them, from one of `addresses`."""
-    return AdMessage.sender_member.is_null() & AdMessage.sender_user.is_null() & _plain(AdMessage.sender_email).in_(
-        list(addresses)
+    return (
+        AdMessage.sender_member.is_null()
+        & AdMessage.sender_user.is_null()
+        & _plain(AdMessage.sender_email).in_(list(addresses))
     )
 
 
