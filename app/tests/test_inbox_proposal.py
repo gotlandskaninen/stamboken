@@ -534,6 +534,11 @@ class TestTranscriptionReasons(ProposalTest):
         # nor one the model's own proposal only got by reading a letter as a digit
         derived = {**right, "far": {**right["far"], "ar_kull_individ": "23l1"}}
         self.assertIn(missing, self.texts(typed(wrong, derived), False))
+        # nor the same number written without the genebank's letter or otherwise
+        for written in (("G9003.2311", ""), ("9003.2311", "")):
+            raw = {**right, "far": {**right["far"], "genbanksnr": written[0], "ar_kull_individ": written[1]}}
+            with self.subTest(written=written):
+                self.assertNotIn("Bildtolkningen läste G9003-2311", " ".join(self.texts(typed(raw, right))))
         # the image reading's own reasons do not speak of a sender
         self.assertNotIn("Insändaren", " ".join(self.texts(self.propose(wrong))))
 
@@ -763,6 +768,13 @@ class TestRegistryOnly(ProposalTest):
         self.assertIn("Insändaren skrev samma nummer som mor och mormor.", texts)
         self.assertNotIn("tolkningen", texts)
         self.assertIn("troligen tagit fel ruta", " ".join(self.texts(self.propose(raw), False)))
+
+    def test_a_number_one_character_off_is_not_called_the_same(self):
+        raw = reading(mormor=ancestor("G9011", "2211"))
+        proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+        texts = " ".join(self.texts(proposal, False))
+        self.assertNotIn("samma nummer", texts)
+        self.assertNotIn("tolkningen", texts)
 
     def test_empty_parent_boxes_are_not_called_written(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2501", "female", "Vera", {})])

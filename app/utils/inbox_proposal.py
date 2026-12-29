@@ -233,7 +233,10 @@ class _Registry:
         """
         field = self.photo.get(_BOX.get(key))
         number = field.get("value") if isinstance(field, dict) and field.get("source") == READ else None
-        if not number or number == re.sub(r"\s+", "-", typed_text.strip().upper()):
+        if not number:
+            return ""
+        mine, theirs = (re.sub(r"[^0-9A-Z]", "", text.upper()) for text in (typed_text, number))
+        if mine in (theirs, theirs[1:]):  # the same number, written another way or without the genebank's letter
             return ""
         return f" Bildtolkningen läste {number}, och det numret finns i Stamboken. Jämför med fotot."
 
@@ -384,6 +387,8 @@ def _branch(registry, raw, struck, role, fields, checks):
     # No rabbit is its own parent: a box that finds the parent itself was read from the wrong place. When the model
     # read the parents' row again, the other box holds the other parent's number: no comparison either.
     copies = [gp_key for gp_key, p in on_paper.items() if registry.compare(p, rabbit) in (READ, DERIVED)]
+    if registry.typed:  # a number one character off is another number she wrote, not the parent's again
+        copies = [gp_key for gp_key in copies if on_paper[gp_key][:2] == parsed[:2]]
     itself = copies[0] if copies else None
     if itself:
         other = registry.parse(_entry(raw, _PARENTS["father" if role == "mother" else "mother"][0]))

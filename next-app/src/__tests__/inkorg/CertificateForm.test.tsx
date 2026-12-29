@@ -3578,6 +3578,12 @@ it("says once that the date cannot be read (#786)", () => {
   expect(toCheck()).toEqual([unread]);
 });
 
+it("shows the litters listed for parents she did not write, as information (#801)", () => {
+  const litter = "Kull i Stamboken: född 2025-05-10, far G9003-2311.";
+  transcribed(written({}, [{ ok: null, text: litter }]));
+  expect(toCheck()).toEqual([litter]);
+});
+
 it("does not call Okänt unreadable, or repeat her own number as Stamboken's (#786)", () => {
   transcribed(
     written({

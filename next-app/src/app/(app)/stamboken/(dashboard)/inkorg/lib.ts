@@ -441,8 +441,10 @@ export function transcriptionGaps(
       ? !settled.some(
           ([key, prefix]) => c.field === key || c.text.startsWith(prefix),
         )
-      : // why the number is not tried against its litter is information, not a failure
-        c.ok === null && numberEmpty && c.text.startsWith("Individnumret"),
+      : // information, not a failure: the litters listed for parents not written, and why the number is not tried
+        c.ok === null &&
+        (c.text.startsWith("Kull i Stamboken") ||
+          (numberEmpty && c.text.startsWith("Individnumret"))),
   );
   // Another number than she wrote, filled in or on the rabbit's own page: both are named.
   for (const [key, label] of NUMBERS_WRITTEN) {
