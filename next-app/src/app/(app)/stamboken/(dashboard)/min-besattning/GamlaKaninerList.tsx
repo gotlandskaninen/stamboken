@@ -73,6 +73,7 @@ function DeathDialog({
   return (
     <BackDialog
       open
+      dirty={year !== "" || butchered}
       onClose={onClose}
       fullWidth
       maxWidth="xs"
@@ -151,6 +152,7 @@ function SaleDialog({
   return (
     <BackDialog
       open
+      dirty={[year, month, day, reason].some((v) => v !== "")}
       onClose={onClose}
       fullWidth
       maxWidth="xs"

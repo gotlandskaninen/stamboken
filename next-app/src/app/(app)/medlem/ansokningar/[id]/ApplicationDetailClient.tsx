@@ -136,7 +136,11 @@ export function ApplicationDetailClient({
         </button>
       </div>
 
-      <BackDialog open={approveOpen} onClose={() => setApproveOpen(false)}>
+      <BackDialog
+        open={approveOpen}
+        busy={pending}
+        onClose={() => setApproveOpen(false)}
+      >
         <DialogTitle>Godkänna ansökan?</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ overflowWrap: "anywhere" }}>
@@ -163,7 +167,11 @@ export function ApplicationDetailClient({
         </DialogActions>
       </BackDialog>
 
-      <BackDialog open={rejectOpen} onClose={() => setRejectOpen(false)}>
+      <BackDialog
+        open={rejectOpen}
+        busy={pending}
+        onClose={() => setRejectOpen(false)}
+      >
         <DialogTitle>Avslå ansökan</DialogTitle>
         <DialogContent>
           <TextField

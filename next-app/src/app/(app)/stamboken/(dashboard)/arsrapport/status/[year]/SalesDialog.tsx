@@ -92,7 +92,9 @@ export function SalesDialog({
   return (
     <BackDialog
       open
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      dirty={rejecting !== null && reason.trim() !== ""}
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
     >

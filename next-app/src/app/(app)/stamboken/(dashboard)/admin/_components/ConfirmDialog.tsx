@@ -50,7 +50,7 @@ export function ConfirmDialog({
     onClose();
   };
   return (
-    <BackDialog open={open} onClose={close}>
+    <BackDialog open={open} busy={busy} onClose={close}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{body}</DialogContentText>

@@ -434,7 +434,10 @@ export default function OversiktTab({
       {answering && (
         <AnswerSaleDialog
           request={answering}
-          onClose={() => setAnswering(null)}
+          // only the request that was answered
+          onClose={() =>
+            setAnswering((open) => (open?.id === answering.id ? null : open))
+          }
         />
       )}
       {addOpen && (

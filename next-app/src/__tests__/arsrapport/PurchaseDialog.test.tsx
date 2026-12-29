@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   screen,
@@ -853,4 +854,46 @@ describe("PurchaseDialog, Skriv av intyget", () => {
     ).toBeNull();
     expect(await sent(sendPhotos)).toEqual({ id: 31, doc_type: "bevis" });
   });
+});
+
+// #689: Byt foto keeps what was written off the old one, so a failed replacement is still unsent
+it("Back asks after a photo has failed to upload", async () => {
+  const upload = vi.fn(async () => ({
+    ok: false as const,
+    problem: { status: 500, title: "Fel" },
+  }));
+  const onClose = vi.fn();
+  render(
+    <PurchaseDialog
+      open
+      year={2027}
+      genebankId={1}
+      canNotify
+      ownHerd="G9001"
+      loadHerds={herds}
+      send={vi.fn()}
+      search={vi.fn().mockResolvedValue([])}
+      find={dead()}
+      request={vi.fn()}
+      sendPhotos={vi.fn()}
+      upload={upload}
+      onSent={vi.fn()}
+      onClose={onClose}
+    />,
+  );
+  await toNotice();
+  fireEvent.change(
+    screen.getByLabelText(
+      "Foto av försäljningsbeviset eller intyget (om du har)",
+    ),
+    { target: { files: [new File(["x"], "b.jpg", { type: "image/jpeg" })] } },
+  );
+  await waitFor(() => expect(upload).toHaveBeenCalled());
+  await act(async () => {});
+  // Avbryt asks too, as Back does
+  act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+  fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+  fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+  expect(screen.getByText("Anmälan är inte skickad. Stäng ändå?")).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
 });

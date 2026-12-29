@@ -134,7 +134,8 @@ export function LitterNumberUnlockDialog({
   return (
     <BackDialog
       open
-      onClose={saving ? undefined : onClose}
+      busy={saving}
+      onClose={onClose}
       aria-labelledby="unlock-litter-number-title"
     >
       <DialogTitle id="unlock-litter-number-title">

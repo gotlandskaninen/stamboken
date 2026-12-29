@@ -77,7 +77,8 @@ export function NumberConflictDialog({
   return (
     <BackDialog
       open
-      onClose={isSaving ? undefined : onClose}
+      busy={isSaving}
+      onClose={onClose}
       maxWidth="sm"
       fullWidth
       fullScreen={isMobile}

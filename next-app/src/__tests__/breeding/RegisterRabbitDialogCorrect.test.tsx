@@ -717,3 +717,17 @@ it.each([
     window.history.replaceState(null, "", "/");
   },
 );
+
+it("Back asks before a changed correction is lost (#689)", () => {
+  mockPreviews();
+  const onClose = vi.fn();
+  render(form(values, false, litters, onClose));
+  fireEvent.change(screen.getByDisplayValue("Unge B"), {
+    target: { value: "Unge C" },
+  });
+  act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+  expect(screen.getByText("Stäng utan att spara?")).toBeVisible();
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Fortsätt fylla i" }));
+  expect(screen.getByDisplayValue("Unge C")).toBeTruthy();
+});

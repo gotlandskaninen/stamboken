@@ -2526,9 +2526,13 @@ function CorrectRegistrationDialog({
     !!user.is_owner?.includes(correct.number.split("-")[0]) &&
     !!user.fullname?.trim();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
+  const [{ busy, dirty }, setState] = useState({ busy: false, dirty: false });
   return (
-    <Dialog
+    <BackDialog
       open
+      busy={busy}
+      dirty={dirty}
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
       fullScreen={fullScreen}
@@ -2538,7 +2542,7 @@ function CorrectRegistrationDialog({
         {t("individual.registration.correctTitle")}
       </DialogTitle>
       <RegistrationCorrectionForm
-        backCloses
+        onState={setState}
         correct={correct}
         canIssue={canIssue}
         onClose={onClose}
@@ -2561,7 +2565,7 @@ function CorrectRegistrationDialog({
           return result;
         }}
       />
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -2583,7 +2587,7 @@ export function RegistrationCorrectionForm({
   onSave,
   onTrial,
   onClose,
-  backCloses = false,
+  onState,
   optionalReason,
   canIssue = false,
 }: {
@@ -2597,8 +2601,8 @@ export function RegistrationCorrectionForm({
   /** In the inbox only the document grant can preview a correction. */
   onTrial?: (body: CorrectionBody) => Promise<string[] | null>;
   onClose: () => void;
-  /** In a dialog of its own: Back does what Avbryt does (#689). */
-  backCloses?: boolean;
+  /** For the dialog around the form: a save on its way, and an unsaved change (#689). */
+  onState?: (state: { busy: boolean; dirty: boolean }) => void;
   optionalReason?: boolean;
   canIssue?: boolean;
 }) {
@@ -2642,6 +2646,9 @@ export function RegistrationCorrectionForm({
     number: string | null;
   } | null>(null);
   const [trial, setTrial] = useState<string[] | null>(null);
+  const dirty =
+    reason.trim() !== "" || JSON.stringify(values) !== JSON.stringify(shown);
+  useEffect(() => onState?.({ busy, dirty }), [onState, busy, dirty]);
   const body = React.useMemo(
     (): CorrectionBody => ({
       shown,
@@ -3322,14 +3329,6 @@ export function RegistrationCorrectionForm({
           {t("individual.registration.saveCorrection")}
         </button>
       </div>
-      {backCloses && (
-        <BackStep
-          onBack={() => {
-            if (!busy) onClose();
-            return true;
-          }}
-        />
-      )}
       {conflict && (
         <NumberConflictDialog
           check={conflict}

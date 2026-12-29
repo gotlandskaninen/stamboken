@@ -1402,9 +1402,8 @@ function ReportFormBody({
     !!actions.sellNow && view.can_sell && !view.report && canEdit && !late;
   const register = async (s: SaldState) => {
     const id = soldFor!;
-    const res = await track(
-      key,
-      actions.sellNow!(herd.herd, year, id, s, env, post),
+    const res = await safe(
+      track(key, actions.sellNow!(herd.herd, year, id, s, env, post)),
     );
     if (!res.ok) {
       const refusals = res.problem.extensions?.refusals;
@@ -3470,7 +3469,10 @@ function ReportFormBody({
               )
             }
             onSaved={setLitters}
-            onClose={() => setConfirming(null)}
+            // only the litter that was answered
+            onClose={(id) =>
+              setConfirming((open) => (open?.id === id ? null : open))
+            }
           />
         </>
       )}
@@ -3529,7 +3531,7 @@ function ReportFormBody({
           }
           onSent={(list) => {
             setPendingLitters(list);
-            setKitLitter(null);
+            setKitLitter((open) => (open === kitLitter ? null : open));
             refreshView();
           }}
           onClose={() => setKitLitter(null)}

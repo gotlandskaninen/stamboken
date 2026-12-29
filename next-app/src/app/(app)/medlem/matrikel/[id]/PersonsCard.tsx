@@ -598,6 +598,8 @@ export function PersonsCard({
 
       <BackDialog
         open={personOpen}
+        busy={pending}
+        dirty={JSON.stringify(personForm) !== JSON.stringify(openedForm)}
         onClose={() => setPersonOpen(false)}
         fullWidth
       >
@@ -690,6 +692,8 @@ export function PersonsCard({
 
       <BackDialog
         open={grantPerson !== null}
+        busy={pending}
+        dirty={grantValidUntil !== ""}
         onClose={() => setGrantPersonId(null)}
         fullWidth
       >

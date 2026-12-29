@@ -208,7 +208,8 @@ export function LitterNumberConflictDialog({
   return (
     <BackDialog
       open={open}
-      onClose={isRenumbering ? undefined : onClose}
+      busy={isRenumbering}
+      onClose={onClose}
       maxWidth="md"
       fullWidth
       fullScreen={isMobile}

@@ -218,17 +218,20 @@ function Body({
     buyerDraft(existing?.kopare),
   );
   const [asking, setAsking] = React.useState(false);
-  const close = () => {
-    if (busy) return; // the answer decides what happens next
-    const initial = buyerDraft(existing?.kopare);
-    if (
-      (Object.keys(initial) as (keyof BuyerDraft)[]).some(
-        (k) => buyer[k] !== initial[k],
-      )
-    )
-      setAsking(true);
-    else onClose();
-  };
+  const initialBuyer = buyerDraft(existing?.kopare);
+  const buyerChanged = (Object.keys(initialBuyer) as (keyof BuyerDraft)[]).some(
+    (k) => buyer[k] !== initialBuyer[k],
+  );
+  // what would be lost: anything chosen or typed that the row does not already hold
+  const changed =
+    buyerChanged ||
+    outside !== (existing?.till === "utanfor") ||
+    code !== (existing && existing.till !== "utanfor" ? existing.till : "") ||
+    ar !== (existing?.ar ?? year) ||
+    manad !== (existing?.manad ?? null) ||
+    dag !== (existing?.dag != null ? String(existing.dag) : "");
+  // the buttons ask only about the buyer, as before
+  const close = () => (buyerChanged ? setAsking(true) : onClose());
   // K1: a buyer kept across Dra tillbaka, which the seller never reads back. A
   // proposal cannot take it (F1), so a role that may not sell types the buyer.
   const keptId = existing?.kopare_id != null && !existing.kopare;
@@ -336,9 +339,13 @@ function Body({
     if (busy) return;
     setBusy(true);
     setRefused(null);
-    const error = await onRegister(sale()); // the caller closes the dialog when it went through
-    setBusy(false);
-    setRefused(error);
+    try {
+      setRefused(await onRegister(sale())); // the caller closes the dialog when it went through
+    } catch {
+      setRefused("Det gick inte att nå servern. Försök igen.");
+    } finally {
+      setBusy(false);
+    }
   };
   const s = sale();
   const mailed = !!s.kopare && "email" in s.kopare && !!s.kopare.email;
@@ -346,7 +353,10 @@ function Body({
   return (
     <BackDialog
       open
-      onClose={close}
+      busy={busy}
+      dirty={changed}
+      onAsk={() => setAsking(true)}
+      onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"

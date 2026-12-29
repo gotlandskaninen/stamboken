@@ -57,7 +57,9 @@ function Body({ intro, failed, send, onClose, optional = false }: Props) {
   return (
     <BackDialog
       open
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      dirty={sent === null && text.trim() !== ""}
+      onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"

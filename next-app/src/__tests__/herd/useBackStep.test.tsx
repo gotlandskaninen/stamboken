@@ -397,3 +397,16 @@ describe("the browser's history around a dialog (#689)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+// #689: a router.refresh() rewrites the entry's state, and a reload forgets what was in memory
+it("remembers a dialog's entry by its key, also after a reload", async () => {
+  sessionStorage.clear();
+  Object.defineProperty(window, "navigation", {
+    configurable: true,
+    value: { currentEntry: { key: "dialog-entry" } },
+  });
+  window.history.pushState({}, "");
+  render(<BackStep onBack={() => false} />);
+  expect(sessionStorage.getItem("sb-dialog-entries")).toContain("dialog-entry");
+  delete (window as { navigation?: unknown }).navigation;
+});

@@ -352,7 +352,12 @@ export function KopplaBesattningDialog({
   return (
     <BackDialog
       open
-      onClose={pending ? undefined : onClose}
+      busy={pending}
+      dirty={
+        !!selected ||
+        [query, number, herdName, startDate].some((v) => v.trim() !== "")
+      }
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
       aria-labelledby="herd-link-title"

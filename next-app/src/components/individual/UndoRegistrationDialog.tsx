@@ -49,7 +49,9 @@ export function UndoRegistrationDialog({
   return (
     <BackDialog
       open={open}
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      dirty={reason.trim() !== ""}
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
       aria-labelledby="registration-undo-title"

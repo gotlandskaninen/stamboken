@@ -117,6 +117,7 @@ function useParentPicker<T extends Mother>(
     [options],
   );
   return {
+    changed: selected !== initial,
     value: options.find((p) => parentKey(p.parent) === selected) ?? null,
     onChange: (item: PaginatedIndividualItem | null) => {
       const option = options.find((p) => p === item);
@@ -495,11 +496,25 @@ function Body({
     setError(reportError("Kullen", "ändras", res.problem));
   };
 
+  // a draft brought back after the purchase dialog is unsent too
+  const dirty =
+    !receipt &&
+    (draft !== undefined ||
+      mother.changed ||
+      father.changed ||
+      fatherText !== "" ||
+      born !== (pending?.birth_date ?? "") ||
+      size !== String(pending?.litter_size ?? "") ||
+      size6w !== String(pending?.litter_size6w ?? "") ||
+      showMissingParent);
+
   const existing = same !== null ? litters.find((l) => l.id === same) : null;
 
   return (
     <BackDialog
       open
+      busy={!!busy}
+      dirty={dirty}
       onClose={onClose}
       fullScreen={mobile}
       fullWidth
@@ -764,7 +779,7 @@ interface ConfirmProps {
   litter: Litter | null; // a preliminary litter or one without its count born; null keeps the dialog closed
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
   onSaved: (litters: Litter[]) => void;
-  onClose: () => void;
+  onClose: (litterId?: number) => void;
 }
 
 // "Bekräfta antalet": the count alive at 6 weeks of a preliminary litter, as it is now or changed; a litter without
@@ -812,14 +827,16 @@ function ConfirmBody({
     }
     if (res.ok) {
       onSaved(res.data.litters);
-      onClose();
+      onClose(litter.id);
     } else setError(reportError("Antalet", "sparas", res.problem));
   };
 
   return (
     <BackDialog
       open
-      onClose={onClose}
+      busy={busy}
+      dirty={born !== "" || count !== String(litter.litter_size6w ?? "")}
+      onClose={() => onClose()}
       fullWidth
       maxWidth="xs"
       aria-labelledby="confirm-title"
@@ -882,7 +899,7 @@ function ConfirmBody({
         <button
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-          onClick={onClose}
+          onClick={() => onClose()}
         >
           Avbryt
         </button>

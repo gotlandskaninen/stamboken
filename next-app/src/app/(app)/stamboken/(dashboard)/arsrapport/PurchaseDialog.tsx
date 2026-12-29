@@ -300,8 +300,12 @@ function Body({
   const allowBevis = year >= BEVIS_FROM_YEAR;
   const uploaded = photos.filter((p) => p.status === "klar");
   const uploading = [photo, ...photos].some((p) => p.status === "skickar");
-  // an uploaded photo is held, not sent, until the notice is
-  const unsent = !sent && [photo, ...photos].some((p) => p.status === "klar");
+  // An uploaded photo is held, not sent, until the notice is. One on its way or one that failed counts too: Byt
+  // foto keeps what was written off the old one.
+  const unsent = !sent && [photo, ...photos].some((p) => p.status !== "tom");
+  // what is typed, with or without a photo: Back, Escape and a click outside ask about it too
+  const typed =
+    !sent && (number.trim() !== "" || outside || code !== "" || date !== "");
   const [asking, setAsking] = React.useState(false);
   useLeaveWarning(unsent);
   const close = () => (unsent ? setAsking(true) : onClose());
@@ -467,7 +471,10 @@ function Body({
   return (
     <BackDialog
       open
-      onClose={busy ? undefined : close}
+      busy={busy}
+      dirty={unsent || typed}
+      onAsk={() => setAsking(true)}
+      onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"

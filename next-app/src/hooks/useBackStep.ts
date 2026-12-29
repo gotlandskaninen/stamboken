@@ -73,7 +73,7 @@ const push = (reuse = false) => {
   if (!reuse || !window.history.state?.backStep)
     window.history.pushState({ backStep: true }, "");
   const key = entryKey();
-  if (key) entries.add(key);
+  if (key) remember(key);
   pushed = true;
   orphan = false;
   href = window.location.href;
@@ -83,7 +83,27 @@ const push = (reuse = false) => {
 // and drop a router.refresh() on its way.
 // A dialog's entry with no dialog on it, left by Forward, a link or a reload: Back from it goes past the entry
 // under it too, which shows the same page. Next rewrites an entry's state, so the entry is also known by its key.
-const entries = new Set<string>();
+// kept for the tab: a reload after a router.refresh() finds the entry's state rewritten
+const STORE = "sb-dialog-entries";
+const stored = (): string[] => {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(STORE) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+const entries = new Set<string>(typeof window !== "undefined" ? stored() : []);
+const remember = (key: string) => {
+  entries.add(key);
+  try {
+    window.sessionStorage.setItem(
+      STORE,
+      JSON.stringify([...entries].slice(-50)),
+    );
+  } catch {
+    // no storage: the state flag is still there
+  }
+};
 const entryKey = () =>
   (window as { navigation?: { currentEntry?: { key: string } | null } })
     .navigation?.currentEntry?.key;

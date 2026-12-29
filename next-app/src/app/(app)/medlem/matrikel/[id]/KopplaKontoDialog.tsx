@@ -152,7 +152,9 @@ export function KopplaKontoDialog({
   return (
     <BackDialog
       open={open}
-      onClose={pending ? undefined : close}
+      busy={pending}
+      dirty={!!selected}
+      onClose={close}
       fullWidth
       maxWidth="sm"
       aria-labelledby="koppla-title"

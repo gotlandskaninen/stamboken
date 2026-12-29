@@ -171,7 +171,9 @@ export function NewMembershipDialog({
   return (
     <BackDialog
       open={open}
-      onClose={pending ? undefined : onClose}
+      busy={pending}
+      dirty={JSON.stringify(form) !== JSON.stringify(EMPTY_CREATE_FORM)}
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
     >
