@@ -121,7 +121,12 @@ function TranscriptionNote({
   onFill,
   grandparents,
   answered,
+  filled = false,
+  filledRef,
 }: {
+  /** The form has her words: the box says so instead of offering them again. */
+  filled?: boolean;
+  filledRef?: (el: HTMLParagraphElement | null) => void;
   answered: [string, string][];
   proposal: Proposal | null;
   /** What she wrote, without what the register added to the proposal. */
@@ -135,7 +140,16 @@ function TranscriptionNote({
 }) {
   const compared = proposal && compareTranscription(proposal, reading, raw);
   const gaps = proposal && transcriptionGaps(proposal, raw);
-  const fill = onFill && (
+  // The reading has no free texts (#729): they are shown here, and never called the same.
+  const unread = (
+    [
+      ["farganteckning", "Färganteckning"],
+      ["ogonfarg", "Ögonfärg"],
+      ["klofarg", "Klofärg"],
+      ["bukfarg", "Färg på buken"],
+    ] as const
+  ).filter(([key]) => reading && raw?.[key]);
+  const fill = onFill && !filled && (
     <button
       type="button"
       className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -146,12 +160,23 @@ function TranscriptionNote({
   );
   return (
     <div className={styles.note}>
-      <p>
-        {!proposal
-          ? "Insändaren skriver:"
-          : `Insändaren har också skrivit av uppgifterna på intyget${note ? " och skriver:" : "."}`}
-        {proposal && !note && fill && <> {fill}</>}
-      </p>
+      {filled ? (
+        <>
+          {/* its own element, so that it takes the focus the button leaves */}
+          <p key="filled" ref={filledRef} tabIndex={-1}>
+            Formuläret har insändarens uppgifter. Jämför varje rad med fotot
+            innan du sparar.
+          </p>
+          {note && <p>Insändaren skriver:</p>}
+        </>
+      ) : (
+        <p>
+          {!proposal
+            ? "Insändaren skriver:"
+            : `Insändaren har också skrivit av uppgifterna på intyget${note ? " och skriver:" : "."}`}
+          {proposal && !note && fill && <> {fill}</>}
+        </p>
+      )}
       {note && (
         <blockquote className={styles.senderNote} data-tyck-till="dolj">
           {note}
@@ -198,7 +223,19 @@ function TranscriptionNote({
           ))}
         </ul>
       )}
-      {compared?.same && !grandparents && (
+      {unread.length > 0 && (
+        <>
+          <p>Det här läser inte bildtolkningen, jämför med fotot:</p>
+          <ul aria-label="Det bildtolkningen inte läser" data-tyck-till="dolj">
+            {unread.map(([key, label]) => (
+              <li key={key}>
+                {label}: {String(raw?.[key])}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {compared?.same && !grandparents && unread.length === 0 && (
         <p>Samma i avskriften och bildtolkningen.</p>
       )}
       {compared && !compared.same && (
@@ -345,6 +382,13 @@ function NewCertificateForm({
     "reading",
   );
   const [touched, setTouched] = useState(false);
+  // A button that fills the form goes away: the line saying what was done takes its focus.
+  const focusFilled = useRef(false);
+  const takeFocus = (el: HTMLElement | null) => {
+    if (!el || !focusFilled.current) return;
+    focusFilled.current = false;
+    el.focus();
+  };
   const [mode, setModeState] = useState<SaveMode>(() =>
     initialSaveMode(latest),
   );
@@ -754,7 +798,15 @@ function NewCertificateForm({
         grandparents={["farfar", "farmor", "morfar", "mormor"].some(
           (key) => doc.transcription?.[key],
         )}
-        onFill={onFill}
+        filled={!!onFill && filledFrom === "transcription"}
+        filledRef={takeFocus}
+        onFill={
+          onFill &&
+          (() => {
+            focusFilled.current = true;
+            onFill();
+          })
+        }
       />
     );
   const header = (
@@ -784,23 +836,18 @@ function NewCertificateForm({
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => fill(latest)}
+            onClick={() => {
+              focusFilled.current = true;
+              fill(latest);
+            }}
           >
             Fyll i det inlästa
           </button>
         </p>
       )}
       {!buying && senderWrote(fillWritten)}
-      {doc.transcription_proposal &&
-        filledFrom === "transcription" &&
-        !buying && (
-          <p className={styles.note}>
-            Formuläret har insändarens uppgifter. Jämför varje rad med fotot
-            innan du sparar.
-          </p>
-        )}
       {latest && applied && filledFrom === "reading" && !buying && (
-        <p className={styles.note}>
+        <p className={styles.note} ref={takeFocus} tabIndex={-1}>
           Jämför varje rad med fotot innan du sparar. Rader där tolkningen var
           osäker eller där pappret avviker från registret är tomma: skriv av dem
           från fotot.

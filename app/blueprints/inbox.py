@@ -1806,8 +1806,14 @@ def _refusal(answer, action):
 
 
 def _bare(number):
-    """An individual number without case, spaces or dashes: g9001 2511 is G9001-2511."""
-    return re.sub(r"[^0-9A-Z]", "", number.upper()) if isinstance(number, str) else None
+    """
+    (herd, the rest) of an individual number without case, spaces or dashes: g9001 2511 is G9001-2511. The first
+    separator is the herd's end and stays: G123-22111 is not G1232-2111.
+    """
+    if not isinstance(number, str):
+        return None
+    herd, _, rest = re.sub(r"[^0-9A-Z]+", " ", number.upper()).strip().partition(" ")
+    return herd, rest.replace(" ", "")
 
 
 def _written(body, result, before, grant, user, item, document):
@@ -1898,7 +1904,7 @@ def _hand_typed(document, number):
     read = (fields or {}).get("paper_number") if isinstance(fields, dict) else None
     read = read if isinstance(read, dict) else {}
     wrote = document.transcription or {}
-    sender = "".join(str(wrote.get(key) or "") for key in ("genbanksnr", "ar_kull_individ"))
+    sender = " ".join(str(wrote.get(key) or "") for key in ("genbanksnr", "ar_kull_individ"))
     # the same number as the reading gave or saw, or as the sender wrote, is not one typed by hand
     same = {_bare(read.get("value")), _bare(read.get("read")), _bare(sender)}
     if not isinstance(number, str) or _bare(number) in same:

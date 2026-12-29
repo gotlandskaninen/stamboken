@@ -1025,7 +1025,11 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
   });
 });
 
-it("says how to go on for a rabbit without certificate, and offers no sale", () => {
+it("says how to go on for a rabbit without certificate, offers no sale and keeps the search", async () => {
+  vi.mocked(findSaleRabbit).mockResolvedValue({
+    ok: true,
+    data: held({ id: 8, number: "G2-2502" }),
+  });
   show(held({ uncertified: true }));
   expect(
     screen.getByText(/Spara intyget på kaninen först/),
@@ -1033,4 +1037,11 @@ it("says how to go on for a rabbit without certificate, and offers no sale", () 
   expect(
     screen.queryByRole("button", { name: /Skicka försäljningsbegäran/ }),
   ).toBeNull();
+  // a wrong rabbit hit: another number can be searched for
+  fireEvent.change(screen.getByLabelText("Individnummer eller intygsnummer"), {
+    target: { value: "G2-2502" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+  await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
+  expect(screen.queryByText(/Spara intyget på kaninen först/)).toBeNull();
 });

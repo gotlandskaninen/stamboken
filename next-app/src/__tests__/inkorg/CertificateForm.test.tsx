@@ -1807,6 +1807,14 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     );
     expect(input("Namn")).toHaveValue("Lotta");
     expect(input("Födelsedatum")).toHaveValue("2026-05-01");
+    // the button has done its job: one line says so, and has the focus
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).toBeNull();
+    expect(screen.queryByText(/har också skrivit av uppgifterna/)).toBeNull();
+    expect(
+      screen.getByText(/Formuläret har insändarens uppgifter/),
+    ).toHaveFocus();
   });
 
   it("shows what the sender wrote and was answered in Köpt kanin too, without filling", () => {
@@ -1859,6 +1867,61 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       screen.getByText("Samma i avskriften och bildtolkningen."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/bekräftat/i)).toBeNull();
+  });
+
+  it("keeps everything to check once her words are in the form", () => {
+    const why =
+      "Individnumret G1398-2101 hör inte till kullen. G1398-2011 gör det.";
+    show(
+      doc({
+        proposal: null,
+        interpretation_status: "vantar",
+        transcription: {
+          ...RAW,
+          far: { genbanksnr: "G1398-2101" },
+          anteckning: "Farfar står fel.",
+        },
+        transcription_proposal: {
+          ...WRITTEN,
+          fields: {
+            ...WRITTEN.fields,
+            father: { value: null, source: "osäker", read: "G1398-2101" },
+          },
+          checks: [{ ok: false, text: why }],
+        },
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Använd insändarens uppgifter" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("list", { name: "Det här behöver du kontrollera" }),
+    ).toHaveTextContent(why);
+    expect(screen.getByText(/^Fylls inte i: Far/)).toBeInTheDocument();
+    expect(screen.getByText("Farfar står fel.")).toBeInTheDocument();
+  });
+
+  it("shows the free texts the reading cannot compare, and calls nothing the same", () => {
+    show(
+      doc({
+        proposal: { ...WRITTEN, fields: { ...WRITTEN.fields } },
+        transcription: {
+          ...RAW,
+          farganteckning: "Kolsvart",
+          ogonfarg: "Brun",
+        },
+        transcription_proposal: WRITTEN,
+      }),
+    );
+    const list = screen.getByRole("list", {
+      name: "Det bildtolkningen inte läser",
+    });
+    expect(list).toHaveTextContent("Färganteckning: Kolsvart");
+    expect(list).toHaveTextContent("Ögonfärg: Brun");
+    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
   });
 
   it("shows both values where they differ", () => {
@@ -2844,6 +2907,32 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
         registry_changed: { name: "Elsa", eye_color: "Blå", rabbit: 5 },
       });
+    });
+
+    it("changes a colour note too, alone and with the name", async () => {
+      const row = { status: "skiljer" as const, may_change: true, rabbit: 5 };
+      await typed(
+        answer(true, { color_note: { registry: "ljus nos", ...row } }),
+        { Färganteckning: "vit fläck" },
+      );
+      expect(
+        button(
+          "Intyget stämmer: ändra färganteckningen i Stamboken till vit fläck",
+        ),
+      ).toBeInTheDocument();
+      cleanup();
+      await typed(
+        answer(true, {
+          color_note: { registry: "ljus nos", ...row },
+          name: { registry: "Elsa", ...row },
+        }),
+        { Färganteckning: "vit fläck", Namn: "Elsie" },
+      );
+      expect(
+        button(
+          "Intyget stämmer: ändra namnet och färganteckningen i Stamboken",
+        ),
+      ).toBeInTheDocument();
     });
 
     it("offers no change while another row differs too", async () => {

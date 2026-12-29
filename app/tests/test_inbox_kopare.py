@@ -456,6 +456,13 @@ class TestAHandTypedNumber(BuyerTest):
         self.assertIn("Kaninen registreras som G9001-2521 med pappersintyg 50501.", plan)
         self.assertFalse([line for line in plan if "inskrivet för hand" in line], plan)
 
+    def test_the_herds_end_is_part_of_the_number(self):
+        # G900-12511 is another rabbit than G9001-2511: the same digits, the herd cut elsewhere
+        db.InboxDocument.update(transcription={"genbanksnr": "G900-12511"}).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        self.assertIn(HAND, self.trial(self.body())["plan"])
+
     def test_a_number_as_read_is_not(self):
         proposal = {"fields": {"paper_number": {"value": NUMBER, "source": "läst", "read": "G9001 2511"}}, "checks": []}
         db.InboxDocument.update(interpretation_status="klar", proposal=proposal).where(

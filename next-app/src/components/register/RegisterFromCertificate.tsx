@@ -592,6 +592,7 @@ export function RegisterFromCertificate({
               {/* #756: the paper's other colours, in its order; the queue has them in its table */}
               {(
                 [
+                  ["color_note", "Färganteckning"],
                   ["eye_color", "Ögonfärg"],
                   ["claw_color", "Klofärg"],
                   ["belly_color", "Färg på buken"],

@@ -258,18 +258,6 @@ export function SaleRequestFromItem({
       </section>
     );
   }
-  // The held rabbit's own answer is the newer one, after its certificate was saved.
-  if ((held && held.id === found?.id ? held : found)?.uncertified)
-    return (
-      <section aria-label="Köpt kanin" className={styles.saleRequest}>
-        {where}
-        <p className={styles.muted}>
-          Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först
-          (Pappersintyg på en kanin som finns), och registrera sedan
-          försäljningen.
-        </p>
-      </section>
-    );
   if (!buyer)
     return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
@@ -280,7 +268,23 @@ export function SaleRequestFromItem({
         </p>
       </section>
     );
+  // The held rabbit's own answer is the newer one, after its certificate was saved.
+  const uncertified = (held && held.id === found?.id ? held : found)
+    ?.uncertified;
+  const noCertificate = (
+    <p className={styles.muted}>
+      Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först
+      (Pappersintyg på en kanin som finns), och registrera sedan försäljningen.
+    </p>
+  );
   // The item's note says how to go on: take it, or work on.
+  if (!canAsk && uncertified)
+    return (
+      <section aria-label="Köpt kanin" className={styles.saleRequest}>
+        {where}
+        {noCertificate}
+      </section>
+    );
   if (!canAsk)
     return (
       where ?? (
@@ -361,7 +365,13 @@ export function SaleRequestFromItem({
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
-        if (found && !blocked && !waiting && !(asksSigned && signed === null))
+        if (
+          found &&
+          !uncertified &&
+          !blocked &&
+          !waiting &&
+          !(asksSigned && signed === null)
+        )
           send();
         else search();
       }}
@@ -399,7 +409,8 @@ export function SaleRequestFromItem({
         </>
       )}
       {where}
-      {found && (
+      {found && uncertified && noCertificate}
+      {found && !uncertified && (
         <>
           {asksSigned && (
             <fieldset className={styles.noteAbout} disabled={pending}>

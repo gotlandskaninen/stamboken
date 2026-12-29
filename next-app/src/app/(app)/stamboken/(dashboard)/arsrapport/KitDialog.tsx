@@ -23,6 +23,7 @@ import {
   type CertificateCheck,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
+import { useLeaveWarning } from "./useLeaveWarning";
 import type { ColorOption } from "../min-besattning/actions";
 import styles from "./arsrapport.module.css";
 
@@ -60,6 +61,8 @@ export function KitDialog({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<React.ReactNode>(null);
   const [reading, setReading] = useState<Reading>();
+  const [sent, setSent] = useState(false);
+  useLeaveWarning(!sent && photo.status !== "tom");
   // Never the parents: the member copies them off the paper, or a wrong one there is not seen (#786).
   const prefill: Reading = {
     genbanksnr: INDIVIDUAL_NUMBER_PATTERN.test(number.trim())
@@ -95,8 +98,10 @@ export function KitDialog({
       ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
     });
     setSending(false);
-    if (result.ok) onSent(result.data.vantande_kullar);
-    else setError(reportError("Intyget", "skickas", result.problem));
+    if (result.ok) {
+      setSent(true);
+      onSent(result.data.vantande_kullar);
+    } else setError(reportError("Intyget", "skickas", result.problem));
   }
 
   return (

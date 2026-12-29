@@ -598,7 +598,8 @@ sina egna kaniner blir du alltså avsändare.
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Har insändaren också skrivit av uppgifterna på intyget står det ovanför tabellen, och **Använd
-   insändarens uppgifter** lägger in dem i fälten. Jämför dem med fotot. Under **Det här behöver du
+   insändarens uppgifter** lägger in dem i fälten. Knappen försvinner sedan och rutan säger att
+   formuläret har insändarens uppgifter; med **Fyll i det inlästa** byter du tillbaka. Jämför dem med fotot. Under **Det här behöver du
    kontrollera** står vad Stamboken inte kan bekräfta i det insändaren skrev. Har bildtolkningen
    läst ett annat nummer i samma ruta och funnit det i Stamboken står det direkt efter: jämför med
    fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Efter **Fylls inte i** står vad insändaren
