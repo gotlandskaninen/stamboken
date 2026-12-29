@@ -2,7 +2,7 @@
 
 > **Gäller:** nya Stamboken på föreningens webbplats, för genbanksansvariga,
 > genbankshjälpare och administratörer.
-> **Senast kontrollerad mot gränssnittet:** 2026-12-22.
+> **Senast kontrollerad mot gränssnittet:** 2026-12-28.
 > Skärmbilderna är tagna i en testmiljö med påhittade kaniner och besättningar.
 
 Handboken fortsätter där [användarmanualen](https://gotlandskaninen.se/stamboken-online/manual)
@@ -32,7 +32,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
     [aktivitetslogg](#söka-i-aktivitetsloggen), [massutloggning](#logga-ut-alla-användare)
   - Skärmarna: [Adminpanel](#adminpanel), [Användare](#användare), [Användare – redigera](#användare--redigera),
     [Köpare](#köpare), [Besättningar](#besättningar), [Besättning – redigera](#besättning--redigera), [Ny besättning](#ny-besättning),
-    [Genbanker](#genbanker), [Genbank – redigera](#genbank--redigera), [Utskick](#utskick), [System](#system),
+    [Genbanker](#genbanker), [Genbank – redigera](#genbank--redigera), [Utskick](#utskick), [Bilder](#bilder), [System](#system),
     [Aktiva användare](#aktiva-användare), [Aktivitetslogg](#aktivitetslogg),
     [Demosynkronisering](#demosynkronisering), [Anropsgränser](#anropsgränser)
 
@@ -395,8 +395,8 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
-För en kull står mor och far, när ungarna föddes och hur många som är till salu, med kön
-och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+För en kull står mor och far, när ungarna föddes, hur många de var och hur många som är till salu,
+med namn/märkning, kön och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
 En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
@@ -556,7 +556,7 @@ sina egna kaniner blir du alltså avsändare.
      ett födelseår som inte kan stämma med numret. Stamboken ändras inte, intyget går att spara och
      ärendets historik säger vilken uppgift som är fel och vad det står på pappret. Du kan sedan
      klicka **Skriv till den som har kaninen att pappret behöver rättas**. Mejlet är ifyllt, inget
-     skickas förrän du klickar **Skicka**, och det är frivilligt. Skickar du väntar ärendet på
+     skickas förrän du klickar **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på
      svar; gör det till tagen igen för att spara. Valet finns inte för **Köpt kanin**.
      Står det under **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året du skrivit med numret.
@@ -935,7 +935,8 @@ inget att skriva räcker det med **Jag har tittat**. Den som frågade ser ärend
 står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar överst i ärendet, och du kan spara det som en anteckning.
 
 **Påminn mig.** Vill du vänta med ett ärende som är ditt klickar du **Påminn mig** och väljer **Om en vecka**, **Om två
-veckor**, **Om en månad** eller en annan dag, högst 90 dagar fram. Till dess ligger ärendet under **Väntar**, och raden
+veckor**, **Om en månad**. Vill du ha en annan
+dag, högst 90 dagar fram, fyller du i **Annan dag** och klickar **Spara dagen**. Till dess ligger ärendet under **Väntar**, och raden
 säger vilken dag. Kollegorna ser i ärendet vilken dag du följer upp det, tills den dagen kommer. Då står ärendet under
 **Behöver följas upp** och du får en notis. Välj en ny dag om du vill vänta längre, eller klicka **Ta bort påminnelsen**.
 
@@ -988,7 +989,8 @@ genbankshjälparen ser inte **Registrera utan foto**. Se [Registrera en kanin i 
 #### Adminpanelen för genbanksansvarig
 
 Samma panel som administratörens men med färre flikar: **Översikt**, **Besättningar i** och
-genbankens namn, **Genbanker**, **Köpare** och **Utskick**. Rollraden lyder "Inloggad som genbanksansvarig ·
+genbankens namn, **Genbanker**, **Köpare**, **Utskick** och **Bilder**.
+Rollraden lyder "Inloggad som genbanksansvarig ·
 Gotlandskanin". Besättningslistan visar bara besättningarna i dina genbanker. Den har
 sökfältet "Sök besättningsnummer eller namn…" och filtren **Status** och **Ägare**, och
 **Genbank** om du ansvarar för fler än en. På genbankssidan kan du bara ändra **Namn**. Flikarna **Användare** och **System** finns
@@ -1006,7 +1008,7 @@ bara för administratör.
 i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
-till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte".
+till listan** går tillbaka. Den som inte arbetar i kön får "Sidan kunde inte hittas".
 
 **Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 
@@ -1040,7 +1042,8 @@ till exempel "2 foton från G9002".
 En grupp visar de fem äldsta ärendena. **Visa alla** visar resten. **Väntar** och **Andra har hand
 om** är hopfällda, och **Visa** fäller ut dem. Söker du på en besättning visas allt som hittas. På en
 telefon, och när ett ärende är öppet, finns länkar överst till **Du arbetar med**, **Nya att ta** och
-**Väntar**. Upp- och nedpil flyttar markeringen, och Enter öppnar ärendet.
+**Väntar**. Genbanksansvarig och
+administratör har också **Är någon borta?** där. Upp- och nedpil flyttar markeringen, och Enter öppnar ärendet.
 
 Färgen säger vem som ska göra något härnäst: blå när ärendet är nytt eller pågår, gul när vi väntar
 på avsändaren, uppfödaren eller en förälder, lila för genbanksansvarig, grön för klart och grå streckad
@@ -1054,7 +1057,8 @@ Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker o
 och administratörer ser alla. Siffran överst och i menyn räknar alltid alla ärenden som behöver dig.
 **Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
 administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
-till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
+till** och klicka knappen med antalet, till exempel **Tilldela 3 ärenden**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. Ärenden i en
+genbank där du inte kan tilldela räknas inte med i knappen. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,
@@ -1092,10 +1096,10 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
 status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
-ärendets läge, handläggare, avsändare och meddelande, de hopfällda
+ärendets läge, handläggare och avsändare, de hopfällda
 **Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din
-roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. I mitten fotot med
-verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
+roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. Överst till höger om dem står meddelandena, på en telefon allra först. Under
+meddelandena, i mitten: fotot med verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
 **Format**, **Avfärda** och, när bildtolkningen är på, **Tolka igen**. Till höger formuläret för
 dokumentet: intyget, försäljningen eller maskningen. Ett intyg som tolkats har fälten ifyllda, en
 status på varje rad, och kontrollerna under fälten; medan
@@ -1158,7 +1162,8 @@ adminpanelen.
 <!-- route: /stamboken/arsrapport/status/[year] -->
 
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
-**Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
+**Status för genbanken** finns på **Årsrapport** för genbanksansvariga
+och administratörer. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
 blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
@@ -1196,8 +1201,8 @@ kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 **Köp anmält** öppnar inkorgen med bara besättningens anmälda köp: köpanmälningar, skickade foton
 av en kanin som saknas, försäljningsbegäranden hos genbanksansvarig och ärenden som en väntande
-begäran skickats från. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
-sökrutan tar bort urvalet.
+begäran skickats från. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** överst i listan tar bort
+urvalet. Besättningen står kvar i sökrutan; töm den för att se alla.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
 medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar
@@ -1235,9 +1240,8 @@ hjälpare ser det inte.
 ## Administratör
 
 Adminpanelen öppnas från **Administrera** → **Adminpanel** och finns bara i riktiga stamboken.
-Flikarna är **Översikt**, **Användare**, **Besättningar**, **Genbanker**, **Köpare**, **Utskick** och
-**System**.
-Ändringar sparas när du klickar **Spara** eller slår om ett reglage. På användarens och
+Flikarna är **Översikt**, **Användare**, **Besättningar**, **Genbanker**, **Köpare**, **Utskick**, **Bilder** och
+**System**. Ändringar sparas när du klickar **Spara** eller slår om ett reglage. På användarens och
 besättningens sida står det "Ändringen är sparad.". När du har skapat en besättning eller bytt
 namn på en genbank visas listan igen. Fel visas som en röd ruta högst
 upp på sidan.
@@ -1492,7 +1496,7 @@ Använd detta om du misstänker att någon obehörig kommit åt ett konto.
 
 Startsidan med ett kort per avsnitt och antal: **Användare**, **Besättningar**,
 **Genbanker**, **Köpare**, **Utskick** ("Status för utgående e-post, med omförsök och stopp."),
-**Medlemsregister** (leder till matrikeln under /medlem) och **System**.
+**Bilder**, **Medlemsregister** (leder till matrikeln under /medlem) och **System**.
 Rollraden visar "Inloggad som administratör". Uppfödare som skriver adressen själva
 får "Sidan kunde inte hittas".
 
@@ -1634,7 +1638,7 @@ den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks u
 
 Här finns de bilder på kaniner och kullar som föreningen får använda, till exempel på hemsidan, i
 Koharen, i kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
-**Föreningen får använda bilderna** på kaninens sida eller vid kullen. Bara administratör och genbanksansvarig ser
+**Föreningen får använda bilderna** på kaninens sida. När annonserna har öppnat går det också vid kullen. Bara administratör och genbanksansvarig ser
 sidan, och genbanksansvarig ser bilderna i sin genbank.
 
 - **Ladda ned** sparar bilden på datorn. Varje nedladdning loggas med vem och när. Skriv

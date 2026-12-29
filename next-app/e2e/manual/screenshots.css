@@ -7,3 +7,12 @@ nextjs-portal {
 button[aria-label="Tyck till om sidan"] {
   visibility: visible !important;
 }
+
+/* The adverts are off in production but on in the CI stack: hide their links,
+   so the pictures show what members see. Remove when the adverts open. */
+a[href^="/stamboken/annonser"],
+a[href="/annonser"],
+/* The advert box on a rabbit's page, also when it holds only a text. */
+div[class*="onRabbit"] {
+  display: none !important;
+}
