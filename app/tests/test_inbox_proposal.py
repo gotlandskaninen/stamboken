@@ -972,6 +972,7 @@ class TestWhichLitter(ProposalTest):
         self.born(date(2025, 8, 1), number=2)
         _, (text,) = self.said(fodelsedatum="250515", ar_kull_individ="2521")
         self.assertIn("född 2025-08-01, och numret på intyget hör dit.", text)
+        self.assertIn("De har också kull 1 år 2025 i G9001, född 2025-05-10.", text)
         self.assertNotIn("förmodligen", text)
 
     def test_no_conclusion_when_the_number_belongs_to_another_parents_litter(self):
@@ -986,6 +987,28 @@ class TestWhichLitter(ProposalTest):
         _, (text,) = self.said(fodelsedatum="250520", ar_kull_individ="2521")
         self.assertIn("har ingen kull född 2025-05-20.", text)
         self.assertNotIn("förmodligen", text)
+
+    def test_no_conclusion_on_the_number_that_fits_the_parents_other_litter(self):
+        self.born()
+        self.born(date(2025, 8, 1), number=2)
+        _, (text,) = self.said(ar_kull_individ="2521")
+        self.assertIn("Numret hör till kull 2 år 2025 i G9001, född 2025-08-01.", text)
+        self.assertNotIn("förmodligen", text)
+
+    def test_no_litter_text_when_only_the_date_found_the_litter(self):
+        self.born()
+        _, texts = self.said(ar_kull_individ="2521", mor={}, far={})
+        self.assertNotIn("förmodligen", " ".join(texts))
+
+    def test_the_number_is_quoted_as_written(self):
+        self.born()
+        _, texts = self.said(typed=True, genbanksnr="G9101", ar_kull_individ="2524")
+        self.assertIn("G9001-2524 (insändaren skrev G9101 2524) stämmer inte med kullen.", " ".join(texts))
+
+    def test_the_wrong_year(self):
+        self.born()
+        proposal, _ = self.said(fodelsedatum="240510")
+        self.assertIn("har ingen kull född 2024-05-10. De har kull 1 år 2025", " ".join(self.texts(proposal)))
 
     def test_a_parent_is_wrong(self):
         self.born()

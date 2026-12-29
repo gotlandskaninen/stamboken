@@ -1358,6 +1358,13 @@ class TestWhichLitter(ReconcileTest):
         made = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
         self.assertEqual(made.litter_number, 1)
 
+    def test_the_other_genebanks_parent_is_not_quoted_with_our_letter(self):
+        self.assertNotIn("G9005-2399", " ".join(self.texts(self.answer(mother="M9005-2399"))))
+
+    def test_no_green_number_beside_a_doubt_about_the_date(self):
+        texts = self.texts(self.answer(paper_number="G9001-2521", birth_date="2025-05-20"))
+        self.assertNotIn("Numret stämmer med kullen.", texts)
+
     def test_the_number_the_date_and_a_parent(self):
         for changes, said in (
             ({"paper_number": "G9001-2521"}, "Numret är förmodligen felskrivet på intyget."),

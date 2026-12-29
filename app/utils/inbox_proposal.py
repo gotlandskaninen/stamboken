@@ -571,13 +571,18 @@ def _numbers_listed(numbers):
     return " och ".join(filter(None, (", ".join(numbers[:-1]), numbers[-1])))
 
 
-def _wrong_number(registry, viewer, paper, litter, check):
+def _wrong_number(registry, viewer, paper, own_text, litter, check):
     """The number does not fit the litter the parents and the birth date found (#808): which, and what differs."""
     if not (litter.litter_number and _visible(viewer, litter)):
         return None
     herd, year, number, position = parse_number(paper)
     where = f" i {herd}" if herd != litter.breeding_herd_id.herd else ""
+    # quoted as written where that is another number than the one looked up (a herd or a letter read as another)
+    mine = re.sub(r"[^0-9A-Z]", "", own_text.upper())
+    theirs = re.sub(r"[^0-9A-Z]", "", paper)
     written = registry.say("", ", som insändaren skrev,")
+    if mine not in (theirs, theirs[1:]):
+        written = f" ({registry.say('på intyget står', 'insändaren skrev')} {own_text})"
     rabbits = Individual.select().where((Individual.breeding == litter.id) & not_voided()).order_by(Individual.number)
     numbers = [r.number for r in rabbits if _seen(viewer, r.current_herd)]
     given = check.get("stamboken_number")
@@ -591,14 +596,14 @@ def _wrong_number(registry, viewer, paper, litter, check):
     )
     if listed:
         text += f" {listed}."
-    twins = Breeding.select().where(
-        (Breeding.mother == litter.mother_id)
-        & (Breeding.father == litter.father_id)
-        & (Breeding.birth_date == litter.birth_date)
-    )
     # Only the herd, year or litter number say "another litter"; a position alone may well be this very rabbit's.
     elsewhere = {c["kind"] for c in check["conflicts"]} & {"prefix", "year", "litter"}
-    if elsewhere and twins.count() == 1:
+    other = _numbered_litter(paper)
+    parents_too = other is not None and (other.mother_id, other.father_id) == (litter.mother_id, litter.father_id)
+    if parents_too and other.id != litter.id:  # the number fits the parents as well: number against date
+        if _visible(viewer, other):
+            text += f" Numret hör till {_litter_name(other)}, född {other.birth_date}."
+    elif elsewhere:
         text += " Numret är förmodligen felskrivet på intyget."
     return text
 
@@ -616,7 +621,11 @@ def unfitting_litter(registry, viewer, paper, birth, parents, written):
         differ = []
         for role, text in written.items():
             theirs = getattr(numbered, role)
-            parsed = registry.parse({"genbanksnr": text}) if text else None
+            if not text or _elsewhere(
+                text, registry.letter, typed=True
+            ):  # none, or the other genebank's: said elsewhere, never matched
+                continue
+            parsed = registry.parse({"genbanksnr": text})
             if parsed and parsed != UNREADABLE and registry.compare(parsed, theirs) == "differs":
                 differ.append((_parent_name(role, theirs), f"{registry.letter}{parsed[0]}-{parsed[1]}"))
         if differ:
@@ -651,6 +660,8 @@ def unfitting_litter(registry, viewer, paper, birth, parents, written):
         if numbered is not None:
             born = f"född {numbered.birth_date}"
             text += f" {_sentence(number)} hör till {_litter_name(numbered)}, {born}."
+    for other in others:
+        text += f" De har också {_litter_name(other)}, född {other.birth_date}."
     # A conclusion only where nothing points elsewhere: not the number, and no second litter near the date.
     if not others and (theirs or not paper):
         text += " Datumet är förmodligen felskrivet på intyget."
@@ -674,10 +685,13 @@ def _general(ok, text):
     return {**_check(ok, text), "general": True}
 
 
-def _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks, viewer=None):
+def _number_against_litter(
+    registry, paper, swapped, own_text, litter, parents, birth, fields, checks, viewer=None, read=True
+):
     """
     The rabbit's number against its litter: the paper-number conflict rule of registration (rule 5). The rabbits
-    and litters it names are those `viewer` may see (the genebank's by default).
+    and litters it names are those `viewer` may see (the genebank's by default). `read`: a parent was read off the
+    certificate; a litter found by the date alone is no ground for saying what is miswritten.
     """
     mother, father = parents["mother"], parents["father"]
     viewer = viewer or _viewer(registry.genebank_id)
@@ -696,7 +710,7 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
         fields["paper_number"] = _field(DEVIATES, read=own_text, registry=theirs)
         given = f" Stamboken ger {theirs}." if theirs else ""
         which = registry.say("", " som insändaren skrev")
-        text = None if litter is None else _wrong_number(registry, viewer, paper, litter, check)
+        text = _wrong_number(registry, viewer, paper, own_text, litter, check) if litter is not None and read else None
         checks.append(
             _check(False, text) if text else _general(False, f"Individnumret{which} stämmer inte med kullen.{given}")
         )
@@ -706,7 +720,8 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
         checks.append(_general(None, f"Individnumret{which} gick inte att pröva mot kullen."))
     else:
         fields["paper_number"] = _field(DERIVED if swapped else READ, paper, read=own_text)
-        checks.append(_check(True, "Numret stämmer med kullen."))
+        ok = "Numret stämmer med kullen."
+        checks.append(_general(True, ok) if litter is None else _check(True, ok))
     for conflict in check["conflicts"]:
         held = (conflict.get("holder") or {}).get("number")
         if conflict["kind"] == "duplicate_rabbit" and conflict["paper"] is None:
@@ -1092,6 +1107,7 @@ def _proposal(registry, raw, struck, herd_id, registered):
 
     birth_text = _text(raw.get("fodelsedatum"))
     birth = None if "fodelsedatum" in struck else _date(birth_text)
+    off_year = None  # a date whose year is not the number's: not tried, but the litter it misses is still named
     if birth_text and birth is None:
         fields["birth_date"] = _field(UNSURE, read=birth_text)
     if paper and birth and paper.split("-")[1][:2] != f"{birth:%y}":
@@ -1099,14 +1115,14 @@ def _proposal(registry, raw, struck, herd_id, registered):
         checks.append(_check(False, f"Årssiffrorna i individnumret{which} stämmer inte med födelsedatumet."))
         fields["paper_number"] = _field(UNSURE, read=own_text)
         fields["birth_date"] = _field(UNSURE, read=birth_text)
-        paper = birth = None
+        off_year, paper, birth = birth, None, None
     elif birth:
         fields["birth_date"] = _field(READ, birth.isoformat(), read=birth_text)
 
     parents, found = {}, {}
     for role in ("father", "mother"):
         parents[role], found[role] = _branch(registry, raw, struck, role, fields, checks)
-    litter = None
+    litter, confirmed = None, dict(parents)  # as read off the certificate, before any litter fills them
     if parents["mother"] and parents["father"]:
         certified = all(_has_certificate(parent) for parent in parents.values())
         checks.insert(
@@ -1138,17 +1154,21 @@ def _proposal(registry, raw, struck, herd_id, registered):
                     fields["paper_number"] = _field(UNSURE, read=own_text)
                 paper = None
         if paper:
-            _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks)
+            _number_against_litter(
+                registry, paper, swapped, own_text, litter, parents, birth, fields, checks, read=any(confirmed.values())
+            )
     if paper and "paper_number" not in fields:
         fields["paper_number"] = _field(UNSURE, read=own_text)
         which = registry.say("Individnumret", "Individnumret som insändaren skrev")
         checks.append(_general(None, _untried(raw, struck, parents, birth).replace("Individnumret", which, 1)))
 
     unfitting = None
-    if birth and litter is None:
+    if (birth or off_year) and litter is None:
         written = {role: _number_text(_entry(raw, key)) for role, (key, *_) in _PARENTS.items() if key not in struck}
         number = f"{registry.letter}{own[0]}-{own[1]}" if own else None
-        unfitting = unfitting_litter(registry, _viewer(registry.genebank_id), number, birth, parents, written)
+        unfitting = unfitting_litter(
+            registry, _viewer(registry.genebank_id), number, birth or off_year, confirmed, written
+        )
         if unfitting and (line := _litter_line(unfitting[1])) in checks:
             checks.remove(line)  # named in the text
     say_unfitting(checks, unfitting)
