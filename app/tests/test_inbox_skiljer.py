@@ -228,6 +228,47 @@ class TestNewRabbit(ReconcileTest):
         resp = self.post(f"{self.path}/spara", **self.body, **answers)
         self.assertEqual(resp.status_code, 201, resp.get_json())
 
+    def test_the_senders_known_difference_is_the_one_the_page_shows(self):
+        # stored before the page's `number`, and before farfar's own change: worked out anew, as the page has it (#790)
+        self.read_as(ancestor("G9004", "20 11"), into="transcription_proposal")
+        document = db.InboxDocument.get_by_id(self.document.id)
+        stale = {"fields": {"farfar": {"value": "G9003-2011", "source": "läst", "read": "G9003-2011"}}, "checks": []}
+        boxes = {"mor": "mother", "far": "father", "morfar": "morfar", "mormor": "mormor", "farmor": "farmor"}
+        document.transcription = {key: ancestor(*TYPED[row].split("-")) for key, row in boxes.items()} | {
+            "farfar": ancestor("G9004", "2011")
+        }
+        document.transcription_proposal = stale
+        document.save()
+        for row, status in (("farfar", 409), ("farmor", 409)):
+            with self.subTest(row=row):  # farmor is as Stamboken has her: only farfar is asked about
+                empty = {**self.compared, "farfar": "", row: ""}
+                resp = self.post(f"{self.path}/spara", **self.body, compared=empty, registry_kept={})
+                self.assertEqual(resp.status_code, status, resp.get_json())
+                self.assertIn("Raden Farfar skiljer från Stamboken.", resp.get_json()["detail"])
+
+    def test_a_number_read_with_a_guessed_letter_or_digit_has_no_number(self):
+        for herd, rest in (("M9004", "2011"), ("G9OO4", "2011"), ("G9004", "2O11")):
+            with self.subTest(herd=herd, rest=rest):
+                self.assertNotIn("number", self.read_as(ancestor(herd, rest))["farfar"])
+
+    def test_a_grandparent_with_no_page_to_link_to_is_asked_about_too(self):
+        # the father is filled in, so the save would otherwise pass over what the photo is known to say
+        db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
+        rows = self.post(f"{self.path}/avstamning", mode="ny_kanin", **self.compared).get_json()["rows"]
+        self.assertNotIn("link", rows["farfar"])
+        self.assertTrue(rows["farfar"]["known"])
+        resp = self.post(f"{self.path}/spara", **self.body, compared=self.compared, registry_kept={})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Raden Farfar skiljer från Stamboken.", resp.get_json()["detail"])
+
+    def test_kopt_kanin_does_not_ask_about_an_empty_box(self):
+        self.read_as(ancestor("G9004", "20 11"))
+        empty = {**self.compared, "farfar": ""}
+        for buying, status in ((False, "skiljer"), (True, "osaker")):
+            with self.subTest(buying=buying):
+                rows = self.post(f"{self.path}/avstamning", mode="ny_kanin", buying=buying, **empty).get_json()["rows"]
+                self.assertEqual(rows["farfar"]["status"], status)
+
     def test_an_empty_box_passes_what_is_not_known_to_differ(self):
         # farmor is marked with its branch, but was read as Stamboken has it; the farfar is another father's
         self.read_as(ancestor("G9004", "2011"))

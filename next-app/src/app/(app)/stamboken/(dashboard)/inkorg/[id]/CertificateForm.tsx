@@ -50,6 +50,7 @@ import {
   type Grandparents,
   type InboxDocument,
   type Proposal,
+  type ProposedField,
   type Reconciliation,
   type RowKey,
   type SaveMode,
@@ -304,6 +305,10 @@ interface CertificateFormProps {
     onDone: (gone?: boolean) => void,
     /** Not to be sent now: why, or true while the table is compared anew. */
     blocked: string | boolean,
+    /** The question or the correction: another one goes to its own recipient. */
+    about: "ask" | "tell",
+    /** The handler has written in it. */
+    onOwn: (own: boolean) => void,
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
@@ -587,9 +592,17 @@ function NewCertificateForm({
       text: hers.fields[key]?.read,
       name: (doc.transcription?.[key] as { namn?: string } | undefined)?.namn,
     };
+    const differing = (field?: ProposedField) =>
+      field?.source === "avviker" &&
+      !!field.read &&
+      numberRead(field, comparedLetter) !== String(field.registry ?? "");
+    // with an empty box, the one that differs is why the row is asked about
     const fromHer = typed
       ? !(key in ownGrandparents) && !!written?.[gp]
-      : !photo?.read && !!her.text;
+      : !!her.text &&
+        (!photo?.read ||
+          (!differing(photo) &&
+            differing(doc.transcription_proposal?.fields[key])));
     const text = fromHer
       ? typed || her.text
       : normalNumber(String(photo?.read ?? "")) && typed
@@ -648,8 +661,8 @@ function NewCertificateForm({
   const shown = answer?.version === version ? answer.result : null;
   const waiting = effective === "pappersintyg" && !shown;
   // Whom the rows, the letters and the answers are about. A new rabbit has only the paper's number: the one in its
-  // box, else the one read, by the sender or off the photo as the form is filled. Where the two have different ones
-  // and the box is empty the handler chooses first: no letter goes to a herd on a guess (Codex 2026-12-29).
+  // box, else the one read, by the sender or off the photo as the form is filled. Unless the two agree the handler
+  // chooses first when the box is empty: no letter goes to a herd on a guess (Codex 2026-12-29).
   const isNew = effective === "ny_kanin";
   const boxNumber = (isNew ? form.paper_number : form.individual).trim();
   const numbersRead = (
@@ -677,7 +690,8 @@ function NewCertificateForm({
     isNew &&
     (!normalNumber(subject) ||
       (!boxNumber &&
-        numbersRead.some(({ number }) => number !== numbersRead[0].number)));
+        (numbersRead.length < 2 ||
+          numbersRead[0].number !== numbersRead[1].number)));
   const comparedAs = isNew
     ? subject
     : `${subject}#${last?.rows.eye_color?.rabbit ?? last?.rows.name?.rabbit ?? ""}`;
@@ -701,7 +715,7 @@ function NewCertificateForm({
       const parent = /^far/.test(key) ? "father" : "mother";
       return (
         GRANDPARENTS.has(key) &&
-        !!last?.rows[key]?.link &&
+        !!last?.rows[key]?.known &&
         last.rows[parent]?.status === "stammer"
       );
     })
@@ -860,13 +874,13 @@ function NewCertificateForm({
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const [failed, setFailed] = useState(false);
-  const settled = !!shown || failed;
+  const [letterOwn, setLetterOwn] = useState(false);
   const [letterNow, setLetterNow] = useState<{
     text: string | null;
     herd: string | null;
   } | null>(null);
   if (!asking && letterNow) setLetterNow(null);
-  if (asking && settled && !needsNumber) {
+  if (asking && shown && !needsNumber) {
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
@@ -880,11 +894,15 @@ function NewCertificateForm({
   const lacking = [
     ...missingRows(effective, { ...form, ...grandparents }, colors),
     ...(blockedBy ? [blockedBy] : []),
+    ...(letterOwn ? [t("queueDetail.ask.unsent")] : []),
     ...(sellTo && !saleDate ? ["Säljdatum"] : []),
   ];
   // With nothing left to fill in, the same recompute also runs the save and
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
   const complete = canSave && lacking.length === 0 && !waiting;
+  // A new rabbit with a grandparent that differed in the table's last answer: not saved with the answer given for that
+  // one (the server would refuse, and ask for the page to be loaded anew).
+  const comparing = isNew && !shown && !failed && differs.length > 0;
 
   const typed = useRef({
     version: "",
@@ -1200,8 +1218,17 @@ function NewCertificateForm({
             setAsking(null);
             setLetterGone(gone);
           },
-          needsNumber ? t("queueDetail.ask.numberFirst") : !settled,
+          needsNumber
+            ? t("queueDetail.ask.numberFirst")
+            : !shown && (!failed || t("queueDetail.ask.notCompared")),
+          asking,
+          setLetterOwn,
         )}
+      {asking && !letterNow && failed && (
+        <p role="status" className={styles.note}>
+          {t("queueDetail.ask.notCompared")}
+        </p>
+      )}
       <p role="status" className={letterGone ? styles.note : undefined}>
         {letterGone && t("queueDetail.ask.closed")}
       </p>
@@ -1252,7 +1279,9 @@ function NewCertificateForm({
           />
           {skiljer}
           <SaleRequestFromItem
-            blocked={blockedBy}
+            blocked={
+              blockedBy ?? (letterOwn ? t("queueDetail.ask.unsent") : null)
+            }
             waiting={waiting}
             onRefused={() => setVersion((v) => v + 1)}
             extra={skiljerBody({ ...form, ...grandparents })}
@@ -1278,6 +1307,7 @@ function NewCertificateForm({
               type="button"
               className="sb-btn sb-btn-secondary"
               onClick={onSkip}
+              disabled={letterOwn}
             >
               Hoppa över
             </button>
@@ -1297,7 +1327,7 @@ function NewCertificateForm({
         rex={rex}
         colors={colors}
         lookup={noLookup}
-        canSave={canSave && lacking.length === 0 && !waiting}
+        canSave={complete && !comparing}
         submitLabel={
           sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
         }
@@ -1460,6 +1490,7 @@ function NewCertificateForm({
             type="button"
             className="sb-btn sb-btn-secondary"
             onClick={onSkip}
+            disabled={letterOwn}
           >
             Hoppa över
           </button>

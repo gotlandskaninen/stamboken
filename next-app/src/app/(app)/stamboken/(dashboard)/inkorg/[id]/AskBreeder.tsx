@@ -34,7 +34,8 @@ type Kept = {
  * With `draft` (#617) the form starts open to the breeder with the text filled in, and follows it (#809): an untouched
  * text is written anew when the draft or the herd changes, and closed when there is none any longer (null); one the
  * handler has written in, or a herd they have typed, is replaced only when they say so, and not sent before that.
- * `blocked` holds the sending back, and says why. `onClose` is told when it is closed, by Avbryt or a sent question,
+ * `blocked` holds the sending back, and says why. `about` is which letter it is: another one starts with the herd as
+ * its recipient and no photo. `onOwn` is told whether the handler has written in it. `onClose` is told when it is closed, by Avbryt or a sent question,
  * or (`gone`) by itself. With `userId` what is typed stays in the tab, with whom it is to, until it
  * is sent or cancelled or one signs out (#773); the frame on the photo does not.
  */
@@ -52,6 +53,8 @@ export function AskBreeder({
   onShowPhoto,
   draft,
   blocked = false,
+  about,
+  onOwn,
   onClose,
 }: {
   itemId: number;
@@ -68,6 +71,8 @@ export function AskBreeder({
   onShowPhoto?: () => void;
   draft?: string | null;
   blocked?: string | boolean;
+  about?: "ask" | "tell";
+  onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -89,10 +94,15 @@ export function AskBreeder({
   const shown = herd ?? breederHerd ?? "";
   // The draft and the herd the text stands for. `herd` is set as soon as the handler types in either field.
   const latest = `${breederHerd}|${draft}`;
+  const [writtenAbout, setWrittenAbout] = useState(about);
   const [standsFor, setStandsFor] = useState(latest);
   const own = herd !== null || unsure !== null;
   const changed = draft !== undefined && latest !== standsFor && !pending;
   const rewrite = () => {
+    if (about !== writtenAbout) {
+      setWrittenAbout(about); // and its frame goes, below
+      setTo("innehavaren");
+    }
     setStandsFor(latest);
     setText(draft ?? "");
     setHerd(null);
@@ -100,7 +110,7 @@ export function AskBreeder({
     setUnsure(null);
   };
   if (changed && !own && draft) rewrite();
-  const gone = changed && !own && draft === null;
+  const gone = draft === null && !own && !pending;
   useEffect(() => {
     if (gone) onClose?.(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when there is nothing left to write about
@@ -144,7 +154,15 @@ export function AskBreeder({
   useEffect(() => {
     frame.current = onFrame;
   });
-  useEffect(() => () => frame.current(false), []);
+  useEffect(() => () => frame.current(false), [writtenAbout]);
+  const tellOwn = useRef(onOwn);
+  useEffect(() => {
+    tellOwn.current = onOwn;
+  });
+  useEffect(() => {
+    tellOwn.current?.(own);
+    return () => tellOwn.current?.(false);
+  }, [own]);
   const close = () => {
     setTo(null);
     setText("");

@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
 from utils.database import OUTSIDE_GENEBANK_HERDS, AuditLog, Breeding, Genebank, Herd, Individual
-from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate
+from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate, transcription_now
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
@@ -46,6 +46,7 @@ from utils.inbox_proposal import (
     _one_off,
     _Registry,
     _sex,
+    number_key,
 )
 from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
@@ -435,11 +436,21 @@ def reconcile(item, document, body, user):
         checks.extend(_check(False, text) for text in problems)
         if not problems:
             checks.append(_check(True, "Mor och far finns i Stamboken."))
+    stated = None
     for gp in _GRANDPARENTS:
         rows[gp] = rabbit_row(gp, grand[gp])
-        # #809: known to differ from this very rabbit, and nothing in the box: read but not a number, or emptied
-        if not typed[gp] and rows[gp].get("link") and _known_to_differ(document, gp, rows[gp]["link"]):
-            rows[gp].update(status=DIFFERS, note=UNTYPED)
+        if grand[gp] is None:
+            continue
+        # #809: known to differ from this very rabbit, and nothing in the box: read but not a number, or emptied. Köpt
+        # kanin has no box to type it in. A new rabbit's hidden grandparent is asked about too: its parent is filled in.
+        unseen = not existing and rows[gp]["registry"] == HIDDEN
+        if unseen or (not typed[gp] and not body.get("buying")):
+            stated = stated or (document.proposal, transcription_now(document))  # as the page has them
+            if _known_to_differ(stated, gp, grand[gp], item.genebank_id):
+                rows[gp].update(status=DIFFERS, note=UNTYPED)
+        if not existing:
+            rows[gp]["known"] = True
+    for gp in _GRANDPARENTS:
         # The mother's or father's number in a grandparent box that disagrees: a misread or shifted box. One that
         # agrees is a mating of close kin (morfar the father).
         same = next((p for p in ("mother", "father") if numbers[gp] and numbers[gp] == numbers[p]), None)
@@ -518,19 +529,20 @@ def reconcile(item, document, body, user):
     return answer
 
 
-def _known_to_differ(document, gp, registered):
+def _known_to_differ(proposals, gp, registered, genebank):
     """
     Whether the photo's or the sender's proposal says the paper has another grandparent than `registered`. The whole
     branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not.
     """
-    for proposal in (document.proposal, document.transcription_proposal):
+    for proposal in proposals:
         fields = proposal.get("fields") if isinstance(proposal, dict) else None
         field = fields.get(gp) if isinstance(fields, dict) else None
         if (
             isinstance(field, dict)
             and field.get("source") == DEVIATES
             and field.get("read")
-            and field.get("registry") == registered != field.get("number")
+            and field.get("registry") == registered.number
+            and number_key(field.get("number") or field["read"], genebank) != number_key(registered.number, genebank)
         ):
             return True
     return False
@@ -856,18 +868,19 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     return row if holder.voided else {**row, "link": holder.number}
 
 
-def _data_rows(item, document, compared, number, user, new=False):
+def _data_rows(item, document, compared, number, user, new=False, buying=False):
     """
     The data rows of the table for what was typed (#617): {row key: {registry, status, …}}. For a `new` rabbit only
     the parents of a mother or father who is in Stamboken (#809): its other rows have the registration's checks.
+    `buying`: Köpt kanin, where an empty box is not asked about.
     """
     typed = {"mode": "ny_kanin", "paper_number": number} if new else {"mode": "pappersintyg", "individual": number}
-    rows = reconcile(item, document, {**typed, **compared}, user)["rows"]
-    if new:  # `link`: Stamboken has that grandparent, and the user may read it
+    rows = reconcile(item, document, {**typed, **compared, "buying": buying}, user)["rows"]
+    if new:  # `known`: Stamboken has a grandparent there
         rows = {
             gp: rows[gp]
             for gp, (role, _) in _GRANDPARENTS.items()
-            if rows[gp].get("link") and rows[role]["status"] == MATCH
+            if rows[gp].get("known") and rows[role]["status"] == MATCH
         }
     return {key: rows.get(key, {}) for key in DATA_ROWS}
 
@@ -911,12 +924,12 @@ def _names(keys):
     return " och ".join(LABELS[k] for k in keys)
 
 
-def kept_rows(item, document, compared, kept, number, user, written=(), new=False):
+def kept_rows(item, document, compared, kept, number, user, written=(), new=False, buying=False):
     """
     The rows the handler let the registry stand for (#617), those that differ, for the event: [] when the body has no
     `compared` (an older one). `kept` is {row: the registry's value the handler saw}: a value changed since is a 409,
-    as is a differing row not kept. `written` are rows the save writes instead (#701), `new` as in
-    _data_rows. Raises InboxError 400 for a body of the wrong shape.
+    as is a differing row not kept. `written` are rows the save writes instead (#701), `new` and
+    `buying` as in _data_rows. Raises InboxError 400 for a body of the wrong shape.
     """
     if compared is None:
         return []
@@ -927,7 +940,7 @@ def kept_rows(item, document, compared, kept, number, user, written=(), new=Fals
     shaped = isinstance(kept, dict) and all(k in DATA_ROWS and isinstance(v, (str, int)) for k, v in kept.items())
     if not ok or not shaped:
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
-    rows = _data_rows(item, document, compared, number, user, new)
+    rows = _data_rows(item, document, compared, number, user, new, buying)
     differs = [key for key, row in rows.items() if row.get("status") == DIFFERS]
     if missing := [k for k in differs if k not in kept and k not in written]:
         raise InboxError(

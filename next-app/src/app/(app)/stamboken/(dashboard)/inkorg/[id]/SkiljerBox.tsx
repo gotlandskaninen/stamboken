@@ -157,9 +157,7 @@ export function SkiljerBox({
         <div className={styles.differsNext}>
           <p>
             {t(
-              numbers.length > 1
-                ? "queueDetail.differs.number.two"
-                : "queueDetail.differs.number.write",
+              `queueDetail.differs.number.${(["write", "one", "two"] as const)[numbers.length]}`,
             )}
           </p>
           {numbers.map(({ from, number }) => (

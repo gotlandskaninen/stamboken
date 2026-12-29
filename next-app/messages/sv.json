@@ -469,6 +469,8 @@
       "closeText": "Stäng mejlet",
       "keepText": "Behåll min text",
       "closed": "Mejlet stängdes, för inget svar behöver det längre.",
+      "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",
+      "notCompared": "Jämförelsen med Stamboken misslyckades. Ändra något i tabellen, så görs den om. Sedan går mejlet att skicka.",
       "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
@@ -500,6 +502,7 @@
     },
     "differs": {
       "number": {
+        "one": "Kontrollera kaninens nummer mot fotot, så går mejlet till rätt besättning.",
         "two": "Fotot och insändaren har olika nummer på kaninen. Välj det som står på intyget, så går mejlet till rätt besättning.",
         "write": "Skriv först kaninens nummer från intyget, så går mejlet till rätt besättning.",
         "photo": "{{number}} (fotot)",

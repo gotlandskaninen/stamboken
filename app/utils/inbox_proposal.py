@@ -834,7 +834,8 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
     registry?, name?, number?}}, "checks": [{ok, text}]}. The keys are the registration form's (docs/inkorg.md, "Spara
     det intyget visar") and the grandparents': farfar, farmor, morfar, mormor. One of those that is avviker has the
     paper's `name` beside the number. A number read but not confirmed (value None) has `number`, as the registry
-    writes it, when it can be parsed: the form compares that one, whatever the spaces in `read` (#809). A report
+    writes it, when it can be parsed with no letter or digit guessed: the form compares that one, whatever the spaces
+    in `read` (#809). A report
     photo's rabbit, once registered from it (`registered`), is what every field is set beside. The seller and buyer
     are a part of their own (sale_part).
     With `typed`, `raw` is the sender's own transcription (_Registry.not_ours) and `photo` the model's proposal for the
@@ -855,7 +856,7 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
         if label == key and name and field.get("source") == DEVIATES:
             field["name"] = name[:50]
         parsed = None if (key or "genbanksnr") in struck else registry.parse(entry)
-        if field.get("read") and field["value"] is None and parsed:
+        if field.get("read") and field["value"] is None and parsed and not parsed[2]:
             field["number"] = f"{registry.letter}{parsed[0]}-{parsed[1]}"
         if registry.not_ours(entry):
             why = "numret hör till en annan genbank"
