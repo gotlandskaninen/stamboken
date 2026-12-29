@@ -1650,16 +1650,12 @@ def undo_document_registration(item_id, document_id):
             item, document = grant.item, grant.document
             operation = IndividualCommand.get(individual=rabbit, command="UndoRegistration")
             grant.trace(operation.operation_id)
-            copy = document.public_path
-            document.individual = document.done_at = document.public_path = None
-            document.verified_at = document.verified_by = None
-            document.saved_number = document.saved_certificate = None
-            document.save()
+            copies = result.pop("copies")
+            document = inbox.document_of(item, document_id)  # the undo released it
             answer = _with_item((result, rabbit), item, document)
     except (inbox.InboxError, RosterActionError) as exc:
         return _placed(problem(exc.status, exc.title, exc.detail, **getattr(exc, "extra", {})))
-    if copy:
-        inbox_purge.remove_originals([copy], folder="inkorg/kopia")
+    inbox_purge.remove_originals(copies, folder="inkorg/kopia")
     _invalidate(rabbit)
     return jsonify(answer)
 

@@ -120,6 +120,7 @@ NOTICE_TEXTS = {
     "lamnad": "En post har lämnats till genbanksansvarig",
     "foralder_inlagd": "Föräldern är inlagd, och posten väntar inte längre",
     "klar": "Ditt inskick är klart",
+    "registrering_angrad": "En registrering från ett av dina ärenden har ångrats",  # #803
     "svar": "Ett svar har kommit in",
     "star_still": "En post har stått still i 14 dagar",
     "titta": "En kollega vill att du tittar på ett ärende",  # #409
@@ -328,6 +329,57 @@ def note_registration_undone(individual_id, user, kind):
     """Called under the registration's item locks. A photo keeps its state and its link to the rabbit's id."""
     for item_id in sorted(registration_items(individual_id)):
         log_event(item_id, user, kind, individual=individual_id)
+
+
+def release_undone_registration(individual_id, user):
+    """
+    #803: the registration is undone, from the case or from the rabbit's page: its certificate documents are not done
+    any more and are saved again from their originals; a finished case opens again and its handler is told. A document
+    whose original is erased keeps the link and its copy, the only picture of the paper left (the case only says that
+    it is undone), and so does a report photo. Called under the registration's item locks. Returns the masked copies,
+    for the caller to remove after its commit.
+    """
+    copies = []
+    for item_id in sorted(registration_items(individual_id)):
+        item = InboxItem.get_by_id(item_id)
+        released = []
+        if item.ref_type is None:
+            for document in item.documents.where(
+                (InboxDocument.individual == individual_id) & (InboxDocument.doc_type == "intyg")
+            ):
+                if not (document.original_path and os.path.isfile(private_path(document.original_path))):
+                    continue
+                if document.public_path:
+                    copies.append(document.public_path)
+                document.individual = document.done_at = document.public_path = None
+                document.verified_at = document.verified_by = None
+                document.saved_number = document.saved_certificate = None
+                document.save()
+                released.append(document.id)
+        named = {"documents": released} if released else {}
+        log_event(item, user, "registrering_angrad", individual=individual_id, **named)
+        if released and item.state == "klar":
+            _set_state(item, "tagen" if item.assigned_to_id else "ny")
+            item.save()
+            log_event(item, user, "lage", **{"from": "klar", "to": item.state})
+        if released and item.assigned_to_id not in (None, user.id):
+            notify(item.assigned_to, "registrering_angrad", item)
+    return copies
+
+
+def _registration_undone(events, document, names):
+    """#803: when and by whom the registration of the document's rabbit was undone, while it shows that; else None."""
+    for event in reversed(events):
+        if event.kind != "registrering_angrad":
+            continue
+        detail = event.detail or {}
+        if document.individual_id is None:
+            if document.id not in detail.get("documents", ()):
+                continue
+        elif detail.get("individual") != document.individual_id:
+            continue
+        return {"at": _iso(event.at), "by": _person(event.user_id, names)}
+    return None
 
 
 def registered_from_document(item, document, user, posts):
@@ -2584,7 +2636,12 @@ def documents_json(documents, report=False, user=None):
             "transcription_proposal": (
                 _transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
             ),
-            "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
+            # none for an undone registration's (#803): its number is internal and its page answers 404
+            "individual": (
+                rabbits[d.individual_id].number
+                if d.individual_id in rabbits and not rabbits[d.individual_id].voided
+                else None
+            ),
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
             "first_sale": first_sales.get(d.herd_tracking_id),
@@ -2721,7 +2778,7 @@ def registered_rabbit(item):
     set beside the reading; None for any other item, or before the rabbit is saved.
     """
     rabbit = Individual.get_or_none(Individual.id == item.ref_id) if report_photo(item) and item.ref_id else None
-    if rabbit is None:
+    if rabbit is None or rabbit.voided:
         return None
     litter = rabbit.breeding
     mother, father = (litter.mother, litter.father) if litter else (None, None)
@@ -2846,6 +2903,7 @@ def item_detail(item, user):
             {
                 **shown,
                 "individual_id": document.individual_id,
+                "registration_undone": _registration_undone(events, document, names),
                 **(_document_registration(item, document, user) if handles else {}),
                 "breeder_herd": _suggested(item, document, user) if handles else None,
                 "sale_ended": sale_ended.get(document.id),
@@ -3020,7 +3078,7 @@ def my_uploads(user):
         query = (
             InboxDocument.select(InboxDocument.item, Individual.number)
             .join(Individual)
-            .where(InboxDocument.item.in_(list(listed)), InboxDocument.id.not_in(others or [0]))
+            .where(InboxDocument.item.in_(list(listed)), InboxDocument.id.not_in(others or [0]), not_voided())
             .order_by(InboxDocument.id)
         )
         for item_id, number in query.tuples():

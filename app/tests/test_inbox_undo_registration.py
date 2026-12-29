@@ -1,5 +1,6 @@
 """Undo, correct and preview a registration through its original inbox document (#429)."""
 
+import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -115,6 +116,54 @@ class TestInboxRegistration(GrantTest):
             (saved.individual_id, saved.public_path, saved.done_at), (rabbit.id, document.public_path, document.done_at)
         )
         self.assertEqual(copy.read_bytes(), contents)
+
+    def undo_on_rabbit_page(self, rabbit):
+        self.login("owner")
+        response = self.client.post(f"/api/v2/individual/{rabbit.id}/undo-registration", json={"number": rabbit.number})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertNotIn("copies", response.get_json())
+        self.login("hjalp")
+
+    def case(self, item):
+        response = self.client.get(f"/api/v2/inkorg/{item.id}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        return response.get_json()
+
+    def test_undo_on_the_rabbit_page_reopens_the_case_and_the_document_is_saved_again(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        copy = Path(inbox.private_path(db.InboxDocument.get_by_id(doc.id).public_path))
+        self.undo_on_rabbit_page(rabbit)
+        self.assertFalse(copy.exists())
+        case = self.case(item)
+        self.assertEqual(case["state"], "tagen")
+        (document,) = case["documents"]
+        self.assertEqual((document["status"], document["individual"], document["has_copy"]), ("ny", None, False))
+        self.assertEqual(document["registration_undone"]["by"]["id"], self.owner.id)
+        self.assertTrue(document["registration_undone"]["at"])
+        self.assertNotIn("VOID-", json.dumps(case))
+        notices = db.Notice.select().where(db.Notice.kind == "registrering_angrad")
+        self.assertEqual([(n.user_id, n.item_id) for n in notices], [(self.helper.id, item.id)])
+        again = self.save(item, doc, **NEW_RABBIT)
+        self.assertEqual(again.status_code, 201, again.get_json())
+        self.assertIsNone(self.case(item)["documents"][0]["registration_undone"])
+
+    def test_undo_on_the_rabbit_page_after_the_original_was_erased_keeps_the_copy_and_the_case(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        self.login("man")
+        erased = self.post(f"/{item.id}/dokument/{doc.id}/radera-original")
+        self.assertEqual(erased.status_code, 200, erased.get_json())
+        copy = Path(inbox.private_path(db.InboxDocument.get_by_id(doc.id).public_path))
+        self.undo_on_rabbit_page(rabbit)
+        self.assertTrue(copy.exists())
+        case = self.case(item)
+        self.assertEqual(case["state"], "klar")
+        (document,) = case["documents"]
+        self.assertEqual((document["individual"], document["has_original"]), (None, False))
+        self.assertEqual(document["registration_undone"]["by"]["id"], self.owner.id)
+        self.assertNotIn("VOID-", json.dumps(case))
+        self.assertFalse(db.Notice.select().where(db.Notice.kind == "registrering_angrad").exists())
 
     def test_second_document_waits_while_the_first_is_corrected_and_can_be_registered_again(self):
         item, doc, rabbit = self.registered(count=2)
@@ -327,11 +376,14 @@ class TestInboxRegistration(GrantTest):
         self.login("owner")
         result = self.client.post(f"/api/v2/individual/{rabbit.id}/undo-registration", json={"number": rabbit.number})
         self.assertEqual(result.status_code, 200, result.get_json())
-        for item, document, state in [(source, doc, "klar"), *photos]:
+        source_detail = {"individual": rabbit.id, "documents": [doc.id]}
+        for item, document, state in [(source, doc, "tagen"), *photos]:
             self.assertEqual(self.reload(item).state, state)
-            self.assertEqual(db.InboxDocument.get_by_id(document.id).individual_id, rabbit.id)
+            kept = None if item == source else rabbit.id  # a report photo keeps its link
+            self.assertEqual(db.InboxDocument.get_by_id(document.id).individual_id, kept)
             events = item.events.where(db.InboxEvent.kind == "registrering_angrad")
-            self.assertEqual([(e.user_id, e.detail) for e in events], [(self.owner.id, {"individual": rabbit.id})])
+            detail = source_detail if item == source else {"individual": rabbit.id}
+            self.assertEqual([(e.user_id, e.detail) for e in events], [(self.owner.id, detail)])
             self.assertEqual(inbox.report_checks([item.id]), {})
 
     def test_revoked_digital_number_is_refused_even_on_an_unmarked_document(self):
