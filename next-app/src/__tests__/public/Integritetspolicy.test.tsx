@@ -25,6 +25,7 @@ describe("Integritetspolicy and the ads (#60)", () => {
     expect(screen.queryByRole("heading", { name: ADS })).toBeNull();
     expect(page).toContain("Det fristående forumet ska ersättas");
     expect(page).toContain("ändrades senast den 28 december 2026");
+    expect(page).not.toContain("svar_kod");
   });
 
   it("has the ads' section after the buyer's, and the closed forum, once on", async () => {
@@ -43,6 +44,10 @@ describe("Integritetspolicy and the ads (#60)", () => {
     expect(page).toContain("inom två dygn");
     expect(page).toContain("Mejlet om en anmälan ligger kvar");
     expect(page).toContain("en bild på kaninens mor och far");
+    expect(page).toContain("medlemmar, genbanksansvariga och administratörer");
+    expect(page).toContain("kan sluta visas tidigare");
+    expect(page).toContain("en kaka (svar_kod) i tio minuter");
+    expect(page).toContain("Är du inloggad sparas anmälan med ditt konto");
     expect(page).toContain(
       "Meddelanden och anmälningar raderas efter 30 dagar.",
     );

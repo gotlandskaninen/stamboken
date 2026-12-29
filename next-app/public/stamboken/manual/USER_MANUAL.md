@@ -1310,7 +1310,8 @@ meddelande, som i stegen nedan.
 
 1. Öppna annonsen. Under **Kontakta säljaren** skriver du ett **Meddelande**.
 2. Är du inloggad medlem ser du vad säljaren får veta om dig. Klicka **Skicka**.
-3. Annars skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
+3. Annars, också om du är medlem men föreningen saknar en e-postadress till dig som går att
+   använda, skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
    Det kan ta någon minut. Titta i skräpposten om den inte kommer.
 4. Skriv koden i fältet **Kod** och klicka **Skicka meddelandet**. Koden gäller i tio
    minuter. Kom den inte fram klickar du **Skicka koden igen**. Då får du en ny kod, och den

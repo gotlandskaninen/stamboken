@@ -84,7 +84,7 @@ export default async function IntegritetspolicyPage() {
             <p>
               Webbplatsen mäter inte besök och har inga kakor för statistik
               eller reklam. Våra egna sidor sätter inga kakor förrän du öppnar
-              inloggningssidan.
+              inloggningssidan{ads && " eller svarar på en annons"}.
             </p>
             <ul>
               <li>
@@ -97,6 +97,13 @@ export default async function IntegritetspolicyPage() {
                 vi kan utreda ett intrång som upptäcks sent. Under de första 90
                 dagarna går de inte att radera.
               </li>
+              {ads && (
+                <li>
+                  Får du en kod i ett mejl för att svara på en annons sätts en
+                  kaka (svar_kod) i tio minuter, så att koden bara kan användas
+                  i din webbläsare.
+                </li>
+              )}
               <li>
                 På inloggningssidan laddas Googles inloggningstjänst. Google får
                 då din IP-adress och uppgifter om din webbläsare, och tjänsten
@@ -428,8 +435,9 @@ export default async function IntegritetspolicyPage() {
               <p>
                 <strong>Du som annonserar.</strong> Alla kan läsa din annons på
                 hemsidan: texten, orten, bilderna och uppgifterna om kaninerna.
-                Inloggade medlemmar ser också kaninernas nummer. Andra ser dem
-                bara om du kryssar för det.
+                Inloggade medlemmar, genbanksansvariga och administratörer ser
+                också kaninernas nummer. Andra ser dem bara om du kryssar för
+                det.
               </p>
               <ul>
                 <li>
@@ -453,10 +461,11 @@ export default async function IntegritetspolicyPage() {
                 <li>
                   Annonsen visas i 90 dagar, om du inte förlänger den eller tar
                   bort den tidigare. 30 dagar efter sitt slutdatum, eller efter
-                  att den har tagits bort, raderar vi den. Har föreningen tagit
-                  bort annonsen sparar vi den i 90 dagar, för att kunna svara på
-                  frågor. Ett utkast som du inte har ändrat på 30 dagar raderas
-                  också.
+                  att den har tagits bort, raderar vi den. Annonsen kan sluta
+                  visas tidigare, till exempel när kaninen är såld. Har
+                  föreningen tagit bort annonsen sparar vi den i 90 dagar, för
+                  att kunna svara på frågor. Ett utkast som du inte har ändrat
+                  på 30 dagar raderas också.
                 </li>
               </ul>
               <p>
@@ -465,14 +474,17 @@ export default async function IntegritetspolicyPage() {
                 kunna få kontakt (berättigat intresse). Är du medlem skickar vi
                 också ditt medlemsnummer och din besättnings nummer. Du ser vad
                 annonsören får veta innan du skickar. Är du inte inloggad som
-                medlem mejlar vi först en kod, så att ingen annan kan skriva i
+                medlem, eller saknar vi en e-postadress till dig som går att
+                använda, mejlar vi först en kod, så att ingen annan kan skriva i
                 ditt namn. Skriver du inte in koden raderas meddelandet inom två
                 dygn.
               </p>
               <p>
                 <strong>Du som anmäler en annons.</strong> Anmälan mejlas till
                 genbanksansvariga (berättigat intresse). Du väljer själv om du
-                vill lämna din e-postadress.
+                vill lämna din e-postadress. Är du inloggad sparas anmälan med
+                ditt konto och ditt medlemskap, även om du inte lämnar någon
+                adress.
               </p>
               <p>
                 Meddelanden och anmälningar raderas efter 30 dagar. Då flyttar
