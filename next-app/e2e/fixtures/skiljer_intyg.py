@@ -1,7 +1,10 @@
 """Fixture for manager-inkorg-svar-per-rad.spec.ts, run inside the Playwright API: a photo of a paper certificate, held
 by {user}, of a rabbit in Stamboken. The reading has the paper's name right (Fårö Runa, Stamboken has Runa) and an
 impossible birth date (2020-01-01, the number starts with 22). A new herd and rabbit each run, so a retry never meets
-a saved one."""
+a saved one.
+
+With {"new": true} the certificate is a new rabbit's: its father is in Stamboken, but has another farfar there than
+the paper."""
 
 import json
 import os
@@ -57,6 +60,18 @@ def main(arg):
         HerdTracking.create(
             kind="BIRTH", individual=rabbit, herd=herd, herd_tracking_date=born, operation_id=uuid.uuid4()
         )
+        names = {}
+
+        def born(number, name, sex, parents=None):
+            """A rabbit in a litter of its own, of `parents` (father, mother)."""
+            pair = dict(zip(("father", "mother"), parents or (), strict=False))
+            own = Breeding.create(breeding_herd_id=herd, birth_date=date(2000 + int(number[:2]), 5, 1), **pair)
+            names[number] = name
+            return Individual.create(origin_herd=herd, breeding=own, number=f"{code}-{number}", name=name, sex=sex)
+
+        def box(number):
+            return {"genbanksnr": code, "ar_kull_individ": number, "namn": names[number]}
+
         # 9xxxxxx is above the seed's digital numbers
         certificate = f"9{uuid.uuid4().int % 10**6:06d}"
         reading = {
@@ -71,9 +86,19 @@ def main(arg):
             "levande_efter_6_veckor": "9",
             "overstruket": [],
         }
+        shown = rabbit.number
+        if arg.get("new"):
+            old = [born(n, name, sex) for n, name, sex in (("2011", "Gustav", "male"), ("2012", "Greta", "female"))]
+            born("1911", "Stamfar", "male")
+            born("2211", "Grundare", "male", old)
+            born("2212", "Freja", "female", old)
+            shown = f"{code}-2511"
+            reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
+            reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
+            reading |= {"mor": box("2212"), "morfar": box("2011"), "mormor": box("2012")}
         image = Image.new("RGB", (1200, 1600), (225, 238, 215))
         draw = ImageDraw.Draw(image)
-        for y, line in enumerate((rabbit.number, certificate, "Fårö Runa", "200101", "Hona", "9 / 9")):
+        for y, line in enumerate((shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9")):
             draw.text((100, 100 + y * 120), line, fill=(20, 20, 30), font_size=60)
         item, (document,) = inbox.create_upload(
             owner,
@@ -88,7 +113,7 @@ def main(arg):
             proposal=build_proposal(reading, genebank.id, herd.id),
         ).where(InboxDocument.id == document.id).execute()
         inbox.take(inbox.lock_item(item.id), User.get(User.username == arg["user"]), over=False)
-        return {"item": item.id, "rabbit": rabbit.number, "certificate": certificate, "herd": code}
+        return {"item": item.id, "rabbit": shown, "certificate": certificate, "herd": code}
 
 
 print(json.dumps(main(json.loads(sys.argv[1]))))

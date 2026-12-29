@@ -9,7 +9,7 @@ from unittest import mock
 import utils.database as db
 import utils.inbox as inbox
 
-from tests.test_inbox_reconcile import ReconcileTest
+from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
 PAPER = {
     "action": "pappersintyg",
@@ -162,3 +162,45 @@ class TestSave(ReconcileTest):
         self.assertEqual(saved["name_to"], "Fårö Elsa")
         self.assertEqual(saved["registry_kept"], ["sex", "birth_date", "farfar"])
         self.assertEqual(saved["paper_wrong"], {"sex": "male", "birth_date": "2021-01-01"})
+
+
+class TestNewRabbit(ReconcileTest):
+    """#809: a new rabbit whose father is in Stamboken, but not with the farfar the certificate names."""
+
+    def setUp(self):
+        super().setUp()
+        inbox.take(self.queue_item, self.manager, over=False)
+        self.path = f"/{self.queue_item.id}/dokument/{self.document.id}"
+        own = {k: v for k, v in TYPED.items() if k not in ("morfar", "mormor", "farfar", "farmor")}
+        self.body = {**own, "action": "ny_kanin", "litter_size": 5, "litter_size6w": 4}
+        rows = ("mother", "father", "birth_date", "morfar", "mormor", "farfar", "farmor")
+        self.compared = {**{k: TYPED[k] for k in rows}, **WRONG}
+
+    def born(self):
+        return db.Individual.get_or_none(db.Individual.number == TYPED["paper_number"])
+
+    def test_the_farfar_needs_an_answer(self):
+        for verb in ("provspara", "spara"):
+            resp = self.post(f"{self.path}/{verb}", **self.body, compared=self.compared, registry_kept={})
+            self.assertIn("Raden Farfar skiljer från Stamboken.", str(resp.get_json()))
+        self.assertEqual(resp.status_code, 409)
+        self.assertIsNone(self.born())
+
+    def test_the_paper_is_marked_wrong_and_the_rabbit_registered(self):
+        answers = {"compared": self.compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}
+        plan = self.post(f"{self.path}/provspara", **self.body, **answers).get_json()["plan"]
+        self.assertIn("Farfar markeras som fel på intyget: där står G9004-2011. Stamboken ändras inte.", plan)
+        resp = self.post(f"{self.path}/spara", **self.body, **answers)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(self.born().breeding.father.breeding.father.number, "G9003-2011")
+        event = db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
+        self.assertEqual((event["registry_kept"], event["paper_wrong"]), (["farfar"], WRONG))
+
+    def test_only_the_parents_of_a_parent_in_stamboken_are_asked_about(self):
+        # a name, a colour and a count have nothing to differ from, and a body from before #809 has no `compared`
+        rest = {"name": "Annan", "color": "Finns inte", "litter_size": "9", "farfar": "G9003-2011"}
+        for extra in ({"compared": {**self.compared, **rest}, "registry_kept": {}}, {}):
+            with self.subTest(extra=extra):
+                resp = self.post(f"{self.path}/provspara", **self.body, **extra)
+                self.assertEqual(resp.status_code, 200, resp.get_json())
+                self.assertFalse(resp.get_json().get("refused"), resp.get_json())

@@ -815,9 +815,10 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
     """
     The proposal for a certificate in an item of `genebank_id` (sent in for the herd `herd_id`), from the
     interpreter's answer `raw` (inbox_interpreter.SCHEMA, untrusted): {"fields": {key: {value, source, read?,
-    registry?}}, "checks": [{ok, text}]}. The keys are the registration form's (docs/inkorg.md, "Spara det intyget
-    visar") and the grandparents': farfar, farmor, morfar, mormor. A report photo's rabbit, once registered from it
-    (`registered`), is what every field is set beside. The seller and buyer are a part of their own (sale_part).
+    registry?, name?}}, "checks": [{ok, text}]}. The keys are the registration form's (docs/inkorg.md, "Spara det
+    intyget visar") and the grandparents': farfar, farmor, morfar, mormor. One of those that is avviker has the
+    paper's `name` beside the number. A report photo's rabbit, once registered from it (`registered`), is what every
+    field is set beside. The seller and buyer are a part of their own (sale_part).
     With `typed`, `raw` is the sender's own transcription (_Registry.not_ours) and `photo` the model's proposal for the
     same certificate, when there is one.
     """
@@ -831,6 +832,9 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
         boxes.append((key, label, _entry(raw, key)))
         boxes += [(key, key, _entry(raw, key)) for key in (father_key, mother_key)]
     for key, label, entry in boxes:
+        name = _text(entry.get("namn"))
+        if label != key and name and proposal["fields"].get(label, {}).get("source") == DEVIATES:
+            proposal["fields"][label]["name"] = name[:50]
         if registry.not_ours(entry):
             why = "numret hör till en annan genbank"
             proposal["checks"].append(registry.hers(key, label, _number_text(entry), why))

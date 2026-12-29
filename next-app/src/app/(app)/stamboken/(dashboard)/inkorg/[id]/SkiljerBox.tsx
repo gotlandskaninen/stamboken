@@ -51,6 +51,7 @@ export function SkiljerBox({
   onAsk,
   telling,
   onTell,
+  toBreeder,
   newName,
   naming,
   onName,
@@ -70,6 +71,8 @@ export function SkiljerBox({
   telling: boolean;
   /** Write to who has the rabbit that the paper needs correcting; left out when this handler may not ask. */
   onTell?: () => void;
+  /** That letter goes to the breeder: a new rabbit is in no herd yet. */
+  toBreeder: boolean;
   /** The paper's name, for a rabbit Stamboken has none of. */
   newName: string | null;
   naming: boolean;
@@ -163,7 +166,11 @@ export function SkiljerBox({
             aria-expanded={telling}
             onClick={onTell}
           >
-            {t("queueDetail.differs.tell")}
+            {t(
+              toBreeder
+                ? "queueDetail.differs.tellBreeder"
+                : "queueDetail.differs.tell",
+            )}
           </button>
           <p>{t("queueDetail.differs.tellNote")}</p>
         </div>

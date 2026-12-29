@@ -465,7 +465,8 @@ dokumentet. Andra poster har inte nyckeln.
   (hämtat ur registret), `avviker` (intyget och registret säger olika) eller `osäker`. Bara `läst` och
   `härlett` har ett `value` att fylla i formuläret med; `avviker` och `osäker` har `value: null` och
   skrivs av från fotot. `read` är det tolkningen läste på intyget och `registry` registrets värde där
-  de skiljer sig. Ett intygsnummer som redan finns på en annan kanin har inget `registry`: kontrollen
+  de skiljer sig. En far- eller morförälder som är `avviker` har också `name`, namnet bredvid numret på
+  pappret (#809). Ett intygsnummer som redan finns på en annan kanin har inget `registry`: kontrollen
   säger vilken kanin det finns på. Finns kaninen redan i Stamboken (`individual`) ställs varje fält som
   lästes bredvid kaninen: mor och far, far- och morföräldrarna, födelsedatum, antal, namn, kön och färg
   är `läst` (eller `härlett`) när de är kaninens, annars `avviker` med kaninens värde som `registry`.
@@ -1389,7 +1390,7 @@ skulle se i 409-svaret från `…/spara`; andra står utan nummer ("En kanin i k
 
 **Varför en far- eller morförälder skiljer sig (#348).** När mor eller far stämmer men en av deras
 föräldrar på pappret är en annan än registrets, säger kontrollerna vilka förklaringar som passar. Ingen
-väljs, och Spara spärras inte: far- och morföräldrarna sparas inte.
+väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på raden innan kaninen sparas (#809).
 
 - Skrivfel: det inskrivna numret är ett tecken från registrets ("Farfar: troligen felskrivet eller
   felläst. Stamboken har G2-1411."). `fill` är `{"key": "farfar", "value": "G2-1411"}`.
@@ -1487,8 +1488,19 @@ rutan med det inlästa (eller det insändaren skrev, när formuläret är fyllt 
 det lästa är något annat än radens `value`. Då skiljer raden och kommer med i frågan. Handläggaren rättar det
 som är fel läst i samma ruta. Ett svar gäller kaninen och de två värden det gavs för, så ett ändrat värde
 frågar igen. Går det lästa inte att skriva i rutan, till exempel en färg utanför listan, är raden `osaker` och
-låser inte. Ny kanin och Köpt kanin fyller aldrig i en obekräftad läsning. En far- eller morförälder får ett
-fält först när den skiljer.
+låser inte. En siffra utan bokstav läses som genbankens. Köpt kanin fyller aldrig i en obekräftad läsning.
+En far- eller morförälder får ett fält först när den skiljer.
+
+För en ny kanin (`ny_kanin`) frågas bara om far- och morföräldrar, och bara när modern eller fadern finns i
+Stamboken (raden är `stammer`) med en annan förälder där (`skiljer` med `link`). Förslaget har då modern eller
+fadern som `avviker` utan `registry`, och formuläret fyller i numret så att raden jämförs direkt. `compared`,
+`registry_kept` och `paper_wrong` går med i `…/spara` och `…/provspara` också här, med samma 409 för en rad utan
+svar. En kropp utan `compared` sparas som förut. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
+
+Båda mejlen går genom `…/fraga-besattning`. Frågan går till besättningen i kaninens nummer. Mejlet om att pappret
+behöver rättas går till `holder`, och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
+nytt foto blir ett nytt dokument i samma ärende, se
+[Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 
 `…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
 `birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det

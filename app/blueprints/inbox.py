@@ -1517,10 +1517,11 @@ def _save(item_id, document_id, body, user):
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
     kept, change, texts, wrong = [], None, {}, {}
-    if action == "pappersintyg":  # before anything is written; an older body has no `compared`
+    if action in ("ny_kanin", "pappersintyg"):  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
-        change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
-        texts = inbox_reconcile.paper_texts(compared)
+        if action == "pappersintyg":
+            change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
+            texts = inbox_reconcile.paper_texts(compared)
         kept = inbox_reconcile.kept_rows(
             item,
             document,
@@ -1529,6 +1530,7 @@ def _save(item_id, document_id, body, user):
             number,
             user,
             written=tuple(change[1]) if change else (),
+            new=action == "ny_kanin",
         )
         wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
@@ -1538,10 +1540,10 @@ def _save(item_id, document_id, body, user):
         result = _register_new(body, user, grant, item)
     elif action == "pappersintyg":
         result = _assign_certificate(body, user, grant, document, change, texts)
-        if wrong:  # the preview tells it (_written)
-            result = {**result[0], "paper_wrong": wrong}, result[1]
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
+    if wrong:  # the preview tells it (_written)
+        result = {**result[0], "paper_wrong": wrong}, result[1]
     written = result[0].get("written") or {}
     inbox.saved(
         item,
@@ -1822,6 +1824,12 @@ def _written(body, result, before, grant, user, item, document):
     """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
     view = inbox_reconcile.View(user)
     rabbit = Individual.get_by_id(result[1].id)
+    marked = []
+    for key, said in (result[0].get("paper_wrong") or {}).items():  # #809: marked, and nothing changed
+        said = {"female": "hona", "male": "hane"}.get(said, said) if key == "sex" else said
+        marked.append(
+            f"{inbox_reconcile.LABELS[key]} markeras som fel på intyget: där står {said}. Stamboken ändras inte."
+        )
     if body.get("action") == "pappersintyg":
         old, digital = before or (None, None)  # renumbered between the look and the save's lock
         written = result[0].get("written") or {}
@@ -1851,11 +1859,7 @@ def _written(body, result, before, grant, user, item, document):
                 lines.append(f"{inbox_reconcile.THE[key].capitalize()} ändras från {seen} till {new}.")
             else:
                 lines.append(inbox_reconcile.added(key, new))
-        for key, said in (result[0].get("paper_wrong") or {}).items():  # #809: marked, and nothing changed
-            said = {"female": "hona", "male": "hane"}.get(said, said) if key == "sex" else said
-            lines.append(
-                f"{inbox_reconcile.LABELS[key]} markeras som fel på intyget: där står {said}. Stamboken ändras inte."
-            )
+        lines += marked
         if not inbox_reconcile.may_edit(user, rabbit):  # #729: typed, but not the handler's to write
             for key in inbox_reconcile.paper_texts(body.get("compared")):
                 if not inbox_reconcile.paper_text(rabbit, key):
@@ -1884,6 +1888,7 @@ def _written(body, result, before, grant, user, item, document):
         *_hand_typed(document, body.get("paper_number")),
         where,
         f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
+        *marked,
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
         AFTER_SAVE_SOLD if sold else AFTER_SAVE,
     ]

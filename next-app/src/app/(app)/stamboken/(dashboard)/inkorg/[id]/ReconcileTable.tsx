@@ -328,7 +328,8 @@ export function ReconcileTable({
 
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
-    const prefix = NUMBER_FIELDS.includes(key) ? letter : "";
+    const isNumber = NUMBER_FIELDS.includes(key) || GRANDPARENTS.has(key);
+    const prefix = isNumber ? letter : "";
     const type = (text: string, ownLetter = false) => {
       const stored = withLetter(prefix, text, !values[key] && !ownLetter);
       onChange(key, stored);
@@ -544,7 +545,7 @@ export function ReconcileTable({
                     // the other genebank's letter left alone in a number field is nothing typed (#445)
                     onBlur={() => {
                       if (
-                        NUMBER_FIELDS.includes(key) &&
+                        (NUMBER_FIELDS.includes(key) || gp) &&
                         /^\s*[GM]{1,2}\s*$/i.test(values[key])
                       )
                         onChange(key, "");

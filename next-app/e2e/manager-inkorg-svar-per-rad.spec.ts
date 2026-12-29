@@ -13,10 +13,17 @@ test.skip(
 
 type Made = { item: number; rabbit: string; herd: string };
 
-function fixture(user: string): Made {
+function fixture(user: string, isNew = false): Made {
   const output = execFileSync(
     "docker",
-    ["exec", "-i", container, "python3", "-", JSON.stringify({ user })],
+    [
+      "exec",
+      "-i",
+      container,
+      "python3",
+      "-",
+      JSON.stringify({ user, new: isNew }),
+    ],
     {
       input: readFileSync(
         new URL("fixtures/skiljer_intyg.py", import.meta.url),
@@ -166,6 +173,51 @@ for (const width of [375, 1280]) {
     await expect(
       page.getByText(
         /Stamboken gäller för namn\. Intyget är fel: födelsedatum \(där står 2021-01-01\)/,
+      ),
+    ).toBeAttached();
+  });
+
+  test(`a new rabbit's farfar is asked about at once, at ${width} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, true);
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    const farfar = row(page, "Farfar");
+    await expect(farfar).toContainText(`${herd}-1911 Stamfar`);
+    await expect(farfar).toContainText(`${herd}-2011 Gustav`);
+    await expect(field(page, "Far")).toHaveValue(`${herd}-2211`);
+    await expect(save(page)).toBeDisabled();
+    await noSideScroll(page);
+
+    await farfar.getByRole("radio", { name: UNSURE }).check();
+    await page
+      .getByRole("button", { name: "Skriv frågan till uppfödaren" })
+      .click();
+    // to the breeder: the herd in the rabbit's number
+    await expect(
+      page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${herd}`,
+      }),
+    ).toHaveValue(/svara på det här mejlet med ett nytt foto/);
+
+    await farfar.getByRole("radio", { name: WRONG }).check();
+    await field(page, "Färg").selectOption({ index: 1 });
+    await expect(plan(page)).toContainText(
+      `Farfar markeras som fel på intyget: där står ${herd}-1911.`,
+    );
+    await save(page).click();
+    await expect(page.getByText(/är sparad\./)).toBeVisible();
+    expect((await rabbitOf(page, rabbit)).number).toBe(rabbit);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await expect(
+      page.getByText(
+        new RegExp(`Intyget är fel: farfar \\(där står ${herd}-1911\\)`),
       ),
     ).toBeAttached();
   });

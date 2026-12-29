@@ -510,8 +510,8 @@ sina egna kaniner blir du alltså avsändare.
    överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Raderna står
    som på intyget: **Far** med **Farfar** och **Farmor** under, sedan **Mor** med **Morfar** och
    **Mormor**. Far- och morföräldrarna skriver du inte av:
-   de har inget fält, utom när de skiljer sig för en kanin som finns. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
-   och de sparas inte.
+   de har inget fält, utom när de skiljer sig. Stamboken jämför det tolkningen läste med vad
+   registret har via mor och far, och de sparas inte.
    - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med bokstaven för
      ärendets genbank, så du skriver bara resten (1274-2512). Vill du skriva hela numret själv
      bockar du ur **Börja numren med G** (eller **M**) ovanför tabellen. Ett nummer som redan är
@@ -568,8 +568,10 @@ sina egna kaniner blir du alltså avsändare.
        avskrift hade fel. Stamboken ändras inte.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
        **Skriv frågan till uppfödaren**: frågan står färdig, med raderna där du har svarat Vet
-       inte. Kryssa i **Skicka med en del av fotot**, rama in raderna på fotot och skicka. När uppfödaren har svarat
-       väljer du ett annat svar, eller rättar kaninen på dess sida så att raden stämmer.
+       inte. Mejlet går till uppfödaren, alltså besättningen i kaninens nummer, och ber om ett
+       nytt foto om intyget är fel. Kryssa i **Skicka med en del av fotot**, rama in raderna på
+       fotot och skicka. När uppfödaren har svarat väljer du ett annat svar. Är det Stamboken som
+       är fel rättas den först på kaninens sida.
 
      Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året på intyget med numret. Raden följer med i mejlen.
@@ -578,6 +580,20 @@ sina egna kaniner blir du alltså avsändare.
      rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
      **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på svar; gör det till tagen
      igen för att spara.
+
+     **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
+     intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
+     redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Kaninen
+     är inte registrerad än, så båda mejlen går till uppfödaren.
+
+     **När uppfödaren skickar ett rättat intyg:**
+
+     1. Uppfödaren svarar på mejlet med ett nytt foto. Så länge väntar ärendet, och inget är sparat.
+        Det du har fyllt i finns kvar bara så länge du har sidan öppen.
+     2. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
+     3. Välj det gamla fotot under **Dokument** och klicka **Avfärda**, så sparas inte det felaktiga
+        intyget.
+     4. Välj det nya fotot, jämför raderna och spara kaninen från det.
 
      **När du sparar** visar vad som ändras i Stamboken, med värdet före och efter, och vad som
      markeras som fel på intyget. Har kaninen inget namn i Stamboken finns knappen **Lägg in namnet
@@ -653,8 +669,8 @@ sina egna kaniner blir du alltså avsändare.
 
    Är bildtolkningen på har Stamboken redan läst fotot. Det som lästes och som registret
    bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
-   registret, är tomma med det som lästes under **Inläst från fotot**: skriv av dem från fotot. För en kanin som
-   finns står det lästa i rutan när det skiljer sig, och du svarar på **Vad gäller?**. Jämför alltid
+   registret, är tomma med det som lästes under **Inläst från fotot**: skriv av dem från fotot. En rad som du
+   ska svara på under **Vad gäller?** har det lästa i rutan. Jämför alltid
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**
    vid fotot, med **Tolka igen** bredvid. Klickar du där tas den förra tolkningen bort och fotot läses

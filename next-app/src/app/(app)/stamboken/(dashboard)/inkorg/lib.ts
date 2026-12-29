@@ -222,6 +222,8 @@ export type ProposedField = {
   read?: string;
   /** The registry's value, where it differs. */
   registry?: string | number;
+  /** The name beside a grandparent's number on the paper, on one that differs. */
+  name?: string;
 };
 /** A line under the form: ok true passed, false failed, null for information. */
 export type Check = {
@@ -1656,7 +1658,7 @@ export function withLetter(letter: string, raw: string, empty = true): string {
   return after ? text.slice(1) : raw;
 }
 
-/** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise. */
+/** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise, or in the future (98 is 1998). */
 function isoDate(text: string): string | null {
   const t = text.trim().replace(/\.$/, "");
   const ymd =
@@ -1672,6 +1674,7 @@ function isoDate(text: string): string | null {
   const [y, m, d] = parts.map(Number);
   const day = new Date(Date.UTC(y < 100 ? 2000 + y : y, m - 1, d));
   if (day.getUTCMonth() !== m - 1 || day.getUTCDate() !== d) return null;
+  if (day.getTime() > Date.now()) return null;
   return day.toISOString().slice(0, 10);
 }
 

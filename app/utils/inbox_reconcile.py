@@ -832,10 +832,19 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     return row if holder.voided else {**row, "link": holder.number}
 
 
-def _data_rows(item, document, compared, number, user):
-    """The data rows of the table for what was typed (#617): {row key: {registry, status, …}}."""
-    typed = {"mode": "pappersintyg", "individual": number, **compared}
-    rows = reconcile(item, document, typed, user)["rows"]
+def _data_rows(item, document, compared, number, user, new=False):
+    """
+    The data rows of the table for what was typed (#617): {row key: {registry, status, …}}. For a `new` rabbit only
+    the parents of a mother or father who is in Stamboken (#809): its other rows have the registration's checks.
+    """
+    typed = {"mode": "ny_kanin", "paper_number": number} if new else {"mode": "pappersintyg", "individual": number}
+    rows = reconcile(item, document, {**typed, **compared}, user)["rows"]
+    if new:  # `link`: Stamboken has that grandparent, and the user may read it
+        rows = {
+            gp: rows[gp]
+            for gp, (role, _) in _GRANDPARENTS.items()
+            if rows[gp].get("link") and rows[role]["status"] == MATCH
+        }
     return {key: rows.get(key, {}) for key in DATA_ROWS}
 
 
@@ -878,12 +887,12 @@ def _names(keys):
     return " och ".join(LABELS[k] for k in keys)
 
 
-def kept_rows(item, document, compared, kept, number, user, written=()):
+def kept_rows(item, document, compared, kept, number, user, written=(), new=False):
     """
     The rows the handler let the registry stand for (#617), those that differ, for the event: [] when the body has no
     `compared` (an older one). `kept` is {row: the registry's value the handler saw}: a value changed since is a 409,
-    as is a differing row not kept. `written` are rows the save writes instead (#701). Raises InboxError 400 for a
-    body of the wrong shape.
+    as is a differing row not kept. `written` are rows the save writes instead (#701), `new` as in
+    _data_rows. Raises InboxError 400 for a body of the wrong shape.
     """
     if compared is None:
         return []
@@ -894,7 +903,7 @@ def kept_rows(item, document, compared, kept, number, user, written=()):
     shaped = isinstance(kept, dict) and all(k in DATA_ROWS and isinstance(v, (str, int)) for k, v in kept.items())
     if not ok or not shaped:
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
-    rows = _data_rows(item, document, compared, number, user)
+    rows = _data_rows(item, document, compared, number, user, new)
     differs = [key for key, row in rows.items() if row.get("status") == DIFFERS]
     if missing := [k for k in differs if k not in kept and k not in written]:
         raise InboxError(
