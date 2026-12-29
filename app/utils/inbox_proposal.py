@@ -438,7 +438,10 @@ def _grandparent_texts(registry, raw, struck, role, parent, grandparents):
                     continue
                 again = registry.parse(_entry(raw, other))
                 if again and again[:2] == parts[:2]:
-                    text += f" {number} står också som {other} på intyget."
+                    again_said = registry.say(
+                        f"{number} står också som {other} på intyget.", f"Insändaren skrev {number} också som {other}."
+                    )
+                    text += f" {again_said}"
         texts.append(text)
     return texts
 
@@ -484,26 +487,26 @@ def litter_facts(say, mother, father, birth, number, readable, litter_readable):
         parts.append(f"{lead}{name} i {litter.breeding_herd_id.herd}, född {litter.birth_date}.")
         if numbers:
             parts.append(f"Där finns {' och '.join(filter(None, (', '.join(numbers[:-1]), numbers[-1])))}.")
-    said = ", född ".join(filter(None, (number, str(birth))))
+    said = ", ".join(filter(None, (number, f"född {birth}")))
     parts.append(f"{say} {said}.")
-    return {"text": " ".join(parts), "litters": litters}
+    return {"text": " ".join(parts), "litters": litters, "mother": mother, "father": father}
 
 
 def add_litter_facts(checks, found):
     """The litter's facts, in place of the lines that told of the same litters."""
     if found is None:
         return
-    repeated = set()
-    for litter in found["litters"]:
-        born = litter.birth_date
-        repeated.add(f"Modern har en annan kull, född {born}.")
-        repeated.add(f"Kullen med samma mor och far är född {born} i Stamboken.")
-    checks[:] = [
-        c
-        for c in checks
-        if not any(c["text"].startswith(line) for line in repeated)
-        and not any(c["text"].startswith(f"Kull i Stamboken: född {b.birth_date},") for b in found["litters"])
-    ]
+    mother, father = found["mother"], found["father"]
+    ids = [b.id for b in found["litters"]]
+    repeated = []
+    for born in {b.birth_date for b in found["litters"]}:
+        repeated.append(f"Kullen med samma mor och far är född {born} i Stamboken.")
+        repeated.append(f"Kull i Stamboken: född {born}, far {father.number}, mor {mother.number}")
+        # that line names no father: kept when the mother has a litter that day which the facts do not tell of
+        untold = (Breeding.mother == mother.id) & (Breeding.birth_date == born) & Breeding.id.not_in(ids)
+        if not Breeding.select().where(untold).exists():
+            repeated.append(f"Modern har en annan kull, född {born}.")
+    checks[:] = [c for c in checks if not c["text"].startswith(tuple(repeated))]
     checks.append({**_check(False, found["text"]), "explains": True})
 
 
@@ -1193,7 +1196,9 @@ def _proposal(registry, raw, struck, herd_id, registered):
 
     day = birth or off_year
     if confirmed["mother"] and confirmed["father"] and day:
-        if litter is None or fields.get("paper_number", {}).get("source") == DEVIATES:  # something does not fit
+        # something does not fit: no litter that day, or a number the litter does not confirm (also a full one)
+        unconfirmed = "paper_number" in fields and fields["paper_number"]["source"] not in (READ, DERIVED)
+        if litter is None or unconfirmed:
             looked_up = f"{registry.letter}{own[0]}-{own[1]}" if own else None
             number = None if {"genbanksnr", "ar_kull_individ"} & struck else _as_written(own_text, looked_up)
             say = registry.say("Intyget säger", "Insändaren skrev")

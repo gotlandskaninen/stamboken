@@ -63,6 +63,24 @@ class TestTheLitter(LitterTest):
         (text,) = self.facts(self.proposed(ar_kull_individ="2521", fodelsedatum="250401"))
         self.assertIn("född 2025-08-01.", text)
 
+    def test_a_full_litter_the_number_does_not_fit(self):
+        self.born(kits=("G9001-2511", "G9001-2512", "G9001-2513", "G9001-2514", "G9001-2515"))
+        (text,) = self.facts(self.proposed(ar_kull_individ="2524"))
+        self.assertIn("Intyget säger G9001-2524, född 2025-05-10.", text)
+        self.assertIn(text, self.texts(self.answer(paper_number="G9001-2524")))
+
+    def test_without_a_number_the_date_is_still_called_born(self):
+        self.born()
+        (text,) = self.facts(self.proposed(fodelsedatum="250520", genbanksnr="", ar_kull_individ=""))
+        self.assertIn("Intyget säger född 2025-05-20.", text)
+
+    def test_another_father_s_litter_the_same_day_is_still_listed(self):
+        self.born()
+        self.litter("G9001", "G9001-2211", "G9002-2311", date(2025, 5, 10), [], size=3, number=2)
+        said = " ".join(self.texts(self.answer(birth_date="2025-05-12")))
+        self.assertIn("far G9002-2311, mor G9001-2211", said)
+        self.assertNotIn("far G9003-2311, mor G9001-2211", said)
+
     def test_a_parent_not_confirmed_leaves_it_as_it_was(self):
         self.born()
         self.assertEqual(self.facts(self.proposed(ar_kull_individ="2524", mor=ancestor("G9001", "2999"))), [])
@@ -99,3 +117,7 @@ class TestAGrandparent(LitterTest):
             " G9004-2011 står också som morfar på intyget.",
         )
         self.assertNotIn("går inte att pröva", self.said(proposal))
+
+    def test_the_sender_s_other_box_is_hers(self):
+        (text,) = self.facts(self.proposed(typed=True, farfar=ancestor("G9004", "2011")))
+        self.assertIn("Insändaren skrev G9004-2011 också som morfar.", text)

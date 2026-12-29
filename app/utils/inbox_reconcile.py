@@ -457,7 +457,7 @@ def reconcile(item, document, body, user):
         if litter is None:
             checks.extend(_litters(view, fit))
         mother, father = fit["mother"], fit["father"]
-        if mother and father and birth and (litter is None or rows["paper_number"]["status"] == DIFFERS):
+        if mother and father and birth and (litter is None or (paper and rows["paper_number"]["status"] != MATCH)):
             number = _as_written(typed["paper_number"], paper) or None
             facts = litter_facts("Intyget säger", mother, father, birth, number, view.rabbit, view.litter)
             add_litter_facts(checks, facts)
