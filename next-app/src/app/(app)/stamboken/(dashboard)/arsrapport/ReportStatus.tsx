@@ -18,6 +18,7 @@ export type StatusKind =
   | { kind: "timeout" }
   | { kind: "withdrawn"; date: string }
   | { kind: "closed"; opens?: string }
+  | { kind: "readonly"; submitted: boolean } // the personal link after the round closed
   | { kind: "late"; deadline: string; paper?: boolean }
   | { kind: "deadline"; deadline: string; endDate?: string; paper?: boolean }
   | { kind: "editor"; herd: string }
@@ -35,6 +36,7 @@ const TONE: Record<StatusKind["kind"], string> = {
   timeout: styles.warning,
   withdrawn: styles.warning,
   closed: styles.info,
+  readonly: styles.info,
   late: styles.info,
   deadline: `${styles.info} ${styles.notice}`,
   editor: styles.info,
@@ -81,6 +83,10 @@ function text(s: StatusKind): React.ReactNode {
     case "closed":
       if (s.opens) return `Rundan öppnar ${s.opens}.`;
       return "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.";
+    case "readonly":
+      return s.submitted
+        ? "Rundan är stängd. Du kan läsa din årsrapport här tills nästa runda öppnar. Kontakta genbanksansvarig om något behöver rättas."
+        : "Rundan är stängd. Det finns ingen inskickad årsrapport för den här besättningen. Kontakta genbanksansvarig.";
     case "late":
       if (s.paper)
         return `Sista dag för stödet var ${s.deadline}. För den första blanketten räknas mottagningsdatumet.`;

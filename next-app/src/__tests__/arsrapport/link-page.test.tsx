@@ -116,3 +116,32 @@ it("nothing reloads while the link's token is only in memory", async () => {
   expect(asked).not.toHaveBeenCalledWith("/stamboken/version.json");
   expect(reload).not.toHaveBeenCalled();
 });
+
+// #303: after the round has closed.
+it("a closed report shows whom to contact", async () => {
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  fetchApi.mockResolvedValueOnce([
+    { code_id: 1, herd: "G9001", year: 2026, login_tip: true },
+  ]);
+  fetchApi.mockResolvedValueOnce(
+    view({ access: "code", source: "link", read_only: true }),
+  );
+  fetchApi.mockResolvedValueOnce([
+    { ras: "Gotlandskanin", namn: "Test Kontakt", telefon: "070-000 00 00" },
+  ]);
+  render(await RapportPage({ searchParams: Promise.resolve({}) }));
+  expect(screen.getByText(/Det finns ingen inskickad årsrapport/)).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "070-000 00 00" }).getAttribute("href"),
+  ).toBe("tel:0700000000");
+  expect(screen.queryByRole("link", { name: /Se filmen|Logga in/ })).toBeNull();
+});
+
+it("a session whose link has ended is not told of two hours", async () => {
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  fetchApi.mockResolvedValueOnce([]);
+  render(await RapportPage({ searchParams: Promise.resolve({}) }));
+  expect(
+    screen.getByText("Sidan är stängd. Öppna länken i mejlet igen."),
+  ).toBeTruthy();
+});

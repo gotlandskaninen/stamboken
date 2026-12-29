@@ -81,6 +81,7 @@ import { PaperChanges } from "./PaperChanges";
 import { KitDialog } from "./KitDialog";
 import { PurchaseDialog } from "./PurchaseDialog";
 import { RabbitRow, deathYears } from "./RabbitRow";
+import { ClosedReport } from "./ClosedReport";
 import { Receipt } from "./Receipt";
 import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
@@ -286,12 +287,15 @@ const readLocal = (
     return null;
   }
 };
+// The reports whose round closed under this tab's link (#303): a late answer to a save writes no copy again.
+const closedReports = new Set<string>();
 const writeLocal = (
   env: Mode | "link",
   herd: string,
   year: number,
   copy: LocalCopy | null,
 ) => {
+  if (copy && closedReports.has(localKey(env, herd, year))) return;
   try {
     if (copy)
       window.localStorage.setItem(
@@ -342,6 +346,7 @@ export const forgetTabWrites = () => {
   onTheirWay.clear();
   askedAt.clear();
   lastDraft.clear();
+  closedReports.clear();
 };
 const outdated = (v: ReportView, key: string) =>
   !!onTheirWay.get(key)?.size ||
@@ -409,6 +414,15 @@ type ReportFormProps = {
   others?: string[];
   // The film about the report is in the media library: link to it in the manual (#753).
   film?: boolean;
+  // Whom to call, on the link's page after the round closed.
+  contact?: React.ReactNode;
+};
+
+const roundClosed = (r: unknown) => {
+  const { problem } = (r ?? {}) as { problem?: Problem };
+  return (
+    problem?.status === 409 && problem.extensions?.code === "rundan_stangd"
+  );
 };
 
 // "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
@@ -424,15 +438,50 @@ function leftOut(state: FormState, id: number): Refusal {
 }
 
 export function ReportForm(props: ReportFormProps) {
-  const { view, actions, link, paper, env } = props;
+  const { view, link, paper, env } = props;
+  const router = useRouter();
+  const herd = view.herd.herd;
+  const { year } = view;
+  // #303: a link's write that meets the closed round, from the form or a dialog, drops the local copy and reads the
+  // page again; the view then comes with read_only.
+  const given = props.actions;
+  const actions = React.useMemo(() => {
+    if (!link) return given;
+    const watched = Object.entries(given).map(([name, action]) => [
+      name,
+      async (...args: unknown[]) => {
+        const answer = await (action as (...a: unknown[]) => unknown)(...args);
+        if (roundClosed(answer)) {
+          closedReports.add(localKey("link", herd, year));
+          writeLocal("link", herd, year, null);
+          router.refresh();
+        }
+        return answer;
+      },
+    ]);
+    return Object.fromEntries(watched) as ReportActions;
+  }, [link, given, herd, year, router]);
+  React.useEffect(() => {
+    if (!link) return;
+    if (view.read_only) {
+      closedReports.add(localKey("link", herd, year));
+      writeLocal("link", herd, year, null);
+    } else closedReports.delete(localKey("link", herd, year));
+  }, [link, view, herd, year]);
   const [asking, setAsking] = React.useState(false);
   const openHelp = React.useCallback(() => setAsking(true), []);
   const ask = actions.askForHelp;
   const canAsk =
     !!ask && !paper && view.access !== "manager" && view.access !== "admin";
+  if (link && view.read_only)
+    return <ClosedReport view={view} contact={props.contact} />;
   return (
     <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
-      <ReportFormBody {...props} onHelp={canAsk ? openHelp : undefined} />
+      <ReportFormBody
+        {...props}
+        actions={actions}
+        onHelp={canAsk ? openHelp : undefined}
+      />
       {canAsk && (
         <HelpDialog
           open={asking}

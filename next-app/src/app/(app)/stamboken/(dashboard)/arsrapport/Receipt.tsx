@@ -55,19 +55,22 @@ export function Receipt({
   focusOnMount = false,
   accountOffer = false,
   others = [],
+  contact,
 }: {
   view: ReportView;
   receipt: ReceiptData | null;
   receivedOn?: string;
-  hasDraft: boolean;
-  busy: boolean;
-  onChange: () => void;
-  onWithdraw: (reason?: string) => Promise<React.ReactNode>;
+  // none of the four for a closed link (view.read_only), which offers neither Ändra nor Dra tillbaka
+  hasDraft?: boolean;
+  busy?: boolean;
+  onChange?: () => void;
+  onWithdraw?: (reason?: string) => Promise<React.ReactNode>;
   focusOnMount?: boolean; // right after a Skicka: show the receipt and read it out
   // the view has been fetched again since the receipt came: it alone says what waits
   // the personal link where code login is on (5.1, fråga 9): offer an account, last
   accountOffer?: boolean;
   others?: string[]; // the member's other herds with this year's report still to send (#565)
+  contact?: React.ReactNode; // whom to call, under a closed link's text
 }) {
   const report = view.report; // null until the refreshed view arrives after the first Skicka
   const editor = view.access === "manager" || view.access === "admin";
@@ -125,7 +128,7 @@ export function Receipt({
 
   const withdraw = async () => {
     setError(null);
-    const e = await onWithdraw(editor ? reason.trim() : undefined);
+    const e = await onWithdraw?.(editor ? reason.trim() : undefined);
     if (e) setError(e);
     else setAsking(false);
   };
@@ -208,7 +211,7 @@ export function Receipt({
             <p className={styles.line} style={{ margin: "4px 0" }}>
               Ingen kull med minst en unge född {view.year} är registrerad i{" "}
               {view.herd.herd}.
-              {view.vantande_kullar.length > 0
+              {!view.read_only && view.vantande_kullar.length > 0
                 ? ` En kull som väntar på köpet räknas för stödet först när du har slutfört den.`
                 : report?.can_change &&
                   ` Har du fått en kull? Tryck ${changeLabel} och lägg till kullen.`}
@@ -282,6 +285,11 @@ export function Receipt({
               : ""}
           </span>
         </div>
+      ) : view.read_only ? (
+        <>
+          <ReportStatus status={{ kind: "readonly", submitted: true }} />
+          {contact}
+        </>
       ) : (
         <ReportStatus status={{ kind: "closed" }} />
       )}

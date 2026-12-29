@@ -5,6 +5,7 @@ import { hasReportFilm } from "@/lib/films-server";
 import { codeLoginEnabled } from "@/lib/code-login-enabled";
 import { buildId } from "@/lib/buildId";
 import { NewVersion } from "@/components/shell/NewVersion.client";
+import { contactList } from "./contacts";
 import { LinkGate, type Missing } from "./LinkGate";
 import {
   addLitter,
@@ -71,6 +72,7 @@ export default async function RapportPage({
     return <LinkGate missing={mine.problem.status === 401 ? "ute" : "fel"} />;
 
   const entries = mine.data;
+  if (!entries.length) return <LinkGate missing="ingen" />;
   const entry =
     wanted !== null
       ? entries.find((m) => m.code_id === wanted)
@@ -137,6 +139,7 @@ export default async function RapportPage({
             ),
           }}
           stickyTop={0}
+          contact={report.data.read_only ? await contactList() : undefined}
         />
       </main>
     </LinkGate>

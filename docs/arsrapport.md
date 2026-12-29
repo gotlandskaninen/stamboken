@@ -173,6 +173,9 @@ eller tidigare. Den andra genbankens runda påverkar inte. Regeln räknas ut vid
   genbanksansvarig och admin rättar som förut efter stängningen.
 - **Ny länk** efter stängningen mejlar en länk som läser. Inbjudningar går inte ut efter `end_date`.
 
+Sidan visar då bara kvittot, eller en text om att ingen rapport är inskickad (`ClosedReport.tsx`, #303), och tar
+bort besättningens lokala utkast för året ur webbläsaren. Möter en öppen sida 409 `rundan_stangd` läser den om vyn.
+
 Svaren från `/api/v2/rapport/…` och rapportvyn har `Cache-Control: no-store`, felen också.
 
 ## Dödsfall

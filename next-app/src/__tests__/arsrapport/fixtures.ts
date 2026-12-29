@@ -54,6 +54,7 @@ export const view = (over: Partial<ReportView> = {}): ReportView => ({
   },
   access: "owner",
   source: "login",
+  read_only: false,
   can_sell: true,
   other_active_herd: false,
   rabbits: [rabbit(1), rabbit(2)],

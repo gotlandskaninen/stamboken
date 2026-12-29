@@ -37,7 +37,7 @@ export default defineConfig({
       // the global testIgnore because a project-level testIgnore overrides it).
       testIgnore: [
         /[\\/](?:(?:admin|manager|mutation|public)-[^\\/]*|demo-banner|promoted-toggle|fargatlas\.demo)\.spec\.ts$/,
-        /arsrapport-(?:lank|typer)\.spec\.ts$/,
+        /arsrapport-(?:lank|runda|typer)\.spec\.ts$/,
         /e2e\/admin\//,
         /e2e\/manual\/[^\\/]*screenshots\.spec\.ts$/,
       ],
@@ -46,9 +46,10 @@ export default defineConfig({
     },
     {
       // A project of its own, for arsrapport-lank to wait for: CI splits the suite with --shard, and a project
-      // that another one waits for runs whole, in the part where that one runs.
+      // that another one waits for runs whole, in the part where that one runs. arsrapport-runda too: the last test of
+      // arsrapport-lank closes the round they share for a moment (#303).
       name: "arsrapport-typer",
-      testMatch: /arsrapport-typer\.spec\.ts$/,
+      testMatch: /arsrapport-(?:runda|typer)\.spec\.ts$/,
       use: { storageState: "e2e/.auth/gk-owner.json" },
       dependencies: ["setup"],
     },

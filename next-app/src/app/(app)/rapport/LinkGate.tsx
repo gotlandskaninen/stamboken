@@ -14,14 +14,16 @@ import { LinkApiBase } from "./apiBase";
 const NET_TEXT = "Det gick inte att nå servern. Försök igen.";
 const EXPIRED_TEXT =
   "Sidan stängdes efter två timmar av säkerhetsskäl. Öppna länken i mejlet igen. Det du fyllt i är sparat.";
+const NONE_TEXT = "Sidan är stängd. Öppna länken i mejlet igen.";
 // The manager's test mail links to /rapport#prov: the link form is tried in a real mail client, nothing is opened.
 const TEST_LINK_TEXT =
   "Det här var ett provmejl. Länken fungerar. I medlemmarnas mejl öppnar den deras årsrapport.";
 const COOKIES_TEXT =
   "Din webbläsare tog inte emot inloggningen. Öppna länken i en vanlig webbläsare, till exempel Chrome eller Safari.";
 
-// "ute": no code session (never opened, or ended after two hours). "fel": the API could not be reached.
-export type Missing = "ute" | "fel";
+// "ute": the code session ended after two hours. "ingen": the session has no link that opens a report, for whatever
+// reason (never opened one, or its links have ended). "fel": the API could not be reached.
+export type Missing = "ute" | "ingen" | "fel";
 
 const Skeleton = () => (
   <div className={styles.root} aria-busy="true">
@@ -199,6 +201,7 @@ export function LinkGate({
     return <Message text={NET_TEXT} retry={() => open(token.current)} />;
   if (pending || (phase === "start" && missing)) return <Skeleton />;
   if (missing === "ute") return <Message text={EXPIRED_TEXT} />;
+  if (missing === "ingen") return <Message text={NONE_TEXT} />;
   if (missing === "fel") return <Message text={NET_TEXT} />;
   return <>{children}</>;
 }

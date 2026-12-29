@@ -652,3 +652,77 @@ test("12. The open report gets the new version and keeps the answers", async ({
   await expect(kvar(third)).toBeChecked();
   await context.close();
 });
+
+// #303: the last test, since it closes the round for the whole database while it runs.
+test("closed personal link shows the receipt after reopening", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(links["M9201"]);
+  await expect(page.getByText("Besättning M9201")).toBeVisible();
+  // sent in step 3, or in an earlier run
+  await expect(page.getByText(/^Inskickad/)).toBeVisible();
+
+  const manager = await browser.newContext();
+  await loginInline(await manager.newPage(), manager, {
+    username: "seed-mk-mgr@test.local",
+    password: "seed-mk-pass",
+  });
+  const round = "/api/v2/arsrapport/rundor";
+  type Dates = { start_date: string; deadline: string; end_date: string };
+  const { rounds } = (await (await manager.request.get(round)).json()) as {
+    rounds: (Dates & { year: number })[];
+  };
+  const { start_date, deadline, end_date } = rounds.find(
+    (r) => r.year === 2025,
+  )!;
+  const save = async (dates: Dates) => {
+    const res = await manager.request.put(`${round}/2025`, { data: dates });
+    expect(res.status(), await res.text()).toBe(200);
+  };
+  const past = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+
+  const anonymous = await browser.newContext();
+  const closed = await anonymous.newPage();
+  const seen = watchRequests(closed, [tokenOf("M9201")]);
+  try {
+    await save({ start_date, deadline: past, end_date: past });
+    await closed.goto(links["M9201"]);
+    await expect(
+      closed.getByText(/^Rundan är stängd\. Du kan läsa din årsrapport här/),
+    ).toBeVisible();
+    await expect(
+      closed.getByRole("heading", { name: /^Klart\. Årsrapporten för M9201/ }),
+    ).toBeVisible();
+    await expect(closed.getByText("Det här rapporterades")).toBeVisible();
+    await expect(
+      closed.getByRole("button", {
+        name: /Ändra|Dra tillbaka|Skicka|Få hjälp|Lägg till/,
+      }),
+    ).toHaveCount(0);
+    await expect(closed.getByRole("radio")).toHaveCount(0);
+    expect(closed.url()).not.toContain("#");
+    expect(seen.leaks).toEqual([]);
+    expect(
+      await closed.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    const write = await closed.request.post(
+      "/api/v2/arsrapport/besattning/M9201/2025/hjalp",
+      { data: { text: "Prov" } },
+    );
+    expect([write.status(), (await write.json()).code]).toEqual([
+      409,
+      "rundan_stangd",
+    ]);
+    // no report sent: the text for that, and no receipt
+    await closed.goto(links["M9203"]);
+    await expect(
+      closed.getByText(/Det finns ingen inskickad årsrapport/),
+    ).toBeVisible();
+    await expect(closed.getByText("Det här rapporterades")).toHaveCount(0);
+  } finally {
+    await save({ start_date, deadline, end_date });
+  }
+  await Promise.all([context, manager, anonymous].map((c) => c.close()));
+});
