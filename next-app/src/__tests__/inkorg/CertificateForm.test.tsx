@@ -5130,14 +5130,14 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   });
 
   // #812
+  const bought = {
+    id: 7,
+    number: "G9002-2501",
+    name: "Kanel",
+    herd: "G9002",
+    waiting: null,
+  };
   const buys = async (proposal: Proposal | null) => {
-    const bought = {
-      id: 7,
-      number: "G9002-2501",
-      name: "Kanel",
-      herd: "G9002",
-      waiting: null,
-    };
     render(
       <CertificateForm
         itemId={12}
@@ -5218,6 +5218,160 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     fireEvent.click(button("Försök igen")!);
     await settle();
     expect(button("Försök igen")).toBeInTheDocument();
+  });
+
+  // #813, Codex 2026-12-29: a row filled from the reading, or a grandparent, answered before the handler changed view
+  const DIFFERENT: Proposal = {
+    ...FILLED,
+    fields: {
+      ...FILLED.fields,
+      litter_size: { value: null, source: "avviker", read: "7" },
+      // with a space too many: not taken for sure in Köpt kanin, which has no box for it
+      farfar: {
+        value: null,
+        source: "avviker",
+        read: "G9003 19 11",
+        number: "G9003-1911",
+      },
+    },
+  };
+  /** As the API: the row differs only while something is compared, and gives Stamboken's value either way. */
+  const twoRows = async (
+    _item: number,
+    _doc: number,
+    typed: Record<string, string>,
+  ): Promise<Reconciliation> => {
+    const row = (key: string, registry: string) => ({
+      registry,
+      value: registry,
+      status: (!typed[key]
+        ? "ingen"
+        : typed[key] === registry
+          ? "stammer"
+          : "skiljer") as "ingen",
+    });
+    return {
+      rows: {
+        litter_size: row("litter_size", "5"),
+        farfar: row("farfar", "G9003-2011"),
+      },
+      checks: [],
+      holder: "G9002",
+    };
+  };
+  const toBuying = async (props = {}) => {
+    vi.mocked(reconcileDocument).mockImplementation(twoRows);
+    vi.mocked(createSaleRequest).mockResolvedValue({
+      ok: true,
+      data: { id: 5, state: "vantar" },
+    });
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc({ proposal: DIFFERENT, held_elsewhere: bought })}
+        colors={["viltgrå"]}
+        canSave
+        canAsk
+        canBuy
+        buyer="G9001"
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+        {...props}
+      />,
+    );
+    fireEvent.click(button("Pappersintyg på en kanin som finns")!);
+    await settle();
+    expect(input("Antal födda")).toHaveValue(7);
+  };
+
+  it("an answer about what was read goes along to Köpt kanin, and one not answered does not", async () => {
+    for (const answered of [true, false]) {
+      await toBuying();
+      if (answered)
+        for (const row of ["Antal födda", "Farfar"]) pick(WRONG, row);
+      fireEvent.click(button("Köpt kanin")!);
+      await settle();
+      for (const row of ["Antal födda", "Farfar"])
+        if (answered) expect(radio(WRONG, row)).toBeChecked();
+        else expect(question(row)).toBeNull();
+      expect(screen.queryByLabelText("Farfar")).toBeNull(); // still no box for it there
+      fireEvent.change(
+        screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+        { target: { value: "2026-06-01" } },
+      );
+      fireEvent.click(screen.getByLabelText(/^Nej eller osäkert/));
+      fireEvent.click(send()!);
+      await wait(0);
+      const sent = vi.mocked(createSaleRequest).mock.lastCall?.[8];
+      expect(sent?.paper_wrong ?? []).toEqual(
+        answered ? expect.arrayContaining(["litter_size", "farfar"]) : [],
+      );
+      if (answered)
+        expect(sent?.compared).toMatchObject({
+          litter_size: "7",
+          farfar: "G9003-1911",
+        });
+      cleanup();
+    }
+  });
+
+  it("the letter to the seller follows a rabbit that has moved since, when it is searched for again", async () => {
+    await toBuying({
+      askBreeder: (
+        text: string,
+        herd: string,
+        _done: () => void,
+        blocked: unknown,
+      ) => (
+        <p data-testid="to" data-blocked={!!blocked}>
+          {herd}
+        </p>
+      ),
+    });
+    pick(WRONG, "Antal födda");
+    fireEvent.click(button("Köpt kanin")!);
+    await settle();
+    fireEvent.click(button("Skriv till säljaren att pappret behöver rättas")!);
+    const to = () => screen.getByTestId("to");
+    expect(to()).toHaveTextContent("G9002");
+    expect(to().dataset.blocked).toBe("false");
+    vi.mocked(findSaleRabbit).mockResolvedValue({
+      ok: true,
+      data: { ...bought, herd: "G9005" },
+    });
+    vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
+      ...(await twoRows(args[0], args[1], args[2] as Record<string, string>)),
+      holder: "G9005",
+    }));
+    fireEvent.click(button("Sök")!);
+    await wait(0);
+    expect(screen.getByText(/står i besättning G9005/)).toBeInTheDocument();
+    expect(to().dataset.blocked).toBe("true"); // not sent on what was known before
+    await settle();
+    expect(to()).toHaveTextContent("G9005");
+    expect(to().dataset.blocked).toBe("false");
+  });
+
+  it("the answers are locked while the sale waits for one", async () => {
+    await toBuying();
+    pick(WRONG, "Antal födda");
+    fireEvent.click(button("Köpt kanin")!);
+    await settle();
+    expect(radio(WRONG, "Antal födda")).toBeEnabled();
+    const waiting = { id: 5, herd: "G9002", from_item: true };
+    vi.mocked(findSaleRabbit).mockResolvedValue({
+      ok: true,
+      data: { ...bought, waiting },
+    });
+    fireEvent.click(button("Sök")!);
+    await settle();
+    expect(radio(WRONG, "Antal födda")).toBeChecked();
+    const choices = within(question("Antal födda")!).getAllByRole("radio");
+    expect(choices).toHaveLength(3);
+    for (const choice of choices) expect(choice).toBeDisabled();
+    expect(
+      screen.getByText(/Svaren går inte att ändra medan begäran väntar/),
+    ).toBeInTheDocument();
   });
 
   it("the letter waiting on a failed comparison goes after Försök igen", async () => {

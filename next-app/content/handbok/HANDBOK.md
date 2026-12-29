@@ -819,7 +819,8 @@ står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken i
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
 taget visas samma tabell som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
-Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt.
+Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt. När begäran är
+skickad går svaren inte att ändra. Det du svarade står i ärendets historik.
 
 Titta sedan på fotot och svara på frågan om säljaren har undertecknat försäljningen på intyget.
 Frågan nämner besättningen som har kaninen i dag och besättningen som köper. Det är den

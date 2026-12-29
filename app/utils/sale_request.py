@@ -480,6 +480,9 @@ def create_for_item(
         sent["registry_kept"] = kept
     if wrong:  # #813: what the paper says on the rows it has wrong, as …/spara records it
         sent["paper_wrong"] = wrong
+        if document.verified_at is not None:  # masked and marked in another tab: the badge goes
+            document.verified_at = document.verified_by = None
+            document.save()
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))

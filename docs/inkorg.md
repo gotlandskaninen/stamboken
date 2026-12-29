@@ -1474,7 +1474,8 @@ lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är
 Händelsen `sparad`, eller `forsaljning`, får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad
 som inte längre skiljer lämnas utanför. Intyget kan då inte märkas som kontrollerat. En senare begäran utan `paper_wrong`
 tar bort det en begäran sa, men inte det en sparning sa. När försäljningen godkänns och fotot
-sparas på kaninen följer uppgiften med till händelsen `sparad`. `…/provspara` säger raden i
+sparas på kaninen följer uppgiften med till händelsen `sparad`. En begäran med `paper_wrong` tar bort `verified_at` och
+`verified_by` på ett intyg som redan är märkt som kontrollerat. `…/provspara` säger raden i
 `plan`: "Födelsedatum markeras som fel på intyget: där står 2020-01-01. Stamboken ändras inte."
 
 **Ett svar per rad (#809).** Raderna i samma sparande kan ha olika svar: en rad i `registry_changed`, en
@@ -1493,7 +1494,8 @@ det lästa är något annat än radens `value`. Då skiljer raden och kommer med
 som är fel läst i samma ruta. Ett svar gäller kaninen (numret på pappret för en ny, kaninens id för en som finns)
 och de två värden det gavs för, så ett ändrat värde eller en annan kanin frågar igen. Går det lästa inte att skriva i rutan, till exempel en färg utanför listan, är raden `osaker` och
 låser inte. En siffra utan bokstav läses som genbankens. Köpt kanin fyller aldrig i en obekräftad läsning,
-och en far- eller morförälder bara när numret går att läsa som det står, för där finns inget fält att rätta det i.
+och en far- eller morförälder bara när numret går att läsa som det står, för där finns inget fält att rätta det i. En rad som handläggaren har svarat på i ett annat läge följer med dit, för samma
+kanin. Medan en begäran väntar går svaren inte att ändra.
 En far- eller morförälder får ett fält först när den skiljer.
 
 En far- eller morförälder med tom ruta skiljer också (`skiljer`), när fotots eller insändarens förslag har den som
@@ -1524,7 +1526,7 @@ försäljningen låst till dess. Har handläggaren skrivit i det går det inte a
 frågar innan texten tas bort.
 
 Båda mejlen går genom `…/fraga-besattning`. Frågan går till besättningen i kaninens nummer. Mejlet om att pappret
-behöver rättas går till `holder` (i Köpt kanin säljaren), och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
+behöver rättas går till `holder` (i Köpt kanin säljaren: visar Sök en annan besättning jämförs raderna om först), och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
 nytt foto blir ett nytt dokument i samma ärende, se
 [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 

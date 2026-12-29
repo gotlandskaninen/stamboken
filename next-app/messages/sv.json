@@ -523,6 +523,10 @@
         "other": "Skriv numret i tabellen"
       },
       "label": "Skiljer från Stamboken",
+      "locked": {
+        "sent": "Svaren går inte att ändra medan begäran väntar. Vad som sades när den skickades står i ärendets historik.",
+        "waiting": "Svaren går inte att ändra medan begäran väntar."
+      },
       "title": "Vad gäller?",
       "source": {
         "paper": "På intyget står",

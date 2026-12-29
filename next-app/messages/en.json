@@ -523,6 +523,10 @@
         "other": "Write the number in the table"
       },
       "label": "Differs from Stamboken",
+      "locked": {
+        "sent": "The answers cannot be changed while the request waits. What was said when it was sent is in the case's history.",
+        "waiting": "The answers cannot be changed while the request waits."
+      },
       "title": "What is right?",
       "source": {
         "paper": "The certificate says",

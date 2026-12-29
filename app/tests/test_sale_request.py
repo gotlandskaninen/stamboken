@@ -1453,6 +1453,43 @@ class TestSaleRequestFromItem(SaleRequestCase):
             refused = self.client.post(path, json=body)
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WRONG))
 
+    def test_a_waiting_sale_says_that_the_paper_is_wrong(self):
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}, "paper_wrong": ["name"]}
+        request_id = self.from_item(**answer).get_json()["id"]
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).individual_id)
+        self.assertTrue(self.detail()["documents"][0]["paper_wrong"])
+        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
+        self.assertTrue(self.detail()["documents"][0]["paper_wrong"])
+
+    def sold_when_checked(self, **extra):
+        """The photo was masked and marked as checked in another tab, and the sale is sent from an older one."""
+        self.take()
+        db.InboxDocument.update(
+            individual=self.rabbit.id,
+            public_path="inkorg/kopia/test.jpg",
+            done_at=inbox.now(),
+            verified_at=inbox.now(),
+            verified_by=self.helper.id,
+            saved_certificate=self.rabbit.certificate,
+            saved_number=self.rabbit.number,
+        ).where(db.InboxDocument.id == self.document_id).execute()
+        self.assertIsNotNone(inbox.checked_at(db.Individual.get_by_id(self.rabbit.id)))
+        response = self.from_item(compared={"name": "Annat"}, registry_kept={"name": "Kanel"}, **extra)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertEqual(document.verified_at is None, document.verified_by_id is None)
+        return inbox.checked_at(db.Individual.get_by_id(self.rabbit.id))
+
+    def test_a_paper_said_to_be_wrong_loses_its_mark_as_checked(self):
+        self.assertIsNone(self.sold_when_checked(paper_wrong=["name"]))
+
+    def test_a_paper_said_to_be_wrong_in_a_signed_sale_loses_its_mark_as_checked(self):
+        self.assertIsNone(self.sold_when_checked(paper_wrong=["name"], signed=True))
+
+    def test_a_misread_photo_keeps_its_mark_as_checked(self):
+        self.assertIsNotNone(self.sold_when_checked())
+
     # #734: the seller signed the sale on the paper certificate, so any handler registers it and nobody is asked.
 
     def signed_by(self, user, **extra):

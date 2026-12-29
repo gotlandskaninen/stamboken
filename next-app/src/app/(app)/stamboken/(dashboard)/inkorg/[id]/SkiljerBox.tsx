@@ -46,6 +46,7 @@ export type Question = Differing & {
 export function SkiljerBox({
   rows,
   onAnswer,
+  locked,
   canEdit,
   onEdit,
   asking,
@@ -62,6 +63,8 @@ export function SkiljerBox({
 }: {
   rows: Question[];
   onAnswer: (row: Question, answer: Answer) => void;
+  /** A sale waits for its answer: what was said went with it, when it was `sent` from here, and is not changed now. */
+  locked: "sent" | "waiting" | null;
   /** Whether the row has a field in the table, and a click to it. */
   canEdit: (key: RowKey) => boolean;
   onEdit: (key: RowKey) => void;
@@ -96,6 +99,9 @@ export function SkiljerBox({
       aria-label={t("queueDetail.differs.label")}
     >
       {rows.length > 0 && <h3>{t("queueDetail.differs.title")}</h3>}
+      {rows.length > 0 && locked && (
+        <p>{t(`queueDetail.differs.locked.${locked}`)}</p>
+      )}
       {rows.map((r) => (
         <fieldset key={r.key}>
           <legend>{r.label}</legend>
@@ -110,7 +116,7 @@ export function SkiljerBox({
             </div>
           </dl>
           {r.tip && <p>{r.tip}</p>}
-          {canEdit(r.key) && (
+          {!locked && canEdit(r.key) && (
             <p>
               {t("queueDetail.differs.other")}{" "}
               <button
@@ -138,6 +144,7 @@ export function SkiljerBox({
                     type="radio"
                     name={`${id}-${r.key}`}
                     checked={r.answer === answer}
+                    disabled={!!locked}
                     onChange={() => onAnswer(r, answer)}
                   />
                   {t(

@@ -117,8 +117,8 @@ export function SaleRequestFromItem({
   onRefused?: () => void;
   /** #617: the table's `compared` and `registry_kept`, sent with the request. */
   extra?: Record<string, unknown>;
-  /** The rabbit the box found, so that the table beside it compares with that one. */
-  onFound?: (number: string | null) => void;
+  /** The rabbit the box shows, as it is now: the table beside it compares with that one, and a letter goes to its herd. */
+  onFound?: (found: HeldElsewhere | null) => void;
 }) {
   const env = useMode();
   const router = useRouter();
@@ -126,11 +126,10 @@ export function SaleRequestFromItem({
   const signedId = useId();
   const [query, setQuery] = useState(held?.number ?? read);
   const [found, setFound] = useState<HeldElsewhere | null>(held);
-  const foundNumber = found?.number ?? null;
   useEffect(() => {
-    onFound?.(foundNumber);
+    onFound?.(found);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [foundNumber]);
+  }, [found]);
   const [date, setDate] = useState("");
   const [signed, setSigned] = useState<boolean | null>(null); // null: not answered yet
   const asksSigned =

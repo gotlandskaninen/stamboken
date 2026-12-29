@@ -2565,7 +2565,7 @@ def documents_json(documents, report=False, user=None):
     checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     turned = turned_since_reading(documents)
-    wrong = wrong_papers(item_ids) if individual_ids else set()
+    wrong = wrong_papers(item_ids) if documents else set()  # a sale says so before the rabbit has the photo (#813)
     return [
         {
             "id": d.id,
