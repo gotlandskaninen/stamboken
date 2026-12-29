@@ -758,9 +758,14 @@ function NewCertificateForm({
       />
     );
   // #808: the table explains only what the form holds, so what the image reading says of the litter is shown
-  // until the table says the same.
+  // until the table says the same or the handler has changed what it is about.
+  const asRead = initialCertForm(latest);
   const explained =
-    latest && !doc.transcription_proposal
+    latest &&
+    !doc.transcription_proposal &&
+    (["paper_number", "birth_date", "mother", "father"] as const).every(
+      (key) => !form[key] || form[key] === asRead[key],
+    )
       ? latest.checks.filter(
           (c) => c.explains && !shown?.checks.some((s) => s.text === c.text),
         )

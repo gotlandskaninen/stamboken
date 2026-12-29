@@ -2510,7 +2510,7 @@ def turned_since_reading(documents):
 def _transcription_shown(document, user):
     """What the sender wrote; Stamboken's answers to it (#786) only for those who work the genebank."""
     written = document.transcription
-    if not written or user is None or can_handle(user, document.item.genebank_id):
+    if not written or user is None or _may_read_proposal(document, user):
         return written
     return {key: value for key, value in written.items() if key != SAID}
 
@@ -2592,9 +2592,7 @@ def documents_json(documents, report=False, user=None):
             "proposal": _proposal_shown(d, user, d.proposal),
             # the register's part of these only for those who work the genebank: it says which rabbits exist
             "transcription": _transcription_shown(d, user),
-            "transcription_proposal": (
-                _transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
-            ),
+            "transcription_proposal": (_transcription_now(d) if user is None or _may_read_proposal(d, user) else None),
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,

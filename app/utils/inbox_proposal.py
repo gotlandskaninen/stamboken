@@ -52,6 +52,7 @@ _DIGIT_FOR = str.maketrans({"S": "5", "s": "5", "O": "0", "o": "0", "l": "1", "I
 # Why a number read was not found.
 _SEVERAL = "finns inte i Stamboken, men flera kaniner har nästan samma nummer"
 _NONE = "finns inte i Stamboken"
+_HIDDEN = "går inte att visa här"
 _SEXES = {"HONA": "female", "HANE": "male"}
 SALE_READING = "forsaljning"  # the seller and buyer's key in a document's interpretation (inbox_interpreter)
 HERD_NUMBER = re.compile(r"\s*([A-Za-z]?)\s*(\d{1,5})\s*")  # as read: G1274, 1274 or G 1274
@@ -277,6 +278,11 @@ class _Registry:
         """The live rabbit with the number in this genebank, or None."""
         return self.readable(self._rabbits(Individual.number == number).first())
 
+    def hidden(self, number):
+        """Whether the number is a rabbit's of this genebank that the proposal may not show."""
+        holder = self._rabbits(Individual.number == number).first()
+        return holder is not None and self.readable(holder) is None
+
     def find(self, parsed):
         """
         (rabbit, how) for a number read: READ when it is in the registry as read; DERIVED when letters were read
@@ -286,6 +292,8 @@ class _Registry:
         rabbit = self.rabbit(f"{self.letter}{herd}-{ind}")
         if rabbit is not None:
             return rabbit, DERIVED if swapped else READ
+        if self.hidden(f"{self.letter}{herd}-{ind}"):
+            return None, _HIDDEN  # never a rabbit with a number near it
         near = self.near(herd, ind)
         if len(near) == 1:
             return near[0], DERIVED
@@ -438,16 +446,20 @@ def _branch(registry, raw, struck, role, fields, checks, explained):
         ours = f"{label}: {text} {how}." if parsed else f"{label}: {how}."
         why = {
             _NONE: "numret finns inte i Stamboken",
+            _HIDDEN: "numret går inte att visa här",
             _SEVERAL: "numret finns inte i Stamboken, och flera kaniner har nästan samma nummer",
         }.get(how, how)
         checks.append(
             registry.say(_check(False, ours), registry.hers(key, label, text, why) if registry.typed else None)
         )
         return None, None
-    litter = registry.litter(Breeding.get_or_none(Breeding.id == rabbit.breeding_id))
+    litter = Breeding.get_or_none(Breeding.id == rabbit.breeding_id)
     boxes = [
         (gp_key, _entry(raw, gp_key), theirs)
-        for gp_key, theirs in ((father_key, litter and litter.father), (mother_key, litter and litter.mother))
+        for gp_key, theirs in (
+            (father_key, registry.readable(litter and litter.father)),
+            (mother_key, registry.readable(litter and litter.mother)),
+        )
     ]
     on_paper = {gp_key: None if gp_key in struck else registry.parse(entry) for gp_key, entry, _ in boxes}
     # No rabbit is its own parent: a box that finds the parent itself was read from the wrong place. When the model
@@ -579,7 +591,7 @@ def _registry_litter(registry, raw, struck, found, birth, herd_id, year, fields,
             if rabbit is not None:
                 verdict[role] = "hold" if rabbit.id == theirs.id else "clash"
             else:
-                verdict[role] = "clash" if how == _NONE else "fits"
+                verdict[role] = "clash" if how == _NONE else "hold" if how == _HIDDEN else "fits"
     if "clash" in verdict.values():
         for role in (role for role, v in verdict.items() if v == "clash"):
             fields[role] = _field(DEVIATES, read=fields[role].get("read"), registry=getattr(litter, role).number)
@@ -660,7 +672,11 @@ def _number_litter(registry, paper):
     return parts, herd_year(herd, 2000 + int(year)).where(Breeding.litter_number == number).first()
 
 
-def explain_litter(registry, viewer, *, number, paper, birth, date_written, parents, written):
+# Differences that leave open which litter it is, so which number it would give.
+_DISPUTED = {"date", "mother", "father"}
+
+
+def explain_litter(registry, viewer, *, number, paper, birth, date_written, parents, written, unusable=False):
     """
     Which litter the certificate means and what in it differs (#808): the one answer the proposal, the table and
     its number row are built on. Four facts may be written: the number (`number` as written, `paper` as looked
@@ -669,8 +685,12 @@ def explain_litter(registry, viewer, *, number, paper, birth, date_written, pare
     it, and only litters `viewer` may see are candidates. "Förmodligen felskrivet" is said only when exactly one
     fact of one candidate differs, no other candidate comes as close, and every written fact could be used.
 
+    `unusable`: something written on the certificate could not be taken into account.
+
     None when there is nothing to add to the general checks; else {text, litter, differ, named}.
     """
+    if number and _elsewhere(number, registry.letter, typed=True):
+        paper, unusable = None, True  # the other genebank's: never looked up as ours
     parts, numbered = _number_litter(registry, paper)
     hidden = numbered is not None and not _visible(viewer, numbered)
     numbered = None if hidden else numbered
@@ -742,7 +762,8 @@ def explain_litter(registry, viewer, *, number, paper, birth, date_written, pare
     if not (differ or doubt or full) or (not differ and not full):
         return None
     close = [c for c in compared if len(c[1]) <= 1]
-    usable = not hidden and not ("number" in facts and parts is None) and not ("date" in facts and birth is None)
+    usable = not (unusable or hidden)
+    usable = usable and not ("number" in facts and parts is None) and not ("date" in facts and birth is None)
     sure = (
         usable
         and not doubt
@@ -759,7 +780,7 @@ def explain_litter(registry, viewer, *, number, paper, birth, date_written, pare
     who_number = registry.say("numret på intyget", "numret insändaren skrev")
     elsewhere = numbered if numbered is not None and numbered.id != litter.id else None
     both = f"{_sentence(_parent_name('mother', litter.mother))} och {_parent_name('father', litter.father)}"
-    if full:
+    if full and not differ:
         numbers = _litter_numbers(viewer, litter)
         there = f": där finns {_numbers_listed(numbers)}" if numbers else ""
         text = f"{both} har {_litter_name(litter)}, född {litter.birth_date}. Kullen är full{there}."
@@ -804,7 +825,7 @@ def explain_litter(registry, viewer, *, number, paper, birth, date_written, pare
         said_year = f"år 20{year}" if year_sure(year) else f"med årssiffrorna {year}"
         check = number_check(viewer, paper, breeding=litter)
         numbers = _litter_numbers(viewer, litter)
-        given = check.get("stamboken_number")
+        given = None if full else check.get("stamboken_number")
         there = f"Där finns {_numbers_listed(numbers)}" if numbers else ""
         listed = ", och ".join(filter(None, (there, f"Stamboken ger {given}" if given else "")))
         text = (
@@ -818,6 +839,8 @@ def explain_litter(registry, viewer, *, number, paper, birth, date_written, pare
         # A position alone says nothing of another litter: the number may well be this very rabbit's.
         if sure and {c["kind"] for c in check["conflicts"]} & {"prefix", "year", "litter"}:
             text += " Numret är förmodligen felskrivet på intyget."
+        if full:
+            text += " Kullen är full."
     return {"text": text, "litter": litter, "differ": differ, "named": list(named.values())}
 
 
@@ -1243,10 +1266,15 @@ def _proposal(registry, raw, struck, herd_id, registered):
         rabbit = registry.rabbit(f"{registry.letter}{own[0]}-{own[1]}")
         if rabbit is not None:
             return _existing(registry, raw, struck, rabbit, own_text, own[2])
+    taken = f"{registry.letter}{own[0]}-{own[1]}" if own else None
+    taken = taken if taken and registry.hidden(taken) else None
 
     # The rabbit's own number: its herd must exist (one character off is härlett); its litter is tried below.
     paper = None
-    if own:
+    if taken:
+        said = registry.say(f"{taken} finns redan", f"Insändaren skrev {taken}, som redan finns")
+        checks.append(_check(False, f"{said} i Stamboken, men går inte att visa här."))
+    elif own:
         herd = f"{registry.letter}{own[0]}"
         near = [h for h in registry.herds if (m := re.fullmatch(r"[A-Z](\d+)", h)) and _one_off(m[1], own[0])]
         if herd in registry.herds or len(near) == 1:
@@ -1333,7 +1361,10 @@ def _proposal(registry, raw, struck, herd_id, registered):
         if untried := _untried(raw, struck, parents, birth, explained):
             checks.append(_general(None, untried.replace("Individnumret", which, 1)))
 
-    written = {role: _number_text(_entry(raw, key)) for role, (key, *_) in _PARENTS.items() if key not in struck}
+    written = {}  # digits read apart ("22 12") are one number
+    for role, (key, *_) in _PARENTS.items():
+        if key not in struck:
+            written[role] = _number_text({k: re.sub(r"\s", "", _text(v)) for k, v in _entry(raw, key).items()})
     looked_up = paper or (f"{registry.letter}{own[0]}-{own[1]}" if own else None)
     found = explain_litter(
         registry,
@@ -1344,8 +1375,9 @@ def _proposal(registry, raw, struck, herd_id, registered):
         date_written=bool(birth_text) and "fodelsedatum" not in struck,
         parents=confirmed,
         written=written,
+        unusable=bool(taken or struck & {"genbanksnr", "ar_kull_individ", "fodelsedatum", "mor", "far"}),
     )
-    if found and "date" in found["differ"]:  # no number is proposed while the date is disputed
+    if found and found["differ"] & _DISPUTED:  # no number is proposed while the litter is disputed
         if "paper_number" in fields:
             fields["paper_number"] = _field(UNSURE, read=own_text)
         if fields.get("birth_date", {}).get("source") == DEVIATES:

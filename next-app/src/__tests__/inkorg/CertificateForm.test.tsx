@@ -337,6 +337,12 @@ describe("CertificateForm when the reading finishes while it is open", () => {
       name: "Bildtolkningen, kontrollera mot fotot",
     });
     expect(list).toHaveTextContent(text);
+    type("Individnummer på pappret", "G9001-2514");
+    expect(
+      screen.queryByRole("list", {
+        name: "Bildtolkningen, kontrollera mot fotot",
+      }),
+    ).toBeNull();
   });
 
   it("fills an untouched form with the reading at once", () => {

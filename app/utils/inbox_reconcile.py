@@ -459,10 +459,12 @@ def reconcile(item, document, body, user):
             date_written=bool(typed["birth_date"]),
             parents=fit,
             written={role: numbers[role] or typed[role] for role in ("mother", "father")},
+            unusable=any(rows[gp]["status"] == DIFFERS for gp in _GRANDPARENTS),
         )
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
-        if found_litter and "date" in found_litter["differ"] and rows["paper_number"].get("note") != TAKEN:
-            rows["paper_number"] = {"registry": None, "status": NOTHING}  # no new number while the date is disputed
+        disputed = found_litter and found_litter["differ"] & {"date", "mother", "father"}
+        if disputed and rows["paper_number"].get("note") != TAKEN:
+            rows["paper_number"] = {"registry": None, "status": NOTHING}  # no new number while the litter is disputed
         say_unfitting(checks, found_litter)
         if litter is None:
             checks.extend(_litters(view, fit, found_litter and found_litter["named"]))
@@ -518,7 +520,7 @@ def reconcile(item, document, body, user):
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = valued(compare(key, theirs, lambda text, theirs: _count(text) == theirs), theirs)
 
-    if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
+    if tip := _year_tip(paper or numbers["individual"], birth, litter):
         rows["birth_date"]["tip"] = tip
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
