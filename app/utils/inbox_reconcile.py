@@ -457,9 +457,10 @@ def reconcile(item, document, body, user):
         if litter is None:
             checks.extend(_litters(view, fit))
         mother, father = fit["mother"], fit["father"]
-        if mother and father and birth and (litter is None or (paper and rows["paper_number"]["status"] != MATCH)):
+        unconfirmed = typed["paper_number"] and rows["paper_number"]["status"] != MATCH
+        if mother and father and birth and (litter is None or unconfirmed):
             number = _as_written(typed["paper_number"], paper) or None
-            facts = litter_facts("Intyget säger", mother, father, birth, number, view.rabbit, view.litter)
+            facts = litter_facts("Intyget säger", mother, father, birth, number, view.genebanks)
             add_litter_facts(checks, facts)
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
@@ -735,7 +736,7 @@ def _litters(view, fit):
             parts.append(f"{word} {parent.number if view.sees(parent) else HIDDEN}")
         if other.litter_size is not None:
             parts.append(f"{other.litter_size} födda")
-        lines.append(_check(None, f"Kull i Stamboken: {', '.join(parts)}."))
+        lines.append({**_check(None, f"Kull i Stamboken: {', '.join(parts)}."), "litter": other.id})
     return lines
 
 

@@ -3941,16 +3941,28 @@ it("says a differing grandparent once (#808)", () => {
 });
 
 it("does not list again the litter the facts above tell of (#808)", () => {
-  const above = [
-    {
-      ok: false,
-      explains: true,
-      text: "Mor A (G9001-2211) och far B (G9003-2311) har kull 1 år 2025 i G9001, född 2025-05-10. Intyget säger G9001-2514, född 2025-05-20.",
-    },
-  ];
-  const line = (born: string, father: string) =>
-    `Kull i Stamboken: född ${born}, far ${father}, mor G9001-2211, 4 födda.`;
-  expect(litterTold(line("2025-05-10", "G9003-2311"), above)).toBe(true);
-  expect(litterTold(line("2025-05-10", "G9003-2399"), above)).toBe(false);
-  expect(litterTold(line("2025-05-20", "G9003-2311"), above)).toBe(false);
+  const above = [{ ok: false, explains: true, litters: [7], text: "Fakta." }];
+  const line = (litter?: number) => ({ ok: null, litter, text: "Kull" });
+  expect(litterTold(line(7), above)).toBe(true);
+  expect(litterTold(line(8), above)).toBe(false); // another litter born that day
+  expect(litterTold(line(), above)).toBe(false);
+});
+
+it("keeps the photo's explanation beside a transcription that does not say it (#808)", () => {
+  const explain = (text: string) => ({ ok: false, text, explains: true });
+  const photo = explain("Har kull 1. Intyget säger G9001-2514.");
+  const list = { name: "Bildtolkningen, kontrollera mot fotot" };
+  const shown = (checks: ReturnType<typeof explain>[]) =>
+    show(
+      doc({
+        proposal: { ...PROPOSAL, checks: [photo] },
+        transcription: { namn: "Bus" },
+        transcription_proposal: { fields: {}, checks },
+      }),
+    );
+  const first = shown([]);
+  expect(screen.getByRole("list", list)).toHaveTextContent(photo.text);
+  first.unmount();
+  shown([explain("Har kull 1. Insändaren skrev G9001-2514.")]);
+  expect(screen.queryByRole("list", list)).toBeNull();
 });

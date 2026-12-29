@@ -54,6 +54,7 @@ import {
   trialLines,
   transcriptionGaps,
   litterTold,
+  sameSaid,
   type TrialSave,
 } from "../lib";
 import {
@@ -813,14 +814,17 @@ function NewCertificateForm({
   // #808: the table explains only what the form holds, so what the image reading says of the litter is shown
   // until the table says the same or the handler has changed what it is about.
   const asRead = initialCertForm(latest);
+  const told = [
+    ...(shown?.checks ?? []),
+    ...(doc.transcription_proposal?.checks ?? []),
+  ].map((c) => sameSaid(c.text));
   const explained =
     latest &&
-    !doc.transcription_proposal &&
     (["paper_number", "birth_date", "mother", "father"] as const).every(
       (key) => !form[key] || form[key] === asRead[key],
     )
       ? latest.checks.filter(
-          (c) => c.explains && !shown?.checks.some((s) => s.text === c.text),
+          (c) => c.explains && !told.includes(sameSaid(c.text)),
         )
       : [];
   const header = (
@@ -1173,7 +1177,7 @@ function NewCertificateForm({
                 checks={shown.checks
                   .filter(
                     (c) =>
-                      !litterTold(c.text, [
+                      !litterTold(c, [
                         ...shown.checks,
                         ...(doc.transcription_proposal?.checks ?? []),
                         ...explained,

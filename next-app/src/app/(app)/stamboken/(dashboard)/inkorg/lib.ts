@@ -231,6 +231,9 @@ export type Check = {
   field?: string;
   /** Says which litter or grandparent differs (#808). */
   explains?: boolean;
+  /** The litter a line is about, and those an explanation tells of (#808). */
+  litter?: number;
+  litters?: number[];
   /** A button fills this row with this value; the handler decides (#348). */
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
@@ -418,21 +421,21 @@ const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
  * words where it has any (#790). A transcription may be right and still lack what the server compares with.
  */
 /** Whether a litter line tells of a litter that the facts above already tell of (#808). */
-export function litterTold(line: string, above: Check[]): boolean {
-  const litter =
-    /^Kull i Stamboken: född ([\d-]+), far (\S+), mor ([^\s,.]+)/.exec(line);
-  if (!litter) return false;
-  const [, born, father, mother] = litter;
-  return above.some(
-    (c) =>
-      c.explains &&
-      Array.from(
-        c.text.matchAll(/i [A-Z]+\d+, född ([\d-]+)\./g),
-        (m) => m[1],
-      ).includes(born) &&
-      c.text.includes(`(${father})`) &&
-      c.text.includes(`(${mother})`),
+export function litterTold(line: Check, above: Check[]): boolean {
+  return (
+    line.litter !== undefined &&
+    above.some((c) => c.litters?.includes(line.litter!))
   );
+}
+
+/** An explanation whoever said it: the sender's words and the photo's, saying the same (#808). */
+export function sameSaid(text: string): string {
+  return text
+    .replace(
+      /Insändaren skrev (\S+) också som (\w+)\./,
+      "$1 står också som $2 på intyget.",
+    )
+    .replace(/Insändaren skrev|Intyget säger|På intyget står/g, "§");
 }
 
 export function transcriptionGaps(

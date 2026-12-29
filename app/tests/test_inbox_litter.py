@@ -6,7 +6,7 @@ from datetime import date
 import utils.database as db
 import utils.inbox_proposal as inbox_proposal
 
-from tests.ht_helpers import ht_row
+from tests.ht_helpers import count_queries, ht_row
 from tests.test_inbox_proposal import ancestor, reading
 from tests.test_inbox_reconcile import ReconcileTest
 
@@ -121,3 +121,50 @@ class TestAGrandparent(LitterTest):
     def test_the_sender_s_other_box_is_hers(self):
         (text,) = self.facts(self.proposed(typed=True, farfar=ancestor("G9004", "2011")))
         self.assertIn("Insändaren skrev G9004-2011 också som morfar.", text)
+
+
+class TestSecondRound(LitterTest):
+    def test_two_possible_litters_name_no_date_for_the_field(self):
+        self.born()
+        self.born(date(2025, 6, 1), number=2, kits=())
+        field = self.proposed(typed=True, fodelsedatum="250515")["fields"]["birth_date"]
+        self.assertEqual(field["source"], "avviker")
+        self.assertNotIn("registry", field)
+
+    def test_a_voided_grandparent_is_said_to_be_voided(self):
+        # a number no other rabbit is close to, so that the identical one written is not found either
+        gp = db.Individual.number == "G9003-2011"
+        db.Individual.update(voided=True, number="G9003-2088").where(gp).execute()
+        for number in ("2088", "2015"):
+            said = self.said(self.proposed(farfar=ancestor("G9003", number)))
+            self.assertIn("Farfar: Stamboken har G9003-2088, men det numret är makulerat.", said)
+            self.assertNotIn("Farfar skiljer sig", said)
+
+    def test_another_letter_is_not_the_same_number(self):
+        said = self.said(self.proposed(farfar=ancestor("G9004", "2011"), morfar=ancestor("M9004", "2011")))
+        self.assertIn("Farfar skiljer sig", said)
+        self.assertNotIn("står också som", said)
+
+    def test_a_number_that_cannot_be_read_still_tells_of_the_litter(self):
+        self.born()
+        said = self.texts(self.answer(paper_number="G9001-25?"))
+        self.assertTrue(any("har kull 1 år 2025" in t for t in said), said)
+
+    def test_the_litters_cost_the_same_however_many_the_pair_has_had(self):
+        self.born(kits=("G9001-2511", "G9001-2512"))
+        mother, father = self.r["G9001-2211"], self.r["G9003-2311"]
+
+        def told():
+            return inbox_proposal.litter_facts(
+                "Intyget säger", mother, father, date(2025, 5, 10), "G9001-2524", {self.genebanks[0].id}
+            )
+
+        with count_queries() as few:
+            told()
+        for year in range(2012, 2019):
+            self.born(date(year, 5, 10), kits=())
+        self.born(date(2025, 6, 1), number=2, kits=[f"G9001-253{i}" for i in range(1, 8)])
+        with count_queries() as many:
+            found = told()
+        self.assertIn("och 2 till", found["text"])
+        self.assertEqual(few["n"], many["n"])

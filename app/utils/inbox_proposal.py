@@ -23,7 +23,15 @@ import unicodedata
 from datetime import date, timedelta
 from types import SimpleNamespace
 
-from utils.database import Breeding, Color, Herd, Individual, not_voided
+from utils.database import (
+    Breeding,
+    Color,
+    Herd,
+    HerdTracking,
+    Individual,
+    latest_ht_per_individual,
+    not_voided,
+)
 from utils.individual_commands import open_mating
 from utils.individual_number_v2 import DUPLICATE_LITTER_DAYS, number_check, parse_number
 
@@ -424,6 +432,9 @@ def _grandparent_texts(registry, raw, struck, role, parent, grandparents):
         parts = registry.parse(_entry(raw, gp_key))
         if theirs is None or not parts or parts == UNREADABLE:
             return None
+        if theirs.voided:  # as the reconciliation says it: no lookup finds a voided rabbit, so nothing differs
+            texts.append(f"{gp_key.capitalize()}: Stamboken har {theirs.number}, men det numret är makulerat.")
+            continue
         number = f"{registry.letter}{parts[0]}-{parts[1]}"
         written = _as_written(gp_text, number)
         name = _text(_entry(raw, gp_key).get("namn"))
@@ -436,8 +447,7 @@ def _grandparent_texts(registry, raw, struck, role, parent, grandparents):
             for other in (father_key, mother_key):
                 if other == gp_key or other in struck:
                     continue
-                again = registry.parse(_entry(raw, other))
-                if again and again[:2] == parts[:2]:
+                if _same_written(gp_text, _number_text(_entry(raw, other)), registry.letter):
                     again_said = registry.say(
                         f"{number} står också som {other} på intyget.", f"Insändaren skrev {number} också som {other}."
                     )
@@ -446,41 +456,71 @@ def _grandparent_texts(registry, raw, struck, role, parent, grandparents):
     return texts
 
 
+def _same_written(a, b, letter):
+    """Whether two boxes hold the same number as written: spacing and a left out letter aside, nothing read as."""
+    a, b = (re.sub(r"[^0-9A-ZÅÄÖ]", "", text.upper()) for text in (a, b))
+    return bool(a and b) and (a == b or a == letter + b or b == letter + a)
+
+
 def _as_written(text, number):
     """The number as the registry writes it, or as the paper does where that is another one (a letter read as)."""
     mine, theirs = (re.sub(r"[^0-9A-Z]", "", t.upper()) for t in (text, number or ""))
     return number if number and mine in (theirs, theirs[1:]) else text
 
 
-def litter_facts(say, mother, father, birth, number, readable, litter_readable):
+def _readable_kits(litter_ids, genebanks):
+    """Each litter's kits by number, those a reader of `genebanks` may be told of (None: all), in three reads."""
+    kits = list(
+        Individual.select(Individual.id, Individual.number, Individual.breeding, Individual.origin_herd)
+        .where(Individual.breeding.in_(litter_ids) & not_voided())
+        .order_by(Individual.number)
+    )
+    if genebanks is not None and kits:
+        latest = latest_ht_per_individual(distinct_on=True).where(HerdTracking.individual.in_([k.id for k in kits]))
+        holder = {row["i_id"]: row["herd"] for row in latest.dicts()}
+        # no row, or a row that names no herd: its herd of origin, as inbox.held_in reads it
+        herd = {k.id: holder.get(k.id) or k.origin_herd_id for k in kits}
+        theirs = Herd.select(Herd.id).where(Herd.id.in_(list(herd.values())) & Herd.genebank.in_(list(genebanks)))
+        seen = {row.id for row in theirs}
+        kits = [k for k in kits if herd[k.id] in seen]
+    by_litter = {}
+    for kit in kits:
+        by_litter.setdefault(kit.breeding_id, []).append(kit.number)
+    return by_litter
+
+
+def litter_facts(say, mother, father, birth, number, genebanks):
     """
     What Stamboken has of these parents' litters near the date, or that the number points out, beside what the
-    certificate says (#808): {text, litters}, or None when there is none to tell of. Facts only: what is miswritten is
-    the handler's to see.
-    `readable` and `litter_readable` say what the reader may be told of.
+    certificate says (#808): {text, litters, mother, father}, or None when there is none to tell of. Facts only: what
+    is miswritten is the handler's to see. `genebanks`: what the reader may be told of (None: all).
     """
     window = timedelta(days=DUPLICATE_LITTER_DAYS)
+    near = Breeding.birth_date.between(birth - window, birth + window)
     named = parse_number(number) if number else None
-
-    def numbered(b):
-        return (b.breeding_herd_id.herd, f"{b.birth_date:%y}", b.litter_number) == named[:3] if named else False
-
-    query = Breeding.select().where((Breeding.mother == mother.id) & (Breeding.father == father.id))
-    litters = [
-        b
-        for b in query.where(Breeding.birth_date.is_null(False)).order_by(Breeding.birth_date, Breeding.id)
-        if (abs(b.birth_date - birth) <= window or numbered(b)) and litter_readable(b)
-    ]
+    if named and named[2] is not None:
+        herd, year, litter_number = named[0], int(named[1]), named[2]
+        same_year = Breeding.birth_date.between(date(2000 + year, 1, 1), date(2000 + year, 12, 31))
+        near |= (Herd.herd == herd) & (Breeding.litter_number == litter_number) & same_year
+    query = (
+        Breeding.select(Breeding, Herd)
+        .join(Herd, on=Breeding.breeding_herd_id == Herd.id)
+        .where((Breeding.mother == mother.id) & (Breeding.father == father.id) & near)
+        .order_by(Breeding.birth_date, Breeding.id)
+    )
+    if genebanks is not None:
+        query = query.where(Herd.genebank.in_(list(genebanks)))
+    litters = list(query)
     if not litters:
         return None
+    kits = _readable_kits([b.id for b in litters], genebanks)
     parents = [
         " ".join(filter(None, (role, p.name, f"({p.number})"))) for role, p in (("Mor", mother), ("far", father))
     ]
     parts = [f"{parents[0]} och {parents[1]} har"]
     for i, litter in enumerate(litters):
         name = f"kull {litter.litter_number} år {litter.birth_date.year}" if litter.litter_number else "en kull"
-        kits = Individual.select().where((Individual.breeding == litter.id) & not_voided()).order_by(Individual.number)
-        numbers = [r.number for r in kits if readable(r)]
+        numbers = kits.get(litter.id, [])
         if len(numbers) > MAX_LISTED:
             numbers = [*numbers[:MAX_LISTED], f"{len(numbers) - MAX_LISTED} till"]
         lead = "De har också " if i else ""
@@ -496,18 +536,16 @@ def add_litter_facts(checks, found):
     """The litter's facts, in place of the lines that told of the same litters."""
     if found is None:
         return
-    mother, father = found["mother"], found["father"]
+    mother = found["mother"]
     ids = [b.id for b in found["litters"]]
     repeated = []
     for born in {b.birth_date for b in found["litters"]}:
-        repeated.append(f"Kullen med samma mor och far är född {born} i Stamboken.")
-        repeated.append(f"Kull i Stamboken: född {born}, far {father.number}, mor {mother.number}")
-        # that line names no father: kept when the mother has a litter that day which the facts do not tell of
+        # that line names no litter: kept when the mother has one that day which the facts do not tell of
         untold = (Breeding.mother == mother.id) & (Breeding.birth_date == born) & Breeding.id.not_in(ids)
         if not Breeding.select().where(untold).exists():
             repeated.append(f"Modern har en annan kull, född {born}.")
-    checks[:] = [c for c in checks if not c["text"].startswith(tuple(repeated))]
-    checks.append({**_check(False, found["text"]), "explains": True})
+    checks[:] = [c for c in checks if c.get("litter") not in ids and c["text"] not in repeated]
+    checks.append({**_check(False, found["text"]), "explains": True, "litters": ids})
 
 
 def _branch(registry, raw, struck, role, fields, checks, explained):
@@ -646,7 +684,7 @@ def _litter_line(registry, litter):
     parts = [f"född {litter.birth_date}", f"far {number(litter.father)}", f"mor {number(litter.mother)}"]
     if litter.litter_size is not None:
         parts.append(f"{litter.litter_size} födda")
-    return _check(None, f"Kull i Stamboken: {', '.join(parts)}.")
+    return {**_check(None, f"Kull i Stamboken: {', '.join(parts)}."), "litter": litter.id}
 
 
 def _registry_litter(registry, raw, struck, found, birth, herd_id, year, fields, checks):
@@ -1176,13 +1214,16 @@ def _proposal(registry, raw, struck, herd_id, registered):
             litter = registry.litter(same.where(Breeding.birth_date == birth).first())
             window = timedelta(days=SAME_LITTER_DAYS)
             around = same.where(Breeding.birth_date.between(birth - window, birth + window))
-            near = None if litter else registry.litter(around.first())
-            if near is not None:
-                fields["birth_date"] = _field(DEVIATES, read=birth_text, registry=near.birth_date.isoformat())
-                wrote = registry.say("", f" Insändaren skrev {birth_text}.")
-                checks.append(
-                    _check(False, f"Kullen med samma mor och far är född {near.birth_date} i Stamboken.{wrote}")
-                )
+            close = [] if litter else list(registry.litters(around).order_by(Breeding.birth_date).limit(2))
+            if close:
+                # two possible litters: the field names no date, the facts list both (#808)
+                only = close[0] if len(close) == 1 else None
+                registered = {"registry": only.birth_date.isoformat()} if only else {}
+                fields["birth_date"] = _field(DEVIATES, read=birth_text, **registered)
+                if only:
+                    wrote = registry.say("", f" Insändaren skrev {birth_text}.")
+                    text = f"Kullen med samma mor och far är född {only.birth_date} i Stamboken.{wrote}"
+                    checks.append({**_check(False, text), "litter": only.id})
                 if paper:
                     fields["paper_number"] = _field(UNSURE, read=own_text)
                 paper = None
@@ -1202,10 +1243,9 @@ def _proposal(registry, raw, struck, herd_id, registered):
             looked_up = f"{registry.letter}{own[0]}-{own[1]}" if own else None
             number = None if {"genbanksnr", "ar_kull_individ"} & struck else _as_written(own_text, looked_up)
             say = registry.say("Intyget säger", "Insändaren skrev")
+            genebanks = None if registry.viewer is None else registry.viewer.accessible_genebanks
             mother, father = confirmed["mother"], confirmed["father"]
-            add_litter_facts(
-                checks, litter_facts(say, mother, father, day, number or None, registry.readable, registry.litter)
-            )
+            add_litter_facts(checks, litter_facts(say, mother, father, day, number or None, genebanks))
 
     _litter_counts(registry, raw, struck, litter, fields, checks)
     _certificate(registry, raw, struck, None, fields, checks)
