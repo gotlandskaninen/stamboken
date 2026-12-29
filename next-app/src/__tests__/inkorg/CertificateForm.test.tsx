@@ -5061,8 +5061,10 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     const readAgain = await open();
     await ask();
     vi.mocked(reconcileDocument).mockReturnValue(new Promise(() => {}));
-    const later = farfar({ read: "G9003 19?1" });
-    readAgain({ proposal: { ...later, checks: [{ text: "ny" }] } as never });
+    // the same numbers in the boxes, another reading beside them
+    readAgain({
+      proposal: { ...READ, checks: [{ ok: false, text: "ny" }] } as never,
+    });
     expect(button("Skicka mejlet")).toBeDisabled();
   });
 
