@@ -251,7 +251,11 @@ export default function AuditTimeline({
         </Paper>
       )}
 
-      <BackDialog open={!!confirmDialog} onClose={() => setConfirmDialog(null)}>
+      <BackDialog
+        open={!!confirmDialog}
+        busy={isPending}
+        onClose={() => setConfirmDialog(null)}
+      >
         <DialogTitle>
           {confirmDialog?.type === "revert"
             ? "Ångra ändring?"
