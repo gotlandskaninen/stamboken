@@ -561,6 +561,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
       screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
     ).toHaveTextContent("Originalet är gallrat");
     expect(screen.getByRole("button", { name: "Avfärda" })).toBeEnabled();
+    expect(screen.getByText(/Kvar: avfärda dokumentet/)).toBeInTheDocument();
   });
 
   it("closed without the sale on purpose: the history says so, and no line asks for it", () => {

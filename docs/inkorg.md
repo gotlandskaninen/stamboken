@@ -1735,15 +1735,16 @@ POST-anrop finns under `/api/inkorg/{id}/dokument/{dok}` och `/api/v2/inkorg/{id
 | `provratta` | Samma som `ratta` | Samma kontroll och svarskuvert som vid provsparande. Alla skrivningar rullas tillbaka. |
 
 Ångras registreringen, från ärendet eller från kaninens sida (#803), släpps alla intygsdokument som
-pekar på kaninen i poster utan `ref_type`: `individual`, `done_at`, kopian, kontrollen och de sparade
-numren tas bort, och dokumentet går att spara om från originalet. Ett ärende i läget `klar` öppnas då
+pekar på kaninen i poster utan `ref_type`: `individual`, `done_at`, kopian, kontrollen, de sparade
+numren och en makulerad försäljnings `herd_tracking_id` tas bort, och dokumentet går att spara om från originalet. Ett ärende i läget `klar` öppnas då
 (`tagen`, eller `ny` utan handläggare), och handläggaren får notisen `registrering_angrad` när någon
 annan ångrade. Skräp, dubbletter och övriga lägen ändras inte.
 
 Ett dokument vars original är raderat behåller kopplingen och kopian, som är den enda bilden av
 pappret, och ärendet står kvar i sitt läge. Detsamma gäller årsrapportens foton. Svaret har då
 `individual` `null`: en ångrad kanins interna nummer lämnar aldrig inkorgen. Dokumentet har
-`registration_undone` (`at`, `by`) så länge det visar den ångrade registreringen, annars `null`.
+`registration_undone` (`at`, `by`) så länge det visar den ångrade registreringen, annars `null`; ett
+släppt dokument som sedan avfärdats eller gjorts klart har `null`.
 En annan kanin som får numret ärver ingen kopia.
 Vid rättelse bredvid pappret sparas de rättade numren på just det dokumentet. Andra foton
 behåller de nummer som lästes från dem.

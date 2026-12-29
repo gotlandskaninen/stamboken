@@ -89,7 +89,7 @@ du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
 Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
 
 Samma sak händer när någon annan ångrar registreringen på kaninens sida: ett klart
-ärende öppnas igen hos dig, och du får en notis. Ärendet visar vem som ångrade och när.
+ärende öppnas igen hos dig. Ångrade någon annan får du en notis. Ärendet visar vem som ångrade och när.
 Spara kaninen igen från originalet. Är originalet gallrat står ärendet kvar som det är,
 och det säger att kaninen inte kan sparas igen därifrån.
 

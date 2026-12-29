@@ -1380,17 +1380,19 @@ export function klarLeft(item: {
     if (d.status === "klar" || d.status === "avfardad") return [];
     // a digital certificate's bought rabbit lacking its sale: dismissing would close the item without it (Codex)
     const bought = item.sale_missing?.rabbits.find((r) => r.document === d.id);
-    const what = digital(d)
-      ? bought
-        ? `registrera köpet av ${bought.number} under Köpt kanin`
-        : "avfärda fotot av det digitala intyget"
-      : d.status === "sparad"
-        ? "lägg bilden på kaninens sida"
-        : d.status === "vantar_foralder"
-          ? "lägg in föräldern"
-          : d.doc_type === "intyg"
-            ? "spara kaninen, lägg bilden på kaninens sida"
-            : "lägg in dokumentet";
+    const what = undoneKept(d)
+      ? "avfärda dokumentet"
+      : digital(d)
+        ? bought
+          ? `registrera köpet av ${bought.number} under Köpt kanin`
+          : "avfärda fotot av det digitala intyget"
+        : d.status === "sparad"
+          ? "lägg bilden på kaninens sida"
+          : d.status === "vantar_foralder"
+            ? "lägg in föräldern"
+            : d.doc_type === "intyg"
+              ? "spara kaninen, lägg bilden på kaninens sida"
+              : "lägg in dokumentet";
     return [many ? `dokument ${i + 1}: ${what}` : what];
   });
   // the seller's answer closes the item itself (Codex 2026-12-20)

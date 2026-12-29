@@ -4034,9 +4034,10 @@ def bound_rabbit(document):
     if document.individual_id is not None:
         return document.individual_id
     if document.herd_tracking_id is not None:
-        return HerdTracking.get_by_id(document.herd_tracking_id).individual_id
-    bound = _requests_from(document, "vantar", "godkand").scalar()
-    # an undone registration's rabbit (#803) no longer binds its approved request's document
+        bound = HerdTracking.get_by_id(document.herd_tracking_id).individual_id
+    else:
+        bound = _requests_from(document, "vantar", "godkand").scalar()
+    # an undone registration's rabbit (#803) no longer binds a sale or a request saved through a document
     if bound is None or Individual.get_by_id(bound).voided:
         return None
     return bound

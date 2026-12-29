@@ -167,6 +167,18 @@ class TestInboxRegistration(GrantTest):
         self.undo_on_rabbit_page(rabbit)  # the document keeps its link
         self.assertEqual(inbox._item_done_mail({"item_id": item.id})["numbers"], [])
 
+    def test_an_uncopied_document_with_no_original_is_finished_by_dismissing_it(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.login("man")
+        erased = self.post(f"/{item.id}/dokument/{doc.id}/radera-original")
+        self.assertEqual(erased.status_code, 200, erased.get_json())
+        self.undo_on_rabbit_page(rabbit)
+        dismissed = self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{doc.id}", json={"dismissed": True})
+        self.assertEqual(dismissed.status_code, 200, dismissed.get_json())
+        case = self.case(item)
+        self.assertEqual(case["state"], "klar")
+        self.assertNotIn("VOID-", json.dumps(case))
+
     def test_undo_on_the_rabbit_page_after_the_original_was_erased_keeps_the_copy_and_the_case(self):  # #803
         item, doc, rabbit = self.registered()
         self.mask(item, doc)
