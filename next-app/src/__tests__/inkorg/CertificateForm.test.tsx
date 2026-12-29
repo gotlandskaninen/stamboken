@@ -4528,8 +4528,9 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
         doc={doc({ proposal: READ, ...proposal })}
         colors={["viltgrå"]}
         canSave
-        askBreeder={(text, herd, onDone, blocked, about, onOwn) => (
+        askBreeder={(text, herd, onDone, blocked, about, onOwn, held) => (
           <AskBreeder
+            held={held}
             itemId={12}
             replyTo={null}
             breederHerd={herd}
@@ -5350,6 +5351,119 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     await settle();
     expect(to()).toHaveTextContent("G9005");
     expect(to().dataset.blocked).toBe("false");
+  });
+
+  it("a letter refused because the rabbit has moved says so, and the rows are compared again", async () => {
+    // the rabbit is in Stamboken, so the letter is to who has it: asked for as such, unless another herd is typed
+    const HELD = "Mejlet är inte skickat. Kaninen står nu i besättning G9005.";
+    const compare =
+      (holder?: string): typeof reconcileDocument =>
+      async (...args) => {
+        const answer = await twoRows(
+          args[0],
+          args[1],
+          args[2] as Record<string, string>,
+        );
+        return {
+          ...answer,
+          rows: {
+            ...answer.rows,
+            eye_color: { registry: null, status: "ingen", rabbit: 7 },
+          },
+          holder,
+        };
+      };
+    for (const [own, holder] of [
+      [false, "G9005"],
+      [true, "G9005"],
+      [false, undefined], // sold outside the genebank: no one to write to
+    ] as const) {
+      await open({ proposal: DIFFERENT, held_elsewhere: null });
+      vi.mocked(reconcileDocument).mockImplementation(compare("G9002"));
+      fireEvent.click(button("Pappersintyg på en kanin som finns")!);
+      await settle();
+      pick(WRONG, "Antal födda");
+      fireEvent.click(button(TELL)!);
+      if (own)
+        fireEvent.change(letter(), { target: { value: "Min egen text" } });
+      vi.mocked(askBreeder).mockResolvedValueOnce({
+        ok: false,
+        problem: { status: 409, title: "Konflikt", detail: HELD },
+      });
+      vi.mocked(reconcileDocument).mockImplementation(compare(holder));
+      fireEvent.click(button("Skicka mejlet")!);
+      await wait(0);
+      expect(vi.mocked(askBreeder).mock.lastCall?.slice(5)).toEqual([
+        "G9002",
+        7,
+      ]);
+      await settle();
+      expect(screen.getByText(HELD)).toBeInTheDocument();
+      if (own) {
+        expect(letter().value).toBe("Min egen text");
+        fireEvent.click(button("Behåll min text")!);
+      }
+      if (!holder) expect(letter()).toBeNull();
+      else {
+        fireEvent.click(button("Skicka mejlet")!);
+        await wait(0);
+        expect(vi.mocked(askBreeder).mock.lastCall?.slice(5)).toEqual([
+          "G9005",
+          7,
+        ]);
+        expect(screen.queryByText(HELD)).toBeNull();
+      }
+      cleanup();
+    }
+  });
+
+  it("a letter to another herd than the one that has the rabbit says nothing of who has it", async () => {
+    await open(); // a new rabbit's breeder: it is in no herd yet
+    pick(WRONG, "Farfar");
+    if (button("G9001-2511 (fotot)")) {
+      fireEvent.click(button("G9001-2511 (fotot)")!);
+      await settle();
+    }
+    fireEvent.click(button(/^Skriv till uppfödaren att pappret/)!);
+    fireEvent.click(button("Skicka mejlet")!);
+    await wait(0);
+    expect(vi.mocked(askBreeder).mock.lastCall?.[6] ?? null).toBeNull();
+    cleanup();
+    await toBuying({
+      askBreeder: (
+        ...[text, herd, onDone, blocked, about, onOwn, held]: Parameters<
+          NonNullable<
+            React.ComponentProps<typeof CertificateForm>["askBreeder"]
+          >
+        >
+      ) => (
+        <AskBreeder
+          itemId={12}
+          replyTo={null}
+          breederHerd={herd}
+          held={held}
+          managers
+          about={about}
+          onOwn={onOwn}
+          documentId={null}
+          crop={null}
+          turn={null}
+          onFrame={() => undefined}
+          draft={text}
+          blocked={blocked}
+          onClose={onDone}
+        />
+      ),
+    });
+    pick(WRONG, "Antal födda");
+    fireEvent.click(button(TELL)!);
+    fireEvent.change(screen.getByLabelText("Besättningen som ska få frågan"), {
+      target: { value: "G9008" },
+    });
+    fireEvent.click(button("Skicka mejlet")!);
+    await wait(0);
+    expect(vi.mocked(askBreeder).mock.lastCall?.[5]).toBe("G9008");
+    expect(vi.mocked(askBreeder).mock.lastCall?.[6] ?? null).toBeNull();
   });
 
   it("the answers are locked while the sale waits for one", async () => {

@@ -312,6 +312,8 @@ interface CertificateFormProps {
     about: "ask" | "tell",
     /** The handler has written in it. */
     onOwn: (own: boolean) => void,
+    /** The rabbit `herd` was found to have, and what to do when the letter is refused; null for a breeder. */
+    held: { rabbit: number; onRefused: (why: string) => void } | null,
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
@@ -756,9 +758,12 @@ function NewCertificateForm({
   // the open letter: the question about the rows with Vet inte, or that the paper needs correcting
   const [asking, setAsking] = useState<"ask" | "tell" | null>(null);
   const [letterGone, setLetterGone] = useState(false);
+  // why the letter was not sent: the rabbit has moved, so the rows are compared again
+  const [notSent, setNotSent] = useState<string | null>(null);
   const openLetter = (kind: "ask" | "tell") => {
     setAsking(kind);
     setLetterGone(false);
+    setNotSent(null);
   };
   // In Ny kanin only the parents of a mother or father who is in Stamboken: the other rows have their own checks.
   const differs = differingRows(last, { ...form, ...grandparents }, comparedAs)
@@ -1259,6 +1264,7 @@ function NewCertificateForm({
           { id: r.id, answer: given, rabbit: last?.rows[r.key]?.rabbit },
         ]);
         setLetterGone(false);
+        setNotSent(null);
         dropTrial(); // "När du sparar" is asked again
       }}
       locked={
@@ -1308,8 +1314,14 @@ function NewCertificateForm({
         (unread as RowKey[]).includes(key)),
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
+  const heldRabbit = last?.rows.eye_color?.rabbit;
   const askForm = (
     <>
+      {notSent && (
+        <p role="alert" className={styles.note}>
+          {notSent}
+        </p>
+      )}
       {asking &&
         letterNow &&
         askBreeder?.(
@@ -1318,12 +1330,22 @@ function NewCertificateForm({
           (gone = false) => {
             setAsking(null);
             setLetterGone(gone);
+            if (!gone) setNotSent(null);
           },
           needsNumber
             ? t("queueDetail.ask.numberFirst")
             : !shown && (!failed || t("queueDetail.ask.notCompared")),
           asking,
           setLetterOwn,
+          asking === "tell" && !isNew && heldRabbit != null
+            ? {
+                rabbit: heldRabbit,
+                onRefused: (why) => {
+                  setNotSent(why);
+                  setVersion((v) => v + 1);
+                },
+              }
+            : null,
         )}
       {asking && !letterNow && failed && (
         <p role="status" className={styles.note}>
@@ -1332,11 +1354,11 @@ function NewCertificateForm({
       )}
       <p
         role="status"
-        className={letterGone ? styles.note : undefined}
+        className={letterGone && !notSent ? styles.note : undefined}
         ref={closedLine}
         tabIndex={-1}
       >
-        {letterGone && t("queueDetail.ask.closed")}
+        {letterGone && !notSent && t("queueDetail.ask.closed")}
       </p>
     </>
   );

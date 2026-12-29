@@ -2143,7 +2143,7 @@ export function WorkView({
               canRetract={editable}
               askBreeder={
                 asks
-                  ? (text, herd, onDone, blocked, about, onOwn) => (
+                  ? (text, herd, onDone, blocked, about, onOwn, held) => (
                       <AskBreeder
                         itemId={item.id}
                         replyTo={item.reply_to ?? null}
@@ -2166,6 +2166,7 @@ export function WorkView({
                         draft={text}
                         blocked={blocked}
                         about={about}
+                        held={held}
                         onOwn={onOwn}
                         onClose={onDone}
                       />

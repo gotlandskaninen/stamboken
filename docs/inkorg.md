@@ -1994,6 +1994,7 @@ Alla tar samma fält:
 | `text` | krävs, högst 2000 tecken |
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga-besattning`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
 | `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker avvisas, eftersom formuläret inte kan säga vilken |
+| `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet går till `herd` för att den har kaninen (mejlet om att pappret behöver rättas). Under lås prövas att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan fältet prövas inget |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
@@ -2050,7 +2051,7 @@ utan `document`, med en rektangel utanför bilden, eller på `…/fraga-besattni
 besättning som inte finns; 403 när anroparen inte arbetar i kön, eller inte i genbanken som den valda
 besättningen hör till (`…/fraga-besattning`); 404 när dokumentet inte hör till
 posten; 409 när anroparen inte är handläggare, posten varken är `tagen` eller väntar på svar på en fråga, avsändaren inte kan få mejl
-(`…/svara`), besättningen saknar innehavare med e-post i matrikeln (`…/fraga-besattning`), eller postens genbank
+(`…/svara`), besättningen saknar innehavare med e-post i matrikeln eller har inte längre kaninen i `held_rabbit` (`…/fraga-besattning`), eller postens genbank
 saknas eller inte har någon annan genbanksansvarig med e-post (`…/fraga-genbanksansvarig`).
 
 ## Byte av kön på en kanin med intyg

@@ -590,7 +590,8 @@ sina egna kaniner blir du alltså avsändare.
      Är något fel på intyget kan du klicka **Skriv till den som har kaninen att pappret behöver
      rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
      **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på svar; gör det till tagen
-     igen för att spara. I **Köpt kanin** går mejlet till säljaren.
+     igen för att spara. I **Köpt kanin** går mejlet till säljaren. Har kaninen hunnit flytta skickas
+     inget mejl. Stamboken säger var kaninen står nu och jämför raderna igen.
 
      Står det **Jämförelsen med Stamboken misslyckades** under tabellen klickar du **Försök igen**.
      Det du har skrivit står kvar.

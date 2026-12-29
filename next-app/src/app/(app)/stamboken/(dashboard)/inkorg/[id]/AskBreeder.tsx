@@ -56,6 +56,7 @@ export function AskBreeder({
   draft,
   blocked = false,
   about,
+  held = null,
   onOwn,
   onClose,
 }: {
@@ -74,6 +75,8 @@ export function AskBreeder({
   draft?: string | null;
   blocked?: string | boolean;
   about?: "ask" | "tell";
+  /** The letter is to whoever has this rabbit, `breederHerd`; `onRefused` says why it was not sent. */
+  held?: { rabbit: number; onRefused: (why: string) => void } | null;
   onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
@@ -266,6 +269,9 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
+          // another herd that the handler has typed is asked whether it has the rabbit or not
+          const asHolder =
+            to === "innehavaren" && chosen === breederHerd ? held : null;
           // a lost connection says nothing of whether the mail went: the text stays, and one looks before sending again
           const res = await askBreeder(
             itemId,
@@ -274,6 +280,7 @@ export function AskBreeder({
             part,
             to,
             to === "innehavaren" ? chosen : null,
+            asHolder?.rabbit ?? null,
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
@@ -281,6 +288,9 @@ export function AskBreeder({
             keep(lost ? { unsure: target } : {});
           if (!res || lost) return setUnsure(target);
           if (res.ok) close();
+          // shown beside the letter, which may be written anew or closed when the rows are compared again
+          else if (asHolder && res.problem.status === 409)
+            asHolder.onRefused(res.problem.detail);
           else setError(res.problem.detail);
         });
       }}
