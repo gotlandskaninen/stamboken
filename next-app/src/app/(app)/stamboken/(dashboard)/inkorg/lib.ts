@@ -1263,8 +1263,8 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   ofullstandig: "Väntar på komplettering",
   dubblett: "Dubblett",
   skrap: "Skräp",
-  klar: "Gör ärendet klart",
-  klar_utan_forsaljning: "Klar utan försäljning",
+  klar: "Stäng ärendet",
+  klar_utan_forsaljning: "Stäng utan försäljning",
   oppna: "Öppna igen",
 };
 
@@ -1352,7 +1352,7 @@ export function itemActions(
     (count - done === 0 || always)
   )
     // #602: a bought rabbit without its sale: Klar only as the handler's own decision
-    // a request still waiting holds it first: its answer closes it, Klar utan försäljning is refused (Codex 2026-12-20)
+    // a request still waiting holds it first: its answer closes it, Stäng utan försäljning is refused (Codex 2026-12-20)
     actions.push(
       item.sale_missing && !item.sales_waiting && count - done === 0
         ? "klar_utan_forsaljning"

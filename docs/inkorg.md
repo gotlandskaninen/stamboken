@@ -128,7 +128,7 @@ med `…/lage`, förrän kaninen står i postens besättning, eller en försälj
 efter att intyget senast sparades. Det som avgör är var kaninen står nu: en makulerad försäljning räknas inte, och
 ett gammalt nej gäller inte en kanin som intyget har sparats som sedan dess. Kaninen är den som intyget sparades,
 såldes eller begärdes som, annars den som tolkningen läste. `skrap` och `dubblett` går som
-förut, och handläggaren kan välja "Klar utan försäljning" (`…/lage` med `without_sale`), till exempel när en
+förut, och handläggaren kan välja "Stäng utan försäljning" (`…/lage` med `without_sale`), till exempel när en
 begäran har dragits tillbaka för att köpet inte blev av. En kanin som har lämnat postens besättning är såld vidare, inte köpt, och håller inte posten.
 Ett avfärdat intyg håller den inte heller. `GET /api/v2/inkorg/{id}` ger `sale_missing`
 (`{"document": 31, "number": "G2-2501", "herd": "G2", "rabbits": [{"number": "G2-2501", "herd": "G2"}]}`, där
@@ -179,7 +179,7 @@ Allt annat nekas med 409. `ny` och `vantar_uppfodare` kan inte sättas med `…/
 5. Ett försäljningsbevis: typen `bevis`, sedan `…/overlat`. Beviset blir klart med försäljningen.
 6. Ett foto som inte ska sparas: `dismissed: true`.
 7. Blir det sista dokumentet avfärdat blir posten `klar` av sig själv. Annars gör handläggaren den klar
-   när alla dokument är klara eller avfärdade ("Gör ärendet klart"), och uppladdaren får en notis och ett mejl.
+   när alla dokument är klara eller avfärdade ("Stäng ärendet"), och uppladdaren får en notis och ett mejl.
 
 Saknas en förälder i Stamboken: ange numret i `waiting_for` och byt läge till `vantar_foralder`.
 Behövs en korrigering eller ett beslut: lämna posten till genbanksansvarig
@@ -331,7 +331,7 @@ skickas.
 
 `herd_choices` är avsändarens besättningar för en post som saknar besättning (se
 [Välja besättning](#välja-besättning)). `reply_to` är vem "Svara avsändaren" mejlar, varje dokuments `breeder_herd` besättningen som "Fråga uppfödaren" föreslår, och `can_ask_managers` om "Fråga genbanksansvarig" har någon att fråga (se [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren)). `sales_waiting` är sant medan en försäljningsbegäran från posten väntar på svar: svaret stänger posten, och
-"Gör ärendet klart" är låst så länge (#599).
+"Stäng ärendet" är låst så länge (#599).
 Listans rader och detaljsvaret har också de fält som lägets märke behöver (#599): `waiting_on`
 (`{"to": "innehavaren" | "avsandaren" | "genbanksansvarig" | "saljaren", "herd": "G9002" | null}` för en post i
 `vantar_uppfodare`, annars `null`; aldrig en adress). Den kommer från den senaste av försäljningsbegäran och frågan som började väntan;
@@ -1043,7 +1043,7 @@ för ett nummer flyttar inget, och en post som har flyttats en gång flyttas ald
 | `state` | `tagen`, `vantar_foralder`, `hos_genbanksansvarig`, `ofullstandig`, `dubblett`, `skrap`, eller `klar` för ett meddelande eller en post där inget dokument återstår |
 | `note` | text, högst 2000 tecken; krävs för `ofullstandig`, valfri annars; sparas i händelsen, för `hos_genbanksansvarig`, `dubblett` och `skrap` som `varfor` |
 | `duplicate_of` | krävs för `dubblett`: id för den andra posten |
-| `without_sale` | med `klar`: "Klar utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
+| `without_sale` | med `klar`: "Stäng utan försäljning", posten blir klar fast köpta kaniner saknar sin försäljning (#602). Värdet är numren på alla kaniner som `sale_missing.rabbits` visade, i samma ordning. Saknas någon, eller har en tillkommit, svarar servern 409 "Kaninerna som saknar försäljning har ändrats. Ladda om sidan." Händelsen `lage` får `without_sale` med numren. |
 
 Reglerna står i [Lägen](#lägen). Vid `hos_genbanksansvarig` tas handläggaren bort och
 genbanksansvariga i postens genbank får notisen `lamnad`. Vid `ofullstandig` köas mejlet
@@ -2513,7 +2513,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 
 | `kind` | `text` | Till |
 |---|---|---|
-| `ny_post` | Ny post i inläsningskön | genbanksansvarig och hjälpare i postens genbank (alla i kön när genbanken är okänd) |
+| `ny_post` | Nytt ärende i inkorgen | genbanksansvarig och hjälpare i postens genbank (alla i kön när genbanken är okänd) |
 | `tilldelad` | En post har tilldelats dig | den som får posten |
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
@@ -2547,7 +2547,7 @@ Parametrar: `unread=1` bara olästa; `limit` (1–200, standard 50) och `offset`
 ```json
 {
   "notices": [
-    {"id": 40, "kind": "ny_post", "text": "Ny post i inläsningskön", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
+    {"id": 40, "kind": "ny_post", "text": "Nytt ärende i inkorgen", "item_id": 12, "individual_number": null, "herd": null, "created_at": "2026-11-14T08:01:02+00:00", "read_at": null}
   ],
   "unread": 3
 }

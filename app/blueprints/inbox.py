@@ -341,7 +341,7 @@ def upload():
     except transcription.TranscriptionError as exc:
         return problem(400, "Bad Request", str(exc))
     if take and transcribed:  # the one who works the item fills the form herself
-        return problem(400, "Bad Request", "Den som arbetar i kön skriver inte av intyget här.")
+        return problem(400, "Bad Request", "Den som arbetar i inkorgen skriver inte av intyget här.")
 
     results, encoded, stored = [], [], []
 
@@ -406,7 +406,9 @@ def _queue_worker(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not inbox.works_in_queue(current_user):
-            return problem(403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i kön.")
+            return problem(
+                403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i inkorgen."
+            )
         return f(*args, **kwargs)
 
     return decorated
