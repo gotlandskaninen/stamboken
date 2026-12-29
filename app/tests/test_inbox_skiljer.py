@@ -8,7 +8,9 @@ from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
+from utils.inbox_proposal import build_proposal
 
+from tests.test_inbox_proposal import ancestor
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
 PAPER = {
@@ -195,6 +197,45 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(self.born().breeding.father.breeding.father.number, "G9003-2011")
         event = db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
         self.assertEqual((event["registry_kept"], event["paper_wrong"]), (["farfar"], WRONG))
+
+    def read_as(self, farfar, into="proposal"):
+        """The document's proposal, from a photo with the certificate TYPED but for its farfar."""
+        boxes = {"mor": "mother", "far": "father", "morfar": "morfar", "mormor": "mormor", "farmor": "farmor"}
+        raw = {key: ancestor(*TYPED[row].split("-")) for key, row in boxes.items()}
+        raw |= {"farfar": farfar, "genbanksnr": "G9001", "ar_kull_individ": "2411"}
+        proposal = build_proposal(raw, self.queue_item.genebank_id, typed=into != "proposal")
+        db.InboxDocument.update({into: proposal}).where(db.InboxDocument.id == self.document.id).execute()
+        return proposal["fields"]
+
+    def test_an_empty_box_does_not_pass_a_known_difference(self):
+        # read with a space in it: one number, as the proposal parses it
+        field = self.read_as(ancestor("G9004", "20 11"))["farfar"]
+        self.assertEqual((field["source"], field["number"]), ("avviker", "G9004-2011"))
+        empty = {**self.compared, "farfar": ""}
+        for column in ("proposal", "transcription_proposal"):
+            with self.subTest(column=column):
+                other = {"proposal": "transcription_proposal"}.get(column, "proposal")
+                db.InboxDocument.update({other: None}).where(db.InboxDocument.id == self.document.id).execute()
+                self.read_as(ancestor("G9004", "20 11"), into=column)
+                resp = self.post(f"{self.path}/spara", **self.body, compared=empty, registry_kept={})
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("Raden Farfar skiljer från Stamboken.", resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+        # what the paper says is not known: it cannot be marked as wrong, only as misread
+        answers = {"compared": empty, "registry_kept": KEPT}
+        resp = self.post(f"{self.path}/spara", **self.body, **answers, paper_wrong=["farfar"])
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        resp = self.post(f"{self.path}/spara", **self.body, **answers)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+
+    def test_an_empty_box_passes_what_is_not_known_to_differ(self):
+        # farmor is marked with its branch, but was read as Stamboken has it; the farfar is another father's
+        self.read_as(ancestor("G9004", "2011"))
+        for empty in ({"farmor": "", "farfar": "G9003-2011"}, {"farfar": "", "father": "G9003-2011"}):
+            with self.subTest(empty=empty):
+                compared = {**self.compared, **empty}
+                rows = self.post(f"{self.path}/avstamning", mode="ny_kanin", **compared).get_json()["rows"]
+                self.assertNotEqual(rows[next(iter(empty))]["status"], "skiljer")
 
     def test_only_the_parents_of_a_parent_in_stamboken_are_asked_about(self):
         # a name, a colour and a count have nothing to differ from, and a body from before #809 has no `compared`

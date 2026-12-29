@@ -31,8 +31,11 @@ type Kept = {
  * by replying. The form says who gets it before it goes. With "Skicka med en del av fotot" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes along. `crop` is the frame in the
  * document's saved rotation, as the API takes it, and `turn` that rotation and the straighten it was drawn in.
- * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
- * is closed, by Avbryt or a sent question. With `userId` what is typed stays in the tab, with whom it is to, until it
+ * With `draft` (#617) the form starts open to the breeder with the text filled in, and follows it (#809): an untouched
+ * text is written anew when the draft or the herd changes, and closed when there is none any longer (null); one the
+ * handler has written in, or a herd they have typed, is replaced only when they say so, and not sent before that.
+ * `blocked` holds the sending back, and says why. `onClose` is told when it is closed, by Avbryt or a sent question,
+ * or (`gone`) by itself. With `userId` what is typed stays in the tab, with whom it is to, until it
  * is sent or cancelled or one signs out (#773); the frame on the photo does not.
  */
 export function AskBreeder({
@@ -48,6 +51,7 @@ export function AskBreeder({
   onFrame,
   onShowPhoto,
   draft,
+  blocked = false,
   onClose,
 }: {
   itemId: number;
@@ -62,12 +66,15 @@ export function AskBreeder({
   onFrame: (on: boolean) => void;
   /** The photo stands far from the form: takes the handler to it. */
   onShowPhoto?: () => void;
-  draft?: string;
-  onClose?: () => void;
+  draft?: string | null;
+  blocked?: string | boolean;
+  onClose?: (gone?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const env = useMode();
-  const [to, setTo] = useState<AskTo | null>(draft ? "innehavaren" : null);
+  const [to, setTo] = useState<AskTo | null>(
+    draft === undefined ? null : "innehavaren",
+  );
   const [text, setText] = useState(draft ?? "");
   const [recalled, setRecalled] = useState(false); // opening a case does not take one to an old draft
   const choose = (next: AskTo | null) => {
@@ -80,6 +87,24 @@ export function AskBreeder({
   const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const shown = herd ?? breederHerd ?? "";
+  // The draft and the herd the text stands for. `herd` is set as soon as the handler types in either field.
+  const latest = `${breederHerd}|${draft}`;
+  const [standsFor, setStandsFor] = useState(latest);
+  const own = herd !== null || unsure !== null;
+  const changed = draft !== undefined && latest !== standsFor && !pending;
+  const rewrite = () => {
+    setStandsFor(latest);
+    setText(draft ?? "");
+    setHerd(null);
+    setError(null);
+    setUnsure(null);
+  };
+  if (changed && !own && draft) rewrite();
+  const gone = changed && !own && draft === null;
+  useEffect(() => {
+    if (gone) onClose?.(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when there is nothing left to write about
+  }, [gone]);
   const key = userId === undefined ? null : askKey(userId, env, itemId);
   useEffect(() => {
     const kept = key && recallDraft<Kept>(key);
@@ -185,7 +210,7 @@ export function AskBreeder({
 
   return (
     <form
-      id={draft ? undefined : `ask-${itemId}`}
+      id={draft !== undefined ? undefined : `ask-${itemId}`}
       className={styles.ask}
       aria-label={t(
         to === "avsandaren"
@@ -297,7 +322,7 @@ export function AskBreeder({
       )}
       {crop && (
         <p className={styles.muted}>
-          {t(draft ? "queueDetail.ask.frameDiffers" : "queueDetail.ask.frame")}{" "}
+          {t(draft !== undefined ? "queueDetail.ask.frameDiffers" : "queueDetail.ask.frame")}{" "}
           {onShowPhoto && (
             <button
               type="button"
@@ -309,6 +334,28 @@ export function AskBreeder({
           )}
         </p>
       )}
+      {changed && own && (
+        <div className={styles.differsNext} role="alert">
+          <p>{t(draft ? "queueDetail.ask.changed" : "queueDetail.ask.gone")}</p>
+          <div className={styles.row}>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              onClick={draft ? rewrite : close}
+            >
+              {t(draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText")}
+            </button>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              onClick={() => setStandsFor(latest)}
+            >
+              {t("queueDetail.ask.keepText")}
+            </button>
+          </div>
+        </div>
+      )}
+      {typeof blocked === "string" && <p role="status">{blocked}</p>}
       {[
         error,
         unsure !== null && unsure === target && t("queueDetail.ask.unsure"),
@@ -324,7 +371,7 @@ export function AskBreeder({
         <button
           type="submit"
           className="sb-btn sb-btn-secondary"
-          disabled={pending}
+          disabled={pending || changed || !!blocked}
         >
           {t("queueDetail.ask.send")}
         </button>

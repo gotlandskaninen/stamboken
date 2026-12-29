@@ -121,6 +121,7 @@ LABELS = {
 # #729: optional free text on a genebank certificate, not read by the interpreter.
 PAPER_TEXTS = ("color_note", "eye_color", "claw_color", "belly_color")
 EMPTY_HERE = "tomt i Stamboken"
+UNTYPED = "skiljer sig enligt tolkningen, skriv av numret"
 
 
 def added(key, value):
@@ -436,6 +437,9 @@ def reconcile(item, document, body, user):
             checks.append(_check(True, "Mor och far finns i Stamboken."))
     for gp in _GRANDPARENTS:
         rows[gp] = rabbit_row(gp, grand[gp])
+        # #809: known to differ from this very rabbit, and nothing in the box: read but not a number, or emptied
+        if not typed[gp] and rows[gp].get("link") and _known_to_differ(document, gp, rows[gp]["link"]):
+            rows[gp].update(status=DIFFERS, note=UNTYPED)
         # The mother's or father's number in a grandparent box that disagrees: a misread or shifted box. One that
         # agrees is a mating of close kin (morfar the father).
         same = next((p for p in ("mother", "father") if numbers[gp] and numbers[gp] == numbers[p]), None)
@@ -514,6 +518,24 @@ def reconcile(item, document, body, user):
     return answer
 
 
+def _known_to_differ(document, gp, registered):
+    """
+    Whether the photo's or the sender's proposal says the paper has another grandparent than `registered`. The whole
+    branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not.
+    """
+    for proposal in (document.proposal, document.transcription_proposal):
+        fields = proposal.get("fields") if isinstance(proposal, dict) else None
+        field = fields.get(gp) if isinstance(fields, dict) else None
+        if (
+            isinstance(field, dict)
+            and field.get("source") == DEVIATES
+            and field.get("read")
+            and field.get("registry") == registered != field.get("number")
+        ):
+            return True
+    return False
+
+
 def _year_tip(number, birth, litter):
     """
     #763: the birth year the number carries, when the typed date says another; only when the number surely carries
@@ -538,6 +560,8 @@ def paper_wrong(compared, wrong, kept, body_kept):
     rows = body_kept if isinstance(body_kept, dict) else {}
     if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
         raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
+    if empty := [k for k in kept if k in wrong and not str((compared or {}).get(k, "")).strip()]:
+        raise InboxError(400, f"Skriv vad som står på intyget för {_names(empty)}, eller välj ett annat svar.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
 

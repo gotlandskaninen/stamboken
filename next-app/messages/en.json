@@ -463,6 +463,13 @@
     },
     "toBreederOf": "the breeder, {{herd}}",
     "ask": {
+      "changed": "The details in the table have changed since you started writing.",
+      "gone": "You have changed your answer, so the mail may no longer be needed.",
+      "redo": "Write the mail anew",
+      "closeText": "Close the mail",
+      "keepText": "Keep my text",
+      "closed": "The mail was closed, because no answer needs it any longer.",
+      "numberFirst": "First choose the rabbit's number under What is right?, so that the mail goes to the right herd.",
       "reply": "Reply to {{name}}",
       "replyHelp": "What does Reply do?",
       "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
@@ -492,6 +499,13 @@
       "backToForm": "Back to the question"
     },
     "differs": {
+      "number": {
+        "two": "The photo and the sender have different numbers for the rabbit. Choose the one on the certificate, so that the mail goes to the right herd.",
+        "write": "First write the rabbit's number from the certificate, so that the mail goes to the right herd.",
+        "photo": "{{number}} (the photo)",
+        "sender": "{{number}} (the sender)",
+        "other": "Write the number in the table"
+      },
       "label": "Differs from Stamboken",
       "title": "What is right?",
       "source": {

@@ -2141,12 +2141,12 @@ export function WorkView({
               canRetract={editable}
               askBreeder={
                 asks
-                  ? (text, herd, onDone) => (
+                  ? (text, herd, onDone, blocked) => (
                       <AskBreeder
                         itemId={item.id}
                         replyTo={item.reply_to ?? null}
-                        // the breeder of the rabbit compared, not of the one the reading saw
-                        breederHerd={herd ?? doc.breeder_herd ?? null}
+                        // the breeder of the rabbit compared, never of the one the reading saw
+                        breederHerd={herd}
                         managers={item.can_ask_managers === true}
                         documentId={!masking && !unsavedAngle ? doc.id : null}
                         crop={
@@ -2162,6 +2162,7 @@ export function WorkView({
                         turn={{ rotation: doc.rotation, straighten }}
                         onFrame={frameFor("differs")}
                         draft={text}
+                        blocked={blocked}
                         onClose={onDone}
                       />
                     )

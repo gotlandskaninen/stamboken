@@ -463,6 +463,13 @@
     },
     "toBreederOf": "uppfödaren, {{herd}}",
     "ask": {
+      "changed": "Uppgifterna i tabellen har ändrats sedan du började skriva.",
+      "gone": "Du har bytt svar, så mejlet behövs kanske inte längre.",
+      "redo": "Gör om mejlet",
+      "closeText": "Stäng mejlet",
+      "keepText": "Behåll min text",
+      "closed": "Mejlet stängdes, för inget svar behöver det längre.",
+      "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
       "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
@@ -492,6 +499,13 @@
       "backToForm": "Tillbaka till frågan"
     },
     "differs": {
+      "number": {
+        "two": "Fotot och insändaren har olika nummer på kaninen. Välj det som står på intyget, så går mejlet till rätt besättning.",
+        "write": "Skriv först kaninens nummer från intyget, så går mejlet till rätt besättning.",
+        "photo": "{{number}} (fotot)",
+        "sender": "{{number}} (insändaren)",
+        "other": "Skriv numret i tabellen"
+      },
       "label": "Skiljer från Stamboken",
       "title": "Vad gäller?",
       "source": {

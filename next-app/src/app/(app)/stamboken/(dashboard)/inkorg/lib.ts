@@ -224,6 +224,8 @@ export type ProposedField = {
   registry?: string | number;
   /** The name beside a grandparent's number on the paper, on one that differs. */
   name?: string;
+  /** A number not confirmed, as the registry writes it; missing when `read` is no number. */
+  number?: string;
 };
 /** A line under the form: ok true passed, false failed, null for information. */
 export type Check = {
@@ -304,13 +306,21 @@ const RAW_KEYS: Record<string, keyof CertForm> = {
   mor: "mother",
 };
 
+/** The number in a box of the sender's transcription as she wrote it, "" when she wrote none (a name alone). */
+const boxText = (box: unknown) =>
+  ["genbanksnr", "ar_kull_individ"]
+    .map((part) => (box as Record<string, string> | null)?.[part])
+    .filter(Boolean)
+    .join(" ");
+
 /** The form's rows the sender filled in, from her own transcription (not from what the register added to it). */
 export function enteredKeys(
   raw: Record<string, unknown> | null | undefined,
 ): (keyof CertForm)[] {
   const keys = new Set<keyof CertForm>();
   for (const [k, v] of Object.entries(raw ?? {}))
-    if (RAW_KEYS[k] && v && (typeof v === "string" || Object.keys(v).length))
+    // a parent's name alone says nothing of its number
+    if (RAW_KEYS[k] && (typeof v === "string" ? v : boxText(v)))
       keys.add(RAW_KEYS[k]);
   return [...keys];
 }
@@ -1533,6 +1543,24 @@ export type Grandparents = Record<
 export type RowKey = keyof CertForm | keyof Grandparents;
 
 /**
+ * The number read in a field, as the registry writes it: as the proposal parsed it, else (a proposal stored before
+ * #809) as `read` stands, with the genebank's letter when it has none. Null when it is no number.
+ */
+export const numberRead = (
+  field: ProposedField | undefined,
+  letter = "",
+): string | null => {
+  if (!field) return null;
+  const read = field.read?.trim() ?? "";
+  return (
+    field.number ??
+    (field.value ? String(field.value) : null) ??
+    normalNumber(read) ??
+    normalNumber(letter + read)
+  );
+};
+
+/**
  * The grandparents as the reading has them: they have no field (#445), so this is what the table compares with the
  * registry. Nothing not read off the paper (the proposal fills an unread box from the registry itself), and nothing
  * the reading is unsure of. A number read without its letter gets the genebank's.
@@ -1547,9 +1575,7 @@ export function initialGrandparents(
     if (field.value !== undefined && field.value !== null)
       return String(field.value);
     if (field.source === "osäker") return "";
-    return (
-      normalNumber(field.read) ?? normalNumber(letter + field.read.trim()) ?? ""
-    );
+    return numberRead(field, letter) ?? "";
   };
   return {
     morfar: value("morfar"),
@@ -1562,6 +1588,7 @@ export function initialGrandparents(
 /** #756: the sender's grandparents, in the shape initialGrandparents reads a proposal. */
 export const writtenGrandparents = (
   raw: Record<string, unknown> | null | undefined,
+  proposal?: Proposal | null,
 ): Proposal => ({
   fields: Object.fromEntries(
     (["morfar", "mormor", "farfar", "farmor"] as const).map((key) => [
@@ -1569,10 +1596,8 @@ export const writtenGrandparents = (
       {
         value: null,
         source: "läst",
-        read: ["genbanksnr", "ar_kull_individ"]
-          .map((part) => (raw?.[key] as Record<string, string>)?.[part])
-          .filter(Boolean)
-          .join(" "),
+        read: boxText(raw?.[key]),
+        number: proposal?.fields[key]?.number,
       },
     ]),
   ),

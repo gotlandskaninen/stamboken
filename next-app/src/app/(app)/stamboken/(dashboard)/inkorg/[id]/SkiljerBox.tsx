@@ -32,6 +32,8 @@ export type Question = Differing & {
   source: "paper" | "written" | "read";
   /** #763: the year the number carries, on the birth date. */
   tip?: string;
+  /** Nothing in the row's box: `typed` is what was read, so nobody has said yet what the paper has. */
+  empty?: boolean;
   /** Whether this handler may change the row in Stamboken; undefined for a row never changed from here. */
   mayChange?: boolean;
 };
@@ -52,6 +54,8 @@ export function SkiljerBox({
   telling,
   onTell,
   toBreeder,
+  numbers,
+  onNumber,
   newName,
   naming,
   onName,
@@ -73,6 +77,12 @@ export function SkiljerBox({
   onTell?: () => void;
   /** That letter goes to the breeder: a new rabbit is in no herd yet. */
   toBreeder: boolean;
+  /**
+   * The rabbit's number has to be chosen before a letter: the ones read off the photo and by the sender, none when
+   * neither is a number. Null when the number is known.
+   */
+  numbers: { from: "photo" | "sender"; number: string }[] | null;
+  onNumber: (number: string) => void;
   /** The paper's name, for a rabbit Stamboken has none of. */
   newName: string | null;
   naming: boolean;
@@ -119,7 +129,7 @@ export function SkiljerBox({
           {(
             [
               r.mayChange && "change",
-              canBeWrong && "wrong",
+              canBeWrong && !r.empty && "wrong",
               "misread",
               "ask",
             ] as const
@@ -143,9 +153,38 @@ export function SkiljerBox({
           )}
         </fieldset>
       ))}
+      {numbers && ((has("ask") && onAsk) || (has("wrong") && onTell)) && (
+        <div className={styles.differsNext}>
+          <p>
+            {t(
+              numbers.length > 1
+                ? "queueDetail.differs.number.two"
+                : "queueDetail.differs.number.write",
+            )}
+          </p>
+          {numbers.map(({ from, number }) => (
+            <button
+              key={from}
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              data-tyck-till="dolj"
+              onClick={() => onNumber(number)}
+            >
+              {t(`queueDetail.differs.number.${from}`, { number })}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={() => onEdit("paper_number")}
+          >
+            {t("queueDetail.differs.number.other")}
+          </button>
+        </div>
+      )}
       {has("ask") && (
         <div className={styles.differsNext}>
-          {onAsk && (
+          {onAsk && !numbers && (
             <button
               type="button"
               className="sb-btn sb-btn-secondary"
@@ -158,7 +197,7 @@ export function SkiljerBox({
           <p>{t("queueDetail.differs.askNote")}</p>
         </div>
       )}
-      {has("wrong") && onTell && (
+      {has("wrong") && onTell && !numbers && (
         <div className={styles.differsNext}>
           <button
             type="button"

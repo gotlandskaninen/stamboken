@@ -87,7 +87,7 @@ export interface Differing {
   label: string;
   typed: string;
   registry: string;
-  /** The row and its two values: a kept choice holds only for these. */
+  /** The rabbit, the row and its two values: an answer holds only for these. */
   id: string;
   /** The registry's value as the API gave it: sent with a kept choice, so that a changed one is noticed. */
   raw: string;
@@ -96,6 +96,8 @@ export interface Differing {
 export function differingRows(
   answer: Reconciliation | null,
   values: CertForm & Grandparents,
+  /** Which rabbit is compared: an answer is for this one only (Codex 2026-12-19, 2026-12-29). */
+  rabbit: string,
 ): Differing[] {
   if (!answer) return [];
   return DATA_ROWS.filter((key) => answer.rows[key]?.status === "skiljer").map(
@@ -107,8 +109,7 @@ export function differingRows(
         label: labelOf(key),
         typed: shown(key, typed),
         registry,
-        // a choice is for this rabbit's row: another rabbit with the same difference is asked again (Codex 2026-12-19)
-        id: `${values.individual.trim()}|${key}|${typed}|${registry}`,
+        id: `${rabbit}|${key}|${typed}|${registry}`,
         raw: String(answer.rows[key]?.registry ?? ""),
       };
     },
