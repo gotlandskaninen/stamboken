@@ -472,6 +472,7 @@
       "keepTextTo": "Behåll min text, till {{to}}",
       "skipAsks": "Mejlet du har skrivit är inte skickat. Hoppar du över tas texten bort.",
       "skipAnyway": "Hoppa över ändå",
+      "redoTo": "Gör om mejlet, till {{to}}",
       "keepText": "Behåll min text",
       "closed": "Mejlet stängdes, för inget svar behöver det längre.",
       "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",

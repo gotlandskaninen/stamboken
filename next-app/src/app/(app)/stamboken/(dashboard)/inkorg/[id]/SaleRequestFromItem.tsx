@@ -309,6 +309,18 @@ export function SaleRequestFromItem({
       if (!found) return;
       setError(null);
       setStatus(null);
+      // the rows were answered for the rabbit the table compared
+      const compared = extra?.compared_rabbit;
+      if (compared != null && compared !== found.id) {
+        setError(
+          "Numret har gått till en annan kanin sedan tabellen jämfördes. Se över raderna och försök igen.",
+        );
+        onRefused?.();
+        const again = await findSaleRabbit(itemId, found.number, env);
+        setSigned(null);
+        if (again.ok) setFound(again.data);
+        return;
+      }
       const res = await createSaleRequest(
         itemId,
         documentId,

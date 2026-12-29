@@ -633,7 +633,7 @@ describe("CertificateForm's table for a new rabbit", () => {
     ).toHaveTextContent("Kaninen registreras");
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await wait(0);
-    await wait(0);
+    await wait(250);
     expect(trySave).toHaveBeenCalledTimes(2);
     const plan = screen.getByRole("region", { name: "När du sparar" });
     expect(plan).not.toHaveTextContent("Kaninen registreras");
@@ -1188,7 +1188,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     expect(reconcileDocument).toHaveBeenCalledTimes(2); // nothing asked while saving
     const refused = { status: 400, title: "Ogiltig begäran", detail: "Nej." };
     await act(async () => saved({ ok: false, problem: refused }));
-    await wait(0);
+    await wait(250);
     expect(reconcileDocument).toHaveBeenCalledTimes(3); // once, for the latest values
     expect(reconcileDocument).toHaveBeenLastCalledWith(
       12,
@@ -4951,6 +4951,41 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     }
   });
 
+  it("a recipient chosen beside an untouched text is chosen again too", () => {
+    const form = (herd: string) => (
+      <AskBreeder
+        itemId={12}
+        replyTo={null}
+        breederHerd={herd}
+        managers
+        documentId={null}
+        crop={null}
+        turn={null}
+        onFrame={() => undefined}
+        draft={`Om ${herd}`}
+      />
+    );
+    const managers = "genbankens andra genbanksansvariga";
+    for (const [to, herd] of [
+      [managers, null],
+      ["G9007", "G9007"],
+    ] as const) {
+      const { rerender } = render(form("G9001"));
+      fireEvent.click(screen.getByLabelText(/^Genbankens andra/));
+      rerender(form("G9007"));
+      expect(button("Skicka mejlet")).toBeDisabled();
+      expect(button("Behåll min text")).toBeNull(); // nothing of the handler's to keep
+      expect(button(`Gör om mejlet, till ${managers}`)).toBeInTheDocument();
+      fireEvent.click(button(`Gör om mejlet, till ${to}`)!);
+      expect(screen.getByDisplayValue("Om G9007")).toBeInTheDocument();
+      expect(button("Skicka mejlet")).toBeEnabled();
+      expect(screen.queryByLabelText("Besättningen som ska få frågan")).toEqual(
+        herd ? herdBox() : null,
+      );
+      cleanup();
+    }
+  });
+
   it("a framed part of the photo is framed again for another herd", () => {
     const onFrame = vi.fn();
     const part = { x: 0, y: 0, w: 1, h: 0.5 };
@@ -4974,8 +5009,10 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     );
     expect(button("Skicka mejlet")).toBeDisabled();
     expect(onFrame).not.toHaveBeenCalled();
-    fireEvent.click(button("Behåll min text")!);
+    expect(button("Behåll min text")).toBeNull(); // the text is not the handler's, and about the other rabbit
+    fireEvent.click(button("Gör om mejlet")!);
     expect(onFrame).toHaveBeenLastCalledWith(false);
+    expect(screen.getByDisplayValue("Om G9007")).toBeInTheDocument();
   });
 
   it("sends nothing on a comparison made before the photo was read again", async () => {
@@ -4995,6 +5032,48 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       expect(button("Skicka mejlet")).toBeDisabled();
       cleanup();
     }
+  });
+
+  it("sends nothing on the comparison a refused save was made with", async () => {
+    await open();
+    type("Individnummer på pappret", "G9001-2511");
+    type("Mor", "G9001-2211");
+    type("Intygsnummer", "50501");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await settle();
+    pick(WRONG, "Farfar");
+    await settle();
+    fireEvent.click(
+      button("Skriv till uppfödaren att pappret behöver rättas")!,
+    );
+    expect(button("Skicka mejlet")).toBeEnabled();
+    vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
+    fireEvent.click(button("Spara och nästa")!);
+    await wait(0);
+    expect(saveCertificate).toHaveBeenCalled();
+    expect(button("Skicka mejlet")).toBeDisabled();
+    await settle();
+    expect(button("Skicka mejlet")).toBeDisabled();
+  });
+
+  it("compares anew when only what the API reads has changed", async () => {
+    const readAgain = await open();
+    await ask();
+    vi.mocked(reconcileDocument).mockReturnValue(new Promise(() => {}));
+    const later = farfar({ read: "G9003 19?1" });
+    readAgain({ proposal: { ...later, checks: [{ text: "ny" }] } as never });
+    expect(button("Skicka mejlet")).toBeDisabled();
+  });
+
+  it("Hoppa över does not ask when it leads nowhere", async () => {
+    const onSkip = vi.fn();
+    await open({}, { onSkip, leavesOnSkip: false });
+    await ask();
+    fireEvent.change(letter(), { target: { value: "Min egen text" } });
+    fireEvent.click(button("Hoppa över")!);
+    expect(onSkip).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/är inte skickat/)).toBeNull();
   });
 
   it("Köpt kanin leaves a grandparent as the base does: empty unless read as it stands", async () => {

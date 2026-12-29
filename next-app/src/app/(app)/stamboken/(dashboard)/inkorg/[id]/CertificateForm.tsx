@@ -312,6 +312,8 @@ interface CertificateFormProps {
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
+  /** Hoppa över opens another document, so what is written here goes. */
+  leavesOnSkip?: boolean;
 }
 
 export function CertificateForm(props: CertificateFormProps) {
@@ -388,6 +390,7 @@ function NewCertificateForm({
   askBreeder,
   onSaved,
   onSkip,
+  leavesOnSkip = true,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
@@ -580,13 +583,15 @@ function NewCertificateForm({
     };
   }, [reading, comparedLetter, filledFrom, hers, typedIn, buying]);
   // An answer is for exactly what was sent: also the grandparents, which a new reading changes under a form the
-  // handler has begun, and the view (Codex 2026-12-29).
+  // handler has begun, the view, and the readings, which the API compares too (Codex 2026-12-29).
   const version = JSON.stringify([
     edits,
     asRead,
     grandparents,
     effective,
     buying,
+    latest,
+    hers,
   ]);
   /**
    * What the paper has in a row and where that is from, for the question, the letters and the save alike: the box;
@@ -1259,7 +1264,11 @@ function NewCertificateForm({
     <button
       type="button"
       className="sb-btn sb-btn-secondary"
-      onClick={letterOwn && !skipAsked ? () => setSkipAsked(true) : onSkip}
+      onClick={
+        letterOwn && leavesOnSkip && !skipAsked
+          ? () => setSkipAsked(true)
+          : onSkip
+      }
     >
       {skipAsked ? t("queueDetail.ask.skipAnyway") : "Hoppa över"}
     </button>
@@ -1374,7 +1383,7 @@ function NewCertificateForm({
             saving.current = false;
           }
           if (res.ok) onSaved(res.data.document);
-          else void ask(); // a refusal: the plan shown may be stale, so the trial is asked again
+          else setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
           return res;
         }}
         header={header}

@@ -1506,6 +1506,7 @@ en som inte finns, så den frågas det inte om. Förslaget har då modern eller
 fadern som `avviker` utan `registry`, och formuläret fyller i numret så att raden jämförs direkt. `compared`,
 `registry_kept` och `paper_wrong` går med i `…/spara` och `…/provspara` också här, med samma 409 för en rad utan
 svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen, och 400 om `compared` säger något annat.
+En förälder i kullen som användaren inte får se svarar som en som inte finns.
 En kropp utan `compared` sparas som förut. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
 
 Mejlen, frågan, planen och sparandet läser samma rad: värdet, namnet och varifrån det kommer. Ett öppet mejl följer

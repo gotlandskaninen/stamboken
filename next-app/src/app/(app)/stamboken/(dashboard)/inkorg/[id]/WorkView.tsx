@@ -2178,6 +2178,7 @@ export function WorkView({
               }
               onSaved={(d) => advance(d)}
               onSkip={() => advance(doc, true)}
+              leavesOnSkip={nextOpenDocument(docs, doc.id, true) !== null}
             />
           ) : doc.doc_type === "bevis" ? (
             <SalePanel

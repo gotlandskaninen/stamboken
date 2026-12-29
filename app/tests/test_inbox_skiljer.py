@@ -8,8 +8,10 @@ from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_reconcile as inbox_reconcile
 from utils.inbox_proposal import build_proposal
 
+from tests.ht_helpers import ht_row
 from tests.test_inbox_proposal import ancestor
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
@@ -228,14 +230,37 @@ class TestNewRabbit(ReconcileTest):
             birth_date=date(2024, 4, 20),
         )
         body = {k: v for k, v in self.body.items() if k not in ("mother", "father", "birth_date")}
+
+        def save(**extra):
+            compared = {**WRONG, **extra}
+            resp = self.post(f"{self.path}/spara", **body, breeding_id=litter.id, compared=compared, registry_kept={})
+            return resp.status_code, resp.get_json()["detail"]
+
         for extra, status, text in (({}, 409, "Raden Farfar"), ({"father": "G9001-2411"}, 400, "Far i compared")):
             with self.subTest(extra=extra):
-                compared = {**WRONG, **extra}
-                resp = self.post(
-                    f"{self.path}/spara", **body, breeding_id=litter.id, compared=compared, registry_kept={}
-                )
-                self.assertEqual(resp.status_code, status, resp.get_json())
-                self.assertIn(text, resp.get_json()["detail"])
+                answer = save(**extra)
+                self.assertEqual(answer[0], status, answer)
+                self.assertIn(text, answer[1])
+        # a father the handler may not read answers as none: the right guess says no more than a wrong one
+        ht_row(
+            "TRANSFER",
+            from_herd=self.h["G9003"],
+            herd=None,
+            individual=self.father,
+            herd_tracking_date=date(2025, 1, 10),
+        )
+        hidden = save(father=self.father.number)
+        self.assertEqual(hidden[0], 400, hidden)
+        self.assertEqual(save(father="G9001-2411"), hidden)
+        db.Breeding.update(father=None).where(db.Breeding.id == litter.id).execute()
+        self.assertEqual(save(father=self.father.number), hidden)
+
+    def test_the_same_parent_is_the_same_however_it_is_written(self):
+        same = inbox_reconcile.with_registered_parents
+        for typed, number in (("gx1 1811", "GX1-1811"), ("9001 - 2211", "G9001-2211"), ("g9001–2211", "G9001-2211")):
+            with self.subTest(typed):
+                compared = same({"mother": typed}, {"mother": number}, self.queue_item.genebank_id, self.manager)
+                self.assertEqual(compared["mother"], number)
 
     def test_the_paper_is_marked_wrong_and_the_rabbit_registered(self):
         answers = {"compared": self.compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}

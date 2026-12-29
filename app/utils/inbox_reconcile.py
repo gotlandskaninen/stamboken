@@ -887,23 +887,29 @@ def _data_rows(item, document, compared, number, user, new=False, buying=False):
 def with_registered_parents(compared, form, genebank_id, user):
     """
     `compared` of a new rabbit with the mother and father that `form` registers it from, its own fields or the litter
-    chosen: they decide whose parents the grandparents are held against. Raises InboxError 400 where the two disagree.
+    chosen: they decide whose parents the grandparents are held against. Raises InboxError 400 where the two disagree;
+    a litter's parent the user may not read answers as one that is not there.
     """
     if not isinstance(compared, dict):
         return compared
     parents = {role: form.get(role) for role in ("mother", "father")}
     if form.get("breeding_id") is not None:
+        view = _View(user)
         try:
-            litter = _View(user).litter(Breeding.get_or_none(Breeding.id == int(form["breeding_id"])))
+            litter = view.litter(Breeding.get_or_none(Breeding.id == int(form["breeding_id"])))
         except (TypeError, ValueError):
             litter = None  # the registration refuses it
-        parents = {role: rabbit and rabbit.number for role, rabbit in _parents(litter).items()}
-    parents = {role: number for role, number in parents.items() if isinstance(number, str) and number.strip()}
+        readable = {role: view.rabbit(rabbit) for role, rabbit in _parents(litter).items()}
+        parents = {role: rabbit.number if rabbit else "" for role, rabbit in readable.items()}
     for role, number in parents.items():
         said = compared.get(role)
         if said and number_key(said, genebank_id) != number_key(number, genebank_id):
-            raise InboxError(400, f"{LABELS[role]} i compared är en annan än den kaninen registreras med.")
-    return {**compared, **parents}
+            # GX1-1811 has a herd the key does not read
+            if not (
+                isinstance(said, str) and isinstance(number, str) and _number(said) and _number(said) == _number(number)
+            ):
+                raise InboxError(400, f"{LABELS[role]} i compared är en annan än den kaninen registreras med.")
+    return {**compared, **{role: number or "" for role, number in parents.items()}}
 
 
 def differing(item, document, compared, number, user):

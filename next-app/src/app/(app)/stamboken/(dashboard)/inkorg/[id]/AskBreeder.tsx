@@ -102,7 +102,6 @@ export function AskBreeder({
   const [toHerd, setToHerd] = useState(breederHerd);
   const typed = wrote || herd !== null || unsure !== null;
   const moved = draft !== undefined && breederHerd !== toHerd; // about another herd's rabbit now
-  const own = typed || (moved && crop !== null);
   const changed = draft !== undefined && latest !== standsFor && !pending;
   const standNow = () => {
     setStandsFor(latest);
@@ -115,15 +114,17 @@ export function AskBreeder({
       : herd !== null && herd.trim().toUpperCase() !== breederHerd
         ? herd.trim().toUpperCase()
         : null;
-  const rewrite = () => {
-    if (about !== writtenAbout) {
-      setWrittenAbout(about); // and its frame goes, below
-      setTo("innehavaren");
-    }
+  const own = typed || (!!draft && moved && (crop !== null || !!chose));
+  const twoTo = moved && breederHerd && chose ? [breederHerd, chose] : null;
+  // a text the handler has not written is only ever written anew
+  const keepable = wrote || unsure !== null;
+  const rewrite = (toMine = false) => {
+    setWrittenAbout(about); // another letter's frame goes, below
+    if (!toMine && (moved || about !== writtenAbout)) setTo("innehavaren");
     standNow();
     setText(draft ?? "");
     setWrote(false);
-    setHerd(null);
+    if (!toMine) setHerd(null);
     setError(null);
     setUnsure(null);
   };
@@ -386,46 +387,45 @@ export function AskBreeder({
             {moved && crop && ` ${t("queueDetail.ask.frameGoes")}`}
           </p>
           <div className={styles.row}>
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary"
-              onClick={draft ? rewrite : close}
-            >
-              {t(draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText")}
-            </button>
-            {moved && breederHerd && chose ? (
-              <>
+            {draft && twoTo && !keepable ? (
+              twoTo.map((name, i) => (
                 <button
+                  key={name}
                   type="button"
                   className="sb-btn sb-btn-secondary"
-                  onClick={() => {
-                    standNow();
-                    setTo("innehavaren");
-                    setHerd(null);
-                  }}
+                  onClick={() => rewrite(i === 1)}
                 >
-                  {t("queueDetail.ask.keepTextTo", { to: breederHerd })}
+                  {t("queueDetail.ask.redoTo", { to: name })}
                 </button>
-                <button
-                  type="button"
-                  className="sb-btn sb-btn-secondary"
-                  onClick={standNow}
-                >
-                  {t("queueDetail.ask.keepTextTo", { to: chose })}
-                </button>
-              </>
+              ))
             ) : (
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary"
-                onClick={() => {
-                  standNow();
-                  if (!chose) setHerd(null);
-                }}
+                onClick={draft ? () => rewrite() : close}
               >
-                {t("queueDetail.ask.keepText")}
+                {t(
+                  draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText",
+                )}
               </button>
             )}
+            {keepable &&
+              (twoTo ?? [null]).map((name, i) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={() => {
+                    standNow();
+                    if (twoTo && i === 0) setTo("innehavaren");
+                    if (!chose || (twoTo && i === 0)) setHerd(null);
+                  }}
+                >
+                  {name
+                    ? t("queueDetail.ask.keepTextTo", { to: name })
+                    : t("queueDetail.ask.keepText")}
+                </button>
+              ))}
           </div>
         </div>
       )}

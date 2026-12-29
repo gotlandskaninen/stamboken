@@ -472,6 +472,7 @@
       "keepTextTo": "Keep my text, to {{to}}",
       "skipAsks": "The mail you have written has not been sent. If you skip, the text is lost.",
       "skipAnyway": "Skip anyway",
+      "redoTo": "Write the mail anew, to {{to}}",
       "keepText": "Keep my text",
       "closed": "The mail was closed, because no answer needs it any longer.",
       "unsent": "Send the mail you have written, or click Cancel in it",
