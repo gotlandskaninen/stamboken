@@ -860,7 +860,7 @@ describe("PurchaseDialog, Skriv av intyget", () => {
 it("Back asks after a photo has failed to upload", async () => {
   const upload = vi.fn(async () => ({
     ok: false as const,
-    problem: { status: 500, title: "Fel" },
+    problem: { status: 500, title: "Fel", detail: "x" },
   }));
   const onClose = vi.fn();
   render(
