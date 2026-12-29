@@ -866,7 +866,8 @@ class TestWaitingForAParent(GrantTest):
         db.InboxDocument.update(individual=db.Individual.get(number="G1-2431")).where(
             db.InboxDocument.id == document.id
         ).execute()  # saved: what was stored stays
-        self.assertEqual(reasons(), ["gammalt skäl"])
+        shown = inbox.documents_json([db.InboxDocument.get_by_id(document.id)], user=self.admin)[0]
+        self.assertEqual([c["text"] for c in shown["transcription_proposal"]["checks"]], ["gammalt skäl"])
 
     def test_the_legacy_form_wakes_it_too(self):
         item = self.waiting("G1-1922")

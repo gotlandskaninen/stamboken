@@ -1106,7 +1106,10 @@ class TestTheStoredProposalShown(ReconcileTest):
             self.assertEqual(resp.status_code, 200, resp.get_json())
             return resp.get_json()["documents"][0]["proposal"]
 
-        self.assertEqual(shown("hjalp"), proposal)  # a worker of Gotland: as stored
+        gotland, mellerud = self.genebanks
+        both = self.user("bada", ("helper", gotland.id), ("helper", mellerud.id))
+        db.User.update(v2_prod_access=True).where(db.User.id == both.id).execute()
+        self.assertEqual(shown("bada"), proposal)  # reads every genebank: as stored
         self.assertEqual(
             shown("mhjalp"),
             {

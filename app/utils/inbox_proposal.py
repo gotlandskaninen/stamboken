@@ -299,14 +299,19 @@ class _Registry:
         if self.hidden(f"{self.letter}{herd}-{ind}"):
             return None, _HIDDEN  # never a rabbit with a number near it
         near = self.near(herd, ind)
+        if len(near) < len(self._near_any(herd, ind)):
+            return None, _HIDDEN  # one of those that fit may not be read: none is picked, and none said to be missing
         if len(near) == 1:
             return near[0], DERIVED
         return None, _SEVERAL if near else _NONE
 
     def near(self, herd, ind):
         """The rabbits numbered `ind` in a herd at most one character from `herd`, by number."""
+        return [r for r in self._near_any(herd, ind) if self.readable(r)]
+
+    def _near_any(self, herd, ind):
         rabbits = self._rabbits(Individual.number.endswith(f"-{ind}")).order_by(Individual.number)
-        return [r for r in rabbits if self._near(r.number, herd, ind) and self.readable(r)]
+        return [r for r in rabbits if self._near(r.number, herd, ind)]
 
     @staticmethod
     def _near(number, herd, ind):
@@ -326,7 +331,7 @@ class _Registry:
         rabbit, how = self.find(parsed)
         if rabbit is not None:
             return how if rabbit.id == expected.id else "differs"
-        return None if how == _SEVERAL else "differs"
+        return None if how in (_SEVERAL, _HIDDEN) else "differs"
 
 
 _ROLE = {"mor": "mother", "far": "father"}  # the transcription's key: the form's
@@ -840,7 +845,7 @@ def _registered(registry, raw, struck, rabbit):
     own_text = _number_text(raw)
     own = None if {"genbanksnr", "ar_kull_individ"} & struck else registry.parse(raw)
     checks = _existing(registry, raw, struck, rabbit, own_text, bool(own and own[2]), rows=False)["checks"]
-    litter = Breeding.get_or_none(Breeding.id == rabbit.breeding_id)
+    litter = registry.litter(Breeding.get_or_none(Breeding.id == rabbit.breeding_id))
     fields = {}
     _number_beside(registry, fields, "paper_number", own_text, own, rabbit)
     _beside(registry, raw, struck, rabbit, litter, fields)

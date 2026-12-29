@@ -2467,12 +2467,9 @@ def _read_only(proposal):
 
 
 def _reader(user):
-    """The user as the proposal asks them, noting (`hid`) whether anything was kept from them."""
+    """The user as a proposal built for them asks: what they may read."""
     return SimpleNamespace(
-        accessible_genebanks=set(user.accessible_genebanks),
-        is_admin=user.is_admin,
-        is_manager=user.is_manager,
-        hid=False,
+        accessible_genebanks=set(user.accessible_genebanks), is_admin=user.is_admin, is_manager=user.is_manager
     )
 
 
@@ -2481,72 +2478,77 @@ def _sees(user, rabbit):
     return herd is not None and herd.genebank_id in user.accessible_genebanks
 
 
-def _names_hidden(value, reader):
-    """
-    Whether a stored text or value names a rabbit `reader` may not read. What was read off the paper (`read`) is
-    not the register's and is not looked at.
-    """
+def _reads_every_genebank(reader):
+    return reader.accessible_genebanks >= {genebank.id for genebank in Genebank.select(Genebank.id)}
 
-    def strings(node):
-        if isinstance(node, dict):
-            for key, child in node.items():
-                if key != "read":
-                    yield from strings(child)
-        elif isinstance(node, list):
-            for child in node:
-                yield from strings(child)
-        elif isinstance(node, str):
-            yield node
 
-    numbers = {match for text in strings(value) for match in re.findall(r"\b[A-Z]\d+-\w+", text)}
-    named = Individual.select().where(Individual.number.in_(numbers)) if numbers else []
-    return any(not _sees(reader, rabbit) for rabbit in named)
+def _closed(document):
+    """Saved or closed: what was stored is history, and a build made now would tell of another register."""
+    return bool(document.individual_id or document.done_at or document.item.state in CLOSED_STATES)
+
+
+def _scoped(document, build):
+    """`build()`, a proposal made through the reader's access, or None when it cannot be made."""
+    try:
+        with DB_PROXY.atomic():  # a failed query must not abort the caller's transaction
+            return build()
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.exception("A reader's proposal of document %s could not be built", document.id)
+        return None
 
 
 def _image_for(document, reader):
-    """
-    The image reading's proposal as `reader` may read it. What is stored was built from the whole register: it goes
-    out as it is unless the reader is kept from something in it, else it is built again through their access.
-    """
+    """The image reading's proposal built from the reading through `reader`'s access, else what the photo shows."""
     stored = document.proposal
     if not isinstance(stored, dict):
         return stored
     item, raw = document.item, document.interpretation
     registered = document.individual if report_photo(item) else None
-    rebuildable = document.interpretation_status == "klar" and raw is not None
-    if not rebuildable or (registered is not None and not _sees(reader, registered)):
-        return _read_only(stored) if _names_hidden(stored, reader) else stored
-    reader.hid = False
-    proposal = build_proposal(raw, item.genebank_id, item.herd_id, registered, viewer=reader)
-    if not (reader.hid or _names_hidden(stored, reader)):
-        return stored
-    if "sale" in stored:
-        proposal["sale"] = sale_part(raw, item.genebank_id, proposal["fields"]) if stored["sale"] else stored["sale"]
+    built = None
+    if document.interpretation_status == "klar" and raw is not None:
+        # a report photo is set beside its own rabbit, whose it stays; a closed certificate's reading is history
+        if registered is not None and _sees(reader, registered):
+            built = _scoped(
+                document,
+                lambda: build_proposal(raw, item.genebank_id, item.herd_id, registered, viewer=reader),
+            )
+        elif registered is None and not _closed(document):
+            built = _scoped(document, lambda: build_proposal(raw, item.genebank_id, item.herd_id, viewer=reader))
+    proposal = built if built is not None else _read_only(stored)
+    if "sale" in stored:  # the seller and buyer as read, set beside what this reader is handed
+        proposal["sale"] = (
+            sale_part(raw, item.genebank_id, proposal["fields"]) if stored["sale"] and raw else stored["sale"]
+        )
     return proposal
 
 
 def _transcription_for(document, reader, image):
     """(the sender's words, the proposal from them) as `reader` may read them."""
     written = document.transcription
-    now = _transcription_now(document)
     if not written:
-        return written, None if now is None or _names_hidden(now, reader) else now
-    if SAID in written:  # Stamboken's answers to the sender: asked again when this reader would get other ones
+        return written, None
+    genebank = document.item.genebank_id
+    if SAID in written:  # Stamboken's answers to the sender: only those this reader would get too, never new ones
         reading = {key: value for key, value in written.items() if key != SAID}
-        genebank = document.item.genebank_id
-        mine = with_answers(reading, genebank, lambda rabbit: _sees(reader, rabbit))
-        if mine != with_answers(reading, genebank, lambda _rabbit: True):
-            written = mine
-    reader.hid = False
+        mine = _scoped(document, lambda: with_answers(reading, genebank, lambda rabbit: _sees(reader, rabbit)))
+        said = {box: answer for box, answer in written[SAID].items() if (mine or {}).get(SAID, {}).get(box) == answer}
+        written = {**reading, SAID: said} if said else reading
+    stored = document.transcription_proposal
+    if _closed(document):
+        return written, _read_only(stored)
     photo = image if document.interpretation_status == "klar" else None
-    scoped = transcription.propose(document.transcription, document.item, photo, viewer=reader)
-    return written, scoped if reader.hid or _names_hidden(now, reader) else now
+    built = _scoped(
+        document, lambda: transcription.propose(document.transcription, document.item, photo, viewer=reader)
+    )
+    return written, built if built is not None else _read_only(stored)
 
 
 def _documents_shown(document, user):
     """
     What of a document's proposals and the sender's words goes out to `user`: the one place where the register's
-    part is cut to what they may read. Someone in the queue who does not work the item sees what the photo shows.
+    part is cut to what they may read. What is stored was built from the whole register, so only a reader of every
+    genebank gets it; another worker of the item gets it built again through their access. Someone in the queue who
+    does not work the item sees what the photo shows.
     """
     written = document.transcription
     if user is None:
@@ -2555,6 +2557,8 @@ def _documents_shown(document, user):
         written = {key: value for key, value in written.items() if key != SAID} if written else written
         return _read_only(document.proposal), written, None
     reader = _reader(user)
+    if _reads_every_genebank(reader):
+        return document.proposal, written, _transcription_now(document)
     image = _image_for(document, reader)
     return (image, *_transcription_for(document, reader, image))
 
