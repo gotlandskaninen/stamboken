@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { Receipt } from "@/app/(app)/stamboken/(dashboard)/arsrapport/Receipt";
 import type {
@@ -142,6 +142,14 @@ describe("Receipt's numbers and rabbit by rabbit list", () => {
         .getAllByRole("link", { name: /Finns kvar/ })[0]
         .getAttribute("href"),
     ).toBe("#rapport-kvar");
+  });
+
+  it("moves a click on a total to its list and leaves the address alone", () => {
+    // on /rapport a hash is a report link, and LinkGate would refuse this one (#820)
+    show({ ...receipt, submission_id: 1 }, at(3));
+    fireEvent.click(screen.getAllByRole("link", { name: /Finns kvar/ })[0]);
+    expect(document.activeElement?.id).toBe("rapport-kvar");
+    expect(window.location.hash).toBe("");
   });
 });
 
