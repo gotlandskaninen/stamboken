@@ -1256,16 +1256,16 @@ function NewCertificateForm({
     </>
   );
   const skipButton = (
-    <>
-      {skipAsked && <p role="alert">{t("queueDetail.ask.skipAsks")}</p>}
-      <button
-        type="button"
-        className="sb-btn sb-btn-secondary"
-        onClick={letterOwn && !skipAsked ? () => setSkipAsked(true) : onSkip}
-      >
-        {skipAsked ? t("queueDetail.ask.skipAnyway") : "Hoppa över"}
-      </button>
-    </>
+    <button
+      type="button"
+      className="sb-btn sb-btn-secondary"
+      onClick={letterOwn && !skipAsked ? () => setSkipAsked(true) : onSkip}
+    >
+      {skipAsked ? t("queueDetail.ask.skipAnyway") : "Hoppa över"}
+    </button>
+  );
+  const skipQuestion = skipAsked && (
+    <p role="alert">{t("queueDetail.ask.skipAsks")}</p>
   );
   const saleRead = String(
     readOf("individual") ?? readOf("paper_certificate") ?? "",
@@ -1336,6 +1336,7 @@ function NewCertificateForm({
             signable={hasSellerBox(doc.cert_format)}
           />
           <div className={styles.row}>{skipButton}</div>
+          {skipQuestion}
         </section>
         {/* in the same place as below: a letter being written stays when the handler changes view */}
         {askForm}
@@ -1512,6 +1513,7 @@ function NewCertificateForm({
         buttons={skipButton}
         footer={
           <>
+            {skipQuestion}
             {canSave && noList && unfetched && (
               <p className={styles.error}>
                 Färglistan kunde inte hämtas, så en ny kanin kan inte sparas här
