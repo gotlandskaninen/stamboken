@@ -8,7 +8,7 @@ export function LitterStatus({
   closed,
 }: {
   litter: Litter | PendingLitter;
-  closed?: boolean; // the link's closed report (#303): a waiting litter can no longer be finished or removed there
+  closed?: boolean; // the round is not open (#303): nobody can finish or remove a waiting litter
 }) {
   if (!("state" in litter)) {
     return (

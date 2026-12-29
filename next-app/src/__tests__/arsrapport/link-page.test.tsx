@@ -4,7 +4,9 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { view } from "./fixtures";
 
@@ -146,4 +148,35 @@ it("a session whose link has ended is not told of two hours", async () => {
       "Öppna länken i mejlet igen för att komma till årsrapporten.",
     ),
   ).toBeTruthy();
+});
+
+it("another herd's link does not show or clear the report opened before it", async () => {
+  await import("@/i18n");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  ); // the exchange has not answered yet
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  const page = (params: { kod?: string }) => {
+    fetchApi.mockResolvedValueOnce([
+      { code_id: 1, herd: "G9001", year: 2026, login_tip: false },
+    ]);
+    fetchApi.mockResolvedValueOnce(
+      view({ access: "code", source: "link", read_only: true }),
+    );
+    fetchApi.mockResolvedValueOnce([]);
+    return RapportPage({ searchParams: Promise.resolve(params) });
+  };
+  // the address after an exchange names its report: shown at once, before any script has run
+  expect(renderToString(await page({ kod: "1" }))).toContain("G9001");
+  expect(renderToString(await page({}))).not.toContain("G9001");
+
+  const copy = "arsrapport:link:G9001:2026";
+  localStorage.setItem(copy, "{}");
+  location.hash = "#2.b";
+  render(await page({}));
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(document.body.textContent).not.toContain("G9001");
+  expect(localStorage.getItem(copy)).toBe("{}");
+  localStorage.clear();
 });

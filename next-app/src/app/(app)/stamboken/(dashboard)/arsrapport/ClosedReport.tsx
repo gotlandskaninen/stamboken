@@ -8,9 +8,11 @@ import styles from "./arsrapport.module.css";
 // so nothing is edited or saved.
 export function ClosedReport({
   view,
+  unsent,
   contact,
 }: {
   view: ReportView;
+  unsent: boolean; // the round closed on something the member had just done
   contact?: React.ReactNode;
 }) {
   const { herd, year, report } = view;
@@ -23,6 +25,9 @@ export function ClosedReport({
           {herd.name ? ` · ${herd.name}` : ""}
         </p>
       </header>
+      {unsent && (
+        <ReportStatus status={{ kind: "unsent", submitted: !!report }} />
+      )}
       {report ? (
         <Receipt view={view} receipt={null} contact={contact} />
       ) : (

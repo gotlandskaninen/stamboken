@@ -78,9 +78,11 @@ function bounded<T>(work: Promise<T>, controller?: AbortController) {
 
 export function LinkGate({
   missing,
+  chosen = false,
   children,
 }: {
   missing?: Missing;
+  chosen?: boolean; // the address names the report (?kod): a new link's address never does
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -201,7 +203,8 @@ export function LinkGate({
   if (phase === "cookies") return <Message text={COOKIES_TEXT} />;
   if (phase === "net")
     return <Message text={NET_TEXT} retry={() => open(token.current)} />;
-  if (pending || (phase === "start" && missing)) return <Skeleton />;
+  // Until the browser has looked for a new link, the server's report may be another herd's.
+  if (pending || (phase === "start" && !chosen)) return <Skeleton />;
   if (missing === "ute") return <Message text={EXPIRED_TEXT} />;
   if (missing === "ingen") return <Message text={NONE_TEXT} />;
   if (missing === "fel") return <Message text={NET_TEXT} />;

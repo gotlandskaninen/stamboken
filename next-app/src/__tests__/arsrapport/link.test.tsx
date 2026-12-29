@@ -675,6 +675,11 @@ describe("a closed link", () => {
     "Rundan är stängd. Du kan läsa din årsrapport här tills nästa runda öppnar. Kontakta genbanksansvarig om något behöver rättas.";
   const NO_RECEIPT =
     "Rundan är stängd. Det finns ingen inskickad årsrapport för den här besättningen. Kontakta genbanksansvarig.";
+  const LATEST =
+    "Det senaste skickades inte in, för rundan hann stänga. Rapporten här nedanför är den som kom in tidigare.";
+  const FILLED_IN =
+    "Det du fyllde i skickades inte in, för rundan hann stänga.";
+  const REFUSAL = { individual_id: null, code: "rundan_stangd", message: "x" };
   const all = (over = {}) =>
     actions({
       askForHelp: vi.fn(),
@@ -701,6 +706,7 @@ describe("a closed link", () => {
     expect(screen.getByText("Gotlandskanin: Test Kontakt")).toBeTruthy();
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(screen.queryByText(LATEST)).toBeNull(); // nothing was refused here
     for (const name of [/Registerutdraget/, /Skapa konto/, /Logga in/])
       expect(screen.queryByRole("link", { name })).toBeNull();
   });
@@ -731,6 +737,20 @@ describe("a closed link", () => {
     })) as ReportView["vantande_kullar"];
     render(form(all(), closed({ vantande_kullar })));
     expect(screen.getByText(/Ingen kull med minst en unge/)).toBeTruthy();
+    expect(screen.getAllByText("Inte slutförd")).toHaveLength(3);
+    expect(screen.queryByText(/slutför(t|a|as)? |Ta bort kullen/i)).toBeNull();
+
+    // nor the genebank's manager, who may still change the report
+    cleanup();
+    const manager = closed({
+      access: "manager",
+      source: "login",
+      read_only: false,
+      report: submittedReport(),
+      vantande_kullar,
+    });
+    render(<ReportForm env="prod" view={manager} actions={all()} />);
+    expect(screen.getByRole("button", { name: "Ändra" })).toBeTruthy();
     expect(screen.getAllByText("Inte slutförd")).toHaveLength(3);
     expect(screen.queryByText(/slutför(t|a|as)? |Ta bort kullen/i)).toBeNull();
   });
@@ -779,11 +799,82 @@ describe("a closed link", () => {
     await tick(20_000);
     expect(a.saveDraft).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(key("G9001", 2026))).toBe(kept);
-    rerender(form(a, closed()));
+    rerender(form(a, closed({ report: null })));
     expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
-    expect(screen.getByText(RECEIPT)).toBeTruthy();
+    expect(screen.getByText(NO_RECEIPT)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(FILLED_IN);
     expect(screen.queryAllByRole("radio")).toEqual([]);
   });
+
+  // The closure can meet the check, the list of a check or of Skicka that waited past midnight, or Skicka itself.
+  it.each([
+    ["the check", { dryRun: () => fail(409, { code: "rundan_stangd" }) }],
+    [
+      "the check's list",
+      { dryRun: () => ok({ ok: false, refusals: [REFUSAL], warnings: [] }) },
+    ],
+    ["Skicka", { submitReport: () => fail(409, { code: "rundan_stangd" }) }],
+    [
+      "Skicka's list",
+      { submitReport: () => fail(422, { refusals: [REFUSAL] }) },
+    ],
+  ])("a change refused by %s is not taken for sent", async (_, over) => {
+    const a = all(over);
+    const report = submittedReport();
+    const { rerender } = render(
+      form(a, view({ access: "code", source: "link", report })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    fillAll();
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Inga sjukdomsfall eller defekter" }),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Skicka ändringarna" }),
+      );
+    });
+    expect(refresh).toHaveBeenCalled();
+    rerender(form(a, closed()));
+    expect(screen.getByRole("alert").textContent).toBe(LATEST);
+    expect(screen.getByText(RECEIPT)).toBeTruthy();
+  });
+
+  it("an answer to a paper report refused at the closing is not taken for sent", async () => {
+    const report = {
+      ...submittedReport(),
+      source: "paper" as const,
+      submitted: { rabbits: { "1": { val: "ej_angiven" } } } as never,
+      not_stated: [1],
+      can_complete_missing: true,
+    };
+    const a = all({
+      dryRunCompletion: () => ok({ ok: true, refusals: [], warnings: [] }),
+      submitCompletion: () => fail(409, { code: "rundan_stangd" }),
+    });
+    const { rerender } = render(
+      form(a, view({ access: "code", source: "link", report })),
+    );
+    choose(1, "Finns kvar");
+    fireEvent.change(within(row(1)).getByLabelText("Vikt"), {
+      target: { value: "2,8" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Skicka svar" }));
+    });
+    rerender(form(a, closed()));
+    expect(screen.getByRole("alert").textContent).toBe(LATEST);
+  });
+
+  it.each([true, false])(
+    "a signed-in member who reads through the link gets the closed report (sent: %s)",
+    (sent) => {
+      const v = closed(sent ? {} : { report: null });
+      render(<ReportForm env="prod" view={v} actions={all()} />);
+      expect(screen.getByText(sent ? RECEIPT : NO_RECEIPT)).toBeTruthy();
+      expect(screen.queryAllByRole("button")).toEqual([]); // nor Få hjälp
+    },
+  );
 
   it("any other write that meets the closed round reads the page again", async () => {
     const a = all({
@@ -817,6 +908,57 @@ describe("a closed link", () => {
     rerender(form(a, { ...open }));
     expect(window.localStorage.getItem(key("G9001", 2026))).not.toBeNull();
   });
+
+  it.each([false, true])(
+    "a round moved ahead and opened again saves what was typed (report: %s)",
+    async (sent) => {
+      const report = sent ? submittedReport() : null;
+      vi.useFakeTimers();
+      const a = all({
+        saveDraft: vi
+          .fn(() =>
+            ok({
+              updated_at: "2026-12-31T10:00:00+00:00",
+              submission_key: null,
+            }),
+          )
+          .mockImplementationOnce(
+            () => fail(409, { code: "rundan_stangd" }) as never,
+          ),
+      });
+      const open = view({ access: "code", source: "link", report });
+      const { rerender } = render(form(a, open));
+      if (report)
+        fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+      choose(2, "Finns kvar");
+      await tick(2100);
+      rerender(
+        form(a, {
+          ...open,
+          round: { ...round, start_date: "2099-01-01", end_date: "2099-03-01" },
+        }),
+      );
+      expect(screen.getByText("Rundan öppnar 1 januari 2099.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Skicka/ })).toBeNull();
+      await tick(10_000);
+      expect(a.saveDraft).toHaveBeenCalledTimes(1);
+
+      rerender(form(a, { ...open }));
+      await tick(100);
+      expect(screen.queryByText(/Rundan (är stängd|öppnar)/)).toBeNull();
+      fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+        target: { value: "2,8" },
+      });
+      const kept = window.localStorage.getItem(key("G9001", 2026))!;
+      expect(JSON.parse(kept).data.rabbits["2"].vikt).toBe(2.8);
+      await tick(2100);
+      expect(a.saveDraft).toHaveBeenCalledTimes(2);
+      expect(a.saveDraft.mock.calls[1][2].rabbits["2"].vikt).toBe(2.8);
+      // saved, so a later closing says nothing of a loss
+      rerender(form(a, closed()));
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
 
   it("a closed link drops its unfinished rabbit registrations, not an account's", () => {
     const rabbit = (actor: string, year = 2026) =>

@@ -27,6 +27,7 @@ import {
   undoSale,
   withdrawReport,
 } from "../../actions";
+import { contactList } from "../../../../../rapport/contacts";
 import { getGenebankHerds } from "../../../individ/[number]/actions";
 import type { InboxDetail } from "../../../inkorg/lib";
 import type { MyReport, ReportView } from "../../lib";
@@ -109,6 +110,7 @@ export default async function ReportPage({
         film={film}
         env={env}
         view={view}
+        contact={view.read_only ? await contactList() : undefined}
         actions={{
           askForHelp,
           saveDraft,

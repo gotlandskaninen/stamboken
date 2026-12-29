@@ -416,14 +416,21 @@ type ReportFormProps = {
   others?: string[];
   // The film about the report is in the media library: link to it in the manual (#753).
   film?: boolean;
-  // Whom to call, on the link's page after the round closed.
+  // Whom to call, when the personal link's round has closed.
   contact?: React.ReactNode;
 };
 
+// The refusal itself, or one in the list of a dry run or of a Skicka that waited past midnight.
 const roundClosed = (r: unknown) => {
-  const { problem } = (r ?? {}) as { problem?: Problem };
+  const { problem, data } = (r ?? {}) as {
+    problem?: Problem;
+    data?: { refusals?: unknown };
+  };
+  const { code, refusals = data?.refusals } = problem?.extensions ?? {};
   return (
-    problem?.status === 409 && problem.extensions?.code === "rundan_stangd"
+    code === "rundan_stangd" ||
+    (Array.isArray(refusals) &&
+      refusals.some((x: Refusal) => x.code === "rundan_stangd"))
   );
 };
 
@@ -444,43 +451,49 @@ export function ReportForm(props: ReportFormProps) {
   const router = useRouter();
   const herd = view.herd.herd;
   const { year } = view;
+  // A signed-in member without rights to the herd reads it through the personal link too (Flask, _access).
+  const viaLink = link || view.source === "link";
+  const store = link ? "link" : env;
+  // The latest write met the closed round: said over what the closed page shows, which cannot know of it.
+  const [unsent, setUnsent] = React.useState(false);
   // #303: a link's write that meets the closed round, from the form or a dialog, stops the local copy and reads the
   // page again. The copy goes once the view says read_only: a round that has not begun gives the same 409.
   const watch = React.useCallback(
     <T,>(answer: T): T => {
-      if (link && roundClosed(answer)) {
-        closedReports.add(localKey("link", herd, year));
+      if (viaLink && roundClosed(answer)) {
+        closedReports.add(localKey(store, herd, year));
+        setUnsent(true);
         router.refresh();
-      }
+      } else if ((answer as { ok?: boolean } | undefined)?.ok) setUnsent(false);
       return answer;
     },
-    [link, herd, year, router],
+    [viaLink, store, herd, year, router],
   );
   const given = props.actions;
   const actions = React.useMemo(() => {
-    if (!link) return given;
+    if (!viaLink) return given;
     const watched = Object.entries(given).map(([name, action]) => [
       name,
       async (...args: unknown[]) =>
         watch(await (action as (...a: unknown[]) => unknown)(...args)),
     ]);
     return Object.fromEntries(watched) as ReportActions;
-  }, [link, given, watch]);
+  }, [viaLink, given, watch]);
   React.useEffect(() => {
-    if (!link) return;
+    if (!viaLink) return;
     if (view.read_only) {
-      closedReports.add(localKey("link", herd, year));
-      writeLocal("link", herd, year, null);
+      closedReports.add(localKey(store, herd, year));
+      writeLocal(store, herd, year, null);
       dropLinkDrafts(herd, year);
-    } else closedReports.delete(localKey("link", herd, year));
-  }, [link, view, herd, year]);
+    } else closedReports.delete(localKey(store, herd, year));
+  }, [viaLink, store, view, herd, year]);
   const [asking, setAsking] = React.useState(false);
   const openHelp = React.useCallback(() => setAsking(true), []);
   const ask = actions.askForHelp;
   const canAsk =
     !!ask && !paper && view.access !== "manager" && view.access !== "admin";
-  if (link && view.read_only)
-    return <ClosedReport view={view} contact={props.contact} />;
+  if (view.read_only)
+    return <ClosedReport view={view} unsent={unsent} contact={props.contact} />;
   return (
     <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
       <ReportWatch.Provider value={watch}>
@@ -765,6 +778,8 @@ function ReportFormBody({
   const visibleIds = React.useRef<number[]>([]);
   const boxRef = React.useRef<HTMLDivElement>(null);
   const stopped = React.useRef(false);
+  // the view a save met the closed round on
+  const closedView = React.useRef<ReportView | null>(null);
   const saving = React.useRef<Promise<boolean> | null>(null);
   const again = React.useRef(false);
   const resync = React.useRef(false);
@@ -1076,6 +1091,7 @@ function ReportFormBody({
           reloadWaiting();
         } else if (p.status === 409 && ext.code === "rundan_stangd") {
           stopped.current = true;
+          closedView.current = viewRef.current;
           autosavePending.current = true;
           setSaveState("closed");
         } else if (gone(p)) {
@@ -1103,6 +1119,16 @@ function ReportFormBody({
   React.useEffect(() => {
     flushRef.current = flush;
   });
+
+  // The round's days were moved and the form may be written in again: the edits it kept are saved.
+  React.useEffect(() => {
+    if (!closedView.current || view === closedView.current || !canEdit) return;
+    closedView.current = null;
+    stopped.current = false;
+
+    setSaveState("saved");
+    setRetry((n) => n + 1); // after ReportForm's own effect, which lets the local copy be written again
+  }, [view, canEdit]);
 
   // Autosave: 2 s after the last change, from the revision the page started from.
   const copiedVersion = React.useRef(0);
@@ -1979,7 +2005,8 @@ function ReportFormBody({
               : undefined,
         }
     : null;
-  const closedText = !view.report && !canEdit;
+  // An open form too, when the round's days are moved under it: its Skicka would be refused.
+  const closedText = !canEdit && (!view.report || mode === "form");
   const heading = item ? (
     <header>
       <h1 className={styles.title}>

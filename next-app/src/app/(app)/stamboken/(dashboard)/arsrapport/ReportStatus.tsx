@@ -19,6 +19,7 @@ export type StatusKind =
   | { kind: "withdrawn"; date: string }
   | { kind: "closed"; opens?: string }
   | { kind: "readonly"; submitted: boolean } // the personal link after the round closed
+  | { kind: "unsent"; submitted: boolean } // what the member did last met the closed round
   | { kind: "late"; deadline: string; paper?: boolean }
   | { kind: "deadline"; deadline: string; endDate?: string; paper?: boolean }
   | { kind: "editor"; herd: string }
@@ -37,6 +38,7 @@ const TONE: Record<StatusKind["kind"], string> = {
   withdrawn: styles.warning,
   closed: styles.info,
   readonly: styles.info,
+  unsent: styles.warning,
   late: styles.info,
   deadline: `${styles.info} ${styles.notice}`,
   editor: styles.info,
@@ -87,6 +89,10 @@ function text(s: StatusKind): React.ReactNode {
       return s.submitted
         ? "Rundan är stängd. Du kan läsa din årsrapport här tills nästa runda öppnar. Kontakta genbanksansvarig om något behöver rättas."
         : "Rundan är stängd. Det finns ingen inskickad årsrapport för den här besättningen. Kontakta genbanksansvarig.";
+    case "unsent":
+      return s.submitted
+        ? "Det senaste skickades inte in, för rundan hann stänga. Rapporten här nedanför är den som kom in tidigare."
+        : "Det du fyllde i skickades inte in, för rundan hann stänga.";
     case "late":
       if (s.paper)
         return `Sista dag för stödet var ${s.deadline}. För den första blanketten räknas mottagningsdatumet.`;
@@ -112,7 +118,9 @@ export function ReportStatus({
   status: StatusKind;
   children?: React.ReactNode;
 }) {
-  const urgent = ["offline", "elsewhere", "timeout"].includes(status.kind);
+  const urgent = ["offline", "elsewhere", "timeout", "unsent"].includes(
+    status.kind,
+  );
   return (
     <div
       className={`${styles.status} ${TONE[status.kind]}`}
