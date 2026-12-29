@@ -1568,6 +1568,8 @@ export const numberRead = (
 export function initialGrandparents(
   proposal: Proposal | null,
   letter = "",
+  /** Köpt kanin: only what stands as a number in `read`, for there is no box to correct it in (Codex 2026-12-29). */
+  asItStands = false,
 ): Grandparents {
   const value = (key: keyof Grandparents) => {
     const field = proposal?.fields[key];
@@ -1575,7 +1577,12 @@ export function initialGrandparents(
     if (field.value !== undefined && field.value !== null)
       return String(field.value);
     if (field.source === "osäker") return "";
-    return numberRead(field, letter) ?? "";
+    return (
+      numberRead(
+        asItStands ? { ...field, number: undefined } : field,
+        letter,
+      ) ?? ""
+    );
   };
   return {
     morfar: value("morfar"),

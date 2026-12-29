@@ -1451,8 +1451,8 @@ bara i kaninens historik: hela kön läser händelsen, också den andra genbanke
 
 **Färganteckning (#802), ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
 Har Stamboken inget värde skriver `…/spara` det i `compared` på kaninen utan att `registry_changed` behövs,
-med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då vara den kanin som numret
-pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
+med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då, och när
+`registry_kept` har ett svar (#809), vara den kanin som numret pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
 Ett tomt fält i `compared` tar aldrig bort något. Har någon annan fyllt i ett annat värde sedan avstämningen
 blir det 409. Högst 100 tecken (400). Händelsen `sparad` får `texts_written`, en lista med nycklarna till de
 fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när inget skrevs.
@@ -1489,7 +1489,8 @@ rutan med det inlästa (eller det insändaren skrev, när formuläret är fyllt 
 det lästa är något annat än radens `value`. Då skiljer raden och kommer med i frågan. Handläggaren rättar det
 som är fel läst i samma ruta. Ett svar gäller kaninen (numret på pappret för en ny, kaninens id för en som finns)
 och de två värden det gavs för, så ett ändrat värde eller en annan kanin frågar igen. Går det lästa inte att skriva i rutan, till exempel en färg utanför listan, är raden `osaker` och
-låser inte. En siffra utan bokstav läses som genbankens. Köpt kanin fyller aldrig i en obekräftad läsning.
+låser inte. En siffra utan bokstav läses som genbankens. Köpt kanin fyller aldrig i en obekräftad läsning,
+och en far- eller morförälder bara när numret går att läsa som det står, för där finns inget fält att rätta det i.
 En far- eller morförälder får ett fält först när den skiljer.
 
 En far- eller morförälder med tom ruta skiljer också (`skiljer`), när fotots eller insändarens förslag har den som
@@ -1504,14 +1505,18 @@ morförälder där som användaren får se, också en makulerad utan `link`). En
 en som inte finns, så den frågas det inte om. Förslaget har då modern eller
 fadern som `avviker` utan `registry`, och formuläret fyller i numret så att raden jämförs direkt. `compared`,
 `registry_kept` och `paper_wrong` går med i `…/spara` och `…/provspara` också här, med samma 409 för en rad utan
-svar. En kropp utan `compared` sparas som förut. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
+svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen, och 400 om `compared` säger något annat.
+En kropp utan `compared` sparas som förut. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
 
 Mejlen, frågan, planen och sparandet läser samma rad: värdet, namnet och varifrån det kommer. Ett öppet mejl följer
 raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts ut, och det går inte att skicka innan dess.
 "Använd insändarens uppgifter" ersätter handläggarens nummer bara när insändaren har skrivit ett nummer på den raden.
 Är nummerrutan tom för en ny kanin väljer handläggaren numret före mejlet, om inte fotot och insändaren har samma.
-Mejlet går inte att skicka medan raderna jämförs eller när jämförelsen har misslyckats. Har handläggaren skrivit i det
-går det inte att spara eller hoppa över förrän det är skickat eller avbrutet.
+En behållen text går till det nya numrets besättning. Har handläggaren själv valt en annan mottagare visas båda och hen
+väljer igen, och en bifogad del av fotot tas bort. En jämförelse gäller bara för exakt det som skickades in, med far-
+och morföräldrarna och läget Köpt kanin: mejlet går inte att skicka medan raderna jämförs eller när jämförelsen har
+misslyckats. Har handläggaren skrivit i det går det inte att spara förrän det är skickat eller avbrutet, och Hoppa över
+frågar innan texten tas bort.
 
 Båda mejlen går genom `…/fraga-besattning`. Frågan går till besättningen i kaninens nummer. Mejlet om att pappret
 behöver rättas går till `holder`, och för en ny kanin till besättningen i numret på pappret. Ett svar med ett

@@ -557,7 +557,6 @@ sina egna kaniner blir du alltså avsändare.
      intyget är fel, för då vet Stamboken inte vad som står där.
 
      Svaren är:
-
      - **Intyget stämmer: ändra i Stamboken.** Stambokens uppgift byts mot intygets när du sparar,
        i samma steg som intyget. Svaret finns för namnet, färganteckningen, ögonfärgen, klofärgen
        och färgen på buken. Samma personer får ändra här som på kaninens sida. Får du inte, står
@@ -577,8 +576,12 @@ sina egna kaniner blir du alltså avsändare.
 
      **Ändrar du i tabellen medan mejlet är öppet** följer mejlet med. Har du skrivit något själv i
      mejlet frågar Stamboken först: **Gör om mejlet** byter ut din text, och **Behåll min text** låter
-     den stå. Mejlet går inte att skicka förrän du har valt. Du kan inte spara eller hoppa över medan
-     din text ligger kvar: klicka **Skicka mejlet** eller **Avbryt** i mejlet först.
+     den stå. Mejlet går inte att skicka förrän du har valt. Byter du numret till en kanin från en
+     annan besättning går mejlet dit. Har du själv valt en annan mottagare väljer du vem av dem som
+     ska ha det, och en del av fotot kryssar du i igen.
+
+     Du kan inte spara medan din text ligger kvar: klicka **Skicka mejlet** eller **Avbryt** i mejlet
+     först. Klickar du **Hoppa över** frågar Stamboken innan texten tas bort.
 
      Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året på intyget med numret. Raden följer med i mejlen.
@@ -595,7 +598,6 @@ sina egna kaniner blir du alltså avsändare.
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
      **När uppfödaren skickar ett rättat intyg:**
-
      1. Uppfödaren svarar på mejlet med ett nytt foto. Så länge väntar ärendet, och inget är sparat.
         Det du har fyllt i finns kvar bara så länge du har sidan öppen.
      2. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
@@ -636,7 +638,7 @@ sina egna kaniner blir du alltså avsändare.
    fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Efter **Fylls inte i** står vad insändaren
    skrev som inte läggs in: titta på fotot och skriv in det själv. Att något står där betyder inte
    att insändaren har fel, uppgifterna kan bara vara ofullständiga.
-   Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
+   Rader med stjärna (\*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), far och mor. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
@@ -690,6 +692,7 @@ sina egna kaniner blir du alltså avsändare.
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
+
 4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
    kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
    och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
@@ -1203,7 +1206,7 @@ Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en 
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga
 och administratörer. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
-blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
+blankett**. En runda som stängde utan att aktiveras visar "Rundan _år_ är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
 genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
 ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
@@ -1369,7 +1372,7 @@ kontot också. Ditt eget konto kan du inte radera.
 2. Bekräfta "Radera kontots uppgifter?" med **Radera**.
 
 Namn, e-post, inloggningar och profilbild raderas, och kontot maskeras i
-ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-*nummer*, eftersom
+ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-_nummer_, eftersom
 andra uppgifter pekar på den, och sidan visar en gul ruta om det.
 
 ### Skapa en besättning

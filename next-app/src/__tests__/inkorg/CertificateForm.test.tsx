@@ -4478,14 +4478,17 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     },
     checks: [],
   });
-  const open = async (changes: Partial<InboxDocument> = {}) => {
+  const open = async (
+    changes: Partial<InboxDocument> = {},
+    props: Partial<React.ComponentProps<typeof CertificateForm>> = {},
+  ) => {
     vi.mocked(reconcileDocument).mockImplementation(respond);
     vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
     vi.mocked(saveCertificate).mockResolvedValue({ ok: false } as never);
-    render(
+    const form = (proposal: Partial<InboxDocument>) => (
       <CertificateForm
         itemId={12}
-        doc={doc({ proposal: READ, ...changes })}
+        doc={doc({ proposal: READ, ...proposal })}
         colors={["viltgrå"]}
         canSave
         askBreeder={(text, herd, onDone, blocked, about, onOwn) => (
@@ -4507,9 +4510,12 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
         )}
         onSaved={() => undefined}
         onSkip={() => undefined}
-      />,
+        {...props}
+      />
     );
+    const { rerender } = render(form(changes));
     await settle();
+    return (later: Partial<InboxDocument>) => rerender(form(later));
   };
   const settle = async () => {
     await wait(250);
@@ -4855,17 +4861,24 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     expect(button("Spara och nästa")).toBeDisabled();
   });
 
-  it("leaves no letter the handler has written without being told to", async () => {
-    await open();
+  it("Hoppa över asks before it takes away a letter the handler has written", async () => {
+    const onSkip = vi.fn();
+    await open({}, { onSkip });
     await ask();
-    expect(button("Hoppa över")).toBeEnabled();
     fireEvent.change(letter(), { target: { value: "Min egen text" } });
-    expect(button("Hoppa över")).toBeDisabled();
+    fireEvent.click(button("Hoppa över")!);
+    expect(onSkip).not.toHaveBeenCalled();
+    expect(screen.getByText(/är inte skickat/)).toBeInTheDocument();
+    expect(letter().value).toBe("Min egen text");
+    // Spara waits for the letter
     expect(
       screen.getByText(/skicka mejlet du har skrivit, eller klicka avbryt/i),
     ).toBeInTheDocument();
+    fireEvent.click(button("Hoppa över ändå")!);
+    expect(onSkip).toHaveBeenCalledOnce();
     fireEvent.click(button("Avbryt")!);
-    expect(button("Hoppa över")).toBeEnabled();
+    fireEvent.click(button("Hoppa över")!); // nothing written: no question
+    expect(onSkip).toHaveBeenCalledTimes(2);
   });
 
   it("a letter opened while the table is asked closes when nothing is left to ask", async () => {
@@ -4888,5 +4901,115 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     await settle();
     expect(letter()).toBeNull();
     expect(screen.getByText(/Mejlet stängdes/)).toBeInTheDocument();
+  });
+
+  // Codex, the second round.
+  const other = async (number = "G9007-2511") => {
+    type("Individnummer på pappret", number);
+    await settle();
+    pick(UNSURE, "Farfar");
+  };
+  const herdBox = () =>
+    screen.getByLabelText("Besättningen som ska få frågan") as HTMLInputElement;
+  const sentTo = async () => {
+    fireEvent.click(button("Skicka mejlet")!);
+    await wait(0);
+    return vi.mocked(askBreeder).mock.lastCall?.[5];
+  };
+
+  it("a text that is kept goes to the herd of the rabbit it is about now", async () => {
+    await open();
+    await ask();
+    fireEvent.change(letter(), { target: { value: "Min egen text" } });
+    await other();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Besättningen är nu G9007.",
+    );
+    expect(button("Skicka mejlet")).toBeDisabled();
+    fireEvent.click(button("Behåll min text")!);
+    expect(letter().value).toBe("Min egen text");
+    expect(herdBox().value).toBe("G9007");
+    expect(await sentTo()).toBe("G9007");
+  });
+
+  it("a herd the handler has typed is chosen again, beside the new one", async () => {
+    for (const [to, herd] of [
+      ["G9007", "G9007"],
+      ["G9005", "G9005"],
+    ]) {
+      await open();
+      await ask();
+      fireEvent.change(letter(), { target: { value: "Min egen text" } });
+      fireEvent.change(herdBox(), { target: { value: "g9005" } });
+      await other();
+      expect(button("Behåll min text")).toBeNull();
+      expect(button("Behåll min text, till G9007")).toBeInTheDocument();
+      fireEvent.click(button(`Behåll min text, till ${to}`)!);
+      expect(letter().value).toBe("Min egen text");
+      expect(await sentTo()).toBe(herd);
+      cleanup();
+    }
+  });
+
+  it("a framed part of the photo is framed again for another herd", () => {
+    const onFrame = vi.fn();
+    const part = { x: 0, y: 0, w: 1, h: 0.5 };
+    const form = (herd: string) => (
+      <AskBreeder
+        itemId={12}
+        replyTo={null}
+        breederHerd={herd}
+        managers={false}
+        documentId={31}
+        crop={part}
+        turn={{ rotation: 0, straighten: 0 }}
+        onFrame={onFrame}
+        draft={`Om ${herd}`}
+      />
+    );
+    const { rerender } = render(form("G9001"));
+    rerender(form("G9007"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Delen av fotot tas bort.",
+    );
+    expect(button("Skicka mejlet")).toBeDisabled();
+    expect(onFrame).not.toHaveBeenCalled();
+    fireEvent.click(button("Behåll min text")!);
+    expect(onFrame).toHaveBeenLastCalledWith(false);
+  });
+
+  it("sends nothing on a comparison made before the photo was read again", async () => {
+    for (const next of [
+      () => new Promise<never>(() => {}),
+      () => Promise.reject(new Error("nere")),
+    ]) {
+      const readAgain = await open();
+      await ask();
+      expect(button("Skicka mejlet")).toBeEnabled();
+      vi.mocked(reconcileDocument).mockImplementation(next);
+      readAgain({
+        proposal: farfar({ read: "G9003 1912", number: "G9003-1912" }),
+      });
+      expect(button("Skicka mejlet")).toBeDisabled();
+      await settle();
+      expect(button("Skicka mejlet")).toBeDisabled();
+      cleanup();
+    }
+  });
+
+  it("Köpt kanin leaves a grandparent as the base does: empty unless read as it stands", async () => {
+    await open(
+      { proposal: farfar({ read: "G9003 19 11", number: "G9003-1911" }) },
+      { buyer: "G9001", canBuy: true },
+    );
+    const sent = () => vi.mocked(reconcileDocument).mock.lastCall?.[2];
+    expect(sent()?.farfar).toBe("G9003-1911");
+    type("Farfar", "G9003-1912"); // Köpt kanin has no field to see it in
+    fireEvent.click(button("Köpt kanin")!);
+    await settle();
+    expect(sent()).toMatchObject({ buying: "true", farfar: "" });
+    fireEvent.click(button("Ny kanin")!);
+    await settle();
+    expect(sent()?.farfar).toBe("G9003-1912");
   });
 });

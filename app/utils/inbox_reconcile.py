@@ -884,6 +884,28 @@ def _data_rows(item, document, compared, number, user, new=False, buying=False):
     return {key: rows.get(key, {}) for key in DATA_ROWS}
 
 
+def with_registered_parents(compared, form, genebank_id, user):
+    """
+    `compared` of a new rabbit with the mother and father that `form` registers it from, its own fields or the litter
+    chosen: they decide whose parents the grandparents are held against. Raises InboxError 400 where the two disagree.
+    """
+    if not isinstance(compared, dict):
+        return compared
+    parents = {role: form.get(role) for role in ("mother", "father")}
+    if form.get("breeding_id") is not None:
+        try:
+            litter = _View(user).litter(Breeding.get_or_none(Breeding.id == int(form["breeding_id"])))
+        except (TypeError, ValueError):
+            litter = None  # the registration refuses it
+        parents = {role: rabbit and rabbit.number for role, rabbit in _parents(litter).items()}
+    parents = {role: number for role, number in parents.items() if isinstance(number, str) and number.strip()}
+    for role, number in parents.items():
+        said = compared.get(role)
+        if said and number_key(said, genebank_id) != number_key(number, genebank_id):
+            raise InboxError(400, f"{LABELS[role]} i compared är en annan än den kaninen registreras med.")
+    return {**compared, **parents}
+
+
 def differing(item, document, compared, number, user):
     """The data rows (DATA_ROWS, in the table's order) that what was typed makes differ from the registry (#617)."""
     rows = _data_rows(item, document, compared, number, user)

@@ -1371,14 +1371,20 @@ class _TraceOnly:
             copy.copy(self.grant).trace(row["operation_id"])
 
 
-def _write_paper(individual, change, texts, seen_rabbit, kept, user, grant):
+OTHER_COMPARED = "{number} är en annan kanin än den du jämförde med. Ladda om sidan."
+
+
+def _write_paper(individual, change, texts, body, user, grant):
     """
     What the certificate's save writes on the rabbit beside the certificate: the values the handler chose to change
     (#701, #729), and the free texts the paper has where Stamboken has none. The rabbit page's command and its rule
-    for who (#368), not the grant's: the grant only traces it. `seen_rabbit` is the id the free texts were compared
-    with, `kept` the registry values the handler let stand. Called with the rabbit locked. Returns the rabbit and
-    {field: (before, after)}.
+    for who (#368), not the grant's: the grant only traces it. The body's `compared_rabbit` is the id the rows were
+    compared with: an answer given for another rabbit is refused (#809). Its `registry_kept` are the registry values the
+    handler let stand. Called with the rabbit locked. Returns the rabbit and {field: (before, after)}.
     """
+    seen_rabbit, kept = body.get("compared_rabbit"), body.get("registry_kept") or {}
+    if kept and body.get("compared") is not None and seen_rabbit != individual.id:
+        raise inbox.InboxError(409, OTHER_COMPARED.format(number=individual.number))
     rabbit, chosen = change or (individual.id, {})
     if rabbit != individual.id:
         raise inbox.InboxError(409, f"{individual.number} är en annan kanin än när du valde. Ladda om sidan.")
@@ -1408,9 +1414,7 @@ def _write_paper(individual, change, texts, seen_rabbit, kept, user, grant):
             raise inbox.InboxError(409, f"Stamboken har ändrats för {label} sedan du valde. Ladda om sidan.")
         if may:  # without the right the paper's text is left, as the row said
             if seen_rabbit != individual.id:  # the number has passed to another rabbit since the table was compared
-                raise inbox.InboxError(
-                    409, f"{individual.number} är en annan kanin än den du jämförde med. Ladda om sidan."
-                )
+                raise inbox.InboxError(409, OTHER_COMPARED.format(number=individual.number))
             inbox_reconcile.check_length(key, new)
             written[key] = ("", new)
     if not written:
@@ -1458,9 +1462,7 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None):
                 409,
                 f"Intyget {certificate.strip()} gäller {individual.number}, men numret på intyget är {paper_number}.",
             )
-        individual, written = _write_paper(
-            individual, change, texts or {}, body.get("compared_rabbit"), body.get("registry_kept") or {}, user, grant
-        )
+        individual, written = _write_paper(individual, change, texts or {}, body, user, grant)
         return {"individual": individual.as_dict(), "written": written}, individual
     if refused := inbox_reconcile.not_a_certificate(certificate):  # a rabbit's own of an older form is linked above
         raise inbox.InboxError(400, refused)
@@ -1481,9 +1483,7 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None):
     if not _same_number(paper_number, individual):
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")
     # after the check that the certificate itself wrote something
-    individual, written = _write_paper(
-        individual, change, texts or {}, body.get("compared_rabbit"), body.get("registry_kept") or {}, user, grant
-    )
+    individual, written = _write_paper(individual, change, texts or {}, body, user, grant)
     result = {"individual": individual.as_dict(), "written": written}
     if confirmed is not None:
         result["litter_size6w_confirmed"] = confirmed  # the preview tells it (_written)
@@ -1523,6 +1523,8 @@ def _save(item_id, document_id, body, user):
         if action == "pappersintyg":
             change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
             texts = inbox_reconcile.paper_texts(compared)
+        else:
+            compared = inbox_reconcile.with_registered_parents(compared, body, item.genebank_id, user)
         kept = inbox_reconcile.kept_rows(
             item,
             document,

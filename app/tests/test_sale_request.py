@@ -290,9 +290,7 @@ class TestSaleRequest(SaleRequestCase):
         self.assertEqual((found.status_code, found.get_json()["detail"]), (409, sale_request.NO_CERTIFICATE))
 
     def test_the_handler_is_told_what_to_do_about_a_rabbit_without_certificate(self):
-        self.assertIn(
-            "Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE]
-        )
+        self.assertIn("Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE])
 
     def test_a_rabbit_dead_since_the_request(self):
         request_id = self.ask().get_json()["id"]
@@ -1563,6 +1561,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         self.refused_signed(409, sale_request.OTHER_RABBIT, compared_rabbit=self.rabbit.id + 1000)
         self.assertEqual(self.from_item(signed=True, compared_rabbit=self.rabbit.id).status_code, 201)
+
+    def test_an_answer_for_another_rabbit_is_not_the_requests(self):
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}}
+        resp = self.from_item(**answer, compared_rabbit=self.rabbit.id + 1000)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, sale_request.OTHER_RABBIT))
+        self.assertEqual(self.from_item(**answer, compared_rabbit=self.rabbit.id).status_code, 201)
 
     def test_a_signed_sale_undone_before_the_mails_went_tells_nobody(self):
         self.assertEqual(self.signed_by(self.helper).status_code, 201)

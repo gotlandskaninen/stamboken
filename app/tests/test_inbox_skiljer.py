@@ -30,7 +30,11 @@ class TestSave(ReconcileTest):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2411", "female", "Elsa")])
         inbox.take(self.queue_item, self.manager, over=False)
 
+    def rabbit_id(self):
+        return db.Individual.get(db.Individual.number == "G9001-2411").id
+
     def save(self, **extra):
+        extra = {"compared_rabbit": self.rabbit_id(), **extra}
         return self.post(f"/{self.queue_item.id}/dokument/{self.document.id}/spara", **PAPER, **extra)
 
     def sparad(self):
@@ -49,6 +53,17 @@ class TestSave(ReconcileTest):
         resp = self.save(compared=WRONG, registry_kept=KEPT)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.sparad()["registry_kept"], ["farfar"])
+
+    def test_an_answer_for_another_rabbit_is_refused(self):
+        # Codex 2026-12-29: the number has passed to a rabbit with the same farfar since the table was compared
+        for seen in (self.father.id, None, str(self.rabbit_id())):
+            with self.subTest(seen=seen):
+                resp = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=["farfar"], compared_rabbit=seen)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("är en annan kanin än den du jämförde med", resp.get_json()["detail"])
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).individual)
+        resp = self.save(registry_kept=KEPT, compared_rabbit=self.father.id)  # an older body, without `compared`
+        self.assertEqual(resp.status_code, 200, resp.get_json())
 
     def test_a_paper_said_to_be_wrong_is_recorded_with_what_it_says(self):
         resp = self.save(compared=WRONG, registry_kept=KEPT, paper_wrong=["farfar"])
@@ -143,6 +158,7 @@ class TestSave(ReconcileTest):
             "registry_changed": {"name": "Elsa", "rabbit": rabbit.id},
             "registry_kept": {"birth_date": "2024-04-20", "sex": "female", **KEPT},
             "paper_wrong": ["birth_date", "sex"],
+            "compared_rabbit": rabbit.id,
         }
         path = f"/{self.queue_item.id}/dokument/{self.document.id}"
         trial = self.post(f"{path}/provspara", **body)
@@ -187,6 +203,39 @@ class TestNewRabbit(ReconcileTest):
             self.assertIn("Raden Farfar skiljer från Stamboken.", str(resp.get_json()))
         self.assertEqual(resp.status_code, 409)
         self.assertIsNone(self.born())
+
+    def test_the_parents_are_those_the_rabbit_is_registered_with(self):
+        # Codex 2026-12-29: `compared` may leave them out, but then the grandparents were held against no one
+        part = {**WRONG}
+        resp = self.post(f"{self.path}/spara", **self.body, compared=part, registry_kept={})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("Raden Farfar skiljer från Stamboken.", resp.get_json()["detail"])
+        other = {**self.compared, "father": "G9001-2411"}
+        resp = self.post(f"{self.path}/spara", **self.body, compared=other, registry_kept=KEPT)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertIn("Far i compared är en annan", resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+        # the same number written another way is the same father
+        same = {**self.compared, "father": TYPED["father"].lower().replace("-", " ")}
+        resp = self.post(f"{self.path}/spara", **self.body, compared=same, registry_kept=KEPT)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+
+    def test_the_parents_of_a_chosen_litter_are_compared_too(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.h["G9001"],
+            mother=db.Individual.get(db.Individual.number == TYPED["mother"]),
+            father=self.father,
+            birth_date=date(2024, 4, 20),
+        )
+        body = {k: v for k, v in self.body.items() if k not in ("mother", "father", "birth_date")}
+        for extra, status, text in (({}, 409, "Raden Farfar"), ({"father": "G9001-2411"}, 400, "Far i compared")):
+            with self.subTest(extra=extra):
+                compared = {**WRONG, **extra}
+                resp = self.post(
+                    f"{self.path}/spara", **body, breeding_id=litter.id, compared=compared, registry_kept={}
+                )
+                self.assertEqual(resp.status_code, status, resp.get_json())
+                self.assertIn(text, resp.get_json()["detail"])
 
     def test_the_paper_is_marked_wrong_and_the_rabbit_registered(self):
         answers = {"compared": self.compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}

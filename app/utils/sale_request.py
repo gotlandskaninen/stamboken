@@ -444,7 +444,7 @@ def create_for_item(
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
     if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
         raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
-    if signed and compared_rabbit is not None and compared_rabbit != rabbit.id:
+    if (signed or registry_kept) and compared_rabbit is not None and compared_rabbit != rabbit.id:
         raise SaleRequestError(409, OTHER_RABBIT, field="number")
     # one saved on the rabbit is a paper; else the numbers tell while no format is set, as in _copy_follows
     if signed and document.cert_format is None and document.individual_id is None:

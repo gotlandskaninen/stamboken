@@ -546,7 +546,6 @@ function NewCertificateForm({
     () => ({ ...own, ...JSON.parse(asRead) }),
     [own, asRead],
   );
-  const version = `${edits}|${asRead}`;
   // #759: the genebank's letter before the numbers, on until switched off; without a genebank what the paper's says.
   // Only shown: a number already filled in is never rewritten.
   const [letterOff, setLetterOff] = useState(false);
@@ -561,20 +560,34 @@ function NewCertificateForm({
       .toUpperCase() ??
     (genebankLetter || paperLetter);
   // #756: the sender's, after a fill from the transcription; a box she left empty keeps the reading's
+  // Köpt kanin has no box for them, so what was typed in another view does not lock the sale
+  const typedIn = useMemo(
+    () => (buying ? {} : ownGrandparents),
+    [buying, ownGrandparents],
+  );
   const { grandparents, written } = useMemo(() => {
-    const read = initialGrandparents(reading, comparedLetter);
+    const read = initialGrandparents(reading, comparedLetter, buying);
     const own =
       filledFrom === "transcription"
-        ? initialGrandparents(hers, comparedLetter)
+        ? initialGrandparents(hers, comparedLetter, buying)
         : null;
     const merged = { ...read };
     for (const key of Object.keys(read) as (keyof typeof read)[])
       if (own?.[key]) merged[key] = own[key];
     return {
-      grandparents: { ...merged, ...ownGrandparents },
+      grandparents: { ...merged, ...typedIn },
       written: own,
     };
-  }, [reading, comparedLetter, filledFrom, hers, ownGrandparents]);
+  }, [reading, comparedLetter, filledFrom, hers, typedIn, buying]);
+  // An answer is for exactly what was sent: also the grandparents, which a new reading changes under a form the
+  // handler has begun, and the view (Codex 2026-12-29).
+  const version = JSON.stringify([
+    edits,
+    asRead,
+    grandparents,
+    effective,
+    buying,
+  ]);
   /**
    * What the paper has in a row and where that is from, for the question, the letters and the save alike: the box;
    * for a grandparent the handler has not typed the sender's or the reading's number, quoted as read when that has
@@ -585,7 +598,7 @@ function NewCertificateForm({
     typed: string,
   ): { typed: string; source: Question["source"] } => {
     const gp = key as keyof Grandparents;
-    if (!GRANDPARENTS.has(key) || ownGrandparents[gp])
+    if (!GRANDPARENTS.has(key) || typedIn[gp])
       return { typed, source: "paper" };
     const photo = reading?.fields[key];
     const her = {
@@ -598,7 +611,7 @@ function NewCertificateForm({
       numberRead(field, comparedLetter) !== String(field.registry ?? "");
     // with an empty box, the one that differs is why the row is asked about
     const fromHer = typed
-      ? !(key in ownGrandparents) && !!written?.[gp]
+      ? !(key in typedIn) && !!written?.[gp]
       : !!her.text &&
         (!photo?.read ||
           (!differing(photo) &&
@@ -875,6 +888,9 @@ function NewCertificateForm({
   // untouched text anew, and asks before it replaces the handler's own.
   const [failed, setFailed] = useState(false);
   const [letterOwn, setLetterOwn] = useState(false);
+  // Hoppa över with a letter the handler has written in asks first: another click takes the text away
+  const [skipAsked, setSkipAsked] = useState(false);
+  if (skipAsked && !letterOwn) setSkipAsked(false);
   const [letterNow, setLetterNow] = useState<{
     text: string | null;
     herd: string | null;
@@ -1206,7 +1222,7 @@ function NewCertificateForm({
   // the grandparents have a field once they differ, and keep it while the handler types
   const typedGrandparents = [...GRANDPARENTS].filter(
     (key) =>
-      key in ownGrandparents ||
+      key in typedIn ||
       (!buying &&
         (differs.some((r) => r.key === key) ||
           (unread as RowKey[]).includes(key))),
@@ -1237,6 +1253,18 @@ function NewCertificateForm({
       <p role="status" className={letterGone ? styles.note : undefined}>
         {letterGone && t("queueDetail.ask.closed")}
       </p>
+    </>
+  );
+  const skipButton = (
+    <>
+      {skipAsked && <p role="alert">{t("queueDetail.ask.skipAsks")}</p>}
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary"
+        onClick={letterOwn && !skipAsked ? () => setSkipAsked(true) : onSkip}
+      >
+        {skipAsked ? t("queueDetail.ask.skipAnyway") : "Hoppa över"}
+      </button>
     </>
   );
   const saleRead = String(
@@ -1307,16 +1335,7 @@ function NewCertificateForm({
             canRetract={canRetract}
             signable={hasSellerBox(doc.cert_format)}
           />
-          <div className={styles.row}>
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary"
-              onClick={onSkip}
-              disabled={letterOwn}
-            >
-              Hoppa över
-            </button>
-          </div>
+          <div className={styles.row}>{skipButton}</div>
         </section>
         {/* in the same place as below: a letter being written stays when the handler changes view */}
         {askForm}
@@ -1490,16 +1509,7 @@ function NewCertificateForm({
             )}
           </>
         }
-        buttons={
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary"
-            onClick={onSkip}
-            disabled={letterOwn}
-          >
-            Hoppa över
-          </button>
-        }
+        buttons={skipButton}
         footer={
           <>
             {canSave && noList && unfetched && (

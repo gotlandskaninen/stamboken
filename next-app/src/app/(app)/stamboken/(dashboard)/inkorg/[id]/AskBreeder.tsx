@@ -33,7 +33,9 @@ type Kept = {
  * document's saved rotation, as the API takes it, and `turn` that rotation and the straighten it was drawn in.
  * With `draft` (#617) the form starts open to the breeder with the text filled in, and follows it (#809): an untouched
  * text is written anew when the draft or the herd changes, and closed when there is none any longer (null); one the
- * handler has written in, or a herd they have typed, is replaced only when they say so, and not sent before that.
+ * handler has written in, or a herd they have typed, is replaced only when they say so, and not sent before that. A
+ * text that is kept goes to the new herd, unless they chose another one themselves and choose it again; a framed part
+ * of the photo has to be framed again.
  * `blocked` holds the sending back, and says why. `about` is which letter it is: another one starts with the herd as
  * its recipient and no photo. `onOwn` is told whether the handler has written in it. `onClose` is told when it is closed, by Avbryt or a sent question,
  * or (`gone`) by itself. With `userId` what is typed stays in the tab, with whom it is to, until it
@@ -91,20 +93,36 @@ export function AskBreeder({
   const [error, setError] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [wrote, setWrote] = useState(false);
   const shown = herd ?? breederHerd ?? "";
-  // The draft and the herd the text stands for. `herd` is set as soon as the handler types in either field.
+  // The draft and the herd the text stands for.
   const latest = `${breederHerd}|${draft}`;
   const [writtenAbout, setWrittenAbout] = useState(about);
   const [standsFor, setStandsFor] = useState(latest);
-  const own = herd !== null || unsure !== null;
+  const [toHerd, setToHerd] = useState(breederHerd);
+  const typed = wrote || herd !== null || unsure !== null;
+  const moved = draft !== undefined && breederHerd !== toHerd; // about another herd's rabbit now
+  const own = typed || (moved && crop !== null);
   const changed = draft !== undefined && latest !== standsFor && !pending;
+  const standNow = () => {
+    setStandsFor(latest);
+    setToHerd(breederHerd); // and the frame goes, below
+  };
+  // a recipient the handler chose, which the new herd does not replace without a word
+  const chose =
+    to === "genbanksansvarig"
+      ? t("queueDetail.ask.managers")
+      : herd !== null && herd.trim().toUpperCase() !== breederHerd
+        ? herd.trim().toUpperCase()
+        : null;
   const rewrite = () => {
     if (about !== writtenAbout) {
       setWrittenAbout(about); // and its frame goes, below
       setTo("innehavaren");
     }
-    setStandsFor(latest);
+    standNow();
     setText(draft ?? "");
+    setWrote(false);
     setHerd(null);
     setError(null);
     setUnsure(null);
@@ -154,15 +172,15 @@ export function AskBreeder({
   useEffect(() => {
     frame.current = onFrame;
   });
-  useEffect(() => () => frame.current(false), [writtenAbout]);
+  useEffect(() => () => frame.current(false), [writtenAbout, toHerd]);
   const tellOwn = useRef(onOwn);
   useEffect(() => {
     tellOwn.current = onOwn;
   });
   useEffect(() => {
-    tellOwn.current?.(own);
+    tellOwn.current?.(typed);
     return () => tellOwn.current?.(false);
-  }, [own]);
+  }, [typed]);
   const close = () => {
     setTo(null);
     setText("");
@@ -317,7 +335,9 @@ export function AskBreeder({
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            setHerd(shown); // a new suggestion does not change whom a begun text is to
+            setWrote(true);
+            // a new suggestion does not change whom a begun text is to, but a letter about a rabbit follows it
+            if (draft === undefined) setHerd(shown);
             if (!e.target.value.trim()) setUnsure(null); // the next is another mail
             keep({ text: e.target.value });
           }}
@@ -358,7 +378,13 @@ export function AskBreeder({
       )}
       {changed && own && (
         <div className={styles.differsNext} role="alert">
-          <p>{t(draft ? "queueDetail.ask.changed" : "queueDetail.ask.gone")}</p>
+          <p>
+            {t(draft ? "queueDetail.ask.changed" : "queueDetail.ask.gone")}
+            {moved &&
+              breederHerd &&
+              ` ${t("queueDetail.ask.moved", { herd: breederHerd })}`}
+            {moved && crop && ` ${t("queueDetail.ask.frameGoes")}`}
+          </p>
           <div className={styles.row}>
             <button
               type="button"
@@ -367,13 +393,39 @@ export function AskBreeder({
             >
               {t(draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText")}
             </button>
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary"
-              onClick={() => setStandsFor(latest)}
-            >
-              {t("queueDetail.ask.keepText")}
-            </button>
+            {moved && breederHerd && chose ? (
+              <>
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={() => {
+                    standNow();
+                    setTo("innehavaren");
+                    setHerd(null);
+                  }}
+                >
+                  {t("queueDetail.ask.keepTextTo", { to: breederHerd })}
+                </button>
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={standNow}
+                >
+                  {t("queueDetail.ask.keepTextTo", { to: chose })}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary"
+                onClick={() => {
+                  standNow();
+                  if (!chose) setHerd(null);
+                }}
+              >
+                {t("queueDetail.ask.keepText")}
+              </button>
+            )}
           </div>
         </div>
       )}
