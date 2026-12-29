@@ -1077,7 +1077,9 @@ class TestTheReadingsChecksFromWhatIsTyped(ReconcileTest):
     def test_the_parents_litters_when_none_was_born_that_day(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 12), [], size=3)
         line = "Kull i Stamboken: född 2025-05-12, far G9003-2311, mor G9001-2211, 3 födda."
-        self.assertIn(line, self.texts(self.answer()))  # typed born the 10th
+        near = self.texts(self.answer())  # typed born the 10th: named in words, so not listed too
+        self.assertNotIn(line, near)
+        self.assertIn("född 2025-05-12", " ".join(near))
         self.assertIn(line, self.texts(self.answer(father="", birth_date="")))  # the mother's litters
         self.assertNotIn(line, self.texts(self.answer(birth_date="2025-05-12")))  # that one is the litter
 

@@ -981,6 +981,12 @@ class TestWhichLitter(ProposalTest):
         self.assertIn("Numret på intyget hör till kull 2 år 2025 i G9001, född 2025-07-01.", texts[0])
         self.assertNotIn("förmodligen", " ".join(texts))
 
+    def test_no_conclusion_when_the_number_names_a_litter_nobody_has(self):
+        self.born()
+        _, (text,) = self.said(fodelsedatum="250520", ar_kull_individ="2521")
+        self.assertIn("har ingen kull född 2025-05-20.", text)
+        self.assertNotIn("förmodligen", text)
+
     def test_a_parent_is_wrong(self):
         self.born()
         said = "Kull 1 år 2025 i G9001, född 2025-05-10, har mor Mira (G9001-2211) i Stamboken."

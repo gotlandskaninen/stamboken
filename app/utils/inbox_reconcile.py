@@ -457,7 +457,7 @@ def reconcile(item, document, body, user):
             unfitting = unfitting_litter(registry, user, paper, birth, fit, written)
         say_unfitting(checks, unfitting)
         if litter is None:
-            checks.extend(_litters(view, fit))
+            checks.extend(_litters(view, fit, unfitting and unfitting[1]))
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
     theirs = (rabbit.name or None) if rabbit else None
@@ -715,7 +715,7 @@ def _voided_here(registry, *numbers):
     return voided.where(where & (Herd.genebank == registry.genebank_id)).exists()
 
 
-def _litters(view, fit):
+def _litters(view, fit, named=None):
     """With no litter of the parents born that day: a parent's litters in Stamboken, to read the right one off."""
     anchor = next(((role, fit[role]) for role in ("mother", "father") if fit[role]), None)
     if anchor is None:
@@ -724,7 +724,7 @@ def _litters(view, fit):
     query = Breeding.select().where((getattr(Breeding, anchor[0]) == anchor[1].id) & both)
     lines = []
     for other in query.order_by(Breeding.birth_date.desc()).limit(MAX_LISTED):
-        if view.litter(other) is None:
+        if view.litter(other) is None or other == named:  # named in words already
             continue
         parts = [f"född {other.birth_date}"]
         for role, word in (("father", "far"), ("mother", "mor")):

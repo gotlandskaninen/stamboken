@@ -652,7 +652,7 @@ def unfitting_litter(registry, viewer, paper, birth, parents, written):
             born = f"född {numbered.birth_date}"
             text += f" {_sentence(number)} hör till {_litter_name(numbered)}, {born}."
     # A conclusion only where nothing points elsewhere: not the number, and no second litter near the date.
-    if not others and (theirs or numbered is None):
+    if not others and (theirs or not paper):
         text += " Datumet är förmodligen felskrivet på intyget."
     return text, litter
 
