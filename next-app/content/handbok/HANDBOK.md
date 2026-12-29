@@ -623,8 +623,8 @@ sina egna kaniner blir du alltså avsändare.
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det inte är det
-   bildtolkningen läste, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
+   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det varken är det
+   bildtolkningen läste eller det insändaren skrev, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.
    Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
@@ -844,7 +844,7 @@ adress som inte finns i matrikeln räknas det som ditt: se då själv efter att 
 fattas.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
-dagar, som säljaren inte kan få, som säljaren har avvisat, där säljaren inte vet säljdatumet, eller
+dagar, som säljaren inte kan få, som säljaren har avvisat, eller
 där säljaren har svarat att kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
 ett ärende **Försäljningsbegäran** med kaninens nummer i kön, med köparens
 besättning som avsändare. Det visar kaninen, köparen, säljaren,

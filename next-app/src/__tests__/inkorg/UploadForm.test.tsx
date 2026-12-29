@@ -806,3 +806,24 @@ describe("UploadForm", () => {
     });
   });
 });
+
+describe("UploadForm, leaving with something not sent (#802)", () => {
+  // true when the browser is asked to warn
+  const leaving = () =>
+    !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("warns once something is chosen or written, and not after it is sent", async () => {
+    uploadIntyg.mockResolvedValueOnce({ ok: true, itemId: 1 });
+    render(<UploadForm herds={["G9001"]} />);
+    expect(leaving()).toBe(false);
+    fireEvent.change(screen.getByLabelText("Meddelande (valfritt)"), {
+      target: { value: "Hej" },
+    });
+    expect(leaving()).toBe(true);
+    pick();
+    expect(leaving()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Skicka" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(leaving()).toBe(false);
+  });
+});

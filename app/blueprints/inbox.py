@@ -1890,14 +1890,18 @@ def _saved_on_rabbit(rabbit):
 
 def _hand_typed(document, number):
     """
-    #602: the paper's number, when the reading did not give it: typed by hand, so checked against the paper. A
-    reading that gave it (läst, härlett) is the form's own value; anything else was the handler's. Stamboken's number
+    #602: the paper's number, when neither the reading nor the sender wrote it: typed by hand, so checked against
+    the paper. Stamboken's number
     chosen in the number dialog is not the paper's, so it is not asked about.
     """
     fields = (document.proposal or {}).get("fields") if document.interpretation_status == "klar" else None
     read = (fields or {}).get("paper_number") if isinstance(fields, dict) else None
     read = read if isinstance(read, dict) else {}
-    if not isinstance(number, str) or _bare(read.get("value")) == _bare(number):
+    wrote = document.transcription or {}
+    sender = "".join(str(wrote.get(key) or "") for key in ("genbanksnr", "ar_kull_individ"))
+    # the same number as the reading gave or saw, or as the sender wrote, is not one typed by hand
+    same = {_bare(read.get("value")), _bare(read.get("read")), _bare(sender)}
+    if not isinstance(number, str) or _bare(number) in same:
         return []
     line = f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget."
     if fields is None:  # no reading, or none yet: nothing to say about what it read

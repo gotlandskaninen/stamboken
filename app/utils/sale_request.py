@@ -307,7 +307,10 @@ def create_for_report(herd, round_, access, user, *, number, sale_date, seller_c
 # What the queue's handler reads instead of the buyer's texts (create_for_item).
 HANDLER_TEXTS = {
     OTHER_SELLER: "Kaninen har bytt besättning. Ladda om posten.",
-    NO_CERTIFICATE: "Kaninen har inget intyg och kan inte säljas till en besättning i genbanken.",
+    NO_CERTIFICATE: (
+        "Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först (Pappersintyg på en kanin som finns), "
+        "och registrera sedan försäljningen."
+    ),
     PROPOSED: "Säljaren har redan rapporterat försäljningen. Den väntar på godkännande i årsrapportens statusvy.",
 }
 SENT = inbox.SALE_REQUEST_EVENT
@@ -1523,6 +1526,7 @@ def _held_json(item, rabbit, holder, user):
         "herd": holder.herd,
         "decides": manager and waiting is None and _unreachable(holder, inbox.herd_holder(holder.id)) is not None,
         "waiting": waiting,
+        **({} if rabbit.certificate or rabbit.digital_certificate else {"uncertified": True}),
     }
 
 

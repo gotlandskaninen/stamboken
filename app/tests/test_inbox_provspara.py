@@ -109,6 +109,22 @@ class TestBusy(TrialTest):
 
 
 class TestTheTrialSaysWhatSparaWrites(TrialTest):
+    def test_a_number_the_sender_wrote_or_the_reading_saw_is_not_typed_by_hand(self):
+        where = db.InboxDocument.id == self.document.id
+        for changes in (
+            {"transcription": {"genbanksnr": "G9001 2511"}},
+            {"transcription": {"genbanksnr": "g9001", "ar_kull_individ": "2511"}},
+            {
+                "transcription": None,
+                "interpretation_status": "klar",
+                "proposal": {"fields": {"paper_number": {"value": None, "source": "osäker", "read": "G9001 2511"}}},
+            },
+        ):
+            with self.subTest(changes=changes):
+                db.InboxDocument.update(**changes).where(where).execute()
+                plan = self.trial(self.body())["plan"]
+                self.assertNotIn("inskrivet för hand", " ".join(plan))
+
     def test_a_new_litter(self):
         trial = self.trial(self.body())
         self.assertEqual(

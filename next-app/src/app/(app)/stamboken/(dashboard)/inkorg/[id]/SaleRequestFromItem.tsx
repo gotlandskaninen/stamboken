@@ -258,6 +258,18 @@ export function SaleRequestFromItem({
       </section>
     );
   }
+  // The held rabbit's own answer is the newer one, after its certificate was saved.
+  if ((held && held.id === found?.id ? held : found)?.uncertified)
+    return (
+      <section aria-label="Köpt kanin" className={styles.saleRequest}>
+        {where}
+        <p className={styles.muted}>
+          Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först
+          (Pappersintyg på en kanin som finns), och registrera sedan
+          försäljningen.
+        </p>
+      </section>
+    );
   if (!buyer)
     return (
       <section aria-label="Köpt kanin" className={styles.saleRequest}>
@@ -469,7 +481,7 @@ export function SaleRequestFromItem({
               {undated &&
                 (isOutsideGenebankHerd(found.herd)
                   ? "Genbanksansvarig skriver säljdatumet. "
-                  : `${found.herd} skriver säljdatumet. Vet säljaren det inte heller går begäran till genbanksansvarig. `)}
+                  : `${found.herd} skriver säljdatumet, och kan inte godkänna utan det. `)}
               Avsändaren får veta att begäran är skickad. Ärendet väntar på
               svaret.
             </p>

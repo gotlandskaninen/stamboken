@@ -575,7 +575,12 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
       screen.getByRole("button", { name: "Registrera försäljningen" }),
     ).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: NO }));
-    expect(screen.getByText(/G9002 skriver säljdatumet\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /G9002 skriver säljdatumet, och kan inte godkänna utan det\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Vet säljaren det inte heller/)).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
     );
@@ -1018,4 +1023,14 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
       cleanup();
     }
   });
+});
+
+it("says how to go on for a rabbit without certificate, and offers no sale", () => {
+  show(held({ uncertified: true }));
+  expect(
+    screen.getByText(/Spara intyget på kaninen först/),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /Skicka försäljningsbegäran/ }),
+  ).toBeNull();
 });

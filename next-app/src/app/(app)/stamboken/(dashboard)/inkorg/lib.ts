@@ -183,6 +183,8 @@ export interface HeldElsewhere {
   name: string | null;
   /** The herd holding it now: the seller a request goes to. */
   herd: string;
+  /** No certificate in Stamboken, so no sale to a herd of the genebank yet */
+  uncertified?: boolean;
   /** Nobody can ask the seller, and the user is genbanksansvarig: the sale is registered at once (#450). */
   decides?: boolean;
   /**

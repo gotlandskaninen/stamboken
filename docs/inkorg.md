@@ -1497,7 +1497,7 @@ byggs om.
 
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
-  - om individnumret på pappret är inskrivet för hand, alltså inte det bildtolkningen läste: `Numret G1-2511 är
+  - om individnumret på pappret är inskrivet för hand, alltså varken det bildtolkningen läste eller det insändaren skrev: `Numret G1-2511 är
     inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning vad den läste eller att den inte
     läste något (#602). Stambokens nummer som valts i nummerrutan räknas inte;
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
