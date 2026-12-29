@@ -293,7 +293,9 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
     original. Ett inskick som inkorgen har kopplat till personen som avsändare,
     och som inte har använts på någon kanin, försvinner helt med meddelande och
     bilagor. Delar familjen e-postadress kan det gälla mejl som en annan
-    familjemedlem har skickat. Är ingen i hushållet kvar
+    familjemedlem har skickat. Personens annonser
+    tas bort, liksom meddelanden som
+    personen har skickat inloggad om andras annonser. Är ingen i hushållet kvar
     efteråt töms hushållets adress, fakturaadress, anteckningar, organisationsuppgifter och
     kontot för stödet direkt, även om medlemskapet redan är avslutat. Inget av det går att ångra.
 - **Åtkomster:** i kolumnen **Åtkomster** drar **Återkalla** in en åtkomst, och
