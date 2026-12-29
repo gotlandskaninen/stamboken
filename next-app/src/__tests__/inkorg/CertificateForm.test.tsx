@@ -3959,6 +3959,12 @@ describe("#809: an answer for each row, about what the paper says", () => {
     expect(box().value).not.toContain("Namn");
     await settle();
     expect(spara()).toBeDisabled();
+    // it has an answer: not asked for one again
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent(
+      "Du har svarat Vet inte om födelsedatum. Byt svar när du vet vad som gäller.",
+    );
     pick(UNSURE, "Namn"); // another letter
     expect(box()).toBeNull();
   });

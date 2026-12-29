@@ -891,11 +891,15 @@ function NewCertificateForm({
   // what is left, and what the table already knows is added.
   const adds =
     shown?.checks.filter((c) => c.adds).map((c) => c.text) ?? ([] as string[]);
-  const left = locked.length
-    ? `Svara först på vad som gäller för ${listed(locked.map((r) => THE[r.key] ?? r.label.toLowerCase()))}.`
-    : lacking.length
-      ? `Fyll först i: ${lacking.map((l) => l.toLowerCase()).join(", ")}.`
-      : null;
+  const named = (rows: typeof locked) =>
+    listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
+  const left = rowsWith(null).length
+    ? `Svara först på vad som gäller för ${named(rowsWith(null))}.`
+    : askRows.length
+      ? `Du har svarat Vet inte om ${named(askRows)}. Byt svar när du vet vad som gäller.`
+      : lacking.length
+        ? `Fyll först i: ${lacking.map((l) => l.toLowerCase()).join(", ")}.`
+        : null;
   const early =
     canSave && !complete && effective === "pappersintyg" && !waiting && left
       ? locked.length || adds.length
