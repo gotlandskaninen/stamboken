@@ -1418,7 +1418,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
     """
     POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM), or one of
     the queue's own (no ref_type) with none left, as when an answered sale request made the last one done while the
-    item waited for something else (#374). Another feature's item closes by its own decision. "Klar utan försäljning"
+    item waited for something else (#374). Another feature's item closes by its own decision. "Stäng utan försäljning"
     (`without_sale`: the numbers of the bought rabbits the handler saw lacking their sale, all of them) closes it
     although they lack it (#602), as the handler decided: a request withdrawn, a rabbit not bought after all.
     """
@@ -2828,7 +2828,7 @@ def item_detail(item, user):
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
-        "sales_waiting": sales_waiting(item),  # Gör ärendet klart waits for the seller's answer (#599)
+        "sales_waiting": sales_waiting(item),  # Stäng ärendet waits for the seller's answer (#599)
         "herd_choices": herd_choices(item),
         "genebank": item.genebank_id and _breed(item.genebank_id),
         "move_to": move_targets(item, user),

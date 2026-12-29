@@ -671,7 +671,7 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(self.mails("inlasning.klar"), [])  # the answer's own mail tells the sender
 
     def test_closing_by_hand_after_an_approval_mails_the_sender_nothing_more_599(self):
-        # Opus 2026-12-20: the masking leaves the item open; Gör ärendet klart tells no more than the answer did
+        # Opus 2026-12-20: the masking leaves the item open; Stäng ärendet tells no more than the answer did
         self.take()
         request_id = self.from_item().get_json()["id"]
         self.assertEqual(self.answer(request_id, "godkann").status_code, 200)

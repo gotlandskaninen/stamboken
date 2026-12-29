@@ -721,19 +721,19 @@ sina egna kaniner blir du alltså avsändare.
    över** går till nästa dokument utan att spara.
 8. Rutan **Klart när** visar vad som återstår för varje dokument: för ett intyg att kaninen är
    sparad och att bilden ligger på kaninens sida, för andra dokument att det är inlagt. Knappen
-   **Gör ärendet klart** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
+   **Stäng ärendet** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
    raden under den säger vad som är kvar, till exempel "Kvar: spara kaninen, lägg bilden på
    kaninens sida." Är allt gjort står
-   där "Allt är gjort." Klicka på knappen, så blir ärendet klart och den som skickade in får
-   besked. Att bekräfta maskningen gör inte ärendet klart. Avfärdar du det sista dokumentet
+   där "Allt är gjort." Klicka på knappen, så stängs ärendet, det läggs under **Klara** och den som skickade in får
+   besked. Att bekräfta maskningen stänger inte ärendet. Avfärdar du det sista dokumentet
    stängs ärendet av sig självt. Står en köpt kanin fortfarande hos säljaren blir ärendet inte klart: under
    **Läge** står till exempel "G9002-2512 står i G9002. Registrera försäljningen till G9001 innan
    ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
    skicka en försäljningsbegäran. Ska ingen försäljning registreras, till exempel för att en
-   begäran drogs tillbaka när köpet inte blev av, klickar du **Klar utan försäljning** och
+   begäran drogs tillbaka när köpet inte blev av, klickar du **Stäng utan försäljning** och
    bekräftar. Frågan räknar upp alla köpta kaniner som saknar försäljning. Historiken visar att ärendet blev klart utan försäljning av dem. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
    ärendets dokument har lagts in på eller sålts genom, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
-   handläggare med **Gör ärendet klart** (**Besvarat** för typen Meddelande) när det är besvarat.
+   handläggare med **Stäng ärendet** (**Besvarat** för typen Meddelande) när det är besvarat.
 
 **Meddelanden.** Allt som har skrivits i ärendet står samlat, överst på ärendets egen sida och under fotona
 bredvid listan. Rubriken säger vem som skrev till vem, till
@@ -810,7 +810,7 @@ besättningen som har kaninen samma fråga som när en köpare själv begär kan
 frågan är skickad. Ärendet väntar på svar. Säger säljaren nej går begäran till genbanksansvarig,
 som avgör den. Avvisar genbanksansvarig den stängs ärendet. Godkänns den,
 läggs fotot på kaninen och ärendet blir ditt och taget igen: dölj säljare och köpare och bekräfta
-maskningen, så hamnar en kopia av intyget på kaninens sida. Klicka sedan **Gör ärendet klart**. Ett digitalt
+maskningen, så hamnar en kopia av intyget på kaninens sida. Klicka sedan **Stäng ärendet**. Ett digitalt
 intyg får ingen kopia, så där stängs ärendet direkt. Finns
 det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
@@ -828,7 +828,7 @@ ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till de
 skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.
 Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när du eller genbanksansvarig har
 registrerat försäljningen. Är alla
-dokument klara men ärendet fortfarande öppet, klickar du **Gör ärendet klart**. Väntar en försäljningsbegäran
+dokument klara men ärendet fortfarande öppet, klickar du **Stäng ärendet**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
 begäran är besvarad.
 
