@@ -746,7 +746,8 @@
   padding-block: 4px;
 }
 .differs input {
-  scroll-margin-top: var(--sticky-top); /* the focus never under the header */
+  /* the focus never under the header */
+  scroll-margin-top: calc(var(--shell-top) + 12px);
   flex: none;
   width: 20px;
   height: 20px;
