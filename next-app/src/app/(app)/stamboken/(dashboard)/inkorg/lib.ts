@@ -136,7 +136,7 @@ export interface InboxDocument {
   individual: string | null;
   individual_id?: number | null;
   /** #803: the registration of the document's rabbit is undone, when and by whom. */
-  registration_undone?: { at: string; by: Person | null } | null;
+  registration_undone?: { id: number; at: string; by: Person | null } | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
   /** #507: a proof shows up to two rabbits, one buyer and one date; the second rabbit and its sale. */

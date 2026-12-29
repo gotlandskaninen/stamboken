@@ -1738,12 +1738,21 @@ POST-anrop finns under `/api/inkorg/{id}/dokument/{dok}` och `/api/v2/inkorg/{id
 pekar på kaninen i poster utan `ref_type`: `individual`, `done_at`, kopian, kontrollen, de sparade
 numren och en makulerad försäljnings `herd_tracking_id` tas bort, och dokumentet går att spara om från originalet. Ett ärende i läget `klar` öppnas då
 (`tagen`, eller `ny` utan handläggare), och handläggaren får notisen `registrering_angrad` när någon
-annan ångrade. Skräp, dubbletter och övriga lägen ändras inte.
+annan ångrade. Skräp, dubbletter och övriga lägen ändras inte. En handläggare som inte längre får
+arbeta med posten tas bort när ärendet öppnas, och får ingen notis. En väntande kull i årsrapporten
+som fick modern genom ärendets köp väntar på köpet igen. En försäljningsbegäran för en ångrad kanin
+räknas inte längre.
+
+Ett släppt dokument sparas bara med `seen_undo` = `registration_undone.id` i `…/spara` och
+`…/provspara` (409 annars: registreringen har ångrats sedan sidan laddades) och bara så länge
+originalet finns. `…/maskning` nekar ett `seen_individual_id` som inte är dokumentets kanin, och en
+jämförelse utan id efter en ångring. En tolkning av ett årsrapportfoto som blir klar efter
+ångringen jämförs inte med den ångrade kaninen.
 
 Ett dokument vars original är raderat behåller kopplingen och kopian, som är den enda bilden av
 pappret, och ärendet står kvar i sitt läge. Detsamma gäller årsrapportens foton. Svaret har då
 `individual` `null`: en ångrad kanins interna nummer lämnar aldrig inkorgen. Dokumentet har
-`registration_undone` (`at`, `by`) så länge det visar den ångrade registreringen, annars `null`; ett
+`registration_undone` (`id`, `at`, `by`) så länge det visar den ångrade registreringen, annars `null`; ett
 släppt dokument som sedan avfärdats eller gjorts klart har `null`.
 En annan kanin som får numret ärver ingen kopia.
 Vid rättelse bredvid pappret sparas de rättade numren på just det dokumentet. Andra foton

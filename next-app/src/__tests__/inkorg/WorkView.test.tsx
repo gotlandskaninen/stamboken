@@ -476,6 +476,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
               individual: null,
               has_original: true,
               registration_undone: {
+                id: 7,
                 at: "2026-11-15T08:00:00+00:00",
                 by: other,
               },
@@ -521,6 +522,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
               has_copy: true,
               has_original: false,
               registration_undone: {
+                id: 7,
                 at: "2026-11-15T08:00:00+00:00",
                 by: other,
               },
@@ -549,6 +551,7 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
               individual: null,
               has_original: false,
               registration_undone: {
+                id: 7,
                 at: "2026-11-15T08:00:00+00:00",
                 by: other,
               },

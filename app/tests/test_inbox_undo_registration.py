@@ -34,6 +34,12 @@ class TestInboxRegistration(GrantTest):
     def act(self, item, doc, verb, **body):
         return self.client.post(f"/api/inkorg/{item.id}/dokument/{doc.id}/{verb}", json=body)
 
+    def again(self, item, doc, **body):
+        """Save a released document as the page does: naming the undo it shows (#803)."""
+        response = self.client.get(f"/api/v2/inkorg/{item.id}")
+        document = next(d for d in response.get_json()["documents"] if d["id"] == doc.id)
+        return self.save(item, doc, seen_undo=document["registration_undone"]["id"], **body)
+
     def shown(self, item, doc):
         response = self.client.get(f"/api/v2/inkorg/{item.id}")
         self.assertEqual(response.status_code, 200, response.get_json())
@@ -146,7 +152,7 @@ class TestInboxRegistration(GrantTest):
         self.assertNotIn("VOID-", json.dumps(case))
         notices = db.Notice.select().where(db.Notice.kind == "registrering_angrad")
         self.assertEqual([(n.user_id, n.item_id) for n in notices], [(self.helper.id, item.id)])
-        again = self.save(item, doc, **NEW_RABBIT)
+        again = self.again(item, doc, **NEW_RABBIT)
         self.assertEqual(again.status_code, 201, again.get_json())
         self.assertIsNone(self.case(item)["documents"][0]["registration_undone"])
 
@@ -196,6 +202,44 @@ class TestInboxRegistration(GrantTest):
         self.assertNotIn("VOID-", json.dumps(case))
         self.assertFalse(db.Notice.select().where(db.Notice.kind == "registrering_angrad").exists())
 
+    def test_a_save_from_before_the_undo_is_refused(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.undo_on_rabbit_page(rabbit)
+        late = self.save(item, doc, **NEW_RABBIT)
+        self.assertEqual(late.status_code, 409, late.get_json())
+        self.assertIn("ångrats", late.get_json()["detail"])
+        self.assertIsNone(db.InboxDocument.get_by_id(doc.id).individual_id)
+
+    def test_a_released_document_whose_original_went_since_is_not_saved(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.undo_on_rabbit_page(rabbit)
+        Path(self.stored(doc)).unlink()
+        refused = self.again(item, doc, **NEW_RABBIT)
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertIn("gallrat", refused.get_json()["detail"])
+
+    def test_a_masking_from_before_the_undo_does_not_touch_the_new_rabbit(self):  # #803
+        item, doc, first = self.registered()
+        self.undo_on_rabbit_page(first)
+        self.assertEqual(self.again(item, doc, **NEW_RABBIT).status_code, 201)
+        path = f"/{item.id}/dokument/{doc.id}/maskning"
+        mask = {"rotation": 0, "mask_rects": [], "no_personal_data": True}
+        for stale in ({"matches_registry": False, "seen_individual_id": first.id}, {"matches_registry": True}):
+            refused = self.post(path, **mask, **stale)
+            self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertIsNone(db.InboxDocument.get_by_id(doc.id).done_at)
+
+    def test_a_handler_who_lost_the_role_is_neither_kept_nor_told(self):  # #803
+        item, doc, rabbit = self.registered()
+        self.mask(item, doc)
+        self.helper.remove_role("helper", self.genebanks[0].id)
+        self.login("owner")
+        response = self.client.post(f"/api/v2/individual/{rabbit.id}/undo-registration", json={"number": rabbit.number})
+        self.assertEqual(response.status_code, 200, response.get_json())
+        case = self.reload(item)
+        self.assertEqual((case.state, case.assigned_to_id, case.assigned_at), ("ny", None, None))
+        self.assertFalse(db.Notice.select().where(db.Notice.kind == "registrering_angrad").exists())
+
     def test_second_document_waits_while_the_first_is_corrected_and_can_be_registered_again(self):
         item, doc, rabbit = self.registered(count=2)
         self.mask(item, doc)
@@ -205,7 +249,7 @@ class TestInboxRegistration(GrantTest):
         self.assertEqual(self.reload(item).state, "tagen")
         undone = self.act(item, doc, "angra", individual_id=rabbit.id, number=rabbit.number)
         self.assertEqual(undone.status_code, 200, undone.get_json())
-        again = self.save(item, doc, **NEW_RABBIT)
+        again = self.again(item, doc, **NEW_RABBIT)
         self.assertEqual(again.status_code, 201, again.get_json())
         self.assertNotEqual(again.get_json()["individual"]["id"], rabbit.id)
         self.assertFalse(again.get_json()["document"]["has_copy"])
@@ -219,7 +263,7 @@ class TestInboxRegistration(GrantTest):
         mask = {"rotation": 0, "mask_rects": [], "no_personal_data": True, "matches_registry": True}
         undone = self.act(item, doc, "angra", individual_id=first.id, number=first.number)
         self.assertEqual(undone.status_code, 200, undone.get_json())
-        again = self.save(item, doc, **NEW_RABBIT)
+        again = self.again(item, doc, **NEW_RABBIT)
         self.assertEqual(again.status_code, 201, again.get_json())
         second = again.get_json()["individual"]
         self.assertEqual(second["number"], first.number)
@@ -426,7 +470,7 @@ class TestInboxRegistration(GrantTest):
         self.assertIsNone(db.InboxDocument.get_by_id(doc.id).cert_format)
         body = {**NEW_RABBIT, "paper_certificate": "009 001"}
         for action in ("ny_kanin", "pappersintyg"):
-            refused = self.save(item, doc, **{**body, "action": action})
+            refused = self.again(item, doc, **{**body, "action": action})
             self.assertEqual(refused.status_code, 409, refused.get_json())
             self.assertIn("Intyget är återkallat", refused.get_json()["detail"])
             self.assertNotIn("VOID-", refused.get_json()["detail"])

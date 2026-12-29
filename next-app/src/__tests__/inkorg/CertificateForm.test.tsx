@@ -606,6 +606,31 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(tried).toMatchObject({ sex: "female", father: "G9002-2311" });
   });
 
+  it("names the undo the view shows, in the trial and the save (#803)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({ plan: ["…"], refused: false });
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: true,
+      data: { item: {} as never, document: doc() },
+    });
+    show(doc({ registration_undone: { id: 7, at: "2026-01-02", by: null } }));
+    type("Intygsnummer", "P-1");
+    type("Far", "g9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+    await wait(250);
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    expect(vi.mocked(trySave).mock.lastCall?.[2]).toHaveProperty(
+      "seen_undo",
+      7,
+    );
+    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toHaveProperty(
+      "seen_undo",
+      7,
+    );
+  });
+
   it("a number already in the registry offers its rabbit, and the switch keeps the paper", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({
       rows: {

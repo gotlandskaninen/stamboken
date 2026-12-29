@@ -357,15 +357,40 @@ def release_undone_registration(individual_id, user):
                 document.herd_tracking_id = None  # a standing sale stops the undo: this one is voided
                 document.save()
                 released.append(document.id)
+        if released and {"number", "from_herd", "date"} <= set(item.ref_data or {}):
+            # A litter waiting for this purchase's mother waits for it again: the trigger (database.py) binds it anew.
+            PendingLitter.update(mother=None, mother_item=item.id).where(
+                (PendingLitter.mother == individual_id) & (PendingLitter.herd == item.herd_id)
+            ).execute()
         named = {"documents": released} if released else {}
         log_event(item, user, "registrering_angrad", individual=individual_id, **named)
+        handler = item.assigned_to if item.assigned_to_id else None
+        if handler and not can_handle(handler, item.genebank_id):
+            handler = None
         if released and item.state == "klar":
-            _set_state(item, "tagen" if item.assigned_to_id else "ny")
+            if handler is None:
+                item.assigned_to = item.assigned_at = None
+            _set_state(item, "tagen" if handler else "ny")
             item.save()
             log_event(item, user, "lage", **{"from": "klar", "to": item.state})
-        if released and item.assigned_to_id not in (None, user.id):
-            notify(item.assigned_to, "registrering_angrad", item)
+        if released and handler and handler.id != user.id:
+            notify(handler, "registrering_angrad", item)
     return copies
+
+
+def require_current_undo(item, document, seen_undo):
+    """
+    #803: a document an undo released is saved again only from a view that shows that undo (a save sent before it
+    would register the rabbit anew), and only while its original is still there.
+    """
+    events = item.events.where(InboxEvent.kind == "registrering_angrad").order_by(InboxEvent.id.desc())
+    released = next((e.id for e in events if document.id in (e.detail or {}).get("documents", ())), None)
+    if released is None:
+        return
+    if seen_undo != released:
+        raise InboxError(409, "Registreringen har ångrats sedan sidan laddades. Ladda om sidan.")
+    if not os.path.isfile(private_path(document.original_path or "")):
+        raise InboxError(409, "Originalet är gallrat, så kaninen kan inte sparas igen härifrån.")
 
 
 def _registration_undone(events, document, names):
@@ -380,7 +405,7 @@ def _registration_undone(events, document, names):
                 continue
         elif detail.get("individual") != document.individual_id:
             continue
-        return {"at": _iso(event.at), "by": _person(event.user_id, names)}
+        return {"id": event.id, "at": _iso(event.at), "by": _person(event.user_id, names)}
     return None
 
 
@@ -1702,7 +1727,10 @@ def _requests_from(document, *states):
         InboxEvent.detail.contains({"document": document.id}),
     )
     requests = [detail["request"] for (detail,) in sent.tuples()]
-    return SaleRequest.select(SaleRequest.individual).where(SaleRequest.id.in_(requests), SaleRequest.state.in_(states))
+    live = Individual.select(Individual.id).where(not_voided())  # an undone registration's requests are over (#803)
+    return SaleRequest.select(SaleRequest.individual).where(
+        SaleRequest.id.in_(requests), SaleRequest.state.in_(states), SaleRequest.individual.in_(live)
+    )
 
 
 WAITING_ELSEWHERE = (
@@ -2220,6 +2248,9 @@ def wrong_papers(item_ids):
     return {document for document, detail in latest.items() if detail.get("paper_wrong")}
 
 
+OTHER_RABBIT = "Dokumentet gäller en annan kanin. Ladda om sidan och kontrollera uppgifterna igen."
+
+
 def _require_current_comparison(item, document, seen_correction, seen_individual_id):
     if seen_individual_id is None:
         # Older tabs omitted the id. Their comparison is safe only while the original binding still holds.
@@ -2230,11 +2261,14 @@ def _require_current_comparison(item, document, seen_correction, seen_individual
             InboxOperation.select()
             .where(InboxOperation.document == document, InboxOperation.operation_id.in_(undos))
             .exists()
+        ) or any(  # an undo on the rabbit's page leaves no operation (#803)
+            document.id in (event.detail or {}).get("documents", ())
+            for event in item.events.where(InboxEvent.kind == "registrering_angrad")
         )
     else:
         changed = type(seen_individual_id) is not int or seen_individual_id != document.individual_id
     if changed:
-        raise InboxError(409, "Dokumentet gäller en annan kanin. Ladda om sidan och kontrollera uppgifterna igen.")
+        raise InboxError(409, OTHER_RABBIT)
     current = _paper_corrections([item.id]).get((item.id, document.individual_id))
     if current != seen_correction:
         raise InboxError(409, "Kaninen har rättats. Ladda om sidan och kontrollera uppgifterna mot fotot igen.")
@@ -2310,6 +2344,8 @@ def confirm_mask(
         )
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
+    if seen_individual_id is not None and seen_individual_id != document.individual_id:  # also no comparison (#803)
+        raise InboxError(409, OTHER_RABBIT)
     if matches_registry:
         _require_current_comparison(item, document, seen_correction, seen_individual_id)
         if document.id in wrong_papers([item.id]):

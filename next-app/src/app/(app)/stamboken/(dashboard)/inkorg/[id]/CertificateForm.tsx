@@ -726,6 +726,7 @@ function NewCertificateForm({
         complete && !buying
           ? {
               ...asMatched(buildSavePayload(mode, form, undefined, rex)),
+              seen_undo: doc.registration_undone?.id, // #803
               ...skiljerBody({ ...form, ...grandparents }),
               ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
             }
@@ -1055,6 +1056,7 @@ function NewCertificateForm({
               doc.id,
               withSale({
                 ...asMatched(payload),
+                seen_undo: doc.registration_undone?.id, // #803
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
