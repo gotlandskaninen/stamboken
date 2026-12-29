@@ -214,7 +214,8 @@ class TestAHiddenNumberStops(AccessTest):
     def test_the_parent_of_a_registered_rabbit(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Bus")])
         self.move("G9004-2011")
-        raw = {"ar_kull_individ": "2511", "namn": "Bus", "kon": "Hona", "mor": ancestor("G9001", "2211"), "far": ancestor("G9004", "2011")}
+        mor, far = ancestor("G9001", "2211"), ancestor("G9004", "2011")
+        raw = {"ar_kull_individ": "2511", "namn": "Bus", "kon": "Hona", "mor": mor, "far": far}
         checks = [c["text"] for c in self.built(**raw)["checks"]]
         self.assertNotIn("Föräldrarna på intyget stämmer med registret.", checks)
 
