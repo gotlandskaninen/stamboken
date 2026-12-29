@@ -426,7 +426,10 @@ export function litterTold(line: string, above: Check[]): boolean {
   return above.some(
     (c) =>
       c.explains &&
-      new RegExp(`i [A-Z]+\\d+, född ${born}\\.`).test(c.text) &&
+      Array.from(
+        c.text.matchAll(/i [A-Z]+\d+, född ([\d-]+)\./g),
+        (m) => m[1],
+      ).includes(born) &&
       c.text.includes(`(${father})`) &&
       c.text.includes(`(${mother})`),
   );
