@@ -1227,21 +1227,31 @@ posten och dokumentet inte pekar på samma registrerade kanin, eller när dokume
 
 ### Vilken kull det gäller
 
-Både förslaget och avstämningen säger vilken kull som menas och vad som skiljer (#808,
-`_wrong_number` och `unfitting_litter` i `utils/inbox_proposal.py`):
+Förslaget, tabellen och nummerraden bygger på samma svar (#808, `explain_litter` i
+`utils/inbox_proposal.py`): kandidatkullarna är numrets (kullen för kaninen med numret, annars
+besättningens kull det året med det kullnumret, uppslaget som resten av inkorgen) och mor och fars
+kullar nära datumet. Texten säger kullen och vad som skiljer:
 
 - **Numret.** Mor, far och födelsedatum ger en kull men numret passar inte den: numrets kull och
   unge, kullen, högst fem av dess kaniner och numret Stamboken ger.
 - **Datumet.** Mor och far har ingen kull den dagen, men en inom `DUPLICATE_LITTER_DAYS` dagar eller
-  en som numret pekar ut.
+  en som numret pekar ut. Då föreslås inget nytt nummer.
 - **En förälder.** Numret och datumet pekar på en kull med en annan mor eller far.
+- **Full kull.** Kullen nämns som full, och inget nummer föreslås.
+
+"Förmodligen felskrivet" står bara när exakt en skriven uppgift avviker, ingen annan kandidatkull
+ligger lika nära och alla skrivna uppgifter gick att använda. Ett nummer som är oläsligt, avvisat
+eller från den andra genbanken räknas som skrivet. Årssiffror efter innevarande år skrivs som de
+står, utan sekel.
 
 En far- eller morförälder som inte är Stambokens får i förslaget en egen mening med båda namnen och
 numren. En förklaring står bara när uppgifterna visar den: numret står i en annan sådan ruta på
 intyget, eller skiljer sig i en siffra. Tabellens förklaringar är #348 nedan.
 
-"Förmodligen felskrivet" står bara när de andra uppgifterna pekar på samma kull. Bara kaniner och
-kullar i en genbank läsaren får se nämns. Inget fylls i eller ändras av texten.
+Förslaget visar bara det handläggaren har behörighet till: kaniner, kullar och besättningar i postens
+genbank. En post utan genbank visar förslaget bara för den som arbetar i alla genbanker numren på
+intyget pekar på. Med bara bildtolkningen visar formuläret förklaringen under "Bildtolkningen,
+kontrollera mot fotot" tills tabellen säger detsamma.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 

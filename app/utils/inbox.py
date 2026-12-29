@@ -2456,13 +2456,24 @@ def _document_status(document, report=False, dismissed=False):
     return "vantar_foralder" if document.waiting_for else "ny"
 
 
+def _may_read_proposal(document, user):
+    """The user works the item's genebank; for an item without one, every genebank the certificate's letters name."""
+    if not can_handle(user, document.item.genebank_id):
+        return False
+    if document.item.genebank_id is not None:
+        return True
+    sources = (document.interpretation, document.transcription)
+    named = {_genebank_of_letter(raw) for raw in sources if isinstance(raw, dict)}
+    return all(can_handle(user, genebank) for genebank in named if genebank is not None)
+
+
 def _proposal_shown(document, user, proposal):
     """
     The stored `proposal` (the reading's or the sender's transcription's), for someone who works the item's genebank;
     for anyone else in the queue (who may see the item but not work it) only what the photo shows: each field's
     source and what was read, no checks.
     """
-    if user is None or not isinstance(proposal, dict) or can_handle(user, document.item.genebank_id):
+    if user is None or not isinstance(proposal, dict) or _may_read_proposal(document, user):
         return proposal
     fields = proposal.get("fields") if isinstance(proposal.get("fields"), dict) else {}
     seen = {key: {k: f[k] for k in ("source", "read") if k in f} for key, f in fields.items() if isinstance(f, dict)}

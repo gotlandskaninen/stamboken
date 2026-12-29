@@ -757,6 +757,14 @@ function NewCertificateForm({
         onFill={onFill}
       />
     );
+  // #808: the table explains only what the form holds, so what the image reading says of the litter is shown
+  // until the table says the same.
+  const explained =
+    latest && !doc.transcription_proposal
+      ? latest.checks.filter(
+          (c) => c.explains && !shown?.checks.some((s) => s.text === c.text),
+        )
+      : [];
   const header = (
     <>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
@@ -1095,6 +1103,16 @@ function NewCertificateForm({
               <p className={styles.muted} role="status">
                 Kontrollerna kunde inte räknas om just nu.
               </p>
+            )}
+            {explained.length > 0 && (
+              <div className={styles.note}>
+                <p>Bildtolkningen, kontrollera mot fotot:</p>
+                <ul aria-label="Bildtolkningen, kontrollera mot fotot">
+                  {explained.map((c) => (
+                    <li key={c.text}>{c.text}</li>
+                  ))}
+                </ul>
+              </div>
             )}
             {shown && (
               <ProposalChecks

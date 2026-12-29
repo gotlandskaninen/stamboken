@@ -968,13 +968,14 @@ class TestWhichLitter(ProposalTest):
         self.assertIn("2025-05-20, som insändaren skrev.", typed)
         self.assertIn("numret insändaren skrev hör dit.", typed)
 
-    def test_no_conclusion_when_number_and_date_point_to_two_litters(self):
+    def test_only_the_date_differs_with_another_litter_near(self):
         self.born()
         self.born(date(2025, 8, 1), number=2)
         _, (text,) = self.said(fodelsedatum="250515", ar_kull_individ="2521")
+        # the number and both parents point at one litter: the date is the one fact that differs
         self.assertIn("född 2025-08-01, och numret på intyget hör dit.", text)
         self.assertIn("De har också kull 1 år 2025 i G9001, född 2025-05-10.", text)
-        self.assertNotIn("förmodligen", text)
+        self.assertIn("Datumet är förmodligen felskrivet", text)
 
     def test_no_conclusion_when_the_number_belongs_to_another_parents_litter(self):
         self.born()

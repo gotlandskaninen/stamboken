@@ -26,7 +26,6 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
-from datetime import date
 from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
@@ -46,8 +45,9 @@ from utils.inbox_proposal import (
     _one_off,
     _Registry,
     _sex,
+    explain_litter,
     say_unfitting,
-    unfitting_litter,
+    year_sure,
 )
 from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
@@ -450,14 +450,22 @@ def reconcile(item, document, body, user):
             )
 
     if not existing:
+        found_litter = explain_litter(
+            registry,
+            user,
+            number=typed["paper_number"],
+            paper=paper,
+            birth=birth,
+            date_written=bool(typed["birth_date"]),
+            parents=fit,
+            written={role: numbers[role] or typed[role] for role in ("mother", "father")},
+        )
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
-        unfitting = None
-        if litter is None and birth and not (paper and registry.rabbit(paper)):
-            written = {role: numbers[role] for role in ("mother", "father")}
-            unfitting = unfitting_litter(registry, user, paper, birth, fit, written)
-        say_unfitting(checks, unfitting)
+        if found_litter and "date" in found_litter["differ"] and rows["paper_number"].get("note") != TAKEN:
+            rows["paper_number"] = {"registry": None, "status": NOTHING}  # no new number while the date is disputed
+        say_unfitting(checks, found_litter)
         if litter is None:
-            checks.extend(_litters(view, fit, unfitting and unfitting[1]))
+            checks.extend(_litters(view, fit, found_litter and found_litter["named"]))
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
     theirs = (rabbit.name or None) if rabbit else None
@@ -526,7 +534,7 @@ def _year_tip(number, birth, litter):
     against the year of the rabbit's litter in Stamboken (a number kept through a move or an old one).
     """
     parts = parse_number(number)
-    if not parts or not birth or parts[1] == f"{birth:%y}" or int(parts[1]) > date.today().year % 100:
+    if not parts or not birth or parts[1] == f"{birth:%y}" or not year_sure(parts[1]):
         return None
     if litter is not None and litter.birth_date and f"{litter.birth_date:%y}" != parts[1]:
         return None
@@ -609,7 +617,11 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
             checks.append(_check(None, f"{_LABELS[gp]}: Stamboken har {theirs}, men det numret är makulerat."))
         elif typed_number == theirs:  # the registry's own number, its rabbit found only outside the genebank
             continue
-        elif other := next((o for o in _GRANDPARENTS if o != gp and numbers[o] == typed_number), None):
+        elif (other := next((o for o in _GRANDPARENTS if o != gp and numbers[o] == typed_number), None)) and any(
+            rows[o]["status"] == MATCH
+            for o in keys
+            if o != gp  # else the parent itself may be the wrong one
+        ):
             text = f"{_LABELS[gp]}: {typed_number} står också som {_LABELS[other].lower()}, troligen i fel ruta."
             checks.append(_check(None, f"{text} Stamboken har {theirs}."))
         elif _one_off(typed_number, theirs):  # a typo: one character off, the rule of "Menar du"
@@ -727,7 +739,7 @@ def _litters(view, fit, named=None):
     query = Breeding.select().where((getattr(Breeding, anchor[0]) == anchor[1].id) & both)
     lines = []
     for other in query.order_by(Breeding.birth_date.desc()).limit(MAX_LISTED):
-        if view.litter(other) is None or other == named:  # named in words already
+        if view.litter(other) is None or other in (named or ()):  # named in words already
             continue
         parts = [f"född {other.birth_date}"]
         for role, word in (("father", "far"), ("mother", "mor")):

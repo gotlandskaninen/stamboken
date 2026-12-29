@@ -326,6 +326,19 @@ describe("CertificateForm when the reading finishes while it is open", () => {
     expect(screen.queryByText(/Bildtolkningen har läst fotot/)).toBeNull();
   });
 
+  it("shows the image reading's explanation while the form is still empty (#808)", () => {
+    const text = "Kullen har en annan mor än intyget.";
+    const proposal = {
+      ...PROPOSAL,
+      checks: [{ ok: false, text, explains: true }],
+    };
+    show(doc({ proposal }));
+    const list = screen.getByRole("list", {
+      name: "Bildtolkningen, kontrollera mot fotot",
+    });
+    expect(list).toHaveTextContent(text);
+  });
+
   it("fills an untouched form with the reading at once", () => {
     const { rerender } = show(reading());
     rerender(form(doc()));

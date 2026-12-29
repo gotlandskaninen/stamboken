@@ -229,6 +229,8 @@ export type Check = {
   text: string;
   /** The box it is about, on the sender's own reading (#799). */
   field?: string;
+  /** Says which litter or grandparent differs (#808). */
+  explains?: boolean;
   /** A button fills this row with this value; the handler decides (#348). */
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
