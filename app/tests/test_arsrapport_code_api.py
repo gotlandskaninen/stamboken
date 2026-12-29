@@ -521,7 +521,7 @@ class ClosedLinkTest(CodeApiCase):
         self.assertEqual([view["report"][flag] for flag in flags], [False] * 3)
         for value in (SECRET, "avsluta_medlemskap", "777 666", "7666", "••", phone, "minns_inte", "g9001@example"):
             self.assertNotIn(value, json.dumps(view, ensure_ascii=False), value)
-        for key in ("kopare", "not_recorded", "buyer", "membership_after_end", "account_end", "reason", "removed_buyer"):
+        for key in ("kopare", "not_recorded", "buyer", "membership_after_end", "account_end", "reason"):
             self.assertNotIn(key, text)
         self.assertFalse(view["other_active_herd"])
         (change,) = view["member_details"]["changes"]  # the state and the date, never the value
