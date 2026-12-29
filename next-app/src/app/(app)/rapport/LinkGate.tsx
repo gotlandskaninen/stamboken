@@ -118,8 +118,9 @@ export function LinkGate({
         if (!current()) return;
         if (res.status === 403) return router.replace("/rapport/ogiltig");
         if (!res.ok) throw new Error(String(res.status));
-        const { herd } = (await bounded(res.json(), controller)) as {
+        const { herd, year } = (await bounded(res.json(), controller)) as {
           herd: string;
+          year: number;
         };
         if (!current()) return;
         const mineRes = await bounded(
@@ -134,9 +135,10 @@ export function LinkGate({
         const codes = (await bounded(mineRes.json(), controller)) as {
           code_id: number;
           herd: string;
+          year: number;
         }[];
         if (!current()) return;
-        const entry = codes.find((m) => m.herd === herd);
+        const entry = codes.find((m) => m.herd === herd && m.year === year);
         // The link was good but the cookie did not stay: the browser blocks it.
         if (!entry) return setPhase("cookies");
         token.current = "";
