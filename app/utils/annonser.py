@@ -866,41 +866,85 @@ def forget_litter(breeding_id):
     RabbitPhoto.delete().where(RabbitPhoto.breeding == breeding_id).execute()
 
 
-def _addresses_of(persons):
-    """The contact, Workspace and previous addresses in the register of the persons `persons(id column)` picks."""
+def _plain(column):
+    return fn.LOWER(fn.TRIM(column))
 
-    def plain(column):
-        return fn.LOWER(fn.TRIM(column))
 
-    query = (
-        Member.select(plain(Member.email)).where(persons(Member.id))
-        | Member.select(plain(Member.workspace_email)).where(persons(Member.id))
-        | MemberPreviousAddress.select(plain(MemberPreviousAddress.address)).where(
-            persons(MemberPreviousAddress.member)
-        )
+def _personal_addresses(member_ids, user_ids):
+    """
+    The addresses that are these persons' and accounts' own: the contact address once it counts for login, the
+    Workspace address, previous ones that were login addresses, and the Google address of their accounts. An address
+    that never counted (a correction, a notice only) is not proof of who wrote.
+    """
+    ids, now = list(member_ids), _now()
+    accounts = Member.select(Member.user).where(Member.id.in_(ids), Member.user.is_null(False))
+    queries = (
+        Member.select(_plain(Member.email)).where(
+            Member.id.in_(ids), Member.email_login_from.is_null() | (Member.email_login_from <= now)
+        ),
+        Member.select(_plain(Member.workspace_email)).where(Member.id.in_(ids)),
+        MemberPreviousAddress.select(_plain(MemberPreviousAddress.address)).where(
+            MemberPreviousAddress.member.in_(ids), MemberPreviousAddress.login_until.is_null(False)
+        ),
+        User.select(_plain(User.google_email)).where(User.id.in_(list(user_ids)) | User.id.in_(accounts)),
     )
-    return {address for (address,) in query.tuples() if address}
+    return {address for query in queries for (address,) in query.tuples() if address}
 
 
-def own_addresses(member_id):
+def own_addresses(member_id=None, user_id=None):
     """
-    The member's addresses in the register, less those of another person there or of another account (drift#240).
-    Old addresses count only while their rows are kept: days, not the 30 a message is.
+    The addresses the person, or the account without one, has signed-out messages from and nobody else has
+    (drift#240). Old addresses count only while their rows are kept: days, not the 30 a message is. Read before the
+    person or the account is emptied.
     """
-    others = _addresses_of(lambda id_: id_ != member_id)
-    own_account = Member.select(Member.user).where(Member.id == member_id, Member.user.is_null(False))
-    for row in User.select(User.email, User.google_email).where(User.id.not_in(own_account)).tuples():
-        others.update(address.strip().lower() for address in row if address)
-    return _addresses_of(lambda id_: id_ == member_id) - others
+    ids = [member_id] if member_id else []
+    mine = _personal_addresses(ids, [user_id] if user_id else [])
+    if not mine:
+        return set()
+    query = AdMessage.select(_plain(AdMessage.sender_email)).where(_signed_out_from(mine))
+    found = {address for (address,) in query.tuples()}
+    if not found:
+        return set()
+    addresses = list(found)
+    own_account = (
+        [user_id] if user_id else Member.select(Member.user).where(Member.id.in_(ids), Member.user.is_null(False))
+    )
+    # anyone else who has, or has had, one of them: it may be theirs
+    others = (
+        (Member.id, Member.email, Member.id.not_in(ids)),
+        (Member.id, Member.workspace_email, Member.id.not_in(ids)),
+        (MemberPreviousAddress.member, MemberPreviousAddress.address, MemberPreviousAddress.member.not_in(ids)),
+        (User.id, User.email, User.id.not_in(own_account)),
+        (User.id, User.google_email, User.id.not_in(own_account)),
+    )
+    for owner, column, other in others:
+        query = owner.model.select(_plain(column)).where(other, _plain(column).in_(addresses))
+        found -= {address for (address,) in query.tuples()}
+    return found
 
 
 def _signed_out_from(addresses):
     """Messages sent with no account and no member on them, from one of `addresses`."""
-    return (
-        AdMessage.sender_member.is_null()
-        & AdMessage.sender_user.is_null()
-        & fn.LOWER(AdMessage.sender_email).in_(list(addresses))
+    return AdMessage.sender_member.is_null() & AdMessage.sender_user.is_null() & _plain(AdMessage.sender_email).in_(
+        list(addresses)
     )
+
+
+def erase_signed_out(addresses):
+    """
+    The replies sent signed out from `addresses` go. A report stays for those who look after the breed, without the
+    address, which was never proven; the copies of its mails that hold it go to the trash. Call after lock_ads.
+    """
+    if not addresses:
+        return
+    delete_messages(_signed_out_from(addresses) & (AdMessage.kind == "svar"))
+    reports = [m.id for m in AdMessage.select(AdMessage.id).where(_signed_out_from(addresses))]
+    MailMessage.update(trash_sent_copy=True).where(
+        MailMessage.recipient_kind.in_(("ad_message_manager", "ad_message_manager_2")),
+        MailMessage.recipient_id.in_(reports),
+        MailMessage.status != "queued",  # a queued one is built without the address
+    ).execute()
+    AdMessage.update(sender_email=None).where(AdMessage.id.in_(reports)).execute()
 
 
 def lock_ads(member_ids, user_ids=()):
@@ -914,7 +958,7 @@ def lock_ads(member_ids, user_ids=()):
         | AdMessage.sender_user.in_(list(user_ids))
         | AdMessage.sender_user.in_(accounts)
         # a shared address too: the ad is locked even if the message then stays
-        | _signed_out_from(_addresses_of(lambda id_: id_.in_(list(member_ids))))
+        | _signed_out_from(_personal_addresses(member_ids, user_ids))
     )
     own_or_written = Ad.advertiser.in_(list(member_ids)) | Ad.id.in_(written)
     list(Ad.select(Ad.id).where(own_or_written).order_by(Ad.id).for_update())
@@ -926,7 +970,8 @@ def erase_member(member_id, addresses):
     `addresses` (own_addresses, read before the person was emptied). The caller has called lock_ads.
     """
     own = Ad.select(Ad.id).where(Ad.advertiser == member_id)
-    delete_messages((AdMessage.sender_member == member_id) | AdMessage.ad.in_(own) | _signed_out_from(addresses))
+    delete_messages((AdMessage.sender_member == member_id) | AdMessage.ad.in_(own))
+    erase_signed_out(addresses)
     Ad.delete().where(Ad.advertiser == member_id).execute()
 
 

@@ -1031,6 +1031,8 @@ def erase_unlinked_account(user_id, actor_id):
                 type="has-person",
             )
         User.update(name_on_check_page=False).where(User.id == user.id).execute()
+        addresses = annonser.own_addresses(user_id=user.id)  # before the account is emptied
+        annonser.erase_signed_out(addresses)
         forget_recipient("user", user.id)
         erase_account(user)  # `user` keeps the values read under the lock
         originals = erase_user_from_inbox(user.id)
