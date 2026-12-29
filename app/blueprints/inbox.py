@@ -1882,7 +1882,6 @@ def _saved_on_rabbit(rabbit):
         "name": rabbit.name,
         "sex": {"female": "hona", "male": "hane"}.get(rabbit.sex),
         "color": rabbit.color.name if rabbit.color_id else None,
-        "color_note": rabbit.color_note,
         **{key: getattr(rabbit, key) for key in inbox_reconcile.PAPER_TEXTS},
         "rex": "rex" if rabbit.rex else "normal",
     }

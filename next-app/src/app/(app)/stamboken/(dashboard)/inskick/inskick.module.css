@@ -174,9 +174,13 @@
   /* from the top: a help or error text under one field moves none of its neighbours */
   align-items: start;
 }
-.readField {
+.readField,
+.readStack {
   display: flex;
   flex-direction: column;
+}
+.readStack {
+  gap: 12px;
 }
 .readField :global(.sb-label) {
   line-height: 20px;
@@ -192,7 +196,10 @@
   }
 }
 .readGrid :global(.MuiInputBase-root),
-.readGrid :global(.MuiInputBase-root.MuiInputBase-formControl.MuiAutocomplete-inputRoot),
+.readGrid
+  :global(
+    .MuiInputBase-root.MuiInputBase-formControl.MuiAutocomplete-inputRoot
+  ),
 .readGrid :global(.MuiPickersInputBase-root) {
   min-height: 44px;
 }

@@ -4,16 +4,15 @@ import json
 
 from utils.database import Color
 from utils.inbox_interpreter import ANCESTORS, SCHEMA
-from utils.inbox_proposal import DEVIATES, UNSURE, build_proposal
+from utils.inbox_proposal import build_proposal
 from utils.log_masking import mask_cut
 
 MAX_TEXT = 60  # characters of a field, the longest the reading's own fields allow (a name)
 MAX_NOTE = 500  # characters of the sender's note, the upload form's maxLength
 NOTE = "anteckning"  # what the sender says is wrong and what is right: kept with the reading, never proposed
 # The paper's free texts, which the interpreter does not read (#731), and the form's field for each
-COLOURS = {"ogonfarg": "eye_color", "klofarg": "claw_color", "bukfarg": "belly_color"}
-WORDING = "farg_pa_intyget"  # the paper's own words for the colour, when the list's does not say them (#786)
-_OWN = (*(key for key in SCHEMA["properties"] if key not in ANCESTORS), *COLOURS, WORDING)
+COLOURS = {"farganteckning": "color_note", "ogonfarg": "eye_color", "klofarg": "claw_color", "bukfarg": "belly_color"}
+_OWN = (*(key for key in SCHEMA["properties"] if key not in ANCESTORS), *COLOURS)
 _PARENT_KEYS = tuple(SCHEMA["properties"]["far"]["properties"])
 
 
@@ -82,14 +81,6 @@ def by_file(raw, files):
     return cleaned
 
 
-def _labels(picked, genebank_id):
-    """The ways the paper may say the picked colour: its name, and the list's own label "11 Svart"."""
-    if not picked:
-        return ()
-    colour = Color.get_or_none((Color.name == picked) & (Color.genebank == genebank_id))
-    return (picked.casefold(), *([f"{colour.id} {picked}".casefold()] if colour else []))
-
-
 def _listed(text, genebank_id):
     """The colour's name for the list's own label "11 Svart", typed before the list was there; else as written."""
     words = " ".join(text.split()).casefold()
@@ -111,15 +102,4 @@ def propose(reading, item, photo=None):
     for key, field in COLOURS.items():
         if text := fields.get(key):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}
-    # The paper says something else than the list: nothing is chosen for the handler, who sees both.
-    picked, wording = fields.get("farg"), fields.get(WORDING)
-    # the list's spelling of the colour, when the typed one was found in it
-    listed = proposal["fields"].get("color", {}).get("value") or picked
-    if wording and wording.casefold() not in _labels(listed, item.genebank_id):
-        read = f"{picked} (på intyget står: {wording})" if picked else f"på intyget står: {wording}"
-        # What the register has of an existing rabbit, and that it differs, stays beside it.
-        old = proposal["fields"].get("color", {})
-        source = DEVIATES if old.get("source") == DEVIATES else UNSURE
-        registry = {"registry": old["registry"]} if "registry" in old else {}
-        proposal["fields"]["color"] = {"value": None, "source": source, "read": read, "paper": wording, **registry}
     return proposal

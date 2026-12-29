@@ -358,45 +358,24 @@ class TestTranscription(InboxTest):
             [fields[key]["value"] for key in ("eye_color", "claw_color", "belly_color")], ["Brun", "Mörk", "Vit"]
         )
 
-    def test_the_papers_own_colour_leaves_the_colour_unchosen_and_shows_both(self):
+    def test_the_chosen_colour_is_filled_and_the_note_goes_beside_it(self):
         self.login("owner")
-        self.upload(transcription=json.dumps({"0": {"farg": "Viltgrå", "farg_pa_intyget": "Blågrå"}}))
+        written = {"farg": "Viltgrå", "farganteckning": "Blågrå"}
+        db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
+        self.upload(transcription=json.dumps({"0": written}))
         document = db.InboxDocument.get()
-        self.assertEqual(document.transcription, {"farg": "Viltgrå", "farg_pa_intyget": "Blågrå"})
-        self.assertEqual(
-            document.transcription_proposal["fields"]["color"],
-            {"value": None, "source": "osäker", "read": "Viltgrå (på intyget står: Blågrå)", "paper": "Blågrå"},
-        )
+        self.assertEqual(document.transcription, written)
+        fields = document.transcription_proposal["fields"]
+        self.assertEqual((fields["color"]["value"], fields["color"]["source"]), ("Viltgrå", "läst"))
+        self.assertEqual(fields["color_note"], {"value": "Blågrå", "source": "läst", "read": "Blågrå"})
 
     def test_the_lists_label_typed_as_text_is_the_colour(self):
         item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
         black = db.Color.create(name="Svart", genebank=self.genebanks[0])
-        reading = {"farg": f" {black.id}  svart ", "farg_pa_intyget": "Svart"}
+        reading = {"farg": f" {black.id}  svart "}
         colour = transcription.propose(reading, item)["fields"]["color"]
         self.assertEqual((colour["value"], colour["source"]), ("Svart", "läst"))
         self.assertEqual(reading["farg"], f" {black.id}  svart ")  # what she wrote is kept
-
-    def test_the_papers_colour_alone_or_like_the_lists(self):
-        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
-        alone = transcription.propose({"farg_pa_intyget": "Blågrå"}, item)["fields"]["color"]
-        self.assertEqual((alone["value"], alone["read"]), (None, "på intyget står: Blågrå"))
-        grey = db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
-        same = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": "viltgrå"}, item)["fields"]["color"]
-        self.assertEqual(same["value"], "Viltgrå")
-        labelled = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": f"{grey.id} Viltgrå"}, item)
-        self.assertEqual(labelled["fields"]["color"]["value"], "Viltgrå")
-        lower = transcription.propose({"farg": "viltgrå", "farg_pa_intyget": f"{grey.id} Viltgrå"}, item)
-        self.assertEqual(lower["fields"]["color"]["value"], "Viltgrå")
-        wrong = transcription.propose({"farg": "Viltgrå", "farg_pa_intyget": f"{grey.id + 1} Viltgrå"}, item)
-        self.assertIsNone(wrong["fields"]["color"]["value"])
-        self.assertEqual(wrong["fields"]["color"]["paper"], f"{grey.id + 1} Viltgrå")
-
-    def test_the_papers_colour_keeps_what_the_register_says_differs(self):
-        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
-        found = {"fields": {"color": {"value": None, "source": "avviker", "read": "Vit", "registry": "Svart"}}}
-        with mock.patch.object(transcription, "build_proposal", return_value=found):
-            colour = transcription.propose({"farg": "Vit", "farg_pa_intyget": "Gräddvit"}, item)["fields"]["color"]
-        self.assertEqual((colour["source"], colour["registry"]), ("avviker", "Svart"))
 
     def test_an_old_tabs_free_text_is_read_as_before(self):
         old = {"kon": "hona.", "fodelsedatum": "26/9-26", "farg": "blå grå"}

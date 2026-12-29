@@ -218,8 +218,6 @@ export type ProposedField = {
   source: Source;
   /** What the reading saw on the certificate. */
   read?: string;
-  /** The sender's own words for a colour the list does not say (#786) */
-  paper?: string;
   /** The registry's value, where it differs. */
   registry?: string | number;
 };
@@ -292,7 +290,7 @@ const RAW_KEYS: Record<string, keyof CertForm> = {
   kon: "sex",
   namn: "name",
   farg: "color",
-  farg_pa_intyget: "color",
+  farganteckning: "color_note",
   ogonfarg: "eye_color",
   klofarg: "claw_color",
   bukfarg: "belly_color",
@@ -332,8 +330,7 @@ export function compareTranscription(
     const f = p.fields[key];
     if (meant(key)) return String(f?.value);
     // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
-    // `paper`: her own words, where `read` is a sentence about them (#786)
-    return String(f?.paper ?? f?.read ?? f?.value ?? "").trim();
+    return String(f?.read ?? f?.value ?? "").trim();
   };
   // Only what she wrote: the register adds parents and counts of its own to the proposal (#790).
   const entered = enteredKeys(raw);
@@ -457,14 +454,11 @@ export function transcriptionGaps(
       });
   }
   for (const { key, field } of empty) {
-    // `paper`: her own words for the colour stand against the list, whatever she chose there (#786)
     const text =
       fields[key] &&
-      (fields[key].paper
-        ? "Insändarens ord för färgen på intyget skiljer sig från listan, så ingen färg är vald."
-        : key === "sex" && /^okänt$/i.test(field.read ?? "")
-          ? "Insändaren har valt Okänt som kön."
-          : NO_CHECK[key]);
+      (key === "sex" && /^okänt$/i.test(field.read ?? "")
+        ? "Insändaren har valt Okänt som kön."
+        : NO_CHECK[key]);
     if (field.source !== "osäker" || !text) continue;
     // the server has already said what is wrong with the date or the counts
     if (
@@ -1465,6 +1459,7 @@ export type CertForm = {
   birth_date: string;
   color: string;
   /** #729: optional free text, not read by the interpreter. */
+  color_note: string;
   eye_color: string;
   claw_color: string;
   belly_color: string;
@@ -1485,6 +1480,7 @@ const EMPTY_FORM: CertForm = {
   sex: "",
   birth_date: "",
   color: "",
+  color_note: "",
   eye_color: "",
   claw_color: "",
   belly_color: "",
@@ -1714,7 +1710,12 @@ export type NumberResolution = {
 };
 
 /** #729: optional free text on a genebank certificate: a row each in the table, never required. */
-export const PAPER_TEXTS = ["eye_color", "claw_color", "belly_color"] as const;
+export const PAPER_TEXTS = [
+  "color_note",
+  "eye_color",
+  "claw_color",
+  "belly_color",
+] as const;
 
 /** The body of POST …/spara. Empty optional fields are left out. */
 export function buildSavePayload(

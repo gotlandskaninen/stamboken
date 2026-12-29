@@ -29,7 +29,7 @@ const OWN: [string, string, "numeric"?][] = [
   ["kon", "Kön"],
   ["fodelsedatum", "Födelsedatum"],
   ["farg", "Färg"],
-  ["farg_pa_intyget", "Så står det på intyget"],
+  ["farganteckning", "Färganteckning"],
   ["ogonfarg", "Ögonfärg"],
   ["klofarg", "Klofärg"],
   ["bukfarg", "Färg på buken"],
@@ -401,8 +401,8 @@ export function TranscriptionFields({
       <div id={`${id}-fields`} hidden={!open} onBlur={lookUp}>
         <p className={styles.help}>
           Skriv det du ser på intyget, uppifrån och ner. Du kan hoppa över fält.
-          Finns inte färgen i listan, välj den närmaste och skriv intygets ord
-          under Så står det på intyget.
+          Finns inte färgen i listan, välj den närmaste och skriv det som står
+          på intyget under Färganteckning.
           {pdf && " Har PDF:en flera intyg gäller avskriften det första."}
         </p>
         <div
@@ -410,7 +410,17 @@ export function TranscriptionFields({
           role="group"
           aria-label={`Avskrift av ${label}`}
         >
-          {OWN.map(([key, caption, mode]) => field(key, caption, mode))}
+          {OWN.map(([key, caption, mode]) => {
+            if (key === "farganteckning") return null; // under the colour, below
+            if (key !== "farg") return field(key, caption, mode);
+            return (
+              // one cell, so the note stands right under the colour at every width (#802)
+              <div key={key} className={styles.readStack}>
+                {field(key, caption)}
+                {field("farganteckning", "Färganteckning")}
+              </div>
+            );
+          })}
         </div>
         {ANCESTORS.map(([who, legend]) => (
           <fieldset key={who} className={styles.readParent}>

@@ -448,7 +448,7 @@ describe("UploadForm", () => {
       return written && JSON.parse(written)["0"];
     }
 
-    it("sends the chosen sex, date and colour under the old keys, and the paper's own words", async () => {
+    it("sends the chosen sex, date and colour under the old keys, and the colour note", async () => {
       open();
       fireEvent.change(screen.getByLabelText("Kön"), {
         target: { value: "Okänt" },
@@ -456,7 +456,7 @@ describe("UploadForm", () => {
       fireEvent.change(born(), { target: { value: "2026-09-26" } });
       fireEvent.mouseDown(screen.getByRole("combobox", { name: "Färg" }));
       fireEvent.click(screen.getByRole("option", { name: "99 Allt annat" }));
-      fireEvent.change(screen.getByLabelText("Så står det på intyget"), {
+      fireEvent.change(screen.getByLabelText("Färganteckning"), {
         target: { value: "Blågrå" },
       });
       // the atlas's card and guide are not for copying a paper
@@ -467,7 +467,7 @@ describe("UploadForm", () => {
         kon: "Okänt",
         fodelsedatum: "2026-09-26",
         farg: "Allt annat",
-        farg_pa_intyget: "Blågrå",
+        farganteckning: "Blågrå",
       });
     });
 

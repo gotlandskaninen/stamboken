@@ -29,6 +29,7 @@ const ROWS: [RowKey, string][] = [
   ["sex", "Kön"],
   ["birth_date", "Födelsedatum"],
   ["color", "Färg"],
+  ["color_note", "Färganteckning"],
   ["eye_color", "Ögonfärg"],
   ["claw_color", "Klofärg"],
   ["belly_color", "Färg på buken"],
@@ -476,12 +477,8 @@ export function ReconcileTable({
               const row = answer?.rows[key];
               const read = proposal?.fields[key]?.read;
               const gp = GRANDPARENTS.has(key) || undefined;
-              // #786: `read` with `paper` is a sentence about the sender's words, never a value to take
               const take =
-                !gp &&
-                row?.status === "osaker" &&
-                read &&
-                !proposal?.fields[key]?.paper
+                !gp && row?.status === "osaker" && read
                   ? takeRead(key, read, colors)
                   : null;
               // A colour in another case than the genebank's list: registration takes only the list's spelling.
