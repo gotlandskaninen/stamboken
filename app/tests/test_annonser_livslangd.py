@@ -544,6 +544,48 @@ class ErasureTest(CleanupTest):
         self.assertEqual((reminder.status, reminder.trash_sent_copy), ("cancelled", True))
         self.assertEqual(self.send_all(), [])
 
+    def test_erasing_a_member_takes_what_they_sent_signed_out(self):
+        _, person = self.member("skrivare", 9904)
+        db.Member.update(email="Skrivare@Example.com", workspace_email="ws@example.com").where(
+            db.Member.id == person.id
+        ).execute()
+        db.MemberPreviousAddress.create(
+            member=person.id, address="Gammal@example.com", login_until=None, purge_at=now() + timedelta(days=9)
+        )
+        current = self.message(sender_email="skrivare@example.com", mails=ALL_KINDS)
+        waiting = self.message(sender_email="ws@example.com", confirmed=False, mails=("ad_message_code",))
+        report = self.message(sender_email="gammal@example.com", kind="anmalan", mails=("ad_message_manager",))
+        stranger = self.message(sender_email="frammande@example.com")
+        account = self.message(sender_user=self.user("utan"), sender_email="skrivare@example.com")
+        db.MailMessage.update(status="queued").where(db.MailMessage.id == self.queued(current).id).execute()
+
+        matrikel.anonymize_person(db.Member.get_by_id(person.id), self.admin)
+
+        self.assertEqual(self.left(current, waiting, report, stranger, account), [False, False, False, True, True])
+        self.assertEqual(self.forgotten(current.id), ALL_KINDS)
+        self.assertEqual(db.MailMessage.select().where(db.MailMessage.status == "queued").count(), 0)
+
+    def test_a_shared_address_keeps_the_signed_out_messages(self):
+        _, first = self.member("ena", 9905, email="delad@example.com")
+        _, second = self.member("andra", 9906, email="Delad@example.com")
+        message = self.message(sender_email="delad@example.com")
+
+        matrikel.anonymize_person(db.Member.get_by_id(first.id), self.admin)
+        self.assertEqual(self.left(message), [True])
+        matrikel.anonymize_person(db.Member.get_by_id(second.id), self.admin)
+        self.assertEqual(self.left(message), [False])
+
+    def test_the_nightly_erasure_takes_what_they_sent_signed_out(self):
+        _, person = self.member("slutat", 9907)
+        db.Member.update(end_date=date.today() - timedelta(days=500), user=None).where(
+            db.Member.id == person.id
+        ).execute()
+        message = self.message(sender_email="slutat@example.com")
+
+        matrikel.anonymize_ended_persons(datetime.now())
+
+        self.assertEqual(self.left(message), [False])
+
     def test_erasing_an_account_without_a_member(self):
         loose, other = self.user("los"), self.user("annan")
         theirs = self.message(sender_user=loose, sender_email="los@example.com", mails=ALL_KINDS)

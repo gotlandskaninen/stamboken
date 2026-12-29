@@ -295,7 +295,11 @@ Under **Personer** står hushållets personer med roll, kontakt, konto och
     bilagor. Delar familjen e-postadress kan det gälla mejl som en annan
     familjemedlem har skickat. Personens annonser
     tas bort, liksom meddelanden som
-    personen har skickat inloggad om andras annonser. Är ingen i hushållet kvar
+    personen har skickat om andras annonser, både inloggad och utan att logga
+    in. Utan inloggning känns personen igen på en e-postadress som står eller har
+    stått på personen i matrikeln. Har någon annan i matrikeln eller har haft
+    samma adress blir de meddelandena kvar tills de raderas efter 30 dagar.
+    Är ingen i hushållet kvar
     efteråt töms hushållets adress, fakturaadress, anteckningar, organisationsuppgifter och
     kontot för stödet direkt, även om medlemskapet redan är avslutat. Inget av det går att ångra.
 - **Åtkomster:** i kolumnen **Åtkomster** drar **Återkalla** in en åtkomst, och

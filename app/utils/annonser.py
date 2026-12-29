@@ -14,7 +14,7 @@ import zipfile
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from peewee import JOIN, Case, OperationalError
+from peewee import JOIN, Case, OperationalError, fn
 from psycopg2.errors import DeadlockDetected, LockNotAvailable
 
 import utils.settings as settings
@@ -46,6 +46,7 @@ from utils.database import (  # isort: skip
     Individual,
     MailMessage,
     Member,
+    MemberPreviousAddress,
     Membership,
     RabbitPhoto,
     User,
@@ -865,6 +866,36 @@ def forget_litter(breeding_id):
     RabbitPhoto.delete().where(RabbitPhoto.breeding == breeding_id).execute()
 
 
+def _addresses_of(persons):
+    """The contact, Workspace and previous addresses in the register of the persons `persons(id column)` picks."""
+
+    def plain(column):
+        return fn.LOWER(fn.TRIM(column))
+
+    query = (
+        Member.select(plain(Member.email)).where(persons(Member.id))
+        | Member.select(plain(Member.workspace_email)).where(persons(Member.id))
+        | MemberPreviousAddress.select(plain(MemberPreviousAddress.address)).where(
+            persons(MemberPreviousAddress.member)
+        )
+    )
+    return {address for (address,) in query.tuples() if address}
+
+
+def own_addresses(member_id):
+    """The member's addresses that no other person in the register has or has had (drift#240)."""
+    return _addresses_of(lambda id_: id_ == member_id) - _addresses_of(lambda id_: id_ != member_id)
+
+
+def _signed_out_from(addresses):
+    """Messages sent with no account and no member on them, from one of `addresses`."""
+    return (
+        AdMessage.sender_member.is_null()
+        & AdMessage.sender_user.is_null()
+        & fn.LOWER(AdMessage.sender_email).in_(list(addresses))
+    )
+
+
 def lock_ads(member_ids, user_ids=()):
     """
     Locks, by id, the rows of the ads that erasing these persons and accounts touches: their own and those they have
@@ -875,18 +906,20 @@ def lock_ads(member_ids, user_ids=()):
         AdMessage.sender_member.in_(list(member_ids))
         | AdMessage.sender_user.in_(list(user_ids))
         | AdMessage.sender_user.in_(accounts)
+        # a shared address too: the ad is locked even if the message then stays
+        | _signed_out_from(_addresses_of(lambda id_: id_.in_(list(member_ids))))
     )
     own_or_written = Ad.advertiser.in_(list(member_ids)) | Ad.id.in_(written)
     list(Ad.select(Ad.id).where(own_or_written).order_by(Ad.id).for_update())
 
 
-def erase_member(member_id):
+def erase_member(member_id, addresses):
     """
-    The member is anonymised: their ads with all messages, and the messages they sent to others. The caller has
-    called lock_ads.
+    The member is anonymised: their ads with all messages, and the messages they sent to others, also signed out from
+    `addresses` (own_addresses, read before the person was emptied). The caller has called lock_ads.
     """
     own = Ad.select(Ad.id).where(Ad.advertiser == member_id)
-    delete_messages((AdMessage.sender_member == member_id) | AdMessage.ad.in_(own))
+    delete_messages((AdMessage.sender_member == member_id) | AdMessage.ad.in_(own) | _signed_out_from(addresses))
     Ad.delete().where(Ad.advertiser == member_id).execute()
 
 
