@@ -412,6 +412,18 @@ class TestTranscription(InboxTest):
         sex = transcription.propose({"kon": "Okänt"}, item)["fields"]["sex"]
         self.assertEqual((sex["value"], sex["read"]), (None, "Okänt"))
 
+    def test_the_image_reading_is_heard_only_while_it_stands(self):
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"namn": "Lotta"}}))
+        document = db.InboxDocument.get()
+        document.proposal = {"fields": {}, "checks": []}
+        for status, heard in (("vantar", None), ("klar", document.proposal)):
+            with self.subTest(status):
+                document.interpretation_status = status
+                with mock.patch.object(inbox.transcription, "propose", return_value={"fields": {}}) as propose:
+                    inbox._transcription_now(document)  # pylint: disable=protected-access
+                self.assertEqual(propose.call_args.args[2], heard)
+
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
         note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."
         self.login("owner")

@@ -2504,6 +2504,11 @@ def _transcription_shown(document, user):
     return {key: value for key, value in written.items() if key != SAID}
 
 
+def _image_proposal(document):
+    """The image reading's proposal, only while its reading stands (#801): for the tip beside the sender's number."""
+    return document.proposal if document.interpretation_status == "klar" else None
+
+
 def _transcription_now(document):
     """
     The sender's transcription against the register as it is now (#790): its reasons are shown as facts, and a parent
@@ -2514,7 +2519,7 @@ def _transcription_now(document):
         return document.transcription_proposal
     try:
         with DB_PROXY.atomic():
-            return transcription.propose(document.transcription, item, document.proposal)
+            return transcription.propose(document.transcription, item, _image_proposal(document))
     except Exception:  # pylint: disable=broad-except
         logger.exception("transcription proposal of document %s not worked out", document.id)
         return document.transcription_proposal
@@ -3713,7 +3718,7 @@ def rebuild_proposals(item, documents=None):
 def _rebuild_transcriptions(item, *which):
     """Of all the item's documents, or of those that match `which`."""
     for document in item.documents.where(*which, InboxDocument.transcription.is_null(False)):
-        document.transcription_proposal = transcription.propose(document.transcription, item, document.proposal)
+        document.transcription_proposal = transcription.propose(document.transcription, item, _image_proposal(document))
         document.save(only=[InboxDocument.transcription_proposal])
 
 
