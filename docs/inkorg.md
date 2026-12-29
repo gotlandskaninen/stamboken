@@ -472,6 +472,9 @@ dokumentet. Andra poster har inte nyckeln.
   Med digitalt intyg och allt i ordning finns bara `individual`. `checks` är kontrollerna i ord; `ok` är
   `true`, `false` eller `null` (upplysning). Den som inte arbetar i postens genbank, men ser posten i kön,
   får bara det fotot visar: varje fälts `source` och `read`, och inga `checks`.
+  Även den som arbetar i genbanken får bara det den har behörighet till: det sparade går ut som det är,
+  och byggs om genom läsarens behörighet när något i det inte får visas (#808). Detsamma gäller
+  avskriftens förslag, Stambokens svar till insändaren och `registered`.
   Förslaget sparas aldrig av sig självt: det är handläggarens `…/spara` som skriver.
   Ett intyg i kön kan också ha `sale`, säljaren och köparen från fotot: se
   [Säljare och köpare](#tolkning) under Tolkning.
