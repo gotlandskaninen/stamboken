@@ -1473,7 +1473,8 @@ färganteckning, ögonfärg, klofärg, färg på buken och päls.
 lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
 Händelsen `sparad`, eller `forsaljning`, får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad
 som inte längre skiljer lämnas utanför. Intyget kan då inte märkas som kontrollerat. En senare begäran utan `paper_wrong`
-tar bort det en begäran sa, men inte det en sparning sa. `…/provspara` säger raden i
+tar bort det en begäran sa, men inte det en sparning sa. När försäljningen godkänns och fotot
+sparas på kaninen följer uppgiften med till händelsen `sparad`. `…/provspara` säger raden i
 `plan`: "Födelsedatum markeras som fel på intyget: där står 2020-01-01. Stamboken ändras inte."
 
 **Ett svar per rad (#809).** Raderna i samma sparande kan ha olika svar: en rad i `registry_changed`, en

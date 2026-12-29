@@ -5130,7 +5130,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   });
 
   // #812
-  it("Köpt kanin says that the comparison failed, and compares again when asked", async () => {
+  const buys = async (proposal: Proposal | null) => {
     const bought = {
       id: 7,
       number: "G9002-2501",
@@ -5138,11 +5138,10 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       herd: "G9002",
       waiting: null,
     };
-    vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
     render(
       <CertificateForm
         itemId={12}
-        doc={doc({ proposal: null, held_elsewhere: bought })}
+        doc={doc({ proposal, held_elsewhere: bought })}
         colors={["viltgrå"]}
         canSave
         canAsk
@@ -5158,7 +5157,20 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       { target: { value: "2026-06-01" } },
     );
     fireEvent.click(screen.getByLabelText(/^Nej eller osäkert/));
-    const send = () => button("Skicka försäljningsbegäran");
+  };
+  const send = () => button("Skicka försäljningsbegäran");
+  // every mandatory row is filled in, so a first answer makes the form compare once more by itself
+  const FILLED: Proposal = {
+    ...FOUND,
+    fields: {
+      ...FOUND.fields,
+      individual: { value: "G9002-2501", source: "läst", read: "G9002 2501" },
+    },
+  };
+
+  it("Köpt kanin says that the comparison failed, and compares again when asked", async () => {
+    vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
+    await buys(FILLED);
     expect(send()).toBeDisabled();
     expect(
       screen.getByText("Jämförelsen med Stamboken misslyckades."),
@@ -5176,9 +5188,36 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
     fireEvent.click(button("Försök igen")!);
     await settle();
+    await settle();
     expect(send()).toBeEnabled();
     expect(button("Försök igen")).toBeNull();
     expect(screen.getByText("Jämförelsen är gjord.")).toHaveFocus();
+    // nothing is said to be done while the next comparison runs, nor after it
+    fireEvent.click(button("Ny kanin")!);
+    expect(screen.queryByText("Jämförelsen är gjord.")).toBeNull();
+    await settle();
+    expect(screen.queryByText("Jämförelsen är gjord.")).toBeNull();
+  });
+
+  it("a comparison that still holds is not lost when the next one fails", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: { name: { registry: "Kanel", status: "skiljer" } },
+      checks: [],
+    });
+    await buys(FILLED);
+    type("Namn", "Annat");
+    await settle();
+    vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
+    pick(MISREAD, "Namn"); // asks again, about the same values
+    await settle();
+    expect(send()).toBeEnabled();
+    expect(button("Försök igen")).toBeNull();
+    // in the other views the trial save failed with it, and trying again keeps the answers
+    fireEvent.click(button("Pappersintyg på en kanin som finns")!);
+    await settle();
+    fireEvent.click(button("Försök igen")!);
+    await settle();
+    expect(button("Försök igen")).toBeInTheDocument();
   });
 
   it("the letter waiting on a failed comparison goes after Försök igen", async () => {

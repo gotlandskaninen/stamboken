@@ -823,7 +823,9 @@ def _ended(request, state, user, told, note):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
-            inbox.saved(item, document, None, request.individual, "pappersintyg", _paper_number(document, request))
+            # #813: the paper is as wrong as the handler said in the sale, so its copy is not marked as checked
+            number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
+            inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
             inbox.drop_sale_reading(document)
         elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()

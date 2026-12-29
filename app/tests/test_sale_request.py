@@ -1415,6 +1415,8 @@ class TestSaleRequestFromItem(SaleRequestCase):
         event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT)
         self.assertEqual((event.detail["paper_wrong"], event.detail["registry_kept"]), ({"name": "Annat"}, ["name"]))
         self.assertEqual(db.Individual.get_by_id(self.rabbit.id).name, "Kanel")
+        [document] = self.detail()["documents"]
+        self.assertTrue(document["paper_wrong"])  # also after the sale has saved the photo on the rabbit
 
     def test_a_paper_said_to_be_wrong_in_a_sale_is_never_marked_as_checked(self):
         self.take()
@@ -1432,6 +1434,24 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertTrue(said(sale_request.SENT, registry_kept=["name"]))
         self.assertTrue(said(sale_request.SENT, **wrong))
         self.assertFalse(said("sparad", action="pappersintyg"))  # the latest save counts
+
+    def test_the_approved_sale_keeps_the_wrong_paper_from_being_marked_as_checked(self):
+        """#813: the approval saves the photo on the rabbit, and the masking comes after it."""
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}, "paper_wrong": ["name"]}
+        response = self.from_item(**answer)
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(self.answer(response.get_json()["id"], "godkann").status_code, 200)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).individual_id)
+        [document] = self.detail()["documents"]
+        self.assertTrue(document["paper_wrong"])
+        saved = db.InboxEvent.get(db.InboxEvent.kind == "sparad")
+        self.assertEqual(saved.detail["paper_wrong"], {"name": "Annat"})
+        body = {"rotation": 0, "mask_rects": [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}], "matches_registry": True}
+        path = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/maskning"
+        with mock.patch.object(inbox, "make_copy"):  # the photo has no file here
+            refused = self.client.post(path, json=body)
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WRONG))
 
     # #734: the seller signed the sale on the paper certificate, so any handler registers it and nobody is asked.
 

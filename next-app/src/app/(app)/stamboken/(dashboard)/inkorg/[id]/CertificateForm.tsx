@@ -451,8 +451,8 @@ function NewCertificateForm({
     latest?.fields[key]?.value ?? latest?.fields[key]?.read;
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [edits, setVersion] = useState(0);
-  // "Försök igen" after a failed comparison (#812): asked, and then done, which the line that replaces it says
-  const [again, setAgain] = useState<"asked" | "done" | null>(null);
+  // "Försök igen" after a failed comparison (#812): the `edits` it was clicked at, so a later change ends it
+  const [again, setAgain] = useState<number | null>(null);
   const setMode = (value: SaveMode) => {
     setTouched(true);
     setVersion((v) => v + 1);
@@ -460,7 +460,6 @@ function NewCertificateForm({
   };
   const set = (key: RowKey, value: string) => {
     setTouched(true);
-    setAgain(null);
     setVersion((v) => v + 1);
     setEdited((keys) => [...keys.filter((k) => k !== key), key]);
     if (GRANDPARENTS.has(key))
@@ -896,36 +895,11 @@ function NewCertificateForm({
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const [failed, setFailed] = useState(false);
-  const compareLine = useRef<HTMLParagraphElement>(null);
   const closedLine = useRef<HTMLParagraphElement>(null);
-  // a button that went away gives its focus to the line that says why
-  useEffect(() => {
-    if (again === "done") focusIfLost(compareLine.current);
-  }, [again]);
+  // a button that went away gives its focus to the line that says why, here and below
   useEffect(() => {
     if (letterGone) focusIfLost(closedLine.current);
   }, [letterGone]);
-  const compareFailed = (failed || again === "done") && (
-    <div className={styles.row}>
-      <p role="status" className={styles.muted} ref={compareLine} tabIndex={-1}>
-        {t(`queueDetail.compare.${failed ? "failed" : "done"}`)}
-      </p>
-      {failed && (
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary sb-btn-sm"
-          aria-disabled={again === "asked"}
-          onClick={() => {
-            if (again === "asked") return;
-            setAgain("asked");
-            setVersion((v) => v + 1);
-          }}
-        >
-          {t(`queueDetail.compare.${again === "asked" ? "asking" : "again"}`)}
-        </button>
-      )}
-    </div>
-  );
   const [letterOwn, setLetterOwn] = useState(false);
   // Hoppa över with a letter the handler has written in asks first: another click takes the text away
   const [skipAsked, setSkipAsked] = useState(false);
@@ -1002,7 +976,7 @@ function NewCertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
-    setAgain((a) => (a === "asked" && result ? "done" : null));
+    if (!result) setAgain(null);
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
     if (result) setAnswer({ version: sent.version, result, trial });
@@ -1044,6 +1018,37 @@ function NewCertificateForm({
     sellTo,
     saleDate,
   ]);
+  const compareLine = useRef<HTMLParagraphElement>(null);
+  const compareDone = !failed && !!shown && again === edits;
+  useEffect(() => {
+    if (compareDone) focusIfLost(compareLine.current);
+  }, [compareDone]);
+  // Köpt kanin has no trial save: an answer that still holds is all it needs
+  const mayRetry = failed && !(buying && shown);
+  // the line stays in the page, empty, so that the focus it took is not lost when the form compares once more
+  const compareStatus = (
+    <div className={mayRetry || compareDone ? styles.row : undefined}>
+      <p role="status" className={styles.muted} ref={compareLine} tabIndex={-1}>
+        {mayRetry
+          ? t("queueDetail.compare.failed")
+          : compareDone && t("queueDetail.compare.done")}
+      </p>
+      {mayRetry && (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          aria-disabled={again === edits}
+          onClick={() => {
+            if (again === edits) return;
+            setAgain(edits);
+            void ask(); // the same version: an answer that still holds stays
+          }}
+        >
+          {t(`queueDetail.compare.${again === edits ? "asking" : "again"}`)}
+        </button>
+      )}
+    </div>
+  );
   const trial = answer?.version === version ? answer.trial : undefined;
   // #762: before everything is answered the trial cannot be run (…/provspara refuses): "När du sparar" then says
   // what is left, and what the table already knows is added.
@@ -1358,7 +1363,7 @@ function NewCertificateForm({
             onExisting={() => {}}
             fixed={["individual"]}
           />
-          {compareFailed}
+          {compareStatus}
           {skiljer}
           <SaleRequestFromItem
             blocked={
@@ -1502,7 +1507,7 @@ function NewCertificateForm({
                 )}
               </fieldset>
             )}
-            {compareFailed}
+            {compareStatus}
             {shown && (
               <ProposalChecks
                 // a grandparent has a field to fill only where it differs
