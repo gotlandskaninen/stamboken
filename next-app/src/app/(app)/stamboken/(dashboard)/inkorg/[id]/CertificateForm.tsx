@@ -53,6 +53,7 @@ import {
   type SaveMode,
   trialLines,
   transcriptionGaps,
+  litterTold,
   type TrialSave,
 } from "../lib";
 import {
@@ -1169,11 +1170,20 @@ function NewCertificateForm({
             {shown && (
               <ProposalChecks
                 // a grandparent has no field to fill
-                checks={shown.checks.map((c) =>
-                  c.fill && GRANDPARENTS.has(c.fill.key)
-                    ? { ...c, fill: undefined }
-                    : c,
-                )}
+                checks={shown.checks
+                  .filter(
+                    (c) =>
+                      !litterTold(c.text, [
+                        ...shown.checks,
+                        ...(doc.transcription_proposal?.checks ?? []),
+                        ...explained,
+                      ]),
+                  )
+                  .map((c) =>
+                    c.fill && GRANDPARENTS.has(c.fill.key)
+                      ? { ...c, fill: undefined }
+                      : c,
+                  )}
                 onFill={set}
               />
             )}

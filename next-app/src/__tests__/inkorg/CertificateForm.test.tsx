@@ -49,6 +49,7 @@ import type {
   ReconciledRow,
   Reconciliation,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+import { litterTold } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 afterEach(() => {
   cleanup();
@@ -3937,4 +3938,19 @@ it("says a differing grandparent once (#808)", () => {
     { ...WROTE, farfar: { genbanksnr: "G9003", ar_kull_individ: "2012" } },
   );
   expect(toCheck()).toEqual([sentence]);
+});
+
+it("does not list again the litter the facts above tell of (#808)", () => {
+  const above = [
+    {
+      ok: false,
+      explains: true,
+      text: "Mor A (G9001-2211) och far B (G9003-2311) har kull 1 år 2025 i G9001, född 2025-05-10. Intyget säger G9001-2514, född 2025-05-20.",
+    },
+  ];
+  const line = (born: string, father: string) =>
+    `Kull i Stamboken: född ${born}, far ${father}, mor G9001-2211, 4 födda.`;
+  expect(litterTold(line("2025-05-10", "G9003-2311"), above)).toBe(true);
+  expect(litterTold(line("2025-05-10", "G9003-2399"), above)).toBe(false);
+  expect(litterTold(line("2025-05-20", "G9003-2311"), above)).toBe(false);
 });

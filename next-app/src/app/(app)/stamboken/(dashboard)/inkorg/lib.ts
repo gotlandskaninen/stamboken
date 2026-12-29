@@ -417,6 +417,21 @@ const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
  * What the sender wrote that "Använd insändarens uppgifter" leaves empty, and what the handler should check, in the server's
  * words where it has any (#790). A transcription may be right and still lack what the server compares with.
  */
+/** Whether a litter line tells of a litter that the facts above already tell of (#808). */
+export function litterTold(line: string, above: Check[]): boolean {
+  const litter =
+    /^Kull i Stamboken: född ([\d-]+), far (\S+), mor ([^\s,.]+)/.exec(line);
+  if (!litter) return false;
+  const [, born, father, mother] = litter;
+  return above.some(
+    (c) =>
+      c.explains &&
+      new RegExp(`i [A-Z]+\\d+, född ${born}\\.`).test(c.text) &&
+      c.text.includes(`(${father})`) &&
+      c.text.includes(`(${mother})`),
+  );
+}
+
 export function transcriptionGaps(
   { fields, checks }: Proposal,
   raw: Record<string, unknown> | null | undefined,
