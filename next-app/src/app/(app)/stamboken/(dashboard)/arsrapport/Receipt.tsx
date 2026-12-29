@@ -162,7 +162,9 @@ export function Receipt({
               href={`#${id}`}
               className={styles.statLink}
               onClick={(e) => {
-                e.preventDefault(); // on /rapport a hash is a report link: LinkGate would open it and refuse
+                // on /rapport a hash is a report link: LinkGate would open it and refuse
+                if (location.pathname !== "/rapport") return;
+                e.preventDefault();
                 const list = document.getElementById(id);
                 list?.focus({ preventScroll: true });
                 list?.scrollIntoView?.();

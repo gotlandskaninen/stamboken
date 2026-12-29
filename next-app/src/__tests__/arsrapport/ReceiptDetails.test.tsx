@@ -144,12 +144,17 @@ describe("Receipt's numbers and rabbit by rabbit list", () => {
     ).toBe("#rapport-kvar");
   });
 
-  it("moves a click on a total to its list and leaves the address alone", () => {
-    // on /rapport a hash is a report link, and LinkGate would refuse this one (#820)
+  it("moves a click on a total to its list and leaves the address alone on the report link", () => {
+    // there a hash is a report link, and LinkGate would refuse this one (#820)
+    window.history.replaceState(null, "", "/rapport");
     show({ ...receipt, submission_id: 1 }, at(3));
-    fireEvent.click(screen.getAllByRole("link", { name: /Finns kvar/ })[0]);
+    const total = screen.getAllByRole("link", { name: /Finns kvar/ })[0];
+    expect(fireEvent.click(total)).toBe(false); // the browser does not follow it
     expect(document.activeElement?.id).toBe("rapport-kvar");
     expect(window.location.hash).toBe("");
+    window.history.replaceState(null, "", "/stamboken/arsrapport/G9001/2025");
+    expect(fireEvent.click(total)).toBe(true); // signed in it is an ordinary link
+    window.history.replaceState(null, "", "/");
   });
 });
 
