@@ -142,6 +142,8 @@ it("a session whose link has ended is not told of two hours", async () => {
   fetchApi.mockResolvedValueOnce([]);
   render(await RapportPage({ searchParams: Promise.resolve({}) }));
   expect(
-    screen.getByText("Sidan är stängd. Öppna länken i mejlet igen."),
+    screen.getByText(
+      "Öppna länken i mejlet igen för att komma till årsrapporten.",
+    ),
   ).toBeTruthy();
 });

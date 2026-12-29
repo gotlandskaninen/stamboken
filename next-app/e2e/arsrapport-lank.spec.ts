@@ -472,17 +472,28 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await context.close();
 });
 
-// The receipt mail's confirmation link (5.11), read from the test API's mail queue as the mailbox would get it.
-function receiptMail(herd: string): { subject: string; fragment: string } {
+// A fixture script's answer, run in the test API's container.
+function testApi<T>(script: string, ...args: string[]): T {
   return JSON.parse(
-    execFileSync("docker", ["exec", "-i", "test-api", "python3", "-", herd], {
-      input: fs.readFileSync(
-        path.join(process.cwd(), "e2e", "fixtures", "arsrapport_andringar.py"),
-      ),
-      encoding: "utf8",
-    }),
+    execFileSync(
+      "docker",
+      ["exec", "-i", "test-api", "python3", "-", ...args],
+      {
+        input: fs.readFileSync(
+          path.join(process.cwd(), "e2e", "fixtures", script),
+        ),
+        encoding: "utf8",
+      },
+    ),
   );
 }
+
+// The receipt mail's confirmation link (5.11), read from the test API's mail queue as the mailbox would get it.
+const receiptMail = (herd: string) =>
+  testApi<{ subject: string; fragment: string }>(
+    "arsrapport_andringar.py",
+    herd,
+  );
 
 test("10. Har något ändrats? The link asks, and the receipt mail confirms in another browser", async ({
   browser,
@@ -664,30 +675,11 @@ test("closed personal link shows the receipt after reopening", async ({
   // sent in step 3, or in an earlier run
   await expect(page.getByText(/^Inskickad/)).toBeVisible();
 
-  const manager = await browser.newContext();
-  await loginInline(await manager.newPage(), manager, {
-    username: "seed-mk-mgr@test.local",
-    password: "seed-mk-pass",
-  });
-  const round = "/api/v2/arsrapport/rundor";
-  type Dates = { start_date: string; deadline: string; end_date: string };
-  const { rounds } = (await (await manager.request.get(round)).json()) as {
-    rounds: (Dates & { year: number })[];
-  };
-  const { start_date, deadline, end_date } = rounds.find(
-    (r) => r.year === 2025,
-  )!;
-  const save = async (dates: Dates) => {
-    const res = await manager.request.put(`${round}/2025`, { data: dates });
-    expect(res.status(), await res.text()).toBe(200);
-  };
-  const past = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-
   const anonymous = await browser.newContext();
   const closed = await anonymous.newPage();
   const seen = watchRequests(closed, [tokenOf("M9201")]);
+  const dates = testApi<string[]>("arsrapport_runda.py", "stang");
   try {
-    await save({ start_date, deadline: past, end_date: past });
     await closed.goto(links["M9201"]);
     await expect(
       closed.getByText(/^Rundan är stängd\. Du kan läsa din årsrapport här/),
@@ -722,7 +714,7 @@ test("closed personal link shows the receipt after reopening", async ({
     ).toBeVisible();
     await expect(closed.getByText("Det här rapporterades")).toHaveCount(0);
   } finally {
-    await save({ start_date, deadline, end_date });
+    testApi("arsrapport_runda.py", "aterstall", ...dates);
   }
-  await Promise.all([context, manager, anonymous].map((c) => c.close()));
+  await Promise.all([context, anonymous].map((c) => c.close()));
 });

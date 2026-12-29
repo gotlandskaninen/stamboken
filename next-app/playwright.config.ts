@@ -54,11 +54,18 @@ export default defineConfig({
       dependencies: ["setup"],
     },
     {
+      // Opens a personal report link too, and needs the round open: before arsrapport-lank closes it (#303).
+      name: "film-tests",
+      testMatch: /[\\/]admin-filmer\.spec\.ts$/,
+      use: { storageState: "e2e/.auth/admin.json" },
+      dependencies: ["setup"],
+    },
+    {
       // The personal report links: nobody is signed in, and the herds are its own (M9201-M9203). It waits for
       // arsrapport-typer, so the Mellerud round that file activates is already open (it tolerates either).
       name: "arsrapport-lank",
       testMatch: /arsrapport-lank\.spec\.ts$/,
-      dependencies: ["arsrapport-typer"],
+      dependencies: ["arsrapport-typer", "film-tests"],
     },
     {
       name: "public-tests",
@@ -79,7 +86,7 @@ export default defineConfig({
     },
     {
       name: "admin-tests",
-      testMatch: /[\\/]admin-[^\\/]*\.spec\.ts$/,
+      testMatch: /[\\/]admin-(?!filmer\.)[^\\/]*\.spec\.ts$/,
       use: { storageState: "e2e/.auth/admin.json" },
       dependencies: ["setup"],
     },

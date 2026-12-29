@@ -14,7 +14,7 @@ import { LinkApiBase } from "./apiBase";
 const NET_TEXT = "Det gick inte att nå servern. Försök igen.";
 const EXPIRED_TEXT =
   "Sidan stängdes efter två timmar av säkerhetsskäl. Öppna länken i mejlet igen. Det du fyllt i är sparat.";
-const NONE_TEXT = "Sidan är stängd. Öppna länken i mejlet igen.";
+const NONE_TEXT = "Öppna länken i mejlet igen för att komma till årsrapporten.";
 // The manager's test mail links to /rapport#prov: the link form is tried in a real mail client, nothing is opened.
 const TEST_LINK_TEXT =
   "Det här var ett provmejl. Länken fungerar. I medlemmarnas mejl öppnar den deras årsrapport.";
@@ -22,7 +22,7 @@ const COOKIES_TEXT =
   "Din webbläsare tog inte emot inloggningen. Öppna länken i en vanlig webbläsare, till exempel Chrome eller Safari.";
 
 // "ute": the code session ended after two hours. "ingen": the session has no link that opens a report, for whatever
-// reason (never opened one, or its links have ended). "fel": the API could not be reached.
+// reason (never opened one, its links have ended, or the two hours were already told of once). "fel": the API could not be reached.
 export type Missing = "ute" | "ingen" | "fel";
 
 const Skeleton = () => (

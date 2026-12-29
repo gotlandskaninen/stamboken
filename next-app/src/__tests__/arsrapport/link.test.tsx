@@ -739,18 +739,19 @@ describe("a closed link", () => {
     });
     const { rerender } = render(form(a, open));
     choose(1, "Finns kvar");
-    expect(window.localStorage.getItem(key("G9001", 2026))).not.toBeNull();
+    const kept = window.localStorage.getItem(key("G9001", 2026));
+    expect(kept).not.toBeNull();
     await tick(2100);
     expect(a.saveDraft).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
     // typed before the new view arrives: neither kept nor sent
     choose(2, "Finns kvar");
     await tick(20_000);
     expect(a.saveDraft).toHaveBeenCalledTimes(1);
-    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
+    expect(window.localStorage.getItem(key("G9001", 2026))).toBe(kept);
     rerender(form(a, closed()));
+    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
     expect(screen.getByText(RECEIPT)).toBeTruthy();
     expect(screen.queryAllByRole("radio")).toEqual([]);
   });
@@ -772,7 +773,30 @@ describe("a closed link", () => {
     expect(a.dryRun).toHaveBeenCalled();
     expect(refresh).toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
-    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
+  });
+
+  it("a round that has not begun gives the same answer, and the local copy stays", async () => {
+    vi.useFakeTimers();
+    const a = all({
+      saveDraft: vi.fn(() => fail(409, { code: "rundan_stangd" })),
+    });
+    const open = view({ access: "code", source: "link" });
+    const { rerender } = render(form(a, open));
+    choose(1, "Finns kvar");
+    await tick(2100);
+    expect(refresh).toHaveBeenCalled();
+    rerender(form(a, { ...open }));
+    expect(window.localStorage.getItem(key("G9001", 2026))).not.toBeNull();
+  });
+
+  it("a closed link drops its unfinished rabbit registrations, not an account's", () => {
+    const rabbit = (actor: string, year = 2026) =>
+      `arsrapport:kanin:prod:${actor}:G9001:${year}`;
+    const dropped = [rabbit("code-3"), `${rabbit("code-3")}#G9001-2511`];
+    const stays = [rabbit("user-5"), rabbit("code-3", 2025)];
+    for (const k of [...dropped, ...stays]) window.localStorage.setItem(k, "x");
+    render(form(all(), closed()));
+    expect(Object.keys(window.localStorage).sort()).toEqual(stays.sort());
   });
 
   it("late autosave after closure does not restore the form", async () => {

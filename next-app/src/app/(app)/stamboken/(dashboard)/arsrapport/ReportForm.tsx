@@ -96,13 +96,14 @@ import {
   ADD_FROM_CERTIFICATE,
   AddRabbitDialog,
   AddRabbitPrompt,
+  dropLinkDrafts,
 } from "./AddRabbit";
 import { getFormSetup, uploadPhoto } from "./rabbitActions";
 import { checkReportCertificate } from "../inskick/ny/certificateCheck";
 import type { ColorOption } from "../min-besattning/actions";
 import type { CertificateCheck } from "../inskick/ny/TranscriptionFields";
 import { LinkApiBase } from "../../../rapport/apiBase";
-import { ReportHelp, reportError } from "./reportError";
+import { ReportHelp, ReportWatch, reportError } from "./reportError";
 import { HelpDialog } from "./HelpDialog";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
@@ -442,30 +443,34 @@ export function ReportForm(props: ReportFormProps) {
   const router = useRouter();
   const herd = view.herd.herd;
   const { year } = view;
-  // #303: a link's write that meets the closed round, from the form or a dialog, drops the local copy and reads the
-  // page again; the view then comes with read_only.
+  // #303: a link's write that meets the closed round, from the form or a dialog, stops the local copy and reads the
+  // page again. The copy goes once the view says read_only: a round that has not begun gives the same 409.
+  const watch = React.useCallback(
+    <T,>(answer: T): T => {
+      if (link && roundClosed(answer)) {
+        closedReports.add(localKey("link", herd, year));
+        router.refresh();
+      }
+      return answer;
+    },
+    [link, herd, year, router],
+  );
   const given = props.actions;
   const actions = React.useMemo(() => {
     if (!link) return given;
     const watched = Object.entries(given).map(([name, action]) => [
       name,
-      async (...args: unknown[]) => {
-        const answer = await (action as (...a: unknown[]) => unknown)(...args);
-        if (roundClosed(answer)) {
-          closedReports.add(localKey("link", herd, year));
-          writeLocal("link", herd, year, null);
-          router.refresh();
-        }
-        return answer;
-      },
+      async (...args: unknown[]) =>
+        watch(await (action as (...a: unknown[]) => unknown)(...args)),
     ]);
     return Object.fromEntries(watched) as ReportActions;
-  }, [link, given, herd, year, router]);
+  }, [link, given, watch]);
   React.useEffect(() => {
     if (!link) return;
     if (view.read_only) {
       closedReports.add(localKey("link", herd, year));
       writeLocal("link", herd, year, null);
+      dropLinkDrafts(herd, year);
     } else closedReports.delete(localKey("link", herd, year));
   }, [link, view, herd, year]);
   const [asking, setAsking] = React.useState(false);
@@ -477,19 +482,21 @@ export function ReportForm(props: ReportFormProps) {
     return <ClosedReport view={view} contact={props.contact} />;
   return (
     <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
-      <ReportFormBody
-        {...props}
-        actions={actions}
-        onHelp={canAsk ? openHelp : undefined}
-      />
-      {canAsk && (
-        <HelpDialog
-          open={asking}
-          link={!!link}
-          send={(text) => ask(view.herd.herd, view.year, { text }, env)}
-          onClose={() => setAsking(false)}
+      <ReportWatch.Provider value={watch}>
+        <ReportFormBody
+          {...props}
+          actions={actions}
+          onHelp={canAsk ? openHelp : undefined}
         />
-      )}
+        {canAsk && (
+          <HelpDialog
+            open={asking}
+            link={!!link}
+            send={(text) => ask(view.herd.herd, view.year, { text }, env)}
+            onClose={() => setAsking(false)}
+          />
+        )}
+      </ReportWatch.Provider>
     </ReportHelp.Provider>
   );
 }
@@ -531,6 +538,7 @@ function ReportFormBody({
   );
   const store = link ? "link" : env;
   const linkApi = React.useContext(LinkApiBase);
+  const watch = React.useContext(ReportWatch);
   const checkCertificate: CertificateCheck = (numbers) =>
     checkReportCertificate(
       herd.herd,
@@ -3566,7 +3574,13 @@ function ReportFormBody({
           colors={colors}
           check={checkCertificate}
           upload={(data, purpose) =>
-            uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+            uploadPhoto(
+              herd.herd,
+              year,
+              data,
+              link ? undefined : env,
+              purpose,
+            ).then(watch)
           }
           send={(body) =>
             safe(
@@ -3616,7 +3630,13 @@ function ReportFormBody({
           track(key, actions.requestPurchase(herd.herd, year, body, env))
         }
         upload={(data, purpose) =>
-          uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+          uploadPhoto(
+            herd.herd,
+            year,
+            data,
+            link ? undefined : env,
+            purpose,
+          ).then(watch)
         }
         onSent={refreshView}
         onClose={() => setBuying(false)}

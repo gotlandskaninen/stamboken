@@ -100,7 +100,7 @@ export default async function RapportPage({
         </div>
       </LinkGate>
     );
-  if (!entry) return <LinkGate missing="ute" />;
+  if (!entry) return <LinkGate missing="ingen" />;
 
   const report = await getReport(entry.herd, entry.year);
   if (!report.ok) {
