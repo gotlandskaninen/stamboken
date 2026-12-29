@@ -530,9 +530,7 @@ class ClosedLinkTest(CodeApiCase):
     def test_reading_a_closed_report_settles_nothing(self):
         """The open view closes a registered purchase's notice; the closed one only reads."""
         doe = self.rabbits2[0]
-        notice = self.api(
-            "POST", "/besattning/G9001/2025/kop", number=doe.number, from_herd="G9002", date="2025-06-01"
-        )
+        notice = self.api("POST", "/besattning/G9001/2025/kop", number=doe.number, from_herd="G9002", date="2025-06-01")
         self.assertEqual(notice.status_code, 200, notice.get_data(as_text=True))
         db.HerdTracking.create(
             individual=doe,

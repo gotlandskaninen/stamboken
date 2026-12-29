@@ -1185,7 +1185,8 @@ stängt då. Därefter står aktiveringen på en rad, med dagen då inbjudningar
 genbanksansvarig och administratör; hjälpare ser bara listan och antalen.
 
 **Länken i inbjudan** är personlig och ser ut som `/rapport#` följt av en kod. Medlemmen öppnar
-den utan att logga in, och länken gäller bara den besättningen till rundans sista dag. Koden
+den utan att logga in, och länken gäller bara den besättningen. Till och med rundans sista dag går det
+att rapportera med den. Efter det visar den bara den inskickade rapporten, tills nästa runda börjar. Koden
 står efter `#`, så den finns inte i adressen som webbläsaren ber servern om. Sidan tar
 bort koden ur adressfältet och skickar den sedan för att öppna rapporten. Skriv
 aldrig ut en riktig länk i ett ärende eller en rapport. Har medlemmen öppnat länkar för
