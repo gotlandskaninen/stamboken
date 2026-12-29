@@ -198,6 +198,9 @@ for (const width of [375, 1280]) {
     await noSideScroll(page);
 
     await farfar.getByRole("radio", { name: UNSURE }).check();
+    // the number is looked at first, then the letter goes to its herd
+    await page.getByRole("button", { name: `${rabbit} (fotot)` }).click();
+    await expect(field(page, "Individnummer på pappret")).toHaveValue(rabbit);
     await page
       .getByRole("button", { name: "Skriv frågan till uppfödaren" })
       .click();

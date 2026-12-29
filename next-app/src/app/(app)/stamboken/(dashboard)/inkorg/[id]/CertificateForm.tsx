@@ -954,7 +954,12 @@ function NewCertificateForm({
   useEffect(() => {
     typed.current = {
       version,
-      values: { mode: effective, ...form, ...grandparents },
+      values: {
+        mode: effective,
+        ...form,
+        ...grandparents,
+        ...(buying ? { buying: "true" } : {}),
+      },
       payload:
         complete && !buying
           ? {

@@ -4819,34 +4819,39 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
 
   it("another letter goes to its own recipient", async () => {
     await open();
+    vi.mocked(reconcileDocument).mockImplementation(async (item, id, typed) => {
+      const answer = await respond(item, id, typed);
+      const farmor = { ...answer.rows.farfar!, registry: "G9002-2016 Greta" };
+      return { ...answer, rows: { ...answer.rows, farmor } };
+    });
     await ask();
-    fireEvent.click(
-      screen.getByRole("radio", { name: "Genbankens andra genbanksansvariga" }),
-    );
-    pick(WRONG, "Farfar");
+    type("Farmor", "G9003-1912");
     await settle();
-    // the question closed with its last row: a new letter, or the same form, starts with the herd
+    pick(WRONG, "Farmor");
+    const to = (name: string) => screen.getByRole("radio", { name });
+    fireEvent.click(to("Genbankens andra genbanksansvariga"));
     fireEvent.click(
       button("Skriv till uppfödaren att pappret behöver rättas")!,
     );
     expect(letter().value).toContain("behöver rättas");
-    expect(
-      screen.getByRole("radio", {
-        name: "Uppfödaren eller en annan besättning",
-      }),
-    ).toBeChecked();
+    expect(to("Uppfödaren eller en annan besättning")).toBeChecked();
   });
 
   it("does not save with an answer given for another father while the table is asked", async () => {
     await open();
-    pick(MISREAD, "Farfar");
     type("Individnummer på pappret", "G9001-2511");
+    type("Intygsnummer", "P-1");
+    type("Mor", "G9001-2211");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
     await settle();
+    pick(MISREAD, "Farfar");
+    await settle();
+    expect(button("Spara och nästa")).toBeEnabled();
     vi.mocked(reconcileDocument).mockImplementation(
       () => new Promise(() => undefined),
     );
     type("Far", "G9002-2312");
-    await wait(0);
     expect(button("Spara och nästa")).toBeDisabled();
   });
 

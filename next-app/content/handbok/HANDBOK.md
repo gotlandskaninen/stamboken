@@ -577,7 +577,8 @@ sina egna kaniner blir du alltså avsändare.
 
      **Ändrar du i tabellen medan mejlet är öppet** följer mejlet med. Har du skrivit något själv i
      mejlet frågar Stamboken först: **Gör om mejlet** byter ut din text, och **Behåll min text** låter
-     den stå. Mejlet går inte att skicka förrän du har valt.
+     den stå. Mejlet går inte att skicka förrän du har valt. Du kan inte spara eller hoppa över medan
+     din text ligger kvar: klicka **Skicka mejlet** eller **Avbryt** i mejlet först.
 
      Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året på intyget med numret. Raden följer med i mejlen.
@@ -590,9 +591,8 @@ sina egna kaniner blir du alltså avsändare.
      **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
      intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
      redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Kaninen
-     är inte registrerad än, så båda mejlen går till uppfödaren. Har fotot och insändaren olika
-     nummer på kaninen väljer du först vilket som står på intyget, så att mejlet går till rätt
-     besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
+     är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
+     väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
      **När uppfödaren skickar ett rättat intyg:**
 

@@ -439,12 +439,11 @@ def reconcile(item, document, body, user):
     stated = None
     for gp in _GRANDPARENTS:
         rows[gp] = rabbit_row(gp, grand[gp])
-        if grand[gp] is None:
+        if grand[gp] is None or not view.sees(grand[gp]):  # one hidden is answered as one that is not there
             continue
         # #809: known to differ from this very rabbit, and nothing in the box: read but not a number, or emptied. Köpt
-        # kanin has no box to type it in. A new rabbit's hidden grandparent is asked about too: its parent is filled in.
-        unseen = not existing and rows[gp]["registry"] == HIDDEN
-        if unseen or (not typed[gp] and not body.get("buying")):
+        # kanin has no box to type it in.
+        if not typed[gp] and not body.get("buying"):
             stated = stated or (document.proposal, transcription_now(document))  # as the page has them
             if _known_to_differ(stated, gp, grand[gp], item.genebank_id):
                 rows[gp].update(status=DIFFERS, note=UNTYPED)
@@ -876,7 +875,7 @@ def _data_rows(item, document, compared, number, user, new=False, buying=False):
     """
     typed = {"mode": "ny_kanin", "paper_number": number} if new else {"mode": "pappersintyg", "individual": number}
     rows = reconcile(item, document, {**typed, **compared, "buying": buying}, user)["rows"]
-    if new:  # `known`: Stamboken has a grandparent there
+    if new:  # `known`: Stamboken has a grandparent there, whom the user may read
         rows = {
             gp: rows[gp]
             for gp, (role, _) in _GRANDPARENTS.items()

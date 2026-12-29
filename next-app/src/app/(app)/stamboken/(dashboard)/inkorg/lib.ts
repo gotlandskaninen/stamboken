@@ -1613,7 +1613,7 @@ export type NearRabbit = {
   sex: string | null;
 };
 export type ReconciledRow = {
-  /** A new rabbit's grandparent: Stamboken has one there, also one with no page to link to (#809). */
+  /** A new rabbit's grandparent: Stamboken has one there whom the user may read, also a voided one, without `link` (#809). */
   known?: boolean;
   /** The number of the rabbit the row names, when the reader may open it (#268). */
   link?: string;
