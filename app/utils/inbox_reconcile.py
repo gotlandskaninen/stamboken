@@ -609,6 +609,9 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
             checks.append(_check(None, f"{_LABELS[gp]}: Stamboken har {theirs}, men det numret är makulerat."))
         elif typed_number == theirs:  # the registry's own number, its rabbit found only outside the genebank
             continue
+        elif other := next((o for o in _GRANDPARENTS if o != gp and numbers[o] == typed_number), None):
+            text = f"{_LABELS[gp]}: {typed_number} står också som {_LABELS[other].lower()}, troligen i fel ruta."
+            checks.append(_check(None, f"{text} Stamboken har {theirs}."))
         elif _one_off(typed_number, theirs):  # a typo: one character off, the rule of "Menar du"
             text = f"{_LABELS[gp]}: troligen felskrivet eller felläst. Stamboken har {theirs}."
             checks.append({**_check(None, text), "fill": {"key": gp, "value": theirs}})

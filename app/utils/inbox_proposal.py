@@ -381,7 +381,11 @@ def _grandparent_texts(registry, raw, struck, role, parent, grandparents):
             ),
             None,
         )
-        if elsewhere:
+        # A clue says which number is wrong only where the parent's other parent agrees: else the parent may be.
+        sure = any(r in (READ, DERIVED) for key, _, _, r in grandparents if key != gp_key)
+        if not sure:
+            pass
+        elif elsewhere:
             text += f" {number} står också som {elsewhere} på intyget, så det är förmodligen skrivet i fel ruta."
         elif _one_off(number, theirs.number):
             text += " Numren skiljer sig i en siffra, så det är förmodligen felskrivet."

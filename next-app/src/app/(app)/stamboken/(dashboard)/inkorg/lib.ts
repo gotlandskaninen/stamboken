@@ -502,7 +502,7 @@ export function transcriptionGaps(
     unfilled: empty.map(({ key, label, field, read }) => {
       // a check above may have named it already (#808); a short count would match by chance
       const named =
-        !key.startsWith("litter_size") &&
+        (key === "paper_number" || key === "birth_date") &&
         field.registry !== undefined &&
         reasons.some((c) =>
           c.text.includes(String(registryText(field.registry!))),

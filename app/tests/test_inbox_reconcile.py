@@ -1365,6 +1365,11 @@ class TestWhichLitter(ReconcileTest):
         texts = self.texts(self.answer(paper_number="G9001-2521", birth_date="2025-05-20"))
         self.assertNotIn("Numret stämmer med kullen.", texts)
 
+    def test_a_grandparent_in_the_wrong_box_is_said_in_the_table_too(self):
+        texts = " ".join(self.texts(self.answer(farfar="G9004-2011")))
+        self.assertIn("Farfar: G9004-2011 står också som morfar, troligen i fel ruta.", texts)
+        self.assertNotIn("Fråga uppfödaren", texts)
+
     def test_the_number_the_date_and_a_parent(self):
         for changes, said in (
             ({"paper_number": "G9001-2521"}, "Numret är förmodligen felskrivet på intyget."),

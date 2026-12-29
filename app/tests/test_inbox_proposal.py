@@ -254,8 +254,7 @@ class TestPedigree(ProposalTest):
         self.assertEqual(self.source(proposal, "father"), ("avviker", None))
         self.assertEqual(proposal["fields"]["farfar"]["registry"], "G9002-2011")
         self.assertIn(
-            "Farfar skiljer sig. På intyget står G9003-2011. I Stamboken har far G9002-2311 Max fadern G9002-2011. "
-            "Numren skiljer sig i en siffra, så det är förmodligen felskrivet.",
+            "Farfar skiljer sig. På intyget står G9003-2011. I Stamboken har far G9002-2311 Max fadern G9002-2011.",
             self.texts(proposal, False),
         )
 
@@ -1054,6 +1053,13 @@ class TestWhichGrandparent(ProposalTest):
         self.assertIn("G9004-2011 står också som morfar på intyget, så det är förmodligen skrivet i fel ruta.", box)
         digit = " ".join(self.said(farfar=ancestor("G9003", "2012")))
         self.assertIn("Numren skiljer sig i en siffra, så det är förmodligen felskrivet.", digit)
+
+    def test_no_clue_is_used_where_the_parent_itself_is_in_doubt(self):
+        for number in (("G9003", "2012"), ("G9004", "2011")):
+            with self.subTest(number):
+                texts = " ".join(self.said(farfar=ancestor(*number), farmor=ancestor()))
+                self.assertIn("Farfar skiljer sig.", texts)
+                self.assertNotIn("förmodligen", texts)
 
     def test_a_hidden_grandparent_is_not_named(self):
         ht_row("TRANSFER", from_herd=self.h["G9003"], herd=self.h["M9005"], individual=self.r["G9003-2011"],
