@@ -101,6 +101,12 @@ async function fillAllAndSend(page: Page) {
   });
   const box = (await note.last().boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(375);
+  // a total leads to its list, and is not taken for a new report link
+  await page.locator('a[href="#rapport-kvar"]').click();
+  await expect(page.locator("#rapport-kvar")).toBeFocused();
+  await expect(page.locator("#rapport-kvar")).toBeInViewport();
+  expect(new URL(page.url()).pathname).toBe("/rapport");
+  await expect(page.getByText(/^Inskickad/)).toBeVisible();
 }
 
 // Steps 1-5 are one browser: the code session lives in its cookie.
