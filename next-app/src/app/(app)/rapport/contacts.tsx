@@ -15,9 +15,14 @@ export async function contactList() {
   return (
     <ul>
       {list.map((c) => (
-        <li key={`${c.ras}-${c.telefon}`}>
+        <li key={`${c.ras}-${c.telefon}`} style={{ paddingBlock: 11 }}>
           {c.ras}: {c.namn},{" "}
-          <a href={`tel:${c.telefon.replace(/[^\d+]/g, "")}`}>{c.telefon}</a>
+          <a
+            className="sb-link sb-link-tap"
+            href={`tel:${c.telefon.replace(/[^\d+]/g, "")}`}
+          >
+            {c.telefon}
+          </a>
         </li>
       ))}
     </ul>
