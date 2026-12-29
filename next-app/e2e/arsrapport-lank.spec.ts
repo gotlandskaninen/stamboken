@@ -485,9 +485,7 @@ function testApi<T>(script: string, ...args: string[]): T {
       "docker",
       ["exec", "-i", "test-api", "python3", "-", ...args],
       {
-        input: fs.readFileSync(
-          path.join(process.cwd(), "e2e", "fixtures", script),
-        ),
+        input: fs.readFileSync(new URL(`fixtures/${script}`, import.meta.url)),
         encoding: "utf8",
       },
     ),
