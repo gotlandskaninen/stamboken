@@ -86,7 +86,7 @@ def check(numbers, genebank_id, sees):
         if not typed[box]:
             continue
         written = NUMBER.fullmatch(typed[box])
-        if _elsewhere(typed[box], registry.letter):  # the letter read as the proposal reads it
+        if _elsewhere(typed[box], registry.letter, typed=True):  # the letter read as the proposal reads it
             answers[box] = ELSEWHERE
             continue
         rabbit, (theirs, other) = found[box], compared(box)

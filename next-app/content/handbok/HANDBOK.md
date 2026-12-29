@@ -598,9 +598,9 @@ sina egna kaniner blir du alltså avsändare.
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
    Har insändaren också skrivit av uppgifterna på intyget står det ovanför tabellen, och **Använd
    insändarens uppgifter** lägger in dem i fälten. Jämför dem med fotot. Under **Det här behöver du
-   kontrollera** står vad Stamboken inte kan bekräfta i det insändaren skrev. Finns ett nummer
-   insändaren skrev inte i Stamboken, men det bildtolkningen läste gör det, står det direkt efter:
-   jämför med fotot. Efter **Fylls inte i** står vad insändaren
+   kontrollera** står vad Stamboken inte kan bekräfta i det insändaren skrev. Har bildtolkningen
+   läst ett annat nummer i samma ruta och funnit det i Stamboken står det direkt efter: jämför med
+   fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Efter **Fylls inte i** står vad insändaren
    skrev som inte läggs in: titta på fotot och skriv in det själv. Att något står där betyder inte
    att insändaren har fel, uppgifterna kan bara vara ofullständiga.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
@@ -929,7 +929,7 @@ uppgifter ska anteckningar om personen med, men inte det som står om andra.
 **Be en kollega titta.** Vill du att en kollega tittar på ett ärende som är ditt klickar du **Be en kollega titta**.
 Välj vem, skriv frågan, välj vem den gäller och klicka **Fråga** och namnet. I listan står de andra som arbetar i
 ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Är notisen oläst nästa
-morgon kommer den också i det dagliga mejlet om olästa notiser, om kollegan inte har stängt av det. Bland
+morgon kommer den också i det dagliga mejlet om olästa notiser, om kollegan har det påslaget. Bland
 meddelandena står din fråga som **Du bad** namnet **titta**, och kollegans svar som namnet **svarade**. Ärendet ligger
 kvar hos dig. Väntar det inte på något annat säger raden i listan vem du har bett titta, tills kollegan har svarat.
 

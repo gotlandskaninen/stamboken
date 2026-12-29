@@ -519,7 +519,8 @@ class TestTranscriptionReasons(ProposalTest):
 
     def test_the_reasons_name_the_sender_and_what_the_model_read(self):
         def typed(raw, photo=None):
-            return build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True, photo=photo)
+            read = None if photo is None else self.propose(photo)
+            return build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True, photo=read)
 
         right = reading()
         wrong = {**right, "far": {**right["far"], "ar_kull_individ": "2399"}}
@@ -530,6 +531,9 @@ class TestTranscriptionReasons(ProposalTest):
         self.assertIn(f"{missing} {found}", self.texts(typed(wrong, right), False))
         # a number the model read that is not in Stamboken either is not mentioned
         self.assertIn(missing, self.texts(typed(wrong, wrong), False))
+        # nor one the model's own proposal only got by reading a letter as a digit
+        derived = {**right, "far": {**right["far"], "ar_kull_individ": "23l1"}}
+        self.assertIn(missing, self.texts(typed(wrong, derived), False))
         # the image reading's own reasons do not speak of a sender
         self.assertNotIn("Insändaren", " ".join(self.texts(self.propose(wrong))))
 
@@ -729,16 +733,44 @@ class TestRegistryOnly(ProposalTest):
                 field = proposal["fields"]["father"]
                 self.assertEqual((field["source"], field["value"]), ("osäker", None))
 
-    def test_a_typed_grandparent_of_the_other_genebank_holds_its_branch(self):
+    def test_what_the_sender_did_not_write_is_not_filled_from_a_litter(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
-        nobody, grandparent = ancestor(), ancestor("M9004-2011")
-        for parent, key, gp in (("mor", "mother", "morfar"), ("far", "father", "farmor")):
-            for entry in (nobody, ancestor(name="Någon")):
-                with self.subTest((parent, entry["namn"])):
-                    raw = reading(**{parent: entry, gp: grandparent})
-                    proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
-                    field = proposal["fields"].get(key)
-                    self.assertIsNone(field and field["value"])
+        for changes in (
+            {"mor": ancestor(), "far": ancestor()},
+            {"mor": ancestor(name="Någon"), "morfar": ancestor("G9004", "2999")},
+            {"far": ancestor(), "farfar": ancestor(), "farmor": ancestor()},
+        ):
+            with self.subTest(changes=sorted(changes)):
+                raw = reading(**changes)
+                proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+                for key, role in (("mor", "mother"), ("far", "father")):
+                    if key in changes:
+                        field = proposal["fields"].get(role)
+                        self.assertIsNone(field and field["value"], role)
+                self.assertNotIn("hämtade ur Stamboken", " ".join(self.texts(proposal)))
+                self.assertIn("Kull i Stamboken: född 2025-05-10", " ".join(self.texts(proposal)))
+
+    def test_a_typed_small_letter_is_the_same_letter(self):
+        raw = reading(mor={**reading()["mor"], "genbanksnr": "Ms", "ar_kull_individ": "2211"})
+        proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+        self.assertIn("numret hör till en annan genbank", " ".join(self.texts(proposal, False)))
+
+    def test_a_number_written_twice_is_the_senders_doing(self):
+        right = reading()
+        raw = reading(mormor={**right["mor"]})
+        proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+        texts = " ".join(self.texts(proposal, False))
+        self.assertIn("Insändaren skrev samma nummer som mor och mormor.", texts)
+        self.assertNotIn("tolkningen", texts)
+        self.assertIn("troligen tagit fel ruta", " ".join(self.texts(self.propose(raw), False)))
+
+    def test_empty_parent_boxes_are_not_called_written(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2501", "female", "Vera", {})])
+        raw = reading(ar_kull_individ="2501", namn="Vera", mor=ancestor(), far=ancestor())
+        proposal = build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, typed=True)
+        texts = " ".join(self.texts(proposal, False))
+        self.assertIn("Insändaren skrev inget individnummer för mor eller far", texts)
+        self.assertNotIn("Föräldrarna som insändaren skrev", texts)
 
     def test_a_parent_read_against_the_litter_is_not_overridden(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)
