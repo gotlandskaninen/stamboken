@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Box, Typography } from "@mui/material";
 import { PageHeader } from "@/components/public/PageHeader";
 import { TEXT_MAX_WIDTH, TEXT_ROW } from "@/components/blocks/textColumn";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -36,7 +37,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const contactLink = <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
 
-export default function IntegritetspolicyPage() {
+export default async function IntegritetspolicyPage() {
+  // What the policy says about the ads shows from the day they are switched on (#60).
+  const ads = await siteListingsEnabled();
   return (
     <>
       <PageHeader
@@ -420,6 +423,60 @@ export default function IntegritetspolicyPage() {
             </p>
           </Section>
 
+          {ads && (
+            <Section title="När du annonserar eller svarar på en annons">
+              <p>
+                <strong>Du som annonserar.</strong> Alla kan läsa din annons på
+                hemsidan: texten, orten, bilderna och uppgifterna om kaninerna.
+                Inloggade medlemmar ser också kaninernas nummer. Andra ser dem
+                bara om du kryssar för det.
+              </p>
+              <ul>
+                <li>
+                  Ditt telefonnummer och din e-postadress visas bara om du
+                  kryssar för det (samtycke), och bara för dem du säljer till.
+                  Du kan ta bort krysset när du vill.
+                </li>
+                <li>
+                  Kryssar du för <strong>Koharen</strong> får vi trycka annonsen
+                  i medlemstidningen (samtycke). Då trycks också ditt namn, ditt
+                  besättningsnummer och de kontaktuppgifter du har valt att
+                  visa. Genbanksansvariga och administratörer laddar ned
+                  annonserna till tidningen, och varje nedladdning loggas. Du
+                  kan ta bort krysset när du vill, men det som redan är tryckt
+                  finns kvar.
+                </li>
+                <li>
+                  Annonsen visas i 90 dagar, om du inte förlänger den eller tar
+                  bort den tidigare. 30 dagar efter att den har slutat visas
+                  raderar vi den. Har föreningen tagit bort annonsen sparar vi
+                  den i 90 dagar, för att kunna svara på frågor. Ett utkast som
+                  du inte har ändrat på 30 dagar raderas också.
+                </li>
+              </ul>
+              <p>
+                <strong>Du som svarar på en annons.</strong> Vi mejlar ditt
+                meddelande och din e-postadress till annonsören, för att ni ska
+                kunna få kontakt (berättigat intresse). Är du medlem skickar vi
+                också ditt medlemsnummer och din besättnings nummer. Du ser vad
+                annonsören får veta innan du skickar. Är du inte inloggad som
+                medlem mejlar vi först en kod, så att ingen annan kan skriva i
+                ditt namn. Skriver du inte in koden raderas meddelandet efter
+                ett dygn.
+              </p>
+              <p>
+                <strong>Du som anmäler en annons.</strong> Anmälan mejlas till
+                genbanksansvariga (berättigat intresse). Du väljer själv om du
+                vill lämna din e-postadress.
+              </p>
+              <p>
+                Meddelanden och anmälningar raderas efter 30 dagar. Då flyttar
+                vi också vår kopia av mejlet till papperskorgen. Mejlet som
+                annonsören har fått finns kvar hos annonsören.
+              </p>
+            </Section>
+          )}
+
           <Section title="Ditt konto i Stamboken Online">
             <p>
               Kontot innehåller användarnamn, namn, e-postadress, vad du får
@@ -491,9 +548,10 @@ export default function IntegritetspolicyPage() {
               När du mejlar föreningen lagras mejlet hos Google och läses av den
               funktionär som har adressen, för att vi ska kunna svara dig
               (berättigat intresse). I forumet sparas ditt användarnamn, din
-              e-postadress och det du skriver. Det fristående forumet ska
-              ersättas av en motsvarande funktion i Stamboken Online. Vi
-              berättar i förväg om konton och inlägg flyttas dit eller tas bort.
+              e-postadress och det du skriver.{" "}
+              {ads
+                ? "Forumet är stängt för nya inlägg. Det som redan står där går att läsa tills forumet stängs helt, tre månader efter att annonserna öppnade. Vi berättar i förväg innan konton och inlägg tas bort."
+                : "Det fristående forumet ska ersättas av en motsvarande funktion i Stamboken Online. Vi berättar i förväg om konton och inlägg flyttas dit eller tas bort."}
             </p>
             <p>
               Mejl som Stamboken Online skickar sparas som en kopia i
@@ -671,7 +729,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 28 december 2026.
+            ändrades senast den {ads ? 29 : 28} december 2026.
           </p>
         </Box>
       </Box>
