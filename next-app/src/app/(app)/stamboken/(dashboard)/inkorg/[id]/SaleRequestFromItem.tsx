@@ -268,9 +268,8 @@ export function SaleRequestFromItem({
         </p>
       </section>
     );
-  // The held rabbit's own answer is the newer one, after its certificate was saved.
-  const uncertified = (held && held.id === found?.id ? held : found)
-    ?.uncertified;
+  // The latest lookup's answer: a refresh that changes `held` remounts the box.
+  const uncertified = found?.uncertified;
   const noCertificate = (
     <p className={styles.muted}>
       Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först

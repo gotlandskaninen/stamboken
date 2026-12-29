@@ -346,7 +346,14 @@ export function compareTranscription(
   if (differences.length === 0) return null; // nothing was compared
   // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
   const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
-  const different = differences.filter((d) => bare(d.written) !== bare(d.read));
+  // A number keeps the herd's end: G123-22111 is not G1232-2111
+  const numbers = ["Individnummer", "Far", "Mor"];
+  const different = differences.filter((d) =>
+    numbers.includes(d.label)
+      ? !sameNumber(d.written, d.read) &&
+        d.written.toUpperCase() !== d.read.toUpperCase()
+      : bare(d.written) !== bare(d.read),
+  );
   return { same: different.length === 0, differences: different };
 }
 

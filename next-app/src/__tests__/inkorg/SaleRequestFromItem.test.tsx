@@ -1045,3 +1045,13 @@ it("says how to go on for a rabbit without certificate, offers no sale and keeps
   await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
   expect(screen.queryByText(/Spara intyget på kaninen först/)).toBeNull();
 });
+
+it("believes the latest search about the certificate", async () => {
+  vi.mocked(findSaleRabbit).mockResolvedValue({ ok: true, data: held() });
+  show(held({ uncertified: true }));
+  fireEvent.change(screen.getByLabelText("Individnummer eller intygsnummer"), {
+    target: { value: "100071" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+  await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
+});

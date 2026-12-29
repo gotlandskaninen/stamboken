@@ -1924,6 +1924,54 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
   });
 
+  it("tells two numbers apart where only the herd ends elsewhere, also after a switch", () => {
+    const number = (read: string) => ({
+      fields: {
+        ...WRITTEN.fields,
+        paper_number: { value: read, source: "läst" as const, read },
+      },
+      checks: [],
+    });
+    show(
+      doc({
+        proposal: number("G1232 2111"),
+        transcription: { ...RAW, genbanksnr: "G123-22111" },
+        transcription_proposal: number("G123-22111"),
+      }),
+    );
+    const differs = () =>
+      expect(
+        screen.getByRole("list", {
+          name: "Avskriften och bildtolkningen skiljer sig",
+        }),
+      ).toHaveTextContent("G123-22111");
+    differs();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+    );
+    differs();
+  });
+
+  it.each(["vantar", "misslyckad"] as const)(
+    "shows the free texts also with the reading %s",
+    (status) => {
+      show(
+        doc({
+          proposal: null,
+          interpretation_status: status,
+          transcription: { ...RAW, farganteckning: "Kolsvart" },
+          transcription_proposal: WRITTEN,
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
+      );
+      expect(
+        screen.getByRole("list", { name: "Det bildtolkningen inte läser" }),
+      ).toHaveTextContent("Färganteckning: Kolsvart");
+    },
+  );
+
   it("shows both values where they differ", () => {
     const reading: Proposal = {
       fields: {

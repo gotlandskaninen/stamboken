@@ -68,6 +68,7 @@ from utils.herd_tracking import (
     reads_matrikel,
     set_no_proof_reason,
 )
+from utils.inbox_proposal import number_key
 from utils.individual_commands import (
     AssignPaperCertificate,
     EditDescription,
@@ -1805,17 +1806,6 @@ def _refusal(answer, action):
     return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 
-def _bare(number):
-    """
-    (herd, the rest) of an individual number without case, spaces or dashes: g9001 2511 is G9001-2511. The first
-    separator is the herd's end and stays: G123-22111 is not G1232-2111.
-    """
-    if not isinstance(number, str):
-        return None
-    herd, _, rest = re.sub(r"[^0-9A-Z]+", " ", number.upper()).strip().partition(" ")
-    return herd, rest.replace(" ", "")
-
-
 def _written(body, result, before, grant, user, item, document):
     """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
     view = inbox_reconcile.View(user)
@@ -1905,9 +1895,10 @@ def _hand_typed(document, number):
     read = read if isinstance(read, dict) else {}
     wrote = document.transcription or {}
     sender = " ".join(str(wrote.get(key) or "") for key in ("genbanksnr", "ar_kull_individ"))
+    genebank = document.item.genebank_id
     # the same number as the reading gave or saw, or as the sender wrote, is not one typed by hand
-    same = {_bare(read.get("value")), _bare(read.get("read")), _bare(sender)}
-    if not isinstance(number, str) or _bare(number) in same:
+    same = {number_key(text, genebank) for text in (read.get("value"), read.get("read"), sender)}
+    if not isinstance(number, str) or number_key(number, genebank) in same:
         return []
     line = f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget."
     if fields is None:  # no reading, or none yet: nothing to say about what it read

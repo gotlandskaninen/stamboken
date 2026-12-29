@@ -643,6 +643,8 @@ it.each([
     const leaving = () =>
       !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     expect(leaving()).toBe(true); // an unsent photo
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(await dialog.findByRole("button", { name: "Fortsätt" }));
     fireEvent.click(dialog.getByRole("button", { name: "Skriv av intyget" }));
     expect(dialog.getAllByDisplayValue("G9001-2611")).toHaveLength(2);
     expect(dialog.getByDisplayValue("2026-05-14")).toBeTruthy();
