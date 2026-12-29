@@ -160,7 +160,7 @@ function TranscriptionNote({
       ["klofarg", "Klofärg"],
       ["bukfarg", "Färg på buken"],
     ] as const
-  ).filter(([key]) => reading && raw?.[key]);
+  ).filter(([key]) => raw?.[key]);
   const fill = onFill && !filled && (
     <button
       type="button"

@@ -2735,6 +2735,7 @@ def registered_rabbit(item):
         "sex": rabbit.sex,
         "birth_date": _iso(litter.birth_date) if litter else None,
         "color": rabbit.color.name if rabbit.color_id else None,
+        "color_note": rabbit.color_note,
         "eye_color": rabbit.eye_color,
         "claw_color": rabbit.claw_color,
         "belly_color": rabbit.belly_color,

@@ -121,6 +121,7 @@ class TestColours(AddRabbitTest):
         self.assertEqual(self.kit(item_id, color_note="vit bläs").status_code, 201)
         rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
         self.assertEqual(rabbit.color_note, "vit bläs")
+        self.assertEqual(inbox.registered_rabbit(self.reload(item_id))["color_note"], "vit bläs")
 
     def test_a_colour_too_long_or_not_text_is_refused(self):
         self.open_link()
