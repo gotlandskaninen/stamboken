@@ -181,15 +181,16 @@ for (const width of [375, 1280]) {
           /behöver rättas[\s\S]*Födelsedatum: på intyget 2019-06-10/,
         );
         await noSideScroll(page);
-        // a changed answer takes the letter with it
+        // the letter follows the answers: the name is out of it, and in it again
+        await expect(letter).toHaveValue(/- Namn: på intyget Fel Namn/);
         await page
           .getByRole("group", { name: "Namn", exact: true })
           .getByRole("radio", { name: /^Stamboken stämmer: fotot lästes fel/ })
           .check();
-        await expect(letter).toHaveCount(0);
+        await expect(letter).not.toHaveValue(/- Namn:/);
+        await expect(letter).toHaveValue(/Födelsedatum: på intyget 2019-06-10/);
         await paperIsWrong();
-        await tell.click();
-        await expect(letter).toBeVisible();
+        await expect(letter).toHaveValue(/- Namn: på intyget Fel Namn/);
         await page.getByRole("button", { name: "Avbryt" }).click();
         await expect(letter).toHaveCount(0);
         // only the certificate: the eye colour is left out, so that the next run starts the same
