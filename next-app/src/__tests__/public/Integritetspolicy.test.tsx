@@ -26,6 +26,7 @@ describe("Integritetspolicy and the ads (#60)", () => {
     expect(page).toContain("Det fristående forumet ska ersättas");
     expect(page).toContain("ändrades senast den 28 december 2026");
     expect(page).not.toContain("svar_kod");
+    expect(page).not.toContain("Har kaninen eller kullen en annons");
   });
 
   it("has the ads' section after the buyer's, and the closed forum, once on", async () => {
@@ -42,12 +43,14 @@ describe("Integritetspolicy and the ads (#60)", () => {
     expect(page).toContain("även om du inte har kryssat för");
     expect(page).toContain("30 dagar efter sitt slutdatum");
     expect(page).toContain("inom två dygn");
-    expect(page).toContain("Mejlet om en anmälan ligger kvar");
-    expect(page).toContain("en bild på kaninens mor och far");
+    expect(page).toContain("tills anmälan är utredd");
+    expect(page).toContain("namn, färg och en bild på kaninens mor och far");
     expect(page).toContain("medlemmar, genbanksansvariga och administratörer");
     expect(page).toContain("kan sluta visas tidigare");
     expect(page).toContain("en kaka (svar_kod) i tio minuter");
-    expect(page).toContain("Är du inloggad sparas anmälan med ditt konto");
+    expect(page).toContain("sparar vi också vilket konto och medlemskap");
+    expect(page).toContain("ingår i medlemskapet (avtal)");
+    expect(page).toContain("Har kaninen eller kullen en annons kan alla se");
     expect(page).toContain(
       "Meddelanden och anmälningar raderas efter 30 dagar.",
     );
