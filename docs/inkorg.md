@@ -1469,7 +1469,26 @@ färganteckning, ögonfärg, klofärg, färg på buken och päls.
 **Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
 lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
 Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
-längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet.
+längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet. `…/provspara` säger raden i
+`plan`: "Födelsedatum markeras som fel på intyget: där står 2020-01-01. Stamboken ändras inte."
+
+**Ett svar per rad (#809).** Raderna i samma sparande kan ha olika svar: en rad i `registry_changed`, en
+annan i `registry_kept` och en tredje också i `paper_wrong`. Formuläret frågar om varje rad för sig:
+
+| Svar | Fält |
+|---|---|
+| Intyget stämmer: ändra i Stamboken | `registry_changed` (namnet och fritexterna, när raden har `may_change`) |
+| Stamboken stämmer: intyget är fel | `registry_kept` och `paper_wrong` |
+| Stamboken stämmer: fotot lästes fel, på intyget står samma sak | `registry_kept` |
+| Vet inte: fråga uppfödaren | inget. Spara är låst, och raden kommer med i frågan |
+
+`compared` och `paper_wrong` har alltid det som står i radens ruta. För en kanin som finns fyller formuläret
+rutan med det inlästa (eller det insändaren skrev, när formuläret är fyllt med det) om raden är `osaker` och
+det lästa är något annat än radens `value`. Då skiljer raden och kommer med i frågan. Handläggaren rättar det
+som är fel läst i samma ruta. Ett svar gäller kaninen och de två värden det gavs för, så ett ändrat värde
+frågar igen. Går det lästa inte att skriva i rutan, till exempel en färg utanför listan, är raden `osaker` och
+låser inte. Ny kanin och Köpt kanin fyller aldrig i en obekräftad läsning. En far- eller morförälder får ett
+fält först när den skiljer.
 
 `…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
 `birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det

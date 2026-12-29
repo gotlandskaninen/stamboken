@@ -1,0 +1,172 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { test, expect, type Page } from "@playwright/test";
+import { loginInline, TEST_USERS } from "../e2e-shared/auth";
+
+// #809: the paper has the rabbit's name right and its birth date wrong, so each row gets its own answer.
+// For a local run, name the test API in E2E_API_CONTAINER.
+const container = process.env.E2E_API_CONTAINER ?? "test-api";
+test.skip(
+  process.env.GITHUB_ACTIONS !== "true" && !process.env.E2E_API_CONTAINER,
+  "needs the API's container",
+);
+
+type Made = { item: number; rabbit: string; herd: string };
+
+function fixture(user: string): Made {
+  const output = execFileSync(
+    "docker",
+    ["exec", "-i", container, "python3", "-", JSON.stringify({ user })],
+    {
+      input: readFileSync(
+        new URL("fixtures/skiljer_intyg.py", import.meta.url),
+      ),
+      encoding: "utf8",
+    },
+  );
+  return JSON.parse(output.trim().split("\n").at(-1)!); // the app logs to stdout too
+}
+
+const CHANGE = "Intyget stämmer: ändra i Stamboken";
+const WRONG = "Stamboken stämmer: intyget är fel";
+const UNSURE = "Vet inte: fråga uppfödaren";
+const row = (page: Page, name: string) =>
+  page.getByRole("group", { name, exact: true });
+const field = (page: Page, label: string) =>
+  page.getByLabel(label, { exact: true });
+const save = (page: Page) =>
+  page.getByRole("button", { name: "Spara och nästa" });
+const plan = (page: Page) =>
+  page.getByRole("region", { name: "När du sparar" });
+
+const noSideScroll = async (page: Page) =>
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+const rabbitOf = async (page: Page, number: string) =>
+  (await page.request.get(`/api/v2/individual/${number}`)).json();
+
+/** The case opened as `role`, with the rabbit's number typed: the rows are compared. */
+async function open(
+  page: Page,
+  baseURL: string,
+  role: "manager" | "helper",
+  width: number,
+) {
+  const made = fixture(TEST_USERS[role].username);
+  await page.setViewportSize({ width, height: 900 });
+  await loginInline(page, page.context(), TEST_USERS[role]);
+  await page
+    .context()
+    .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+  await page.goto(`/stamboken/inkorg/${made.item}`);
+  await page.waitForLoadState("networkidle"); // typed before the page is hydrated is lost
+  await field(page, "Individnummer i Stamboken").fill(made.rabbit);
+  await field(page, "Individnummer på pappret").fill(made.rabbit);
+  await expect(row(page, "Namn")).toContainText("Fårö Runa");
+  await expect(row(page, "Födelsedatum")).toContainText("2020-01-01");
+  return made;
+}
+
+for (const width of [375, 1280]) {
+  test(`the name is changed and the date marked wrong on the paper, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const { item, rabbit } = await open(page, baseURL!, "manager", width);
+    const date = row(page, "Födelsedatum");
+    await expect(date).toContainText("2022-06-01");
+    await expect(date).toContainText(
+      "Numret börjar med 22, så kaninen är född 2022.",
+    );
+    await expect(date.getByRole("radio", { name: CHANGE })).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await noSideScroll(page);
+
+    await row(page, "Namn").getByRole("radio", { name: CHANGE }).check();
+    await expect(plan(page)).toContainText(
+      "Svara först på vad som gäller för födelsedatum.",
+    );
+    await expect(save(page)).toBeDisabled();
+    await date.getByRole("radio", { name: WRONG }).check();
+    await expect(plan(page)).toContainText(
+      "Namnet ändras från Runa till Fårö Runa.",
+    );
+    await expect(plan(page)).toContainText(
+      "Födelsedatum markeras som fel på intyget: där står 2020-01-01.",
+    );
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("fore.png") });
+    await save(page).click();
+    await expect(page.getByText(/är sparad\./)).toBeVisible();
+
+    const saved = await rabbitOf(page, rabbit);
+    expect(saved.name).toBe("Fårö Runa");
+    expect(saved.birth_date).toContain("2022-06-01");
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await expect(
+      page.getByText(/Intyget är fel: födelsedatum \(där står 2020-01-01\)/),
+    ).toBeAttached();
+  });
+
+  test(`a misread date is corrected, and the letters say what the paper says, at ${width} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    const { item, rabbit, herd } = await open(page, baseURL!, "helper", width);
+    // the helper may not change the rabbit
+    const name = row(page, "Namn");
+    await expect(name.getByRole("radio", { name: CHANGE })).toHaveCount(0);
+    await expect(name).toContainText("Du får inte ändra det här i Stamboken.");
+
+    // the photo says 210101
+    const date = row(page, "Födelsedatum");
+    await date.getByRole("radio", { name: WRONG }).check();
+    await date.getByRole("button", { name: "Rätta i tabellen" }).click();
+    await expect(field(page, "Födelsedatum")).toBeFocused();
+    await expect(field(page, "Födelsedatum")).toBeInViewport();
+    await field(page, "Födelsedatum").fill("2021-01-01");
+    await expect(date).toContainText("2021-01-01");
+    await expect(date.getByRole("radio", { name: WRONG })).not.toBeChecked();
+    await date.getByRole("radio", { name: WRONG }).check();
+
+    // the question is only about the name
+    await name.getByRole("radio", { name: UNSURE }).check();
+    await page
+      .getByRole("button", { name: "Skriv frågan till uppfödaren" })
+      .click();
+    const letter = page.getByRole("textbox", {
+      name: `Det här blir ett mejl till innehavaren av ${herd}`,
+    });
+    await expect(letter).toHaveValue(/- Namn: på intyget Fårö Runa/);
+    await expect(letter).not.toHaveValue(/Födelsedatum/);
+    await expect(save(page)).toBeDisabled();
+    await noSideScroll(page);
+
+    // the other letter is only about the date
+    await page
+      .getByRole("button", {
+        name: "Skriv till den som har kaninen att pappret behöver rättas",
+      })
+      .click();
+    await expect(letter).toHaveValue(
+      /- Födelsedatum: på intyget 2021-01-01, rätt är 2022-06-01\. Numret börjar med 22/,
+    );
+    await expect(letter).not.toHaveValue(/Namn/);
+
+    await name
+      .getByRole("radio", { name: /^Stamboken stämmer: fotot/ })
+      .check();
+    await expect(plan(page)).toContainText("där står 2021-01-01");
+    await save(page).click();
+    await expect(page.getByText(/är sparad\./)).toBeVisible();
+    expect((await rabbitOf(page, rabbit)).name).toBe("Runa");
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await expect(
+      page.getByText(
+        /Stamboken gäller för namn\. Intyget är fel: födelsedatum \(där står 2021-01-01\)/,
+      ),
+    ).toBeAttached();
+  });
+}

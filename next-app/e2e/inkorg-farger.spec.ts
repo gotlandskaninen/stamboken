@@ -172,13 +172,13 @@ for (const width of [375, 1280]) {
     await test.step("hjälparen får inte ändra kaninen", async () => {
       await secondCertificate(TEST_USERS.helper);
       await expect(
-        page.getByText("Du får inte ändra ögonfärgen."),
+        page.getByText("Du får inte ändra det här i Stamboken."),
       ).toBeVisible();
       await expect(
         page.getByText("tomt i Stamboken, och du får inte ändra"),
       ).toBeVisible();
       await expect(
-        page.getByRole("button", { name: /^Intyget stämmer/ }),
+        page.getByRole("radio", { name: /^Intyget stämmer/ }),
       ).toHaveCount(0);
       await expect(save).toBeDisabled();
       await noSideScroll(page);
@@ -195,10 +195,9 @@ for (const width of [375, 1280]) {
       await secondCertificate();
       await expect(save).toBeDisabled();
       await page
-        .getByRole("button", {
-          name: "Intyget stämmer: ändra ögonfärgen i Stamboken till Brun",
-        })
-        .click();
+        .getByRole("group", { name: "Ögonfärg", exact: true })
+        .getByRole("radio", { name: "Intyget stämmer: ändra i Stamboken" })
+        .check();
       const plan = page.getByRole("region", { name: "När du sparar" });
       await expect(plan).toContainText("Ögonfärgen ändras från Blå till Brun.");
       await expect(plan).toContainText("Klofärgen läggs till: Ljus.");
