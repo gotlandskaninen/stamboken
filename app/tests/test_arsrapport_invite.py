@@ -239,6 +239,25 @@ class InviteTest(ArsrapportTest):
         self.at(self.round(2026).start_date)
         self.assertIsNone(self.build(row))  # the next round has begun: no link to a dead page
 
+    def test_no_new_link_when_it_could_not_be_opened(self):
+        """The mail's own check would drop it: the old link must not be revoked for nothing."""
+        self.run_job()
+        (old,) = self.codes(self.h)
+
+        def refused():
+            with self.assertRaises(arsrapport.ArsrapportError) as caught:
+                invite.new_link(self.h, self.round_, self.owner, now=arsrapport.now())
+            self.assertEqual(caught.exception.status, 409)
+            self.assertEqual([code.id for code in self.codes(self.h)], [old.id])
+            self.assertIsNone(db.ReportAccessCode.get_by_id(old.id).revoked_at)
+            self.assertEqual(self.mails("arsrapport.ny_lank"), [])
+
+        db.Herd.update(is_active=False).where(db.Herd.id == self.h.id).execute()
+        refused()  # deactivated while the round is open
+        db.Herd.update(is_active=True).where(db.Herd.id == self.h.id).execute()
+        self.at(self.round(2026).start_date)
+        refused()  # the next round has begun
+
     def test_new_link_in_an_open_round_says_what_is_kept(self):
         self.run_job()
         invite.new_link(self.h, self.round_, self.owner, now=NOW)

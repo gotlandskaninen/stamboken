@@ -258,6 +258,20 @@ class TestPhoto(AddRabbitTest):
         self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "rundan_stangd"))
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.herd << [self.h.id, mellerud.id]).exists())
 
+    def test_no_photo_that_waited_past_midnight_on_the_last_day(self):
+        lock, end = arsrapport.lock_report, self.round_.end_date
+
+        def wait(*args):
+            lock(*args)
+            self.at(datetime.combine(end + timedelta(days=1), clock(0, 1), arsrapport.STOCKHOLM))
+
+        self.at(datetime.combine(end, clock(23, 59), arsrapport.STOCKHOLM))
+        self.open_link()
+        with mock.patch.object(arsrapport, "lock_report", side_effect=wait):
+            refused = self.upload_photo()
+        self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "rundan_stangd"))
+        self.assertFalse(db.InboxItem.select().exists())
+
     def test_close_or_revoke_while_upload_waits_changes_nothing(self):
         """
         The round closes, or the link is revoked, in another transaction while the photo is read: the upload waits

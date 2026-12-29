@@ -169,9 +169,14 @@ eller tidigare. Den andra genbankens runda påverkar inte. Regeln räknas ut vid
   `can_complete_missing` falska. Den har inget om medlemskapet, kontot, kontaktuppgifterna eller köparna, inte
   heller maskerat, och `vantande`, `kopanmalningar` och `kopbegaranden` är tomma. Ändringar som väntar på
   bekräftelse visas med fält, läge och datum, aldrig med värdet. Att läsa den vyn skriver ingenting.
+- **Det som hänt efter 31 december visas inte.** Kaninraderna i den läsande vyn har ingen senare försäljning, död
+  eller rapportering, eftersom det kan ha hänt efter stängningen. En försäljning med datum under rapportåret står kvar.
+- **Sista dagen räknas efter låsen.** En skrivning som väntar på rapportens lås över midnatt får 409.
 - **`read_only` är false för ett konto.** Har den inloggade egen rätt till besättningen gäller kontot, så
   genbanksansvarig och admin rättar som förut efter stängningen.
-- **Ny länk** efter stängningen mejlar en länk som läser. Inbjudningar går inte ut efter `end_date`.
+- **Ny länk** efter stängningen mejlar en länk som läser. Går den nya länken inte att öppna, för att besättningen
+  är avaktiverad medan rundan är öppen eller nästa runda har börjat, svarar servern 409 och den gamla återkallas
+  inte. Inbjudningar går inte ut efter `end_date`.
 
 Sidan visar då bara kvittot, eller en text om att ingen rapport är inskickad (`ClosedReport.tsx`, #303), och tar
 bort besättningens lokala utkast för året ur webbläsaren. Möter en öppen sida 409 `rundan_stangd` läser den om vyn.

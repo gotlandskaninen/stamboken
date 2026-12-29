@@ -145,6 +145,11 @@ def _replace_link(herd, round_, user, now):
         code = report_code.issue_code(herd, round_, member, now=now)
         if code.member_id != member.id:  # the main member changed under us: nothing goes to the wrong person
             raise ArsrapportError(409, "Huvudmedlemmen har just ändrats. Försök igen.")
+        # The mail's own check (_ny_lank), before the old link is lost: raising here keeps it
+        if report_code.refusal(code, Herd.get_by_id(herd.id), today=arsrapport.today(), for_read=True) is not None:
+            raise ArsrapportError(
+                409, "Ingen ny länk kan skickas: besättningen är avaktiverad eller nästa runda har börjat."
+            )
         enqueue_mail(
             "arsrapport.ny_lank",
             "member",

@@ -195,6 +195,35 @@ describe("ReportForm in link mode", () => {
     ]);
   });
 
+  it.each([null, submittedReport()])(
+    "a closed link offers nothing of the browser's own draft (%#)",
+    (report) => {
+      render(linkForm(actions()));
+      choose(1, "Finns kvar");
+      expect(window.localStorage).toHaveLength(1);
+      cleanup();
+      const closed = {
+        access: "code",
+        source: "link",
+        read_only: true,
+        report,
+      } as const;
+      render(
+        <ReportForm
+          link
+          env="prod"
+          view={view(closed)}
+          actions={actions()}
+          stickyTop={0}
+        />,
+      );
+      expect(
+        screen.queryByText("Osparade ändringar på den här enheten"),
+      ).toBeNull();
+      expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    },
+  );
+
   it("link mode shows no profile link and no stored value", () => {
     const { container } = render(
       <ReportForm
