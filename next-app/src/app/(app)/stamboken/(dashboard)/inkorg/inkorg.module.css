@@ -122,6 +122,14 @@
 .photoCheck tr[data-differs] > th {
   border-left: 4px solid var(--sb-warning);
 }
+/* a phone: the three columns fit without the page scrolling sideways */
+@media (max-width: 479px) {
+  .photoCheck th,
+  .photoCheck td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
 .badges {
   display: flex;
   flex-wrap: wrap;

@@ -965,11 +965,11 @@ När du har lagt till ett foto av ett intyg kan du skriva av det. Då behöver d
 kaninen bara jämföra med fotot, och kaninen kommer in i Stamboken fortare. Knappen
 **Skriv av intyget** finns på sidan **Ladda upp intyg** och i årsrapporten, i **Lägg till en
 kanin som saknas** och **Lämna en unges intyg**. Den visas inte för ett försäljningsbevis.
-Registrerar du kaninen själv från intyget fyller du i ögonfärg, klofärg och färg på buken i
+Registrerar du kaninen själv från intyget fyller du i färganteckning, ögonfärg, klofärg och färg på buken i
 registreringen, och de sparas på kaninen.
 
 Fälten står i samma ordning som på intyget: individnummer, intygsnummer, namn, kön,
-födelsedatum, färg, ögonfärg, klofärg, färg på buken, antal ungar, och sedan far, farfar,
+födelsedatum, färg, färganteckning, ögonfärg, klofärg, färg på buken, antal ungar, och sedan far, farfar,
 farmor, mor, morfar och mormor. I årsrapporten kan nummer,
 födelsedatum och antal redan vara ifyllda. Far och mor skriver du alltid själv, från intyget. Du
 behöver inte fylla i allt.
@@ -978,8 +978,9 @@ behöver inte fylla i allt.
 - **Födelsedatum** skriver du som år, månad och dag, eller väljer i kalendern. Ett datum efter i dag
   tas inte med.
 - **Färg** väljer du ur föreningens lista. Sök på nummer eller namn. Står det något annat på
-  intyget än i listan, välj den närmaste färgen och skriv intygets ord under **Så står det på
-  intyget**. Den som lägger in kaninen ser båda. Har du inte valt besättning än på **Ladda upp
+  intyget än i listan, välj den närmaste färgen och skriv det som står på intyget under
+  **Färganteckning**, direkt under **Färg**. Den som lägger in kaninen ser båda, och anteckningen
+  följer med till kaninens färganteckning. Har du inte valt besättning än på **Ladda upp
   intyg** skriver du färgen själv.
 
 **Kontrollen av föräldrarna.** När du lämnar en nummerruta för far, mor eller deras föräldrar

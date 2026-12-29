@@ -131,6 +131,22 @@ def _parse_number(entry, letter):
     return herd_digits, ind_digits, herd_swapped or ind_swapped or prefix[1].upper() not in ("", letter)
 
 
+def number_key(number, genebank_id):
+    """
+    What two writings of one individual number share: the genebank's letter (also when left out), the herd and the
+    rest, so "g 9001-2511" and "9001-2511" are G9001-2511 and G123-22111 is not G1232-2111. Other text stands as it
+    is; None for no text.
+    """
+    if not isinstance(number, str):
+        return None
+    letter = _Registry(genebank_id).letter if genebank_id is not None else ""
+    parsed = _parse_number({"genbanksnr": number}, letter)
+    if parsed is None:
+        return number.strip().upper()
+    written = re.match(r"\s*([A-Za-z]?)", number)[1].upper()
+    return (written or letter, *parsed[:2])
+
+
 def _date(text):
     """A date written ÅÅÅÅ-MM-DD (dashes optional), ÅÅMMDD or D/M-ÅÅ (or -ÅÅÅÅ); None otherwise or in the future."""
     text = re.sub(r"\s+", " ", text.strip().rstrip("."))

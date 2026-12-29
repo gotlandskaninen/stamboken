@@ -906,7 +906,7 @@ class TestUploaderAndNotices(InboxTest):
         self.login("hjalp")
         body = self.client.get("/api/v2/inkorg/notiser").get_json()
         self.assertEqual(([n["item_id"] for n in body["notices"]], body["unread"]), ([second.id, first.id], 2))
-        self.assertEqual(body["notices"][0]["text"], "Ny post i inläsningskön")
+        self.assertEqual(body["notices"][0]["text"], "Nytt ärende i inkorgen")
         resp = self.post("/notiser/las", ids=[body["notices"][0]["id"]])
         self.assertEqual(resp.get_json(), {"read": 1, "unread": 1})
         self.assertEqual(self.post("/notiser/las", all=True).get_json(), {"read": 1, "unread": 0})

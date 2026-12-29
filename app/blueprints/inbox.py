@@ -68,6 +68,7 @@ from utils.herd_tracking import (
     reads_matrikel,
     set_no_proof_reason,
 )
+from utils.inbox_proposal import number_key
 from utils.individual_commands import (
     AssignPaperCertificate,
     EditDescription,
@@ -340,7 +341,7 @@ def upload():
     except transcription.TranscriptionError as exc:
         return problem(400, "Bad Request", str(exc))
     if take and transcribed:  # the one who works the item fills the form herself
-        return problem(400, "Bad Request", "Den som arbetar i kön skriver inte av intyget här.")
+        return problem(400, "Bad Request", "Den som arbetar i inkorgen skriver inte av intyget här.")
 
     results, encoded, stored = [], [], []
 
@@ -405,7 +406,9 @@ def _queue_worker(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         if not inbox.works_in_queue(current_user):
-            return problem(403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i kön.")
+            return problem(
+                403, "Åtkomst nekad", "Bara admin, genbanksansvarig och genbankshjälpare arbetar i inkorgen."
+            )
         return f(*args, **kwargs)
 
     return decorated
@@ -1805,11 +1808,6 @@ def _refusal(answer, action):
     return {"plan": [], "refused": True, "problem": {"title": answer.get("title"), "detail": answer.get("detail")}}
 
 
-def _bare(number):
-    """An individual number without case, spaces or dashes: g9001 2511 is G9001-2511."""
-    return re.sub(r"[^0-9A-Z]", "", number.upper()) if isinstance(number, str) else None
-
-
 def _written(body, result, before, grant, user, item, document):
     """What the trial wrote, read back before the rollback; a parent the user may not read is not named."""
     view = inbox_reconcile.View(user)
@@ -1882,7 +1880,6 @@ def _saved_on_rabbit(rabbit):
         "name": rabbit.name,
         "sex": {"female": "hona", "male": "hane"}.get(rabbit.sex),
         "color": rabbit.color.name if rabbit.color_id else None,
-        "color_note": rabbit.color_note,
         **{key: getattr(rabbit, key) for key in inbox_reconcile.PAPER_TEXTS},
         "rex": "rex" if rabbit.rex else "normal",
     }
@@ -1891,14 +1888,19 @@ def _saved_on_rabbit(rabbit):
 
 def _hand_typed(document, number):
     """
-    #602: the paper's number, when the reading did not give it: typed by hand, so checked against the paper. A
-    reading that gave it (läst, härlett) is the form's own value; anything else was the handler's. Stamboken's number
+    #602: the paper's number, when neither the reading nor the sender wrote it: typed by hand, so checked against
+    the paper. Stamboken's number
     chosen in the number dialog is not the paper's, so it is not asked about.
     """
     fields = (document.proposal or {}).get("fields") if document.interpretation_status == "klar" else None
     read = (fields or {}).get("paper_number") if isinstance(fields, dict) else None
     read = read if isinstance(read, dict) else {}
-    if not isinstance(number, str) or _bare(read.get("value")) == _bare(number):
+    wrote = document.transcription or {}
+    sender = " ".join(str(wrote.get(key) or "") for key in ("genbanksnr", "ar_kull_individ"))
+    genebank = document.item.genebank_id
+    # the same number as the reading gave or saw, or as the sender wrote, is not one typed by hand
+    same = {number_key(text, genebank) for text in (read.get("value"), read.get("read"), sender)}
+    if not isinstance(number, str) or number_key(number, genebank) in same:
         return []
     line = f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget."
     if fields is None:  # no reading, or none yet: nothing to say about what it read

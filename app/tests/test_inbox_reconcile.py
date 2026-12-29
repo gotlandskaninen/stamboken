@@ -729,6 +729,7 @@ NEW_ROWS = (
     "sex",
     "birth_date",
     "color",
+    "color_note",
     "eye_color",
     "claw_color",
     "belly_color",

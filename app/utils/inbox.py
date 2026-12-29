@@ -114,7 +114,7 @@ PLAIN_STATES = {
     "skrap": "avslutat",
 }
 NOTICE_TEXTS = {
-    "ny_post": "Ny post i inläsningskön",
+    "ny_post": "Nytt ärende i inkorgen",
     "tilldelad": "En post har tilldelats dig",
     "overtagen": "Någon har tagit över din post",
     "omfordelad": "Ett ärende har flyttats från dig till någon annan",  # #741: assigned away by someone else
@@ -1208,7 +1208,7 @@ def assign(item, by, to, *, expected=None):
     if item.state in CLOSED_STATES:
         raise InboxError(409, "Posten är stängd.")
     if not can_handle(to, item.genebank_id):
-        raise InboxError(400, "Posten kan bara tilldelas någon som arbetar i kön för postens genbank.")
+        raise InboxError(400, "Ärendet kan bara tilldelas någon som arbetar i inkorgen för ärendets genbank.")
     previous = item.assigned_to_id
     if expected is not None:
         holder = f"{person_names([previous])[previous]} har" if previous is not None else "Ingen har"
@@ -1419,7 +1419,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
     """
     POST …/lage, by TRANSITIONS, and "klar" for a message or an item without documents (MESSAGE_DONE_FROM), or one of
     the queue's own (no ref_type) with none left, as when an answered sale request made the last one done while the
-    item waited for something else (#374). Another feature's item closes by its own decision. "Klar utan försäljning"
+    item waited for something else (#374). Another feature's item closes by its own decision. "Stäng utan försäljning"
     (`without_sale`: the numbers of the bought rabbits the handler saw lacking their sale, all of them) closes it
     although they lack it (#602), as the handler decided: a request withdrawn, a rabbit not bought after all.
     """
@@ -2824,6 +2824,7 @@ def registered_rabbit(item, user=None):
         "sex": rabbit.sex,
         "birth_date": _iso(litter.birth_date) if litter else None,
         "color": rabbit.color.name if rabbit.color_id else None,
+        "color_note": rabbit.color_note,
         "eye_color": rabbit.eye_color,
         "claw_color": rabbit.claw_color,
         "belly_color": rabbit.belly_color,
@@ -2917,7 +2918,7 @@ def item_detail(item, user):
         "mentioned_individuals": _rabbit_numbers(item, events, user),
         "sender_address": item.sender_address,
         "reply_to": reply_to(item),
-        "sales_waiting": sales_waiting(item),  # Gör ärendet klart waits for the seller's answer (#599)
+        "sales_waiting": sales_waiting(item),  # Stäng ärendet waits for the seller's answer (#599)
         "herd_choices": herd_choices(item),
         "genebank": item.genebank_id and _breed(item.genebank_id),
         "move_to": move_targets(item, user),
@@ -3613,7 +3614,7 @@ def require_saving(item, document, user, *, report_photo_ok=False, second_rabbit
     still take its second rabbit (`second_rabbit`, #507): the item must be open again, as for any write.
     """
     if item.ref_type is not None and not (report_photo_ok and bound_report_photo(item, document)):
-        raise InboxError(409, f"Posten gäller {item.ref_type} {item.ref_id} och avgörs där, inte i kön.")
+        raise InboxError(409, f"Ärendet gäller {item.ref_type} {item.ref_id} och avgörs där, inte i inkorgen.")
     require_handler(item, user)
     if item.state != "tagen":
         raise InboxError(409, "Posten väntar. Gör den till tagen igen för att spara.")
