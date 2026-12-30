@@ -1511,9 +1511,11 @@ function ReportFormBody({
   };
   const undoSale = async (operationId: string) => {
     setUndoBusy(true);
-    const res = await track(
-      key,
-      actions.undoSale!(herd.herd, year, undoing!.id, operationId, env),
+    const res = await safe(
+      track(
+        key,
+        actions.undoSale!(herd.herd, year, undoing!.id, operationId, env),
+      ),
     );
     setUndoBusy(false);
     refreshView();
@@ -3554,9 +3556,11 @@ function ReportFormBody({
               )
             }
             onSaved={setLitters}
-            // only the litter that was answered
+            // a saved answer closes only its own litter; Avbryt and Back name none
             onClose={(id) =>
-              setConfirming((open) => (open?.id === id ? null : open))
+              setConfirming((open) =>
+                id === undefined || open?.id === id ? null : open,
+              )
             }
           />
         </>
