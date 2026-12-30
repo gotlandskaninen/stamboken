@@ -51,6 +51,7 @@ export interface RabbitView {
   removed_buyer_dates?: string[];
   registered_buyer_date?: string;
   kept_buyer_date?: string;
+  photos?: number; // how many follow the rabbit at a sale (#841)
   svar?: BodyEntry; // prefilled from a waiting answer after transfer
   // The latest transfer into the herd dated in the year: "Köpt 14 maj" (4a Task 5).
   kopt: { datum: string; fran: string | null } | null;
@@ -410,6 +411,7 @@ export interface ReportView {
   };
   access: "owner" | "caretaker" | "manager" | "admin" | "helper" | "code";
   source: "login" | "link" | "paper";
+  read_only: boolean; // the personal link after the round closed (#302): the receipt alone
   can_sell: boolean;
   other_active_herd: boolean;
   rabbits: RabbitView[];
@@ -1810,6 +1812,7 @@ export interface SaleProposalRow {
   individual_id: number;
   number: string;
   name: string | null;
+  photos?: number;
   to_herd: string | null;
   buyer: { name: string; town: string | null } | null;
   buyer_not_recorded: boolean; // såld utanför genbanken: no buyer kept (#273)

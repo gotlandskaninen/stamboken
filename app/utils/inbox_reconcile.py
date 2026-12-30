@@ -31,13 +31,15 @@ from zoneinfo import ZoneInfo
 
 from utils.data_access import get_audit_genebank_id
 from utils.database import OUTSIDE_GENEBANK_HERDS, AuditLog, Breeding, Genebank, Herd, Individual
-from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate
+from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate, transcription_now
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
+    DERIVED,
     DEVIATES,
     MAX_LISTED,
     READ,
+    _as_written,
     _check,
     _count,
     _date,
@@ -46,6 +48,10 @@ from utils.inbox_proposal import (
     _one_off,
     _Registry,
     _sex,
+    add_litter_facts,
+    as_registered,
+    litter_facts,
+    number_key,
 )
 from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
@@ -121,6 +127,7 @@ LABELS = {
 # #729: optional free text on a genebank certificate, not read by the interpreter.
 PAPER_TEXTS = ("color_note", "eye_color", "claw_color", "belly_color")
 EMPTY_HERE = "tomt i Stamboken"
+UNTYPED = "skiljer sig enligt tolkningen, skriv av numret"
 
 
 def added(key, value):
@@ -434,8 +441,20 @@ def reconcile(item, document, body, user):
         checks.extend(_check(False, text) for text in problems)
         if not problems:
             checks.append(_check(True, "Mor och far finns i Stamboken."))
+    stated = None
     for gp in _GRANDPARENTS:
         rows[gp] = rabbit_row(gp, grand[gp])
+        if grand[gp] is None or not view.sees(grand[gp]):  # one hidden is answered as one that is not there
+            continue
+        # #809: known to differ from this very rabbit, and nothing in the box: read but not a number, or emptied. Köpt
+        # kanin has no box to type it in.
+        if not typed[gp] and not body.get("buying"):
+            stated = stated or (document.proposal, transcription_now(document))  # as the page has them
+            if _known_to_differ(stated, gp, grand[gp], item.genebank_id, not existing):
+                rows[gp].update(status=DIFFERS, note=UNTYPED)
+        if not existing:
+            rows[gp]["known"] = True
+    for gp in _GRANDPARENTS:
         # The mother's or father's number in a grandparent box that disagrees: a misread or shifted box. One that
         # agrees is a mating of close kin (morfar the father).
         same = next((p for p in ("mother", "father") if numbers[gp] and numbers[gp] == numbers[p]), None)
@@ -453,6 +472,12 @@ def reconcile(item, document, body, user):
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
         if litter is None:
             checks.extend(_litters(view, fit))
+        mother, father = fit["mother"], fit["father"]
+        unconfirmed = typed["paper_number"] and rows["paper_number"]["status"] != MATCH
+        if mother and father and birth and (litter is None or unconfirmed):
+            number = _as_written(typed["paper_number"], paper) or None
+            facts = litter_facts("Intyget säger", mother, father, birth, number, view.genebanks)
+            add_litter_facts(checks, facts)
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
     theirs = (rabbit.name or None) if rabbit else None
@@ -514,6 +539,27 @@ def reconcile(item, document, body, user):
     return answer
 
 
+def _known_to_differ(proposals, gp, registered, genebank, new):
+    """
+    Whether the photo's or the sender's proposal says the paper has another grandparent than `registered`. The whole
+    branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not. For a
+    `new` rabbit a number one character off (härlett) differs too: its paper may be what is wrong (#832).
+    """
+    theirs = {DEVIATES: "registry", **({DERIVED: "value"} if new else {})}
+    for proposal in proposals:
+        fields = proposal.get("fields") if isinstance(proposal, dict) else None
+        field = fields.get(gp) if isinstance(fields, dict) else None
+        if (
+            isinstance(field, dict)
+            and field.get("source") in theirs
+            and field.get("read")
+            and field.get(theirs[field["source"]]) == registered.number
+            and number_key(field.get("number") or field["read"], genebank) != number_key(registered.number, genebank)
+        ):
+            return True
+    return False
+
+
 def _year_tip(number, birth, litter):
     """
     #763: the birth year the number carries, when the typed date says another; only when the number surely carries
@@ -535,10 +581,23 @@ def paper_wrong(compared, wrong, kept, body_kept):
     """
     if wrong is None:
         return {}
+    if wrong and compared is None:  # an older body has neither: an answer is never dropped unheard (#832)
+        raise InboxError(400, "paper_wrong kräver compared.")
     rows = body_kept if isinstance(body_kept, dict) else {}
     if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
         raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
+    # also one that no longer differs: emptied or left out, no one can tell whether it does (#832)
+    if empty := [k for k in DATA_ROWS if k in wrong and not str((compared or {}).get(k, "")).strip()]:
+        raise InboxError(400, f"Skriv vad som står på intyget för {_names(empty)}, eller välj ett annat svar.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
+
+
+def awaits_paper(wrong):
+    """#832: why a new rabbit is not saved from a paper with these rows wrong, and what to do."""
+    return (
+        f"Intyget är fel för {_names(wrong)}. En ny kanin sparas först när ett rättat intyg har kommit in. "
+        "Fråga uppfödaren om ett rättat intyg och ett nytt foto."
+    )
 
 
 def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user):
@@ -548,16 +607,18 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if paper is None:
         checks.append(_check(False, PAPER_NUMBER_REQUIRED))
         return {"registry": None, "status": NOTHING}
-    herd, year, litter_number, position = parse_number(paper)
-    own = f"{herd}-{year}{litter_number}{position}"  # as registration writes it (G1-25012 is G1-2512)
+    own = as_registered(paper)
+    held = registry.holder(paper)  # in any spelling, as the proposal and the save look it up
     exact = registry.rabbit(paper)
-    taken = exact or registry.rabbit(own)
+    taken = exact or (registry.rabbit(held[0]) if held else None)
+    if held and taken is None:  # one they may not see: no number is offered for it either
+        return {"registry": None, "status": DIFFERS, "note": TAKEN}
     if taken is not None:
         if exact is not None:
             checks.append(_check(False, f"{paper} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
         else:  # saving a paper certificate takes the number only as written: no switch to offer
             checks.append(
-                _check(False, f"{own} finns redan i Stamboken, men pappret skriver {paper}. Jämför med fotot.")
+                _check(False, f"{taken.number} finns redan i Stamboken, men pappret skriver {paper}. Jämför med fotot.")
             )
         row = {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS, "note": TAKEN}
         if exact is not None and view.sees(exact):  # saving a paper certificate takes only the number as written
@@ -567,9 +628,14 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
         return {"registry": None, "status": NOTHING}
     scratch = {}
-    _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
+    alive = _count(typed["litter_size6w"]) if typed["litter_size6w"] else None
+    full = _number_against_litter(
+        registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user, alive
+    )
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
+    if full:
+        return {"registry": None, "status": DIFFERS, "note": "kvoten är fylld"}
     if field["source"] == DEVIATES and _voided_here(registry, paper, own):
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
         theirs = f"Stamboken ger {given}" if given and given != own else USED
@@ -727,7 +793,7 @@ def _litters(view, fit):
             parts.append(f"{word} {parent.number if view.sees(parent) else HIDDEN}")
         if other.litter_size is not None:
             parts.append(f"{other.litter_size} födda")
-        lines.append(_check(None, f"Kull i Stamboken: {', '.join(parts)}."))
+        lines.append({**_check(None, f"Kull i Stamboken: {', '.join(parts)}."), "litter": other.id})
     return lines
 
 
@@ -832,11 +898,49 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
     return row if holder.voided else {**row, "link": holder.number}
 
 
-def _data_rows(item, document, compared, number, user):
-    """The data rows of the table for what was typed (#617): {row key: {registry, status, …}}."""
-    typed = {"mode": "pappersintyg", "individual": number, **compared}
-    rows = reconcile(item, document, typed, user)["rows"]
+def _data_rows(item, document, compared, number, user, new=False, buying=False):
+    """
+    The data rows of the table for what was typed (#617): {row key: {registry, status, …}}. For a `new` rabbit only
+    the parents of a mother or father who is in Stamboken (#809): its other rows have the registration's checks.
+    `buying`: Köpt kanin, where an empty box is not asked about.
+    """
+    typed = {"mode": "ny_kanin", "paper_number": number} if new else {"mode": "pappersintyg", "individual": number}
+    rows = reconcile(item, document, {**typed, **compared, "buying": buying}, user)["rows"]
+    if new:  # `known`: Stamboken has a grandparent there, whom the user may read
+        rows = {
+            gp: rows[gp]
+            for gp, (role, _) in _GRANDPARENTS.items()
+            if rows[gp].get("known") and rows[role]["status"] == MATCH
+        }
     return {key: rows.get(key, {}) for key in DATA_ROWS}
+
+
+def with_registered_parents(compared, form, genebank_id, user):
+    """
+    `compared` of a new rabbit with the mother and father that `form` registers it from, its own fields or the litter
+    chosen: they decide whose parents the grandparents are held against. Raises InboxError 400 where the two disagree;
+    a litter's parent the user may not read answers as one that is not there.
+    """
+    if not isinstance(compared, dict):
+        return compared
+    parents = {role: form.get(role) for role in ("mother", "father")}
+    if form.get("breeding_id") is not None:
+        view = _View(user)
+        try:
+            litter = view.litter(Breeding.get_or_none(Breeding.id == int(form["breeding_id"])))
+        except (TypeError, ValueError):
+            litter = None  # the registration refuses it
+        readable = {role: view.rabbit(rabbit) for role, rabbit in _parents(litter).items()}
+        parents = {role: rabbit.number if rabbit else "" for role, rabbit in readable.items()}
+    for role, number in parents.items():
+        said = compared.get(role)
+        if said and number_key(said, genebank_id) != number_key(number, genebank_id):
+            # GX1-1811 has a herd the key does not read
+            if not (
+                isinstance(said, str) and isinstance(number, str) and _number(said) and _number(said) == _number(number)
+            ):
+                raise InboxError(400, f"{LABELS[role]} i compared är en annan än den kaninen registreras med.")
+    return {**compared, **{role: number or "" for role, number in parents.items()}}
 
 
 def differing(item, document, compared, number, user):
@@ -878,12 +982,12 @@ def _names(keys):
     return " och ".join(LABELS[k] for k in keys)
 
 
-def kept_rows(item, document, compared, kept, number, user, written=()):
+def kept_rows(item, document, compared, kept, number, user, written=(), new=False, buying=False):
     """
     The rows the handler let the registry stand for (#617), those that differ, for the event: [] when the body has no
     `compared` (an older one). `kept` is {row: the registry's value the handler saw}: a value changed since is a 409,
-    as is a differing row not kept. `written` are rows the save writes instead (#701). Raises InboxError 400 for a
-    body of the wrong shape.
+    as is a differing row not kept. `written` are rows the save writes instead (#701), `new` and
+    `buying` as in _data_rows. Raises InboxError 400 for a body of the wrong shape.
     """
     if compared is None:
         return []
@@ -894,7 +998,7 @@ def kept_rows(item, document, compared, kept, number, user, written=()):
     shaped = isinstance(kept, dict) and all(k in DATA_ROWS and isinstance(v, (str, int)) for k, v in kept.items())
     if not ok or not shaped:
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
-    rows = _data_rows(item, document, compared, number, user)
+    rows = _data_rows(item, document, compared, number, user, new, buying)
     differs = [key for key, row in rows.items() if row.get("status") == DIFFERS]
     if missing := [k for k in differs if k not in kept and k not in written]:
         raise InboxError(

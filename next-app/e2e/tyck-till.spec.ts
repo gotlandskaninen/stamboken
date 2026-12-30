@@ -406,7 +406,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
       .getByRole("radio", { name: "Ja" })
       .check();
     await buyer(page).fill(NAME);
-    await page.getByLabel(/^Postadress/).fill(ADDRESS);
+    await page.getByLabel(/^Gatuadress/).fill(ADDRESS);
   }
 
   for (const width of [375, 1280])
@@ -524,8 +524,9 @@ test.describe("Tyck till, över en öppen dialog", () => {
       .getByRole("radio", { name: "Nej, men köparen har e-post" })
       .check();
     await buyer(page).fill(NAME);
-    await page.getByRole("textbox", { name: /^Ort/ }).fill("Teststad");
-    await page.getByRole("textbox", { name: /^Postadress/ }).fill(ADDRESS);
+    await page.getByRole("textbox", { name: /^Gatuadress/ }).fill(ADDRESS);
+    await page.getByRole("textbox", { name: /^Postnummer/ }).fill("623 55");
+    await page.getByRole("textbox", { name: /^Postort/ }).fill("Teststad");
     await page
       .getByRole("textbox", { name: /^E-post/ })
       .fill("kopare@example.com");
@@ -534,6 +535,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
     for (const typed of [
       NAME,
       "Teststad",
+      "623 55", // also in the question under Postort
       "Påhittade gatan",
       "kopare@example.com",
     ])

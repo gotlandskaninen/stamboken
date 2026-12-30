@@ -43,6 +43,7 @@ import {
   suggestNumber,
   uploadPhoto,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions";
+import { ReportWatch } from "@/app/(app)/stamboken/(dashboard)/arsrapport/reportError";
 
 const KEY = "arsrapport:kanin:prod:code-12:G9001:2025"; // the link's code 12: a draft is the actor's own
 const upload = vi.mocked(uploadPhoto);
@@ -274,6 +275,42 @@ describe("the photo", () => {
     open();
     choosePhoto();
     expect(await screen.findByText(limit, { exact: false })).toBeVisible();
+  });
+
+  it("hands the answers to the photo and to Spara to the page, which sees a closed round (#303)", async () => {
+    const closed = {
+      ok: false as const,
+      problem: {
+        status: 409,
+        title: "Konflikt",
+        detail: "Rundan är inte öppen.",
+        extensions: { code: "rundan_stangd" },
+      },
+    };
+    const seen: unknown[] = [];
+    const watch = <T,>(answer: T) => (seen.push(answer), answer);
+    upload.mockResolvedValueOnce(uploaded(7));
+    register.mockResolvedValueOnce(closed);
+    render(
+      <ReportWatch.Provider value={watch}>
+        <AddRabbitDialog
+          herd="G9001"
+          year={2025}
+          search={search}
+          onClose={vi.fn()}
+        />
+      </ReportWatch.Provider>,
+    );
+    choosePhoto();
+    await screen.findByText("Fotot är uppladdat.");
+    type(/^Individnummer på pappret/, "G9001-2511");
+    type(/^Intygsnummer/, "P-2511");
+    type(/^Födelsedatum/, "2025-05-10");
+    type(/^Mor/, "G9001-2411");
+    type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByLabelText("Hona"));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(seen).toEqual([uploaded(7), closed]));
   });
 
   // Codex P1: a photo replaced while it is still being prepared is never sent, whichever finishes first

@@ -618,7 +618,7 @@ def report_notices(herd, round_, access):
 
 def _case_state(item, waiting, done):
     """
-    S8's state in plain words: closed; sent photos whose transfer is registered (`done`), which the queue closes; a
+    S8's state in plain words: closed; a purchase whose transfer is registered (`done`), which the queue closes; a
     photo still to be read; waiting for the manager; or someone has it.
     """
     if item.state in inbox.CLOSED_STATES:
@@ -692,7 +692,9 @@ def report_cases(herd, year):
     )
     bound = [item.ref_id for item in items if item.ref_type == "individual"]
     numbers = dict(Individual.select(Individual.id, Individual.number).where(Individual.id.in_(bound)).tuples())
-    done = registered([item for item in items if sent(item) and item.state in inbox.OPEN_STATES])
+    # a closed link's view closes no registered notice (#302), so its case says registered here
+    bought = [item for item in items if sent(item) or item.ref_type == KIND]
+    done = registered([item for item in bought if item.state in inbox.OPEN_STATES])
 
     def row(item):
         if item.ref_type == "sale_proposal":

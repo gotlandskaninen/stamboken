@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Box, Typography } from "@mui/material";
+import print from "@/components/print/print.module.css";
 import { LinkButton } from "@/components/public/LinkButton";
 import { NavDropdown } from "./NavDropdown.client";
 import { NavLink } from "./NavLink.client";
@@ -57,6 +58,7 @@ export async function PublicNav() {
   return (
     <Box
       component="header"
+      className={print.screenOnly}
       sx={{
         position: "sticky",
         top: 0,

@@ -1,0 +1,6 @@
+/* What a printed page leaves out: menus, buttons and the footer. */
+@media print {
+  .screenOnly {
+    display: none !important;
+  }
+}

@@ -208,9 +208,25 @@ test("a row that differs is decided before the sale is registered", async ({
   await page.getByLabel("Antal födda", { exact: true }).fill("7");
   await expect(register(page)).toBeDisabled();
   await page
-    .getByRole("button", { name: "Fotot lästes fel, Stamboken stämmer" })
-    .click();
+    .getByRole("radio", { name: /^Stamboken stämmer: fotot lästes fel/ })
+    .check();
   await expect(register(page)).toBeEnabled();
+  // #813: or the paper is wrong, and the case's history says so
+  await page
+    .getByRole("radio", { name: "Stamboken stämmer: intyget är fel" })
+    .check();
+  await register(page).click();
+  // the masking that follows offers no "Intyget kontrollerat"
+  await expect(
+    page.getByText("så det kan inte märkas som kontrollerat"),
+  ).toBeVisible({ timeout: 15_000 }); // the sale is saved first
+  await expect(box(page)).toHaveCount(0);
+  await page.getByText(/^Historik/).click();
+  await expect(
+    page.getByText(
+      /Försäljning registrerad direkt.*Intyget är fel: antal födda \(där står 7\)/,
+    ),
+  ).toBeVisible();
 });
 
 test("a sale date before the rabbit was born is refused with the reason", async ({

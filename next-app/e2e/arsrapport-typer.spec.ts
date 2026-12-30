@@ -177,8 +177,9 @@ async function markSold(
     // a sale before 2027 had no försäljningsbevis: the buyer is kept with an e-mail for the notice (#273)
     await dialog.getByRole("radio", { name: "Ja" }).check();
     await dialog.getByLabel("Köparens namn").fill(to.outside);
-    await dialog.getByLabel(/^Ort/).fill("Mellerud");
-    await dialog.getByLabel(/^Postadress/).fill("Testgatan 1");
+    await dialog.getByLabel(/^Gatuadress/).fill("Testgatan 1");
+    await dialog.getByLabel(/^Postnummer/).fill("999 99");
+    await dialog.getByLabel(/^Postort/).fill("Mellerud");
     await dialog
       .getByLabel(/^E-post/)
       .fill(`${to.outside.replace(/\W+/g, "").toLowerCase()}@example.org`);

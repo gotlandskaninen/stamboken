@@ -88,7 +88,7 @@ def _listed(text, genebank_id):
     return next((c.name for c in colours if words == f"{c.id} {c.name}".casefold()), text)
 
 
-def propose(reading, item, photo=None):
+def propose(reading, item, photo=None, viewer=None):
     """
     The proposal from the sender's reading, built as the interpreter's is, for the item's genebank and herd; None
     when she wrote only a note.
@@ -98,7 +98,7 @@ def propose(reading, item, photo=None):
         return None
     if picked := fields.get("farg"):
         fields["farg"] = _listed(picked, item.genebank_id)
-    proposal = build_proposal(fields, item.genebank_id, item.herd_id, typed=True, photo=photo)
+    proposal = build_proposal(fields, item.genebank_id, item.herd_id, typed=True, photo=photo, viewer=viewer)
     for key, field in COLOURS.items():
         if text := fields.get(key):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}

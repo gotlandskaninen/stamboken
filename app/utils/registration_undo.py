@@ -53,7 +53,13 @@ from utils.herd_tracking import (
     require_reason,
     void_all_for_unpromote,
 )
-from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
+from utils.inbox import (
+    lock_item,
+    note_registration_undone,
+    parent_registered,
+    registration_items,
+    release_undone_registration,
+)
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
 from utils.individual_correction import CORRECTED, corrected_since
 from utils.individual_number_v2 import (
@@ -403,7 +409,10 @@ def _locked_registration(user, individual_id, command, shown_number, reason, gra
 
 
 def undo_registration(user, individual_id, *, shown_number, reason=None, grant=None, item=None):
-    """Release the rabbit and its litter, retire the certificate and log the undo in one transaction."""
+    """
+    Release the rabbit and its litter, retire the certificate and log the undo in one transaction. The caller takes
+    "copies" out of the answer and removes those files after its commit.
+    """
     try:
         return _undo(user, individual_id, shown_number, reason, grant, item)
     except HerdTrackingError as exc:
@@ -439,9 +448,9 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
             undoes=posts[0].operation_id,
             reason=note,
         )
-        note_registration_undone(individual.id, user, "registrering_angrad")
+        copies = release_undone_registration(individual.id, user)
     kept = [*released.kept, *(("birth_date",) if released.birth_kept else ())]
-    return {"number": old_number, "litter_deleted": released.deleted, "kept": kept}
+    return {"number": old_number, "litter_deleted": released.deleted, "kept": kept, "copies": copies}
 
 
 def _first_digital_number(individual):

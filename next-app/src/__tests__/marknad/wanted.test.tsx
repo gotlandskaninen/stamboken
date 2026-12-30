@@ -310,7 +310,7 @@ it("a sale ad's form has the Koharen tick, and sends it", async () => {
   );
   const tick = screen.getByRole("checkbox", { name: /Koharen/ });
   expect(tick).toHaveAccessibleName(
-    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer, födelsedatum och föräldrar trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer och födelsedatum och föräldrarnas namn trycks också. De valda bilderna, med fotografens namn, är med om föreningen får använda dem.",
   );
   fireEvent.click(tick);
   fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));

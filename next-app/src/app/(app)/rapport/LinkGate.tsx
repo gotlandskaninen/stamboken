@@ -14,14 +14,16 @@ import { LinkApiBase } from "./apiBase";
 const NET_TEXT = "Det gick inte att nå servern. Försök igen.";
 const EXPIRED_TEXT =
   "Sidan stängdes efter två timmar av säkerhetsskäl. Öppna länken i mejlet igen. Det du fyllt i är sparat.";
+const NONE_TEXT = "Öppna länken i mejlet igen för att komma till årsrapporten.";
 // The manager's test mail links to /rapport#prov: the link form is tried in a real mail client, nothing is opened.
 const TEST_LINK_TEXT =
   "Det här var ett provmejl. Länken fungerar. I medlemmarnas mejl öppnar den deras årsrapport.";
 const COOKIES_TEXT =
   "Din webbläsare tog inte emot inloggningen. Öppna länken i en vanlig webbläsare, till exempel Chrome eller Safari.";
 
-// "ute": no code session (never opened, or ended after two hours). "fel": the API could not be reached.
-export type Missing = "ute" | "fel";
+// "ute": the code session ended after two hours. "ingen": the session has no link that opens a report, for whatever
+// reason (never opened one, its links have ended, or the two hours were already told of once). "fel": the API could not be reached.
+export type Missing = "ute" | "ingen" | "fel";
 
 const Skeleton = () => (
   <div className={styles.root} aria-busy="true">
@@ -76,9 +78,11 @@ function bounded<T>(work: Promise<T>, controller?: AbortController) {
 
 export function LinkGate({
   missing,
+  chosen = false,
   children,
 }: {
   missing?: Missing;
+  chosen?: boolean; // the address names the report (?kod): a new link's address never does
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -118,8 +122,9 @@ export function LinkGate({
         if (!current()) return;
         if (res.status === 403) return router.replace("/rapport/ogiltig");
         if (!res.ok) throw new Error(String(res.status));
-        const { herd } = (await bounded(res.json(), controller)) as {
+        const { herd, year } = (await bounded(res.json(), controller)) as {
           herd: string;
+          year: number;
         };
         if (!current()) return;
         const mineRes = await bounded(
@@ -134,9 +139,10 @@ export function LinkGate({
         const codes = (await bounded(mineRes.json(), controller)) as {
           code_id: number;
           herd: string;
+          year: number;
         }[];
         if (!current()) return;
-        const entry = codes.find((m) => m.herd === herd);
+        const entry = codes.find((m) => m.herd === herd && m.year === year);
         // The link was good but the cookie did not stay: the browser blocks it.
         if (!entry) return setPhase("cookies");
         token.current = "";
@@ -197,8 +203,10 @@ export function LinkGate({
   if (phase === "cookies") return <Message text={COOKIES_TEXT} />;
   if (phase === "net")
     return <Message text={NET_TEXT} retry={() => open(token.current)} />;
-  if (pending || (phase === "start" && missing)) return <Skeleton />;
+  // Until the browser has looked for a new link, the server's report may be another herd's.
+  if (pending || (phase === "start" && !chosen)) return <Skeleton />;
   if (missing === "ute") return <Message text={EXPIRED_TEXT} />;
+  if (missing === "ingen") return <Message text={NONE_TEXT} />;
   if (missing === "fel") return <Message text={NET_TEXT} />;
   return <>{children}</>;
 }

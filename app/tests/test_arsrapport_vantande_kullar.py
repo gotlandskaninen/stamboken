@@ -2,6 +2,7 @@
 
 import io
 from datetime import date, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 import utils.arsrapport as arsrapport
@@ -1365,6 +1366,20 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.assertEqual(self.view()["vantande_kullar"], [])
         item = db.InboxItem.get_by_id(self.item.id)
         self.assertEqual((item.ref_data, item.ref_id), (self.data, None))
+
+    def test_an_undone_registration_leaves_the_litter_waiting_for_the_same_purchase(self):  # #803
+        pending = self.pending()
+        sara = self.bind()
+        row = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((row.mother_id, row.mother_item_id), (sara.id, None))
+        original = Path(inbox.private_path(self.photo.original_path))
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(b"x")
+        self.addCleanup(original.unlink, missing_ok=True)
+        with db.DB_PROXY.atomic():
+            inbox.release_undone_registration(sara.id, self.manager)
+        row = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((row.mother_id, row.mother_item_id), (None, self.item.id))
 
     def test_member_finishes_after_registration_and_transfer(self):
         self.finish_as("owner")

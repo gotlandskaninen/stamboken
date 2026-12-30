@@ -125,7 +125,8 @@ for (const width of [375, 1280]) {
       await manager.goto(`/stamboken/inkorg/${item}`);
       const takeOver = manager
         .getByLabel("Registrering")
-        .getByRole("button", { name: "Ta över" });
+        .getByRole("button", { name: "Ta över" })
+        .first(); // above the form, and again beside its locked button (#827)
       await expect(takeOver).toBeVisible();
       await expect(notice(manager)).toHaveCount(0);
       await expect(reread(manager)).toHaveCount(0);

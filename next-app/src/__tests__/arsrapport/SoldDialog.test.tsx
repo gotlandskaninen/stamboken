@@ -53,6 +53,23 @@ function dialog(
   return onSave;
 }
 
+describe("the photos at a sale (#841)", () => {
+  it.each([
+    ["G9002", 2, true],
+    ["G9002", 0, false],
+    [null, 2, false],
+  ] as const)("to %s with %i photos", (herd, photos, says) => {
+    dialog(
+      { till: herd ?? "utanfor", ar: 2025, manad: 10, dag: 3, kopare: null },
+      vi.fn(),
+      true,
+      null,
+      { photos },
+    );
+    expect(!!screen.queryByText(/följer med till den nya ägaren/)).toBe(says);
+  });
+});
+
 describe("an older rabbit's sale (#541)", () => {
   it("offers the years from firstYear to the year after the report's", () => {
     render(
@@ -93,8 +110,12 @@ function expectBuyerAsked() {
   fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
   for (const [field, text] of [
     [screen.getByLabelText(/Köparens namn/), "Skriv köparens namn."],
-    [screen.getByLabelText(/^Ort/), "Skriv köparens ort."],
-    [screen.getByLabelText(/^Postadress/), "Skriv köparens postadress."],
+    [screen.getByLabelText(/^Postort/), "Skriv köparens postort."],
+    [screen.getByLabelText(/^Gatuadress/), "Skriv köparens gatuadress."],
+    [
+      screen.getByLabelText(/^Postnummer/),
+      "Skriv köparens postnummer, till exempel 623 55.",
+    ],
     [screen.getByLabelText(/^E-post/), "Skriv köparens e-post."],
   ] as const) {
     expect(field.getAttribute("aria-invalid")).toBe("true");
@@ -106,8 +127,9 @@ function expectBuyerAsked() {
 const typeEpostBuyer = () => {
   for (const [label, value] of [
     [/Köparens namn/, "Ola Köpare"],
-    [/^Ort/, "Visby"],
-    [/^Postadress/, "Testgatan 1"],
+    [/^Postort/, "Visby"],
+    [/^Gatuadress/, "Testgatan 1"],
+    [/^Postnummer/, "623 55"],
     [/^E-post/, "ola@example.invalid"],
   ] as const)
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -185,11 +207,14 @@ describe("SoldDialog", () => {
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
       target: { value: "Ola Köpare" },
     });
-    fireEvent.change(screen.getByLabelText(/^Ort/), {
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
       target: { value: "Visby" },
     });
-    fireEvent.change(screen.getByLabelText(/^Postadress/), {
+    fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
       target: { value: "Testgatan 1" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "623 55" },
     });
     fireEvent.click(
       screen.getByLabelText(
@@ -211,7 +236,7 @@ describe("SoldDialog", () => {
       kopare: {
         name: "Ola Köpare",
         town: "Visby",
-        postal_address: "Testgatan 1",
+        postal_address: "Testgatan 1, 623 55 Visby",
         contact_consent: false,
         membership_optin: true,
         email: "ola@example.invalid",
@@ -239,7 +264,7 @@ describe("SoldDialog", () => {
       kopare: {
         name: "Ola Köpare",
         town: "Visby",
-        postal_address: "Testgatan 1",
+        postal_address: "Testgatan 1, 623 55 Visby",
         email: "ola@example.invalid",
         notice_only: true,
       },
@@ -387,6 +412,31 @@ describe("SoldDialog", () => {
     expectBuyerAsked();
   });
 
+  it("refuses half an address in a correction, and takes an empty one (#840)", () => {
+    const sale = { till: "utanfor", ar: 2028, manad: 10, dag: 10 };
+    const onSave = dialog({ ...sale, kopare: null }, vi.fn(), true, null, {
+      registered_buyer_date: "2028-10-10",
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
+    fireEvent.change(screen.getByLabelText(/Köparens namn/), {
+      target: { value: "Ola Köpare" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
+      target: { value: "Visby" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "621 41" },
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Skriv köparens gatuadress.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "" },
+    });
+    save();
+    expect(onSave.mock.calls[0][0].kopare).not.toHaveProperty("postal_address");
+  });
+
   it("requires a replacement buyer's address on a pending proposal", () => {
     const sale = { till: "utanfor", ar: 2025, manad: 10, dag: 10 };
     const onSave = dialog({ ...sale, kopare: null }, vi.fn(), true, sale);
@@ -394,11 +444,11 @@ describe("SoldDialog", () => {
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
       target: { value: "Ola Köpare" },
     });
-    fireEvent.change(screen.getByLabelText(/^Ort/), {
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
       target: { value: "Visby" },
     });
     save();
-    expect(screen.getByText("Skriv köparens postadress.")).toBeTruthy();
+    expect(screen.getByText("Skriv köparens gatuadress.")).toBeTruthy();
     expect(screen.getByText("Skriv köparens e-post.")).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
   });

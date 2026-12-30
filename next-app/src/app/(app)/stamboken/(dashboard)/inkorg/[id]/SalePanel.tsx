@@ -20,6 +20,7 @@ import {
   type BuyerDraft,
   type MemberLookupAccess,
 } from "@/components/individual/BuyerFields";
+import { splitAddress } from "@/lib/buyerAddress";
 import {
   BuyerMemberPicker,
   type BuyerMember,
@@ -74,6 +75,7 @@ export function SalePanel({
   doc,
   herds,
   canSave,
+  lockNote,
   onDone,
   addressRequired = false,
   memberLookup,
@@ -82,6 +84,8 @@ export function SalePanel({
   doc: InboxDocument;
   herds: GenebankHerd[];
   canSave: boolean;
+  /** Why it may not be saved, with the button that changes it (#827): beside Spara. */
+  lockNote?: React.ReactNode;
   onDone: (document: InboxDocument) => void;
   /** As the API: a new sale needs the buyer's postal address unless a manager or admin registers it (#111). */
   addressRequired?: boolean;
@@ -152,8 +156,7 @@ export function SalePanel({
       setBuyer({
         ...EMPTY_BUYER,
         name,
-        town,
-        postal_address,
+        ...splitAddress(postal_address, town),
         ...(notice ? { email, mode: "epost" as const } : {}),
       });
     } else {
@@ -472,6 +475,7 @@ export function SalePanel({
               : "Spara försäljningen"}
         </button>
       </div>
+      {!canSave && lockNote}
     </form>
   );
 }

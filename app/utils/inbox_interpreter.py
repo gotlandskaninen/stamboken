@@ -394,6 +394,8 @@ def interpret_next():
         # from it: the document re-read under the item's lock, as the registration binds it under that lock.
         report_photo = item.kind == "kontroll" and item.ref_type == "individual"
         registered = document.individual if report_photo else None
+        if registered is not None and registered.voided:  # its registration undone meanwhile (#803)
+            registered = None
         proposal = build_proposal(raw, item.genebank_id, item.herd_id, registered)
         read = {**raw, READ_TURN: [document.rotation, document.straighten]}  # the claim's: unchanged, checked above
         _finish(document, "klar", interpretation=read, proposal=proposal)

@@ -1,0 +1,38 @@
+name: Manual PDF
+description: Print the whole manual to next-app/public/stamboken/manual/stamboken-manual.pdf.
+
+inputs:
+  version:
+    description: Shown on the front page and at the foot of every page
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    # In a copy: `next dev` rewrites tracked files (importMap.js), and the image is built from
+    # this folder. Only a finished PDF comes back.
+    # No API: without an answer the sections about the ads say that they are not open yet.
+    - name: Print the manual
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        API_INTERNAL_URL: http://127.0.0.1:9
+        CMS_DATABASE_URL: postgres://herdbook_cms:herdbook_cms_insecure@localhost:5433/herdbook_cms
+      run: |
+        docker run -d --name manual-pdf-cms -p 5433:5432 -e POSTGRES_USER=herdbook_cms \
+          -e POSTGRES_PASSWORD=herdbook_cms_insecure -e POSTGRES_DB=herdbook_cms postgres:18
+        pdf="$PWD/next-app/public/stamboken/manual/stamboken-manual.pdf"
+        cp -r next-app "$RUNNER_TEMP/manual-site"
+        cd "$RUNNER_TEMP/manual-site"
+        corepack enable pnpm
+        pnpm install --frozen-lockfile
+        npx playwright install chromium --with-deps
+        nohup pnpm dev > "$RUNNER_TEMP/next.log" 2>&1 &
+        timeout 180 bash -c 'until curl -sf -o /dev/null http://localhost:3000/stamboken-online/manual/hela-manualen; do sleep 3; done' \
+          || { tail -50 "$RUNNER_TEMP/next.log"; exit 1; }
+        node scripts/manual-pdf.mjs http://localhost:3000 "$RUNNER_TEMP/stamboken-manual.pdf" "$VERSION"
+        mv "$RUNNER_TEMP/stamboken-manual.pdf" "$pdf"

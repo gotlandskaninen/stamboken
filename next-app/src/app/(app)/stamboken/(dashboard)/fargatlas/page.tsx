@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SkrivUt } from "@/components/print/SkrivUt.client";
 import { Masthead } from "@/components/shell/Masthead";
 import { FargatlasVy } from "@/components/fargatlas/FargatlasVy";
 import { FargNyckel } from "@/components/fargatlas/FargNyckel";
@@ -8,7 +9,6 @@ import styles from "@/components/fargatlas/fargatlas.module.css";
 import { grupperFor } from "@/lib/fargatlas/atlas";
 import { kontrollera } from "@/lib/fargatlas/nyckel";
 import { getFargatlas } from "./actions";
-import { SkrivUt } from "./SkrivUt";
 
 export const dynamic = "force-dynamic";
 

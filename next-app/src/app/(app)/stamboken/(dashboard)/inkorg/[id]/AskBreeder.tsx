@@ -31,8 +31,14 @@ type Kept = {
  * by replying. The form says who gets it before it goes. With "Skicka med en del av fotot" a frame lies on the photo (the caller
  * draws it with the photo's rectangle editor) and its part of the photo goes along. `crop` is the frame in the
  * document's saved rotation, as the API takes it, and `turn` that rotation and the straighten it was drawn in.
- * With `draft` (#617) the form starts open to the breeder with the text filled in; `onClose` is told when it
- * is closed, by Avbryt or a sent question. With `userId` what is typed stays in the tab, with whom it is to, until it
+ * With `draft` (#617) the form starts open to the breeder with the text filled in, and follows it (#809): an untouched
+ * text is written anew when the draft or the herd changes, and closed when there is none any longer (null); one the
+ * handler has written in, or a herd they have typed, is replaced only when they say so, and not sent before that. A
+ * text that is kept goes to the new herd, unless they chose another one themselves and choose it again; a framed part
+ * of the photo has to be framed again.
+ * `blocked` holds the sending back, and says why. `about` is which letter it is: another one starts with the herd as
+ * its recipient and no photo. `onOwn` is told whether the handler has written in it. `onClose` is told when it is closed, by Avbryt or a sent question,
+ * or (`gone`) by itself. With `userId` what is typed stays in the tab, with whom it is to, until it
  * is sent or cancelled or one signs out (#773); the frame on the photo does not.
  */
 export function AskBreeder({
@@ -48,6 +54,11 @@ export function AskBreeder({
   onFrame,
   onShowPhoto,
   draft,
+  blocked = false,
+  about,
+  held = null,
+  newPaperFor = null,
+  onOwn,
   onClose,
 }: {
   itemId: number;
@@ -62,12 +73,21 @@ export function AskBreeder({
   onFrame: (on: boolean) => void;
   /** The photo stands far from the form: takes the handler to it. */
   onShowPhoto?: () => void;
-  draft?: string;
-  onClose?: () => void;
+  draft?: string | null;
+  blocked?: string | boolean;
+  about?: "ask" | "tell";
+  /** The letter is to whoever has this rabbit, `breederHerd`; `onRefused` says why it was not sent. */
+  held?: { rabbit: number; onRefused: (why: string) => void } | null;
+  /** The certificate the letter asks the breeder to correct (#832). */
+  newPaperFor?: number | null;
+  onOwn?: (own: boolean) => void;
+  onClose?: (gone?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const env = useMode();
-  const [to, setTo] = useState<AskTo | null>(draft ? "innehavaren" : null);
+  const [to, setTo] = useState<AskTo | null>(
+    draft === undefined ? null : "innehavaren",
+  );
   const [text, setText] = useState(draft ?? "");
   const [recalled, setRecalled] = useState(false); // opening a case does not take one to an old draft
   const choose = (next: AskTo | null) => {
@@ -79,7 +99,49 @@ export function AskBreeder({
   const [error, setError] = useState<string | null>(null);
   const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [wrote, setWrote] = useState(false);
+  // the question about a changed letter goes away when it is answered, and the text takes its focus
+  const box = useRef<HTMLTextAreaElement>(null);
   const shown = herd ?? breederHerd ?? "";
+  // The draft and the herd the text stands for.
+  const latest = `${breederHerd}|${draft}`;
+  const [writtenAbout, setWrittenAbout] = useState(about);
+  const [standsFor, setStandsFor] = useState(latest);
+  const [toHerd, setToHerd] = useState(breederHerd);
+  const typed = wrote || herd !== null || unsure !== null;
+  const moved = draft !== undefined && breederHerd !== toHerd; // about another herd's rabbit now
+  const changed = draft !== undefined && latest !== standsFor && !pending;
+  const standNow = () => {
+    setStandsFor(latest);
+    setToHerd(breederHerd); // and the frame goes, below
+  };
+  // a recipient the handler chose, which the new herd does not replace without a word
+  const chose =
+    to === "genbanksansvarig"
+      ? t("queueDetail.ask.managers")
+      : herd !== null && herd.trim().toUpperCase() !== breederHerd
+        ? herd.trim().toUpperCase()
+        : null;
+  const own = typed || (!!draft && moved && (crop !== null || !!chose));
+  const twoTo = moved && breederHerd && chose ? [breederHerd, chose] : null;
+  // a text the handler has not written is only ever written anew
+  const keepable = wrote || unsure !== null;
+  const rewrite = (toMine = false) => {
+    setWrittenAbout(about); // another letter's frame goes, below
+    if (!toMine && (moved || about !== writtenAbout)) setTo("innehavaren");
+    standNow();
+    setText(draft ?? "");
+    setWrote(false);
+    if (!toMine) setHerd(null);
+    setError(null);
+    setUnsure(null);
+  };
+  if (changed && !own && draft) rewrite();
+  const gone = draft === null && !own && !pending;
+  useEffect(() => {
+    if (gone) onClose?.(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when there is nothing left to write about
+  }, [gone]);
   const key = userId === undefined ? null : askKey(userId, env, itemId);
   useEffect(() => {
     const kept = key && recallDraft<Kept>(key);
@@ -119,15 +181,23 @@ export function AskBreeder({
   useEffect(() => {
     frame.current = onFrame;
   });
-  useEffect(() => () => frame.current(false), []);
-  const close = () => {
+  useEffect(() => () => frame.current(false), [writtenAbout, toHerd]);
+  const tellOwn = useRef(onOwn);
+  useEffect(() => {
+    tellOwn.current = onOwn;
+  });
+  useEffect(() => {
+    tellOwn.current?.(typed);
+    return () => tellOwn.current?.(false);
+  }, [typed]);
+  const close = (gone = false) => {
     setTo(null);
     setText("");
     setRecalled(false);
     setError(null);
     setUnsure(null);
     onFrame(false);
-    onClose?.();
+    onClose?.(gone);
   };
 
   const chosen = shown.trim().toUpperCase();
@@ -185,7 +255,7 @@ export function AskBreeder({
 
   return (
     <form
-      id={draft ? undefined : `ask-${itemId}`}
+      id={draft !== undefined ? undefined : `ask-${itemId}`}
       className={styles.ask}
       aria-label={t(
         to === "avsandaren"
@@ -202,6 +272,9 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
+          // another herd that the handler has typed is asked whether it has the rabbit or not
+          const asHolder =
+            to === "innehavaren" && chosen === breederHerd ? held : null;
           // a lost connection says nothing of whether the mail went: the text stays, and one looks before sending again
           const res = await askBreeder(
             itemId,
@@ -210,6 +283,8 @@ export function AskBreeder({
             part,
             to,
             to === "innehavaren" ? chosen : null,
+            asHolder?.rabbit ?? null,
+            to === "innehavaren" ? newPaperFor : null,
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
@@ -217,6 +292,9 @@ export function AskBreeder({
             keep(lost ? { unsure: target } : {});
           if (!res || lost) return setUnsure(target);
           if (res.ok) close();
+          // shown beside the letter, which may be written anew or closed when the rows are compared again
+          else if (asHolder && res.problem.status === 409)
+            asHolder.onRefused(res.problem.detail);
           else setError(res.problem.detail);
         });
       }}
@@ -270,11 +348,14 @@ export function AskBreeder({
           t("queueDetail.ask.question")
         )}
         <textarea
+          ref={box}
           className="sb-input"
           value={text}
           onChange={(e) => {
             setText(e.target.value);
-            setHerd(shown); // a new suggestion does not change whom a begun text is to
+            setWrote(true);
+            // a new suggestion does not change whom a begun text is to, but a letter about a rabbit follows it
+            if (draft === undefined) setHerd(shown);
             if (!e.target.value.trim()) setUnsure(null); // the next is another mail
             keep({ text: e.target.value });
           }}
@@ -297,7 +378,11 @@ export function AskBreeder({
       )}
       {crop && (
         <p className={styles.muted}>
-          {t(draft ? "queueDetail.ask.frameDiffers" : "queueDetail.ask.frame")}{" "}
+          {t(
+            draft !== undefined
+              ? "queueDetail.ask.frameDiffers"
+              : "queueDetail.ask.frame",
+          )}{" "}
           {onShowPhoto && (
             <button
               type="button"
@@ -309,6 +394,67 @@ export function AskBreeder({
           )}
         </p>
       )}
+      {changed && own && (
+        <div className={styles.differsNext} role="alert">
+          <p>
+            {t(draft ? "queueDetail.ask.changed" : "queueDetail.ask.gone")}
+            {moved &&
+              breederHerd &&
+              ` ${t("queueDetail.ask.moved", { herd: breederHerd })}`}
+            {moved && crop && ` ${t("queueDetail.ask.frameGoes")}`}
+          </p>
+          <div className={styles.row}>
+            {draft && twoTo && !keepable ? (
+              twoTo.map((name, i) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={() => {
+                    rewrite(i === 1);
+                    box.current?.focus();
+                  }}
+                >
+                  {t("queueDetail.ask.redoTo", { to: name })}
+                </button>
+              ))
+            ) : (
+              <button
+                type="button"
+                className="sb-btn sb-btn-secondary"
+                onClick={() => {
+                  if (!draft) return close(true);
+                  rewrite();
+                  box.current?.focus();
+                }}
+              >
+                {t(
+                  draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText",
+                )}
+              </button>
+            )}
+            {keepable &&
+              (twoTo ?? [null]).map((name, i) => (
+                <button
+                  key={name}
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={() => {
+                    standNow();
+                    if (twoTo && i === 0) setTo("innehavaren");
+                    if (!chose || (twoTo && i === 0)) setHerd(null);
+                    box.current?.focus();
+                  }}
+                >
+                  {name
+                    ? t("queueDetail.ask.keepTextTo", { to: name })
+                    : t("queueDetail.ask.keepText")}
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+      {typeof blocked === "string" && <p role="status">{blocked}</p>}
       {[
         error,
         unsure !== null && unsure === target && t("queueDetail.ask.unsure"),
@@ -324,7 +470,7 @@ export function AskBreeder({
         <button
           type="submit"
           className="sb-btn sb-btn-secondary"
-          disabled={pending}
+          disabled={pending || changed || !!blocked}
         >
           {t("queueDetail.ask.send")}
         </button>

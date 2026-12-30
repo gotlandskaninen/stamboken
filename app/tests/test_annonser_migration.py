@@ -16,7 +16,7 @@ import utils.database as db  # noqa: E402
 
 from tests.database_test import DatabaseTest, IsolatedSchemaTest, rewind_migrations  # noqa: E402
 
-AD_TABLES = ("ad", "ad_rabbit", "ad_message", "ad_kit")
+AD_TABLES = ("ad", "ad_rabbit", "ad_message", "ad_kit", "ad_photo")
 TABLES = (*AD_TABLES, "rabbit_photo")  # whose schema the migrations must give as init() does
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -44,7 +44,7 @@ def schema():
 class TestUpgrade(IsolatedSchemaTest):
     def test_migration_creates_the_tables(self):
         new = schema()
-        db.DATABASE.execute_sql("DROP TABLE IF EXISTS ad_message, ad_kit, ad_rabbit, ad")
+        db.DATABASE.execute_sql("DROP TABLE IF EXISTS ad_photo, ad_message, ad_kit, ad_rabbit, ad")
         rewind_migrations(82)
         self.assertFalse(set(AD_TABLES) & set(db.DATABASE.get_tables()))
 
@@ -160,6 +160,35 @@ class TestUpgradeToLitters(IsolatedSchemaTest):
         self.assertEqual(db.AdKit.select().count(), 0)
         db.Breeding.delete_by_id(litter.id)
         self.assertEqual((db.Ad.select().count(), db.RabbitPhoto.select().count()), (0, 1))
+
+
+class TestUpgradeToChosenPhotos(IsolatedSchemaTest):
+    def test_the_ads_keep_their_photos(self):
+        new = schema()
+        published, draft = make_ad(self), make_ad(self)
+        db.Ad.update(published_at=NOW, expires_at=NOW).where(db.Ad.id == published.id).execute()
+        rabbit = db.Individual.create(origin_herd=self.herds[0], number="G1-2499")
+        for ad in (published, draft):
+            db.AdRabbit.create(ad=ad, individual=rabbit, position=0)
+        own = db.RabbitPhoto.create(id=uuid.uuid4(), individual=rabbit, herd=self.herds[0])
+        earlier = db.RabbitPhoto.create(id=uuid.uuid4(), individual=rabbit, herd=self.herds[1])
+        ticked = db.RabbitPhoto.create(id=uuid.uuid4(), individual=rabbit, herd=self.herds[1], allowed_at=NOW)
+        db.DATABASE.execute_sql("DROP TABLE ad_photo")
+        rewind_migrations(88)
+
+        db.check_migrations()
+
+        self.assertEqual(schema(), new)
+
+        def chosen(ad):
+            return {row.photo_id for row in db.AdPhoto.select().where(db.AdPhoto.ad == ad.id)}
+
+        self.assertEqual(chosen(published), {own.id, earlier.id, ticked.id})
+        self.assertEqual(chosen(draft), {own.id, ticked.id})
+        db.AdPhoto.delete().where(db.AdPhoto.photo == own.id).execute()  # the seller leaves it out
+        rewind_migrations(88)
+        db.check_migrations()
+        self.assertEqual(chosen(published), {earlier.id, ticked.id})
 
 
 class TestAdTables(DatabaseTest):

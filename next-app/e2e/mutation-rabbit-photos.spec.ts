@@ -398,7 +398,7 @@ for (const width of WIDTHS) {
       await pickHerd(seller.page, sale, BUYER_HERD);
       await expect(
         sale.getByText(
-          "Kaninens 2 bilder följer med till den nya ägaren. Ta bort dem du inte vill lämna över innan du säljer.",
+          "Kaninens 2 bilder följer med till den nya ägaren, som får använda dem i Stamboken och i sina annonser. Ta bort dem du inte vill lämna över innan du säljer. Har någon annan tagit en bild behöver du ha fått ja av den personen.",
         ),
       ).toBeVisible();
       await sale.getByRole("checkbox", { name: /^Jag har tagit del/ }).check();
@@ -452,7 +452,7 @@ for (const width of WIDTHS) {
       await openRabbit(page, number, 1);
       const sale = await openSale(page);
       const follows =
-        "Kaninens bild följer med till den nya ägaren. Ta bort den innan du säljer om du inte vill lämna över den.";
+        "Kaninens bild följer med till den nya ägaren, som får använda den i Stamboken och i sina annonser. Ta bort den innan du säljer om du inte vill lämna över den. Har någon annan tagit bilden behöver du ha fått ja av den personen.";
       const outside =
         "Köparen får inte bilden. Den ligger kvar på kaninens sida i Stamboken.";
       const waits =

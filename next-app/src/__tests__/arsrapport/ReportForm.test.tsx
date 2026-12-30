@@ -144,11 +144,14 @@ const sellOutside = () => {
   fireEvent.change(screen.getByLabelText(/Köparens namn/), {
     target: { value: "Ola Köpare" },
   });
-  fireEvent.change(screen.getByLabelText(/^Ort/), {
+  fireEvent.change(screen.getByLabelText(/^Postort/), {
     target: { value: "Visby" },
   });
-  fireEvent.change(screen.getByLabelText(/^Postadress/), {
+  fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
     target: { value: "Testgatan 1" },
+  });
+  fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+    target: { value: "623 55" },
   });
   fireEvent.change(screen.getByLabelText(/^E-post/), {
     target: { value: "ola@example.invalid" },
@@ -2090,11 +2093,14 @@ describe("ReportForm", () => {
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
       target: { value: "Ola Köpare" },
     });
-    fireEvent.change(screen.getByLabelText(/^Ort/), {
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
       target: { value: "Visby" },
     });
-    fireEvent.change(screen.getByLabelText(/^Postadress/), {
+    fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
       target: { value: "Testgatan 1" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "623 55" },
     });
     fireEvent.change(screen.getByLabelText(/^E-post/), {
       target: { value: "ola@example.invalid" },
@@ -2204,8 +2210,9 @@ describe("ReportForm", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Ja" })); // e-mail, before 2027
     for (const [label, value] of [
       [/Köparens namn/, "Ola Köpare"],
-      [/^Ort/, "Visby"],
-      [/^Postadress/, "Testgatan 1"],
+      [/^Postort/, "Visby"],
+      [/^Gatuadress/, "Testgatan 1"],
+      [/^Postnummer/, "623 55"],
       [/^E-post/, "ola@example.invalid"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -2234,8 +2241,9 @@ describe("ReportForm", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
     for (const [label, value] of [
       [/Köparens namn/, "Ola Köpare"],
-      [/^Ort/, "Visby"],
-      [/^Postadress/, "Testgatan 1"],
+      [/^Postort/, "Visby"],
+      [/^Gatuadress/, "Testgatan 1"],
+      [/^Postnummer/, "623 55"],
       [/^E-post/, "ola@example.invalid"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -4227,6 +4235,38 @@ describe("ReportForm", () => {
     expect(
       screen.getByRole("button", { name: "Bekräfta antalet" }),
     ).toBeTruthy();
+  });
+
+  it("offers Bekräfta antalet for a litter without its six-week count (#828)", () => {
+    const lacking = {
+      id: 7,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-1",
+      mother_name: null,
+      father: "G9001-3",
+      father_name: null,
+      litter_size: 5,
+      litter_size6w: null,
+      preliminary: false,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn() as never,
+      getFathers: vi.fn(() => ok({ hanar: [] })) as never,
+      getMothers: vi.fn(() => ok({ honor: [] })) as never,
+      changeLitter: vi.fn() as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ litters: [lacking] })}
+        actions={withLitters}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
+    expect(screen.getByText(/Antalet vid 6 veckor saknas/)).toBeTruthy();
+    expect(screen.queryByText(/Vi räknar just nu/)).toBeNull();
   });
 
   it("adds a litter from Kullar under Y and confirms a preliminary count", async () => {

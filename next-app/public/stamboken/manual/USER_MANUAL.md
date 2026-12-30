@@ -873,18 +873,19 @@ bilderna och klicka **Gör till profilbild**.
 inte att ångra. Har kaninen en annons försvinner
 bilden också ur den.
 
-**I en annons** (när annonserna har öppnat) kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
+**I en annons** (när annonserna har öppnat) visas bara de bilder du kryssar i. Dem kan alla se. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
-**Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt, men en kull har ingen
+**Bilder på en kull** (när annonserna har öppnat) lägger du till på samma sätt, men en kull har ingen
 profilbild. Knappen heter **Visa först**, och bilden som visas först är märkt **Först**. Öppna **Min besättning**, fliken **Kullar
 och parningar**, och fäll ut kullens kort. Rubriken är **Bilder på kullen**. En kull kan ha
 högst åtta bilder. Bilderna hör till kullen och stannar där, också när en unge registreras.
-Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.
+Alla kan se de bilder du kryssar i i kullens annons. Fotografens namn ser bara inloggade medlemmar.
 
 **När kaninen säljs** ligger alla bilder kvar på kaninens sida.
 
-- **Till en besättning i föreningen:** den nya ägaren tar över bilderna och kan ta bort dem och välja profilbild.
-  Ta bort dem du inte vill lämna över innan du säljer.
+- **Till en besättning i föreningen:** den nya ägaren tar över bilderna, får använda dem i Stamboken och i sina
+  annonser, och kan ta bort dem och välja profilbild. Ta bort dem du inte vill lämna över innan du säljer. Har någon
+  annan tagit en bild behöver du ha fått ja av den personen.
 - **Till en medlem utan besättning:** bilderna väntar på kaninens sida. Startar medlemmen en besättning och kaninen
   flyttas dit följer de med.
 - **Till någon utanför föreningen:** köparen får inte bilderna. Vill du ha bort någon efter försäljningen, hör av dig
@@ -1165,9 +1166,21 @@ annonsen på webben, också de som inte är medlemmar.
    annons klickar du **Lägg till fler kaniner**, kryssar i dem och klickar **Klar**. En kanin
    som redan är med i en annan annons är grå, med texten **Finns redan i en annan annons**.
    En kanin utan intyg är också grå, med texten **Saknar intyg**.
-3. **Bilder.** Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort dem du
-   inte vill visa. Lägg inte intyget bland bilderna, för där kan andras namn och adresser
-   stå. Ändringar av bilderna gäller direkt, redan innan du har sparat annonsen. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
+3. **Bilder.** Under **Visa i annonsen** kryssar du för de bilder som ska vara med. De
+   visas för vem som helst. Välj bara bilder som du har
+   tagit själv eller får använda, och där de som syns har sagt ja. Lägg inte intyget bland
+   bilderna, för där kan andras namn och adresser stå.
+
+   - Bilder som din besättning har laddat upp, och bilder med krysset **Föreningen får
+     använda bilderna**, är förkryssade. Har du köpt kaninen kan du också välja den tidigare
+     ägarens övriga bilder.
+   - En bild som du lägger till här i formuläret blir förkryssad. En bild som läggs till på
+     kaninens sida medan annonsen är ute visas inte förrän du kryssar för den.
+   - **Mor och far:** står föräldern i din besättning visas profilbilden. Står föräldern i
+     en annan besättning, eller utanför genbanken, visas den bara om föreningen får använda
+     den. Annars står namn och färg utan bild.
+
+   Tar du bort en bild försvinner den direkt. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 4. Berätta om kaninen, högst 2 000 tecken. Skriv gärna hur stor kullen var och vilka
    egenskaper föräldrarna har. Skriv inte telefonnummer, e-post, individnummer eller
    besättningsnummer i texten. Klistrar du in en längre text blir räknaren röd, och
@@ -1241,8 +1254,9 @@ Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
    (**Unge 1**, **Unge 2**), kön och färg. Står det **Oklart om hona eller hane** väljer du
    Hona eller Hane i kullistan när du vet. En unge som enligt kullistan ska bli kvar hos dig
    är inte förkryssad.
-3. **Bilder på kullen.** Alla bilder visas i annonsen, för vem som helst. Lägg inte intyg
-   bland dem.
+3. **Bilder på kullen.** Kryssa för de bilder som ska visas i annonsen, för vem som helst.
+   Välj bara bilder som du har tagit själv eller får använda, och där de som syns har sagt
+   ja. Lägg inte intyg bland dem. Mor och far visas med bild som i en annons för en kanin.
 4. **Berätta om ungarna**, välj **Ort** och skriv **Pris i kronor per unge (om du vill)**.
 5. **Vem vill du sälja till?** och dina kontaktuppgifter väljer du som för en kanin. Visa
    individnumret kan du inte välja: bara medlemmar ser föräldrarnas nummer.
@@ -1291,8 +1305,9 @@ annonsen ska tryckas i tidningen Koharen. Du måste då visa ditt telefonnummer 
 e-post, för den som läser tidningen kan inte skriva till dig genom Stamboken.
 Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de
 kontaktuppgifter du har kryssat för. För en kanin du säljer trycks också besättningsnumret
-och kaninens nummer, födelsedatum och föräldrar. Bilderna, med fotografens namn, är med om
-föreningen får använda dem. Det kryssar du för vid bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
+och kaninens nummer och födelsedatum och föräldrarnas namn (numret för en förälder utan
+namn). De bilder du har valt i annonsen är med, med fotografens namn, om föreningen får
+använda dem. Det kryssar du för vid bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
 redan är tryckt går inte att ta tillbaka.
 
 ### Köpa en kanin genom en annons
@@ -1310,7 +1325,8 @@ meddelande, som i stegen nedan.
 
 1. Öppna annonsen. Under **Kontakta säljaren** skriver du ett **Meddelande**.
 2. Är du inloggad medlem ser du vad säljaren får veta om dig. Klicka **Skicka**.
-3. Annars skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
+3. Annars, också om du är medlem men föreningen saknar en e-postadress till dig som går att
+   använda, skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
    Det kan ta någon minut. Titta i skräpposten om den inte kommer.
 4. Skriv koden i fältet **Kod** och klicka **Skicka meddelandet**. Koden gäller i tio
    minuter. Kom den inte fram klickar du **Skicka koden igen**. Då får du en ny kod, och den
@@ -1354,16 +1370,20 @@ den bort ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
      den i stället **Har köparen e-post?** med **Ja** eller **Nej, såld utanför
      genbanken**.
    - **Ja** på **Fick köparen försäljningsbeviset?**: skriv
-     **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste fyllas i, och
-     postadressen också om du inte är administratör eller genbanksansvarig för
-     kaninens genbank. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
+     **Köparens namn**, **Gatuadress**, **Postnummer** och **Postort**. Allt måste fyllas i.
+     Är du administratör eller genbanksansvarig för kaninens genbank räcker **Köparens
+     namn** och **Postort**, till exempel för gamla intyg. Postorten fylls i från
+     postnumret när fältet är tomt. Stämmer din postort inte med postnumret visas en
+     fråga, men du kan spara ändå. Bor köparen utomlands kan du inte registrera adressen
+     själv: hör av dig till genbanksansvarig. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
      telefon så länge köparen har kaninen** och **Köparen har kryssat ja: föreningen får
      kontakta köparen om medlemskap** bara om köparen har sagt ja. Först då visas
      **E-post** och **Telefon**. De är frivilliga. Ge köparen försäljningsbeviset.
      Där står föreningens information till köparen.
    - **Nej, men köparen har e-post** (eller **Ja** på **Har köparen e-post?**):
-     fyll i **Köparens namn**, **Ort**, **Postadress** och **E-post**. Alla fyra måste
-     fyllas i. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
+     fyll i **Köparens namn**, **Gatuadress**, **Postnummer**, **Postort** och
+     **E-post**. Alla måste fyllas i. Är du administratör eller genbanksansvarig kan
+     gatuadressen eller postnumret lämnas tomt, men inte båda. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
      sparas inte efter det.
    - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer om köparen
      fylls i. Föreningen sparar inget om köparen.
@@ -1425,7 +1445,7 @@ finns när du får sälja kaninen och den inte står i GX1/MX1.
    **Ja** eller **Nej**. Är medlemmen en organisation står dess kontaktuppgifter alltid
    med. Säljer en familjemedlem från hushållets besättning avgör huvudmedlemmen.
 3. Svara på **Vet du köparens namn och adress?** Med **Ja** fyller du i **Köparens
-   namn**, **Postadress (gata, postnummer och ort)** och, om det finns, **Medl./bes.nr,
+   namn**, **Gatuadress**, **Postnummer**, **Postort** och, om det finns, **Medl./bes.nr,
    om sådant finns**. Med **Nej** blir det rutor att skriva i för hand.
 4. Svara på **Vet du säljdagen?** Med **Ja** fyller du i **Säljdatum**, med **Nej**
    skriver ni datumet för hand.
@@ -1859,7 +1879,8 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   inga mor- eller farföräldrar kända heter rubriken **Föräldrar** och bara de visas. Under
   står hur många ungar kullen hade och hur många som levde vid sex veckor, och
   genetikbandet A–E med **F** (inavelsgrad). **Om genetiken** förklarar vad värdena betyder
-  för kaninen och vad du kan göra. Är föräldrarna inte registrerade visas inget F.
+  för kaninen och vad du kan göra. Bandet säger bara hur släkt kaninen är med de andra.
+  Vad mer du ska väga in när du väljer avelsdjur står i **Resurser** → **Avelsråd**. Är föräldrarna inte registrerade visas inget F.
 - **Kullar och avkommor** – antalet kullar där kaninen är mor eller far, och antalet
   avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
   avkommor som är aktiva, inaktiva, döda eller försvunna, eller utanför genbanken, och en
@@ -2078,7 +2099,7 @@ genbanken väljer du som är inloggad först om köparen är **Utanför förenin
 utan besättning**. En medlem söker du upp. För en köpare utanför föreningen frågar dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
 **Ja**, **Nej, men köparen har e-post** och **Nej, och köparen har ingen e-post: såld
 utanför genbanken**; före 2027 frågar den **Har köparen e-post?**. Med e-post skriver du
-köparens namn, ort, postadress och e-post, och föreningen mejlar köparen. Utan bevis väljer
+köparens namn, adress och e-post, och föreningen mejlar köparen. Utan bevis väljer
 du från och med den 1 januari 2027 också **Varför saknas försäljningsbeviset?** (äldre intyg,
 beviset skrevs aldrig eller annan orsak); en försäljning före 2027 får inte frågan. **Köparen ville inte lämna uppgifter** finns bara när du inte fyller i
 köparens uppgifter. Har du 15
@@ -2195,7 +2216,7 @@ den är godkänd."
 om rapporten eller dina kaniner, klicka **Få hjälp**, skriv frågan och klicka **Skicka**. Frågan
 blir ett ärende hos genbanksansvarig, som svarar dig via mejl. Du får ett kvitto med ärendets
 nummer. Svara på kvittot om du vill lägga till något. Du kan skicka högst fem frågor för samma
-rapport. Via länken i inbjudan går det så länge länken fungerar, till och med rundans slutdatum,
+rapport. Via länken i inbjudan går det till och med rundans slutdatum,
 och där pekar sidans felmeddelanden på **Få hjälp** i stället för **Tyck till**. Är du inloggad
 går det också efter slutdatumet.
 
@@ -2262,6 +2283,11 @@ igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Är d
 också försäljningar som registrerades när rapporten skickades; en försäljning som genbanksansvarig har godkänt står kvar. Kullar du har lagt till och
 försäljningar som registrerades innan du skickade står också kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas.
+
+**När rundan har stängt** visar länken i inbjudan bara kvittot, tills nästa runda öppnar. Du kan
+läsa det men inte ändra något, och **Få hjälp** finns inte där. Är ingen rapport inskickad säger
+sidan det. Det du fyllt i men inte skickat visas inte längre. Under texten står vem du kan ringa
+om något behöver rättas, om föreningen har lagt in det. Är du inloggad finns **Få hjälp** kvar.
 
 **Från blankett.** Genbanksansvarig och genbankshjälpare matar in en pappersblankett
 från ett ärende i inkorgen (**Mata in årsrapporten**). Har ärendet intyg som inte är inlagda

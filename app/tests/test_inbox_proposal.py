@@ -6,7 +6,8 @@ interpreter's answers are canned dicts in the shape of inbox_interpreter.SCHEMA.
 """
 
 from datetime import date
-from unittest import mock
+from types import SimpleNamespace
+from unittest import TestCase, mock
 
 import utils.database as db
 import utils.inbox_proposal as inbox_proposal
@@ -71,7 +72,7 @@ class ProposalTest(DatabaseTest):
         mellerud_buck = make_individual(self.h["M9005"], "M9005-2399", date(2023, 4, 1), sex="male")
         self.r[mellerud_buck.number] = mellerud_buck
 
-    def litter(self, herd, mother, father, born, rabbits, size=None, **extra):
+    def litter(self, herd, mother, father, born, rabbits, size=None, number=1, **extra):
         breeding = db.Breeding.create(
             breeding_herd_id=self.h[herd],
             mother=self.r[mother],
@@ -80,7 +81,7 @@ class ProposalTest(DatabaseTest):
             breed_date=date.fromordinal(born.toordinal() - 31),
             litter_size=size or max(len(rabbits), 1),
             litter_size6w=size or max(len(rabbits), 1),
-            litter_number=1,
+            litter_number=number,
         )
         made = []
         for number, sex, name, *rest in rabbits:
@@ -250,11 +251,17 @@ class TestPedigree(ProposalTest):
         self.assertEqual(self.source(proposal, "mother"), ("osäker", None))
         self.assertNotIn("far- och morföräldrarna på intyget", " ".join(self.texts(proposal)))
         # Farmor copies the father, but farfar, read on its own, is not G9002-2311's father: still a disagreement.
-        proposal = self.propose(reading(far=ancestor("G9002", "2311", "Max"), farmor=ancestor("G9002", "2311")))
+        named = ancestor("G9003", "2011", "Farfar på pappret")
+        read = reading(far=ancestor("G9002", "2311", "Max"), farfar=named, farmor=ancestor("G9002", "2311"))
+        proposal = self.propose(read)
         self.assertEqual(self.source(proposal, "father"), ("avviker", None))
+        self.assertEqual(proposal["fields"]["farfar"]["name"], "Farfar på pappret")  # #809
+        self.assertNotIn("name", proposal["fields"]["father"])
         self.assertEqual(proposal["fields"]["farfar"]["registry"], "G9002-2011")
         self.assertIn(
-            "Far: far- och morföräldrarna på intyget är inte registrets för G9002-2311.", self.texts(proposal, False)
+            "Farfar skiljer sig. På intyget står G9003-2011 Farfar på pappret."
+            " I Stamboken har far G9002-2311 Max fadern G9002-2011.",
+            self.texts(proposal, False),
         )
 
     def test_a_misread_box_does_not_lead_to_another_rabbits_litter(self):
@@ -295,7 +302,15 @@ class TestPedigree(ProposalTest):
                 if source == "osäker":
                     self.assertNotIn(self.source(proposal, "farfar"), [("läst", "G9003-2011")])
         proposal = self.propose(reading(far=ancestor("G9003", "2311")))
-        self.assertIn("Far: G9003-2311 har ett kullsyskon av samma kön", " ".join(self.texts(proposal, False)))
+        self.assertIn("Far: G9003-2311 har ett kullsyskon, och namnet", " ".join(self.texts(proposal, False)))
+
+    def test_a_kennel_name_shared_by_the_litter_does_not_doubt_the_parent(self):
+        for number, name in (("G9003-2311", "Max von Ekudden"), ("G9003-2312", "Mats von Ekudden")):
+            db.Individual.update(name=name).where(db.Individual.number == number).execute()
+        for name, source in (("Max v. Ekudden", "läst"), ("Mats v. Ekudden", "osäker"), ("von Ekudden", "osäker")):
+            with self.subTest(name=name):
+                proposal = self.propose(reading(far=ancestor("G9003", "2311", name)))
+                self.assertEqual(self.source(proposal, "father")[0], source)
 
     def test_a_littermate_of_the_other_sex_or_name_is_caught(self):
         for number, name in (("2312", "Max"), ("2313", "Max")):  # Mats is a brother, Maja a sister of Max
@@ -310,6 +325,182 @@ class TestPedigree(ProposalTest):
         self.assertEqual(self.source(proposal, "father"), ("osäker", None))
 
 
+# Two littermates of one sex, each a given name and a kennel name as the register has them. Both ways round, no
+# reading made from the one's name may confirm the other. A reading a reviewer finds is a new row here or below.
+LITTERMATES = [
+    (("Lo", ""), ("Loke", "")),
+    (("Lo", "av Berga"), ("Loke", "av Berga")),
+    (("Lo", "av Berga"), ("Loke", "")),
+    (("Bella", "av Berga"), ("Bellan", "av Berga")),
+    (("Bella", "von Ekudden"), ("Stella", "")),
+    (("Anna", ""), ("Annabella", "")),
+    (("Anna Bella", "av Berga"), ("Annabella", "av Berga")),
+    (("Bella", ""), ("Annabella", "von Ekudden")),
+    (("Bo", "av Stora Boda"), ("Max", "av Stora Boda")),
+    (("Bo", "av Stora Boda"), ("Max", "")),
+    (("Boda", "av Boda"), ("Max", "")),
+    (("Ida", "von Ekudden"), ("Annie", "v. Ekudden")),
+    (("Max", "von Ekudden"), ("Mats", "v. Ekudden")),
+    (("Max", "av Ekudden"), ("Mats", "v. Ekuden")),
+    (("Max", ""), ("Mats", "von Ekudden")),
+    (("Max", "von Ekudden"), ("Max", "")),
+    (("Tim", ""), ("Tom", "")),
+    (("Lisa", "av Berga"), ("Lina", "av Berga")),
+    (("Kristina", ""), ("Christina", "")),
+    (("Märta", ""), ("Mara", "")),
+    (("Åsa", ""), ("Asa", "")),
+    (("Gustav", "av Berga"), ("Greta", "av Berga")),
+    (("Yvonne", "von Ekudden"), ("Max", "von Ekudden")),
+    (("Anna-Lisa", "från Berga"), ("Anna-Karin", "från Berga")),
+    (("Ekuddens Max", ""), ("Ekuddens Mats", "")),
+    (("Ekuddens Max", ""), ("Mats", "")),
+    (("Ekuddens Lo", ""), ("Lo", "")),
+    (("Ekuddens Max", ""), ("Ekuddens Stella", "")),
+    (("Ekuddens Vega", ""), ("Ekuddens Vera", "")),
+    (("Ekuddens Lo", ""), ("Ekuddens Loke", "")),
+    (("Ekuddens Lo", ""), ("Loke", "")),
+    (("Ekuddens Bella", ""), ("Ekuddens Lilla Bella", "")),
+    (("Ekuddens Lilla My", ""), ("Ekuddens Lilla Bo", "")),
+    (("Ekuddens Max", ""), ("Ekudens Stella", "")),
+    (("Ekuddens Max", ""), ("Ekuddens", "")),
+    (("Ekuddens Max", ""), ("Ekuddens Max", "")),
+    (("Max Ekudden", ""), ("Max", "")),
+    (("Ekuddens Max", "av Berga"), ("Ekuddens Stella", "av Berga")),
+    (("Lilla My", ""), ("My", "")),
+    (("Max", ""), ("von Ekudden", "")),
+    (("Boda", ""), ("Max", "av Boda")),
+    (("Frans", ""), ("Fran", "")),  # a name that is also a particle
+    (("Frans", "von Ekudden"), ("Fran", "von Ekudden")),
+    (("Frank", ""), ("Från", "av Berga")),
+    (("Vi", "av Berga"), ("V", "av Berga")),
+    (("Aron", "av Berga"), ("Arno", "av Berga")),
+    (("Ekuddens Aron", ""), ("Ekuddens Arno", "")),
+    (("Liam", ""), ("Lima", "")),
+    (("A", "v. Ekudden"), ("Annie", "v. Ekudden")),
+    (("Stella A", ""), ("Stella Anna", "")),
+    (("Frans", ""), ("Ekuddens Fran", "")),
+    (("Frans", "av Berga"), ("Ekuddens Fran", "av Berga")),
+    (("Vi", ""), ("Ekuddens V", "")),
+    (("Ekuddens Fran", "av Berga"), ("Stella", "av Berga")),
+    (("Ekuddens Fran", "av Berga"), ("Ekuddens", "av Berga")),
+    (("Stora Bergas Tora", ""), ("Stora Bergas Saga", "")),
+    (("Max Ekudden", ""), ("Max", "av Berga")),
+    (("Annemarie", ""), ("Ann-Marie", "")),
+    (("Ekuddens Annemarie", ""), ("Ekuddens Ann-Marie", "")),
+]
+# (read, the rabbit's name, its littermate's): the name read is the rabbit's own.
+CONFIRMED = [
+    ("Max", "Max", "Mats"),
+    ("MAX", "Max", "Mats"),
+    ("Max", "Max", None),
+    ("Max", "Max von Ekudden", "Mats von Ekudden"),
+    ("Max von Ekudden", "Max von Ekudden", "Mats von Ekudden"),
+    ("Max v. Ekudden", "Max von Ekudden", "Mats von Ekudden"),
+    ("Mats v. Ekudden", "Mats von Ekudden", "Max von Ekudden"),
+    ("Max av Ekuden", "Max av Ekudden", "Mats v. Ekuden"),
+    ("Max av Berga", "Max", "Mats"),
+    ("Gustav av Berga", "Gustav av Berga", "Greta av Berga"),
+    ("Greta av Berga", "Greta av Berga", "Gustav av Berga"),
+    ("Yvonne von Ekudden", "Yvonne von Ekudden", "Max von Ekudden"),
+    ("Bella", "Bella von Ekudden", "Stella"),
+    ("Åke från Berga", "Åke från Berga", "Nils från Berga"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Stella", "Ekuddens Stella", "Ekuddens Max"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Mats"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Lilla Stella"),
+    ("Ekuddens Max", "Ekuddens Max", "Stella"),
+    ("Ekuddens Lilla My", "Ekuddens Lilla My", "Ekuddens Lilla Bo"),
+    ("Lill-Max", "Lill-Max", "Lill-Stina"),
+    ("Anna-Lisa", "Anna-Lisa", "Anna-Karin"),
+    ("Max fr. Berga", "Max från Berga", "Mats fr. Berga"),
+    ("Max", "Max", "Stella A"),
+    ("Max v. E.", "Max v. E.", "Stella v. E."),
+    ("Stora Bergas Tora", "Stora Bergas Tora", "Stora Bergas Saga"),
+    ("Fran von Ekudden", "Fran von Ekudden", "Stella von Ekudden"),
+    ("Asta av Lilla Stallet", "Asta av Lilla Stallet", "Greta av Lilla Stallet"),  # "asta" is in no word of it
+    ("Annabella", "Annabella", "Bella"),  # nothing is left out of or misread in "Bella" to give it
+]
+# The same, where the doubt stays. The first readings name both or neither; the rest are read right, and the doubt is
+# the price of never confirming the littermate.
+IN_DOUBT = [
+    ("", "Max", "Mats"),
+    ("2511", "Max", "Mats"),
+    ("Max", None, "Mats"),
+    ("", None, "Mats"),
+    ("von Ekudden", "von Ekudden", "Mats"),  # the kennel name alone, also when the register has no more
+    ("Max Mats", "Max", "Mats"),
+    ("Max v. Ekudden, Mats v. Ekudden", "Max von Ekudden", "Mats von Ekudden"),
+    ("Max v. Ekudden Mats", "Max von Ekudden", "Mats von Ekudden"),
+    ("Maxx", "Max", "Stella"),
+    ("Ekuddens", "Ekuddens Max", "Mats"),
+    ("Ekuddens", "Ekuddens V", "Vi"),
+    ("Ekuddens av Berga", "Ekuddens Fran av Berga", "Stella"),
+    ("Bo av Stora Boda", "Bo av Stora Boda", "Max av Stora Boda"),  # a short name in the kennel name
+    ("Bella av Berga", "Bella av Berga", "Bellan av Berga"),  # the littermate's, one letter short
+    ("Vega", "Vega", "Vera"),  # the littermate's with one letter wrong
+    ("Ekuddens Vega", "Ekuddens Vega", "Ekuddens Vera"),
+    ("Jon von Ekudden", "Jon von Ekudden", "Max von Ekudden"),  # "von" with one letter wrong
+    ("V. Max", "V. Max", "Stella"),  # as likely a kennel name alone
+    ("Kristina", "Kristina", "Christina"),  # one name spelled two ways
+    ("Annalisa", "Anna-Lisa", "Stella"),  # not word for word
+    ("Soren", "Søren", "Stella"),
+    ("Ekuddens", "Ekuddens Max", "Ekuddens Stella"),
+    ("Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Maxx", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekudens Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Max Stella", "Ekuddens Max", "Ekuddens Stella"),
+    ("Max Ekudden", "Max Ekudden", "Stella Ekudden"),  # nothing says the last word is the kennel's
+    ("Ekudden Max", "Max", "Stella"),  # the register without the kennel name
+]
+LETTERS = "abcdefghijklmnopqrstuvwxyzåäö"
+
+
+def misreadings(given, kennels):
+    """The name right, cut short, one letter wrong, two swapped or no given name; with and without a kennel name."""
+    names = {given, *given.split()} | {given.replace("-", letter) for letter in ["", *LETTERS]}
+    names |= {part for i in range(1, len(given)) for part in (given[:i], given[i:])}
+    names |= {given[:i] + letter + given[i + 1 :] for i in range(len(given)) for letter in ["", *LETTERS]}
+    names |= {given[:i] + letter + given[i:] for i in range(len(given) + 1) for letter in LETTERS}
+    names |= {given[:i] + given[i + 1] + given[i] + given[i + 2 :] for i in range(len(given) - 1)}
+    first, _, rest = given.partition(" ")  # a kennel name may come first: "Ekuddens Max"
+    names |= {name for r in misreadings(rest, ()) for name in (r, f"{first} {r}")} if rest else set()
+    alone = {part[:i] for k in kennels for part in (k, k.partition(" ")[2]) for i in range(1, len(part) + 1)}
+    return names | {f"{name} {kennel}" for name in names for kennel in kennels} | alone
+
+
+class TestLittermateNames(TestCase):
+    """The doubt between two littermates of one sex, against every reading of the samples above (#453)."""
+
+    def setUp(self):
+        patched = mock.patch.object(inbox_proposal, "Individual")
+        self.littermates = patched.start().select.return_value.where
+        self.addCleanup(patched.stop)
+
+    def confirms(self, read, own, other):
+        rabbit = SimpleNamespace(id=1, breeding_id=1, number="G9003-2311", sex="male", name=own)
+        self.littermates.return_value = [SimpleNamespace(sex="male", name=other)]
+        return inbox_proposal._littermate_doubt(rabbit, read, "male") is None
+
+    def test_no_reading_of_a_littermates_name_confirms_the_rabbit(self):
+        for pair in LITTERMATES:
+            kennels = {kennel for _, kennel in pair if kennel}
+            for (own, own_kennel), (other, other_kennel) in (pair, pair[::-1]):
+                names = [f"{own} {own_kennel}".strip(), f"{other} {other_kennel}".strip()]
+                with self.subTest(rabbit=names[0], littermate=names[1]):
+                    wrong = [r for r in sorted(misreadings(other, kennels)) if self.confirms(r, *names)]
+                    self.assertEqual(wrong, [])
+
+    def test_the_rabbits_own_name_confirms_it(self):
+        for row in CONFIRMED:
+            with self.subTest(row):
+                self.assertTrue(self.confirms(*row))
+
+    def test_a_name_that_may_be_either_is_in_doubt(self):
+        for row in IN_DOUBT:
+            with self.subTest(row):
+                self.assertFalse(self.confirms(*row))
+
+
 class TestNearestMatch(ProposalTest):
     """Rule 4: a number one character off gives the registry's number as härlett, never läst."""
 
@@ -319,6 +510,22 @@ class TestNearestMatch(ProposalTest):
                 proposal = self.propose(reading(far=ancestor(herd, individual, "Max")))
                 self.assertEqual(self.source(proposal, "father"), ("härlett", "G9003-2311"))
                 self.assertEqual(proposal["fields"]["father"]["read"], f"{herd} {individual}")
+
+    def test_a_grandparent_one_character_off_says_which_number_was_read(self):  # #832, Codex 2026-12-30
+        for herd, individual, number in (
+            ("G9013", "2011", "G9013-2011"),
+            ("G9013", "20 11", "G9013-2011"),
+            ("9013", "20.11", "G9013-2011"),
+            ("G9OO3", "2011", None),  # a letter read as a digit is a guess
+        ):
+            with self.subTest(f"{herd} {individual}"):
+                proposal = self.propose(reading(farfar=ancestor(herd, individual, "Gustav")))
+                self.assertEqual(self.source(proposal, "farfar"), ("härlett", "G9003-2011"))
+                self.assertEqual(proposal["fields"]["farfar"].get("number"), number)
+        for changes in ({}, {"farfar": ancestor("9003", "20 11")}, {"far": ancestor("G9013", "2311", "Max")}):
+            with self.subTest(changes):  # the registry's own number, and a parent, which has a box of its own
+                fields = self.propose(reading(**changes))["fields"]
+                self.assertFalse([key for key in ("father", "farfar") if "number" in fields[key]])
 
     def test_several_or_no_near_numbers_are_unsure(self):
         # G9000 is one digit from both G9002 and G9003; G7777 is a herd nobody has.
@@ -562,7 +769,12 @@ class TestTranscriptionReasons(ProposalTest):
         self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
         self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2511")
         self.assertEqual(
-            self.texts(proposal, False), ["Individnumret stämmer inte med kullen. Stamboken ger G9001-2511."]
+            self.texts(proposal, False),
+            [
+                "Individnumret stämmer inte med kullen. Stamboken ger G9001-2511.",
+                "Mor Mira (G9001-2211) och far Max (G9003-2311) har kull 1 år 2025 i G9001, född 2025-05-10."
+                " Intyget säger G9001-2521, född 2025-05-10.",
+            ],
         )
 
     def test_two_counts_alike_are_told_apart(self):
@@ -631,17 +843,21 @@ class TestExistingRabbit(ProposalTest):
 
     def test_a_rabbit_with_a_sister_is_read_only_by_its_name(self):
         sisters = [
-            ("G9003-2421", "female", "Lova", {"certificate": None}),
-            ("G9003-2422", "female", "Lisa", {"certificate": None}),
-            ("G9003-2423", "female", "Vera", {"certificate": None, "digital_certificate": 9002}),
-            ("G9003-2424", "female", "Vega", {"certificate": None, "digital_certificate": 9003}),
+            ("G9003-2421", "female", "Lova von Ekudden", {"certificate": None}),
+            ("G9003-2422", "female", "Lisa von Ekudden", {"certificate": None}),
+            ("G9003-2423", "female", "Vera von Ekudden", {"certificate": None, "digital_certificate": 9002}),
+            ("G9003-2424", "female", "Saga von Ekudden", {"certificate": None, "digital_certificate": 9003}),
         ]
         self.litter("G9003", "G9001-2211", "G9003-2311", date(2024, 6, 1), sisters)  # G9003's first litter of 2024
         for number, name, source in (
             ("2422", "", "osäker"),  # the name not read: Lova as likely
             ("2422", "Lisa", "läst"),
+            ("2422", "Lisa von Ekudden", "läst"),
+            ("2422", "Lisa v. Ekudden", "läst"),
+            ("2422", "Lova v. Ekudden", "osäker"),
+            ("2422", "von Ekudden", "osäker"),
             ("2424", "", "osäker"),  # a digital certificate is no exception
-            ("2424", "Vega", "läst"),
+            ("2424", "Saga", "läst"),
         ):
             with self.subTest(number=number, name=name):
                 reading_ = self.existing(number, genbanksnr="G9003", kon="Hona", namn=name, fodelsedatum="240601")
@@ -649,6 +865,48 @@ class TestExistingRabbit(ProposalTest):
                 self.assertEqual(self.source(proposal, "individual")[0], source)
         proposal = self.propose(self.existing("2424", genbanksnr="G9003", kon="Hona", namn="", fodelsedatum="240601"))
         self.assertNotIn("G9003-2424 finns redan med digitalt intyg.", self.texts(proposal))
+
+    def test_a_sister_is_as_likely_when_the_sex_is_not_read(self):
+        """Codex 2026-12-30: Milo and his sister Mila are only told apart by the sex, so it must be read."""
+        kits = [("2421", "male", "Milo"), ("2422", "male", "Max"), ("2423", "female", "Mila")]
+        self.litter("G9003", "G9001-2211", "G9003-2311", date(2024, 6, 1), [(f"G9003-{n}", *kit) for n, *kit in kits])
+        for sex, name, source in (
+            ("Hane", "Milo", "läst"),
+            ("Hon", "Milo", "osäker"),
+            ("Hane?", "Milo", "osäker"),
+            ("", "Milo", "osäker"),
+            ("Hona", "Milo", "osäker"),  # against the register's
+            ("", "Max", "läst"),
+        ):
+            with self.subTest(sex=sex, name=name):
+                number = {"Milo": "2421", "Max": "2422"}[name]
+                raw = self.existing(number, genbanksnr="G9003", kon=sex, namn=name, fodelsedatum="240601")
+                self.assertEqual(self.source(self.propose(raw), "individual")[0], source)
+
+    def test_a_sisters_name_read_exactly_is_in_doubt_whatever_the_sex(self):
+        kits = [("2421", "male", "Milo von Ekudden"), ("2423", "female", "Mila von Ekudden")]
+        self.litter("G9003", "G9001-2211", "G9003-2311", date(2024, 6, 1), [(f"G9003-{n}", *kit) for n, *kit in kits])
+        for sex, name, source in (
+            ("Hane", "Milo von Ekudden", "läst"),
+            ("Hane", "Mila von Ekudden", "osäker"),
+            ("Hane?", "Mila von Ekudden", "osäker"),
+        ):
+            with self.subTest(sex=sex, name=name):
+                raw = self.existing("2421", genbanksnr="G9003", kon=sex, namn=name, fodelsedatum="240601")
+                self.assertEqual(self.source(self.propose(raw), "individual")[0], source)
+
+    def test_a_sisters_name_is_hers_with_and_without_the_kennel_name(self):
+        for brother, sister, name in (
+            ("Ekuddens Stellan", "Ekuddens Stella", "Stella"),
+            ("Ekuddens Stellan", "Stella", "Ekuddens Stella"),
+            ("Stellan Ekudden", "Stella Ekudden", "Stella"),
+        ):
+            with self.subTest(brother=brother, sister=sister, name=name), db.DATABASE.atomic() as undo:
+                kits = [("G9003-2421", "male", brother), ("G9003-2423", "female", sister)]
+                self.litter("G9003", "G9001-2211", "G9003-2311", date(2024, 6, 1), kits)
+                raw = self.existing("2421", genbanksnr="G9003", kon="Hane", namn=name, fodelsedatum="240601")
+                self.assertEqual(self.source(self.propose(raw), "individual")[0], "osäker")
+                undo.rollback()
 
     def test_a_preliminary_count_alive_is_not_set_against_the_reading(self):
         db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.birth_date == date(2024, 4, 20)).execute()

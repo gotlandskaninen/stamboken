@@ -465,13 +465,20 @@ dokumentet. Andra poster har inte nyckeln.
   (hämtat ur registret), `avviker` (intyget och registret säger olika) eller `osäker`. Bara `läst` och
   `härlett` har ett `value` att fylla i formuläret med; `avviker` och `osäker` har `value: null` och
   skrivs av från fotot. `read` är det tolkningen läste på intyget och `registry` registrets värde där
-  de skiljer sig. Ett intygsnummer som redan finns på en annan kanin har inget `registry`: kontrollen
+  de skiljer sig. En far- eller morförälder som är `avviker` har också `name`, namnet bredvid numret på
+  pappret (#809). Ett nummer utan `value` har också `number`, numret som Stamboken skriver det ("G1 20 11" blir
+  G1-2011), när det går att tolka utan att gissa en bokstav eller siffra. Formuläret jämför det. Ett intygsnummer som redan finns på en annan kanin har inget `registry`: kontrollen
   säger vilken kanin det finns på. Finns kaninen redan i Stamboken (`individual`) ställs varje fält som
   lästes bredvid kaninen: mor och far, far- och morföräldrarna, födelsedatum, antal, namn, kön och färg
   är `läst` (eller `härlett`) när de är kaninens, annars `avviker` med kaninens värde som `registry`.
   Med digitalt intyg och allt i ordning finns bara `individual`. `checks` är kontrollerna i ord; `ok` är
   `true`, `false` eller `null` (upplysning). Den som inte arbetar i postens genbank, men ser posten i kön,
   får bara det fotot visar: varje fälts `source` och `read`, och inga `checks`.
+  Även den som arbetar i genbanken får bara det den har behörighet till (#808). Det sparade är byggt ur
+  hela registret och går ut som det är bara till den som arbetar i alla genbanker. För övriga byggs
+  förslaget och avskriftens förslag om genom läsarens behörighet; sparade och stängda dokument, och det
+  som inte går att bygga om, visar bara det fotot visar. Av Stambokens svar till insändaren visas bara
+  dem läsaren själv skulle få, och `registered` följer samma regel.
   Förslaget sparas aldrig av sig självt: det är handläggarens `…/spara` som skriver.
   Ett intyg i kön kan också ha `sale`, säljaren och köparen från fotot: se
   [Säljare och köpare](#tolkning) under Tolkning.
@@ -490,7 +497,8 @@ dokumentet. Andra poster har inte nyckeln.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
-- `paper_wrong`: den senaste sparningen sa att intyget är fel och Stamboken stämmer (#763).
+- `mask_version`: vilken maskning som är sparad. Ny för varje kopia; skickas tillbaka som `seen_mask_version`.
+- `paper_wrong`: den senaste sparningen (#763), eller en försäljningsbegäran efter den (#813), sa att intyget är fel och Stamboken stämmer.
   En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
@@ -542,13 +550,13 @@ dokument går inte att öppna igen.
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
-| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
+| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. `new_paper_for` är intyget som mejlet ber uppfödaren rätta (#832). En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
 | `svar_flyttat` | `{"to_item": 12}`; mejlets text och foton flyttades till en annan post som ett svar (`…/flytta-svar`) |
 | `flytt_angrad` | `{"other_item": 12}`; flytten ångrades, på båda posterna (`…/angra-flytt`) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
-| `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
+| `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. `registrering_angrad` har också `documents`, id för de dokument som släpptes. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
@@ -1122,6 +1130,8 @@ När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `d
 med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
 eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin, en
 försäljning eller en inmatad årsrapport). Blir det sista dokumentet avfärdat blir posten `klar`.
+Rutor och ram som finns kvar från en borttagen kopia tas bort när `rotation` eller `straighten` ändras: de ritades på
+fotot som det låg då.
 
 **Svar 200:** `{"item": <post i listform>, "document": <dokument>}`.
 
@@ -1167,7 +1177,7 @@ Kroppen är `{"rotation": 90}` eller `{"rotation": 90, "straighten": 2.5}` (som 
 `rotation` är vridningen som vyn visar. Är den inte dokumentets sparade svarar API:t 409, så att
 pappret aldrig hamnar i en annan kvartsvridning än den handläggaren ser. Med `straighten` letas
 ingen lutning: `angle` är den vinkeln och pappret letas i fotot vridet med den. Det gör arbetsvyn i
-maskningssteget, där vinkeln är låst.
+maskningssteget, när fotot inte har någon tydlig lutning och handläggaren har satt en vinkel.
 
 **Svar 200:** `{"angle": 4.0, "paper": {"x": 0.18, "y": 0.14, "w": 0.64, "h": 0.72}, "paper_tight": {"x": 0.195, "y": 0.155, "w": 0.61, "h": 0.69}}`.
 
@@ -1224,6 +1234,14 @@ genbank kan ta posten, som andra poster.
 posten och dokumentet inte pekar på samma registrerade kanin, eller när dokumentet redan är klart.
 
 ## Avstämning
+
+### Kullen bredvid pappret
+
+När mor och far är bekräftade men numret eller födelsedatumet inte passar säger både förslaget och
+avstämningen vad Stamboken har (#808): parets kullar inom `DUPLICATE_LITTER_DAYS` dagar från datumet,
+och den kull numret pekar ut, med nummer på kaninerna, och sedan vad intyget säger. Ingen slutsats dras
+och inget fylls i eller föreslås utöver det som förut. Skiljer en far- eller morförälder står vem
+intyget och Stamboken har, och om numret står i en annan sådan ruta.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 
@@ -1310,7 +1328,10 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
 - `"passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
   `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
   kanin som redan finns. Ger kullen inget nummer (en full kull, eller ett kullnummer som inte går)
-  är `registry` `null`. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
+  är `registry` `null`. Är kullens intygskvot fylld (lika många har intyg som levde efter 6 veckor,
+  samma räkning som `certificate_quota_exceeded`, mot kullens bekräftade antal och annars papprets) är raden
+  `skiljer` med `"kvoten är fylld"`
+  och `registry` `null`, och en kontroll säger det. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
   kontrollerna. `"finns redan i registret"`: numret har redan en kanin, också när pappret skriver
   kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet
   exakt som kaninens, står dess nummer i `existing`, så att gränssnittet kan byta till den; att spara
@@ -1389,7 +1410,7 @@ skulle se i 409-svaret från `…/spara`; andra står utan nummer ("En kanin i k
 
 **Varför en far- eller morförälder skiljer sig (#348).** När mor eller far stämmer men en av deras
 föräldrar på pappret är en annan än registrets, säger kontrollerna vilka förklaringar som passar. Ingen
-väljs, och Spara spärras inte: far- och morföräldrarna sparas inte.
+väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på raden innan kaninen sparas (#809).
 
 - Skrivfel: det inskrivna numret är ett tecken från registrets ("Farfar: troligen felskrivet eller
   felläst. Stamboken har G2-1411."). `fill` är `{"key": "farfar", "value": "G2-1411"}`.
@@ -1449,15 +1470,16 @@ bara i kaninens historik: hela kön läser händelsen, också den andra genbanke
 
 **Färganteckning (#802), ögonfärg, klofärg och färg på buken (#729).** Fritext: stora bokstäver och mellanslag är ingen skillnad.
 Har Stamboken inget värde skriver `…/spara` det i `compared` på kaninen utan att `registry_changed` behövs,
-med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då vara den kanin som numret
-pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
+med samma kommando och behörighet. `compared_rabbit` (id ur radens `rabbit`) måste då, och när
+`registry_kept` har ett svar (#809), vara den kanin som numret pekar ut, annars 409. Ett värde i `registry_kept` läses om när kaninen är låst (409 om det har ändrats); den som inte får ändra kaninen sparar intyget, och fältet lämnas tomt.
 Ett tomt fält i `compared` tar aldrig bort något. Har någon annan fyllt i ett annat värde sedan avstämningen
 blir det 409. Högst 100 tecken (400). Händelsen `sparad` får `texts_written`, en lista med nycklarna till de
 fält som skrevs. Svaret har `written`: `{fält: [före, efter]}`, tomt när inget skrevs.
 
 `…/forsaljningsbegaran` tar samma två fält och kontrollerar
 dem mot kaninen som begäran gäller (den som `number` pekar ut, vare sig det är individnummer eller
-intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt.
+intygsnummer), med samma 409; händelsen `forsaljning` får `registry_kept` på samma sätt. Den tar också `paper_wrong`
+(#813), se nedan.
 
 **Vad som läggs till (#762).** För en kanin som finns får varje färganteckning, ögonfärg, klofärg eller bukfärg som
 Stamboken saknar, och som anroparen får skriva, en kontroll med `adds: true`, till exempel "Ögonfärgen
@@ -1466,10 +1488,85 @@ också innan allt är besvarat, efter en rad om vad som återstår. För en ny k
 allt som formuläret lägger på kaninen, läst från den provsparade kaninen: namn, kön, färg,
 färganteckning, ögonfärg, klofärg, färg på buken och päls.
 
-**Pappret är fel (#763).** `…/spara` och `…/provspara` för `pappersintyg` tar också `paper_wrong`, en
+**Pappret är fel (#763, #813).** `…/spara`, `…/provspara` och `…/forsaljningsbegaran` tar också `paper_wrong`, en
 lista med nycklar ur `registry_kept` där handläggaren har sagt att pappret är fel (annars 400).
-Händelsen `sparad` får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad som inte
-längre skiljer lämnas utanför. Försäljningsbegäran tar inte emot fältet.
+Händelsen `sparad`, eller `forsaljning`, får `paper_wrong`, `{rad: det pappret säger}`, aldrig Stambokens värde; en rad
+som inte längre skiljer lämnas utanför. Intyget kan då inte märkas som kontrollerat. En senare begäran utan `paper_wrong`
+tar bort det en begäran sa, men inte det en sparning sa. När försäljningen godkänns och fotot
+sparas på kaninen följer uppgiften med till händelsen `sparad`. En begäran med `paper_wrong` tar bort `verified_at` och
+`verified_by` på ett intyg som redan är märkt som kontrollerat. `…/provspara` säger raden i
+`plan`: "Födelsedatum markeras som fel på intyget: där står 2020-01-01. Stamboken ändras inte."
+
+**Ett svar per rad (#809).** Raderna i samma sparande kan ha olika svar: en rad i `registry_changed`, en
+annan i `registry_kept` och en tredje också i `paper_wrong`. Formuläret frågar om varje rad för sig:
+
+| Svar | Fält |
+|---|---|
+| Intyget stämmer: ändra i Stamboken | `registry_changed` (namnet och fritexterna, när raden har `may_change`) |
+| Stamboken stämmer: intyget är fel | `registry_kept` och `paper_wrong` |
+| Stamboken stämmer: fotot lästes fel, på intyget står samma sak | `registry_kept` |
+| Vet inte: fråga uppfödaren | inget. Spara är låst, och raden kommer med i frågan |
+
+`compared` och `paper_wrong` har alltid det som står i radens ruta. För en kanin som finns fyller formuläret
+rutan med det inlästa (eller det insändaren skrev, när formuläret är fyllt med det) om raden är `osaker` och
+det lästa är något annat än radens `value`. Då skiljer raden och kommer med i frågan. Handläggaren rättar det
+som är fel läst i samma ruta. Ett svar gäller kaninen (numret på pappret för en ny, kaninens id för en som finns)
+och de två värden det gavs för, så ett ändrat värde eller en annan kanin frågar igen. Går det lästa inte att skriva i rutan, till exempel en färg utanför listan, är raden `osaker` och
+låser inte. En siffra utan bokstav läses som genbankens. Köpt kanin fyller aldrig i en obekräftad läsning,
+och en far- eller morförälder bara när numret går att läsa som det står, för där finns inget fält att rätta det i. En rad som handläggaren har svarat på i ett annat läge följer med dit, för samma
+kanin. Medan en begäran väntar går svaren inte att ändra.
+En far- eller morförälder får ett fält först när den skiljer.
+
+En far- eller morförälder med tom ruta skiljer också (`skiljer`), när fotots eller insändarens förslag har den som
+`avviker` mot just den kaninen i Stamboken och det lästa inte är registrets. Insändarens förslag räknas om, som på
+sidan (#790). Köpt kanin skickar `buying` till `…/avstamning` och frågar inte om en tom ruta. Den behöver ett svar som de andra
+raderna, men inte `paper_wrong`: utan värde vet ingen vad pappret säger (400). Går det lästa numret inte att tolka får
+raden ett fält, och för en ny kanin fylls modern eller fadern inte i förrän numret är skrivet.
+
+För en ny kanin (`ny_kanin`) frågas bara om far- och morföräldrar, och bara när modern eller fadern finns i
+Stamboken (raden är `stammer`) med en annan förälder där (`skiljer` med `known: true`: Stamboken har en far- eller
+morförälder där som användaren får se, också en makulerad utan `link`). En kanin som användaren inte får se svarar som
+en som inte finns, så den frågas det inte om. Förslaget har då modern eller
+fadern som `avviker` utan `registry`, och formuläret fyller i numret så att raden jämförs direkt. `compared`,
+`registry_kept` och `paper_wrong` går med i `…/spara` och `…/provspara` också här, med samma 409 för en rad utan
+svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen, och 400 om `compared` säger något annat.
+En förälder i kullen som användaren inte får se svarar som en som inte finns.
+En kropp utan `compared` sparas som förut, men `paper_wrong` utan `compared`, eller med en rad som är tom där, är 400. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
+
+**En ny kanin väntar på ett rättat intyg (#832).** Skiljer en rad i `paper_wrong` fortfarande svarar `…/spara` med
+`ny_kanin` 409 (`Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in. …`), och
+`…/provspara` med samma text i `problem`. Ingenting sparas. En rad som bara står i `registry_kept` (fotot lästes fel)
+hindrar inte. Formuläret låser Spara och visar skälet och knappen till mejlet vid Spara. Mejlet säger vad intyget och Stamboken har och
+ber om ett rättat intyg och ett nytt foto. Svarets foto blir ett nytt dokument i samma ärende, och det jämförs för sig.
+Av intyget citerar mejlet bara numret, som är det handläggaren har svarat för. Knappen finns också medan ärendet väntar på
+svar om något annat (#758), men inte när mejlet om just det här intyget är skickat.
+
+Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
+ändå numret som lästes, så att handläggaren svarar på om fotot lästes fel eller intyget är fel. En far- eller morförälder
+har det i `number`, som förslaget tolkade det ("G9012 20 15" är G9012-2015). Går det inte att läsa som ett nummer utan att
+gissa en bokstav eller siffra saknas `number`, och `value` jämförs. Töms fältet skiljer raden fortfarande. För en kanin
+som finns gäller `value`.
+
+Mejlet skickas med `new_paper_for`, dokumentets id, som sparas på händelsen `fraga`. Dokumentet har sedan
+`new_paper_asked`, händelsens id (annars `null`). En ny kanin sparas ur dokumentet bara med samma id i
+`seen_new_paper_asked`, i `…/spara` och `…/provspara`; annars 409. En flik från före mejlet kan alltså inte spara med ett
+äldre svar. Formuläret glömmer svaret att fotot lästes fel när `new_paper_asked` ändras, så handläggaren svarar igen.
+
+Mejlen, frågan, planen och sparandet läser samma rad: värdet, namnet och varifrån det kommer. Ett öppet mejl följer
+raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts ut, och det går inte att skicka innan dess.
+"Använd insändarens uppgifter" ersätter handläggarens nummer bara när insändaren har skrivit ett nummer på den raden.
+Är nummerrutan tom för en ny kanin väljer handläggaren numret före mejlet, om inte fotot och insändaren har samma.
+En behållen text går till det nya numrets besättning. Har handläggaren själv valt en annan mottagare visas båda och hen
+väljer igen, och en bifogad del av fotot tas bort. En jämförelse gäller bara för exakt det som skickades in, med far-
+och morföräldrarna och läget Köpt kanin: mejlet går inte att skicka medan raderna jämförs eller när jämförelsen har
+misslyckats. Under tabellen står då att jämförelsen misslyckades, med knappen Försök igen (#812), och i Köpt kanin är
+försäljningen låst till dess. Har handläggaren skrivit i det går det inte att spara förrän det är skickat eller avbrutet, och Hoppa över
+frågar innan texten tas bort.
+
+Båda mejlen går genom `…/fraga-besattning`. Frågan går till besättningen i kaninens nummer. Mejlet om att pappret
+behöver rättas går till `holder` (i Köpt kanin säljaren: visar Sök en annan besättning jämförs raderna om först), och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
+nytt foto blir ett nytt dokument i samma ärende, se
+[Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 
 `…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
 `birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
@@ -1734,8 +1831,27 @@ POST-anrop finns under `/api/inkorg/{id}/dokument/{dok}` och `/api/v2/inkorg/{id
 | `ratta` | `individual_id`, `shown` (de värden formuläret visade), `values` (de rättade uppgifterna), eventuellt `reason` | Rättar samma kanin. Antal födda och levande vid sex veckor på pappret ska stämma med målkullen. Svaret innehåller registreringen, `item` och `document`. Ärendet stängs när alla dokument är klara. |
 | `provratta` | Samma som `ratta` | Samma kontroll och svarskuvert som vid provsparande. Alla skrivningar rullas tillbaka. |
 
-När besättningen ångrar på kaninsidan står ärendet kvar i sitt läge. Kopior på andra dokument
-ligger kvar på den ångrade kaninens id. En annan kanin som får numret ärver ingen kopia.
+Ångras registreringen, från ärendet eller från kaninens sida (#803), släpps alla intygsdokument som
+pekar på kaninen i poster utan `ref_type`: `individual`, `done_at`, kopian, kontrollen, de sparade
+numren och en makulerad försäljnings `herd_tracking_id` tas bort, och dokumentet går att spara om från originalet. Ett ärende i läget `klar` öppnas då
+(`tagen`, eller `ny` utan handläggare), och handläggaren får notisen `registrering_angrad` när någon
+annan ångrade. Skräp, dubbletter och övriga lägen ändras inte. En handläggare som inte längre får
+arbeta med posten tas bort när ärendet öppnas, och får ingen notis. En väntande kull i årsrapporten
+som fick modern genom ärendets köp väntar på köpet igen. En försäljningsbegäran för en ångrad kanin
+räknas inte längre.
+
+Ett släppt dokument sparas bara med `seen_undo` = `registration_undone.id` i `…/spara` och
+`…/provspara` (409 annars: registreringen har ångrats sedan sidan laddades) och bara så länge
+originalet finns. `…/maskning` nekar ett `seen_individual_id` som inte är dokumentets kanin, och en
+jämförelse utan id efter en ångring. En tolkning av ett årsrapportfoto som blir klar efter
+ångringen jämförs inte med den ångrade kaninen.
+
+Ett dokument vars original är raderat behåller kopplingen och kopian, som är den enda bilden av
+pappret, och ärendet står kvar i sitt läge. Detsamma gäller årsrapportens foton. Svaret har då
+`individual` `null`: en ångrad kanins interna nummer lämnar aldrig inkorgen. Dokumentet har
+`registration_undone` (`id`, `at`, `by`) så länge det visar den ångrade registreringen, annars `null`; ett
+släppt dokument som sedan avfärdats eller gjorts klart har `null`.
+En annan kanin som får numret ärver ingen kopia.
 Vid rättelse bredvid pappret sparas de rättade numren på just det dokumentet. Andra foton
 behåller de nummer som lästes från dem.
 
@@ -1834,6 +1950,7 @@ maskas men inte märkas kontrollerat.
 | `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
 | `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
+| `seen_mask_version` | valfritt: dokumentets `mask_version` när handläggaren började maska. Har en annan maskning sparats sedan dess svarar anropet 409 och kopian står kvar: ladda om sidan och börja från den nyare |
 | `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde. 409 också när dokumentets senaste `sparad` har `paper_wrong` (#775) |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
@@ -1862,7 +1979,7 @@ Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`) 
 
 **Fel:** 400 när `rotation` eller `mask_rects` saknas eller är ogiltiga, när `straighten` är ogiltig eller saknas på ett upprätat foto, när `copy_frame` inte ligger
 inom bilden eller är smalare eller lägre än 0,1, när `cert_format` är ogiltigt, eller när `mask_rects` är
-tom utan `copy_frame` och utan `"no_personal_data": true` på något annat än det nya intyget; 409 när `seen_cert_format` inte är det sparade formatet, när dokumentet inte är ett sparat intyg, anroparen inte får göra
+tom utan `copy_frame` och utan `"no_personal_data": true` på något annat än det nya intyget; 409 när `seen_cert_format` inte är det sparade formatet, när `seen_mask_version` inte är den sparade maskningen, när dokumentet inte är ett sparat intyg, anroparen inte får göra
 kopian eller originalet är raderat.
 
 ## Bilderna
@@ -1935,6 +2052,8 @@ Alla tar samma fält:
 | `text` | krävs, högst 2000 tecken |
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga-besattning`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
 | `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker avvisas, eftersom formuläret inte kan säga vilken |
+| `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet går till `herd` för att den har kaninen (mejlet om att pappret behöver rättas). Under lås prövas att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan fältet prövas inget |
+| `new_paper_for` | valfritt på `…/fraga-besattning`: id för intyget som uppfödaren ombeds rätta (#832), se [Spara det intyget visar](#spara-det-intyget-visar). 404 när dokumentet inte hör till posten |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
@@ -1972,7 +2091,8 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 påminnelserna ändras inte: väntan är den första frågans. `waiting_on` är den första frågans mottagare. En fråga till
 genbanksansvarig räknas som deras att besluta om också när den kom senare, och det första svaret på någon av
 frågorna gör posten `tagen`. Ett sent svar på en fråga från en tidigare väntan avslutar inte den nya: det läggs på
-posten och handläggaren får notisen, men läget står kvar. Detsamma gäller varje mejlsvar medan posten väntar på en
+posten och handläggaren får notisen, men läget står kvar. En uppfödare som själv skickade in, till exempel genom
+årsrapportens länk, avslutar väntan genom att svara på mejlet till besättningens innehavare. Detsamma gäller varje mejlsvar medan posten väntar på en
 försäljningsbegäran, och ett svar från någon annan än avsändaren medan posten är ofullständig. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
 Har ingen fråga i väntan kommit fram börjar nästa fråga en ny väntan.
 
@@ -1991,7 +2111,7 @@ utan `document`, med en rektangel utanför bilden, eller på `…/fraga-besattni
 besättning som inte finns; 403 när anroparen inte arbetar i kön, eller inte i genbanken som den valda
 besättningen hör till (`…/fraga-besattning`); 404 när dokumentet inte hör till
 posten; 409 när anroparen inte är handläggare, posten varken är `tagen` eller väntar på svar på en fråga, avsändaren inte kan få mejl
-(`…/svara`), besättningen saknar innehavare med e-post i matrikeln (`…/fraga-besattning`), eller postens genbank
+(`…/svara`), besättningen saknar innehavare med e-post i matrikeln eller har inte längre kaninen i `held_rabbit` (`…/fraga-besattning`), eller postens genbank
 saknas eller inte har någon annan genbanksansvarig med e-post (`…/fraga-genbanksansvarig`).
 
 ## Byte av kön på en kanin med intyg
@@ -2101,7 +2221,8 @@ räknas så bara när postens besättning är kollegans egen (`own_herds` på h�
 uppladdning för någon annans besättning, eller utan besättning, räknas som en medlems. Besättningen läses som
 den är nu, så en post som flyttas eller får sin besättning senare bedöms efter den.
 
-Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar): då
+Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar, om det inte
+är uppfödarens svar på mejlet om att rätta ett av kollegans intyg, `new_paper_for`): då
 är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`, en ny kanin född i en annan besättning sparas utan
 **Försäljningen till**, och panelen **Köpt kanin** under maskningen visas bara för en begäran som väntar.
 **Köpt kanin** går att välja som vanligt. Ett köp anmält i årsrapporten (`ref_data.from_herd`) räknas aldrig
@@ -2465,6 +2586,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
 | `foralder_inlagd` | Föräldern är inlagd, och posten väntar inte längre | handläggaren |
+| `registrering_angrad` | En registrering från ett av dina ärenden har ångrats | handläggaren, när någon annan ångrade på kaninens sida och ärendet har något att spara om (#803) |
 | `svar` | Ett svar har kommit in | handläggaren, också för en kollegas svar på **Be en kollega titta** (#409); genbanksansvariga i postens genbank när posten saknar handläggare |
 | `titta` | En kollega vill att du tittar på ett ärende | den som handläggaren har bett titta (#409) |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
@@ -2629,7 +2751,12 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    med intyget, minst en av dem och ingen emot. Fel kön eller ett annat namn i registret gör
    föräldern osäker. Kullsyskon har samma föräldrar och födelsedatum, och en felläst siffra landar
    på ett av dem: en förälder med ett kullsyskon av samma kön är bekräftad bara när namnet på
-   intyget är dess eget. Far- och morföräldrar föreslås bara under en bekräftad förälder. Står något
+   intyget är dess eget. Förnamnet (orden före "von", "v.", "av", "af", "från" eller "fr.") ska då vara läst
+   ord för ord, och inget av orden får likna ett ord i syskonets namn eller i kennelnamnet. En likhet
+   ger alltid tvekan, aldrig en bekräftelse. Därför är "Max v. Ekudden" bekräftad när brodern heter
+   Mats von Ekudden, men inte Vega när systern heter Vera. Börjar båda namnen med samma ord
+   ("Ekuddens Max" och "Ekuddens Stella") ska det också vara läst, men bara orden efter det jämförs.
+   "Max Ekudden" och "Stella Ekudden" ger tvekan: inget säger att det sista ordet är kennelnamnet. Far- och morföräldrar föreslås bara under en bekräftad förälder. Står något
    annat på intyget markeras hela grenen, eftersom det lika gärna kan vara föräldern som är fel
    läst. Är en far- eller morförälder inläst med förälderns eget nummer (mormor som mor) har
    modellen läst fel ruta: ingen kanin är sin egen förälder. Då blir grenen osäker i stället för
@@ -2638,15 +2765,20 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    kullen. Den andra rutan jämförs som vanligt.
 4. Ett nummer ett tecken fel ger registrets nummer som `härlett`, om bara en kanin passar.
 5. Kaninens eget nummer: årssiffrorna mot födelsedatumet och numret mot kullen (samma kontroll
-   som pappersnumret vid registreringen), och intygsnumret ska vara ledigt.
+   som pappersnumret vid registreringen), och intygsnumret ska vara ledigt. Ett nummer slås upp
+   först som skrivet och sedan som registreringen skriver det (G1-25011 är G1-2511): finns en kanin
+   med någon av stavningarna föreslås inget annat nummer. Inget nummer föreslås heller när kullens
+   intygskvot är fylld, och en kontroll säger det. Numren jämförs på besättning, år, kull och plats. Sparandet
+   av en ny kanin nekas (409, `paper_number`) när en kanin i samma kull (mor och födelsedatum) har numret, utan att
+   erbjuda ett annat. Har den en annan kull, eller går kullen inte att avgöra, får nummerprövningen fråga.
 6. Där intyget och registret skiljer sig blir fältet `avviker`, med båda värdena. Förslaget
    väljer aldrig.
 
 Tolkningen säger inte vilka värden som är överstrukna eller rättade på intyget. En lista över
 dem prövades och togs bort 2026-11-15: modellen fyllde den med upprepningar tills svaret klipptes.
 Modellen ombeds läsa det som gäller, och kontrollerna mot registret avgör. Finns kaninen redan i
-Stamboken prövas den på samma sätt: föräldrarna mot registret, kön och namn, och namnet när kaninen
-har ett kullsyskon av samma kön. Ett annat födelsedatum än kullens gör den `avviker`, utan värde.
+Stamboken prövas den på samma sätt: föräldrarna mot registret, kön och namn, och namnet enligt punkt 3
+när kaninen har ett kullsyskon av samma kön, eller av vilket kön som helst när könet på intyget inte är entydigt läst ("Hane?"). Är ett syskons förnamn exakt det lästa, med eller utan kennelnamnet, blir det alltid tvekan. Ett annat födelsedatum än kullens gör den `avviker`, utan värde.
 Har den digitalt intyg och går allt igenom blir förslaget bara "finns redan med digitalt intyg". Ger tolkningen inte två
 bekräftade föräldrar hjälper registret: en förälder som hittats, eller uppladdarens besättning när
 ingen förälder gick att läsa, ger sina kullar. En bekräftad förälder går före en som bara hittats. En enda kull född det lästa datumet fyller i mor och

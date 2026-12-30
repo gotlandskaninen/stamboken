@@ -59,8 +59,8 @@ const STEPS: Array<{
     title: "Registrera din första kull",
     text: "Under Min besättning ser du dina kaniner. Där registrerar du parningar och kullar, för kullistan och utfärdar digitala intyg till ungarna.",
     link: {
-      href: `${MANUAL_PATH}#del-1--uppfödare`,
-      label: "Manualen för uppfödare",
+      href: `${MANUAL_PATH}#registrera-en-kull`,
+      label: "Registrera en kull steg för steg",
     },
   },
 ];

@@ -20,6 +20,13 @@ import {
   type NoProofReason,
 } from "@/lib/noProofReason";
 import { stockholmToday } from "@/utils/saleRules";
+import { BuyerAddressFields } from "./BuyerAddressFields";
+import {
+  addressErrors,
+  joinAddress,
+  splitAddress,
+  type AddressDraft,
+} from "@/lib/buyerAddress";
 import {
   BuyerMemberPicker,
   type BuyerMember,
@@ -82,8 +89,9 @@ export function buyerModes(year: number, inReport = false): BuyerMode[] {
 export interface BuyerDraft {
   mode: BuyerMode | null;
   name: string;
+  street: string;
+  postal_code: string;
   town: string;
-  postal_address: string;
   email: string;
   phone: string;
   contact_consent: boolean;
@@ -97,8 +105,9 @@ export interface BuyerDraft {
 export const EMPTY_BUYER: BuyerDraft = {
   mode: null,
   name: "",
+  street: "",
+  postal_code: "",
   town: "",
-  postal_address: "",
   email: "",
   phone: "",
   contact_consent: false,
@@ -140,14 +149,19 @@ export function buyerDraft(buyer?: SaleBuyer | null): BuyerDraft {
       mode: "utan",
       no_proof_reason: buyer.no_proof_reason ?? "",
     };
-  if ("notice_only" in buyer)
+  const address = splitAddress(buyer.postal_address, buyer.town);
+  if ("notice_only" in buyer) {
+    const { postal_address: _line, ...rest } = buyer;
     return {
       ...EMPTY_BUYER,
-      ...buyer,
+      ...rest,
+      ...address,
       no_proof_reason: buyer.no_proof_reason ?? "",
       mode: "epost",
     };
-  return { ...EMPTY_BUYER, ...buyer, mode: "bevis" };
+  }
+  const { postal_address: _line, ...rest } = buyer;
+  return { ...EMPTY_BUYER, ...rest, ...address, mode: "bevis" };
 }
 
 /** The reason the draft gives, but never "ville_inte" for a buyer who gave details (#517). */
@@ -164,16 +178,16 @@ export function buyerComplete(
   reasonNeeded = true,
 ) {
   const mode = buyerMode(d, year, inReport);
-  const named = !!d.name.trim() && !!d.town.trim();
+  const named = (needsLine: boolean) =>
+    !!d.name.trim() &&
+    !Object.keys(addressErrors(d, { strict: addressRequired, needsLine }))
+      .length;
   const reasoned =
     !reasonNeeded || year < NO_PROOF_REASON_FROM_YEAR || !!reasonOf(d, mode);
   if (mode === "medlem") return !!d.member && !d.member.herd;
   if (mode === "utan") return reasoned;
-  if (mode === "epost")
-    return named && !!d.postal_address.trim() && !!d.email.trim() && reasoned;
-  return (
-    mode === "bevis" && named && (!addressRequired || !!d.postal_address.trim())
-  );
+  if (mode === "epost") return named(true) && !!d.email.trim() && reasoned;
+  return mode === "bevis" && named(false);
 }
 
 /** E-mail and phone only with a yes: a field hidden by an unticked box is never sent. */
@@ -194,12 +208,12 @@ export function buyerPayload(
     return {
       name: d.name.trim(),
       town: d.town.trim(),
-      postal_address: d.postal_address.trim(),
+      postal_address: joinAddress(d),
       email: d.email.trim(),
       notice_only: true,
       ...reason,
     };
-  const kept = (field: "postal_address" | "email" | "phone", ok: boolean) =>
+  const kept = (field: "email" | "phone", ok: boolean) =>
     ok && d[field].trim() ? { [field]: d[field].trim() } : {};
   const contactAllowed = d.contact_consent || d.membership_optin;
   return {
@@ -207,16 +221,19 @@ export function buyerPayload(
     town: d.town.trim(),
     contact_consent: d.contact_consent,
     membership_optin: d.membership_optin,
-    ...kept("postal_address", true),
+    // the town alone is no address
+    ...(d.street.trim() || d.postal_code.trim()
+      ? { postal_address: joinAddress(d) }
+      : {}),
     ...kept("email", contactAllowed),
     ...kept("phone", contactAllowed),
   };
 }
 
 /**
- * The choice the sale's year has (#273), then its fields: with the bevis, name, town and postal
- * address, the buyer's two yeses and the e-mail and phone they allow, and the bevis note; without,
- * name, town, postal address and e-mail for the notice, or nothing.
+ * The choice the sale's year has (#273), then its fields: with the bevis, name and address (street,
+ * postcode, postort), the buyer's two yeses and the e-mail and phone they allow, and the bevis note;
+ * without, name, address and e-mail for the notice, or nothing.
  */
 export function BuyerFields({
   value,
@@ -225,6 +242,7 @@ export function BuyerFields({
   inReport = false,
   size,
   addressRequired = false,
+  optional = false,
   errors,
   variant,
   allowUnknownReason = false,
@@ -240,6 +258,8 @@ export function BuyerFields({
   inReport?: boolean;
   size?: "small" | "medium";
   addressRequired?: boolean;
+  /** The buyer may be left empty: a kept or stored one. */
+  optional?: boolean;
   /** The yearly report's member: the report's larger fields, labels above (RegisterFromCertificate's too). */
   variant?: "member";
   /** The genebank manager enters a sale from a paper that does not say why the bevis is missing (#501). */
@@ -258,8 +278,9 @@ export function BuyerFields({
     Record<
       | "mode"
       | "name"
+      | "street"
+      | "postal_code"
       | "town"
-      | "postal_address"
       | "phone"
       | "email"
       | "reason",
@@ -275,7 +296,7 @@ export function BuyerFields({
   const set = (changes: Partial<BuyerDraft>) =>
     onChange({ ...value, ...changes });
   const field = (
-    key: "name" | "town" | "postal_address" | "email" | "phone",
+    key: "name" | "email" | "phone",
     label: string,
     required = false,
   ) => (
@@ -289,6 +310,17 @@ export function BuyerFields({
       fullWidth
       size={size}
       slotProps={{ htmlInput: { maxLength: 200 } }}
+    />
+  );
+  const address = (needsLine: boolean) => (
+    <BuyerAddressFields
+      value={value as AddressDraft}
+      onChange={set}
+      errors={errors}
+      strict={addressRequired}
+      needsLine={needsLine}
+      quiet={optional}
+      size={size}
     />
   );
   const box = (key: "contact_consent" | "membership_optin", label: string) => (
@@ -432,8 +464,7 @@ export function BuyerFields({
       {mode === "epost" && (
         <>
           {field("name", t("individual.sell.buyerName"), true)}
-          {field("town", t("individual.sell.buyerTown"), true)}
-          {field("postal_address", t("individual.sell.buyerAddress"), true)}
+          {address(true)}
           {field("email", t("individual.sell.buyerEmail"), true)}
           {note(t("individual.sell.buyerNoticeNote"))}
           {reasonField()}
@@ -448,12 +479,7 @@ export function BuyerFields({
       {mode === "bevis" && (
         <>
           {field("name", t("individual.sell.buyerName"), true)}
-          {field("town", t("individual.sell.buyerTown"), true)}
-          {field(
-            "postal_address",
-            t("individual.sell.buyerAddress"),
-            addressRequired,
-          )}
+          {address(false)}
           {box("contact_consent", t("individual.sell.buyerContactConsent"))}
           {box("membership_optin", t("individual.sell.buyerMembershipOptin"))}
           {(value.contact_consent || value.membership_optin) && (

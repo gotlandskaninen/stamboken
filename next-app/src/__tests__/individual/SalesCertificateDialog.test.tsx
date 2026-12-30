@@ -226,10 +226,12 @@ describe("SalesCertificateDialog", () => {
     fireEvent.change(screen.getByLabelText("Köparens namn"), {
       target: { value: "Olle Provberg" },
     });
-    fireEvent.change(
-      screen.getByLabelText("Postadress (gata, postnummer och ort)"),
-      { target: { value: "Byvägen 5, 622 54 Roma" } },
-    );
+    for (const [label, value] of [
+      [/^Gatuadress/, "Byvägen 5"],
+      [/^Postnummer/, "62254"],
+      [/^Postort/, "Roma"],
+    ] as const)
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
     choose(/säljdagen/, "Ja");
     fireEvent.change(screen.getByLabelText("Säljdatum"), {
       target: { value: "2027-03-17" },
@@ -298,9 +300,7 @@ describe("SalesCertificateDialog", () => {
     });
     fireEvent.change(date, { target: { value: "2027-03-17" } });
     fireEvent.click(downloadButton());
-    const address = screen.getByLabelText(
-      "Postadress (gata, postnummer och ort)",
-    );
+    const address = screen.getByLabelText(/^Gatuadress/);
     await waitFor(() => expect(document.activeElement).toBe(address));
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -326,11 +326,14 @@ describe("SalesCertificateDialog", () => {
     ).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
     const name = screen.getByLabelText("Köparens namn");
-    const address = screen.getByLabelText(
-      "Postadress (gata, postnummer och ort)",
-    );
-    fireEvent.change(address, { target: { value: "Byvägen 5, 622 54 Roma" } });
-    // the address filled first: the message moves to the name, the one field still empty
+    const address = screen.getByLabelText(/^Gatuadress/);
+    for (const [label, value] of [
+      [/^Gatuadress/, "Byvägen 5"],
+      [/^Postnummer/, "62254"],
+      [/^Postort/, "Roma"],
+    ] as const)
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    // the address filled first: the name is the one field still empty
     expect(address.getAttribute("aria-invalid")).toBe("false");
     expect(name.getAttribute("aria-invalid")).toBe("true");
     const message = screen.getByText(

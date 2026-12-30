@@ -39,6 +39,7 @@ import utils.settings as settings
 import utils.sex_request as sex_request
 from utils.database import (
     DB_PROXY,
+    OUTSIDE_GENEBANK_HERDS,
     GmailProcessed,
     GmailSync,
     Herd,
@@ -1044,8 +1045,39 @@ def _receipt_mail(params):
     return built
 
 
+def _require_held(rabbit_id, herd, user):
+    """
+    The letter is to whoever has the rabbit: refused when `herd` no longer does, with where it is now when `user`
+    works in that genebank. The rabbit stays locked, so a sale waits for the letter.
+    """
+    if isinstance(rabbit_id, bool) or not isinstance(rabbit_id, int):
+        raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
+    rabbit = Individual.select().where(Individual.id == rabbit_id).for_update().first()
+    now = rabbit.current_herd if rabbit else None
+    if now is not None and now.id == herd.id:
+        return
+    if now is None or not inbox.can_handle(user, now.genebank_id):
+        where = f"Kaninen står inte längre i besättning {herd.herd}."
+    elif now.herd in OUTSIDE_GENEBANK_HERDS:
+        where = "Kaninen är såld utanför genbanken."
+    else:
+        where = f"Kaninen står nu i besättning {now.herd}."
+    raise inbox.InboxError(409, f"Mejlet är inte skickat. {where}")
+
+
 def ask_breeder(
-    item, user, text, document_id=None, crop=None, rotation=None, straighten=None, *, to="innehavaren", herd=None
+    item,
+    user,
+    text,
+    document_id=None,
+    crop=None,
+    rotation=None,
+    straighten=None,
+    *,
+    to="innehavaren",
+    herd=None,
+    held_rabbit=None,
+    new_paper_for=None,
 ):
     """
     "Fråga uppfödaren" (POST …/fraga-besattning), "Svara avsändaren" (POST …/svara) and "Fråga genbanksansvarig" (POST
@@ -1055,6 +1087,8 @@ def ask_breeder(
     item's sender (inbox.reply_recipient), or to each other manager of the item's genebank. The item waits for the
     answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
+    `held_rabbit` is the id of the rabbit the letter is about, when it is to the herd that has it (#813).
+    `new_paper_for` is the id of the certificate the letter asks the breeder to correct and photograph anew (#832).
     """
     sex = item.ref_type == inbox.SEX_CHANGE
     if sex:  # never taken (not_a_sex_request): whoever decides it asks its sender, and it stays as it is (#682)
@@ -1107,10 +1141,16 @@ def ask_breeder(
             )
         if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
             raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
+        if held_rabbit is not None:
+            _require_held(held_rabbit, chosen, user)
         holder = inbox.herd_holder(chosen.id)
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
         recipients, herd_id = [("member", holder.id)], chosen.id
+        if new_paper_for is not None:
+            if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
+                raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
+            detail["new_paper_for"] = inbox.document_of(item, new_paper_for).id
         detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:

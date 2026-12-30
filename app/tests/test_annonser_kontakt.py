@@ -750,7 +750,9 @@ class ReportTest(ContactTest):
         self.assertEqual((row.recipient_kind, row.priority, row.category), ("ad_message_manager", 1, "T"))
         db.Ad.update(genebank=self.genebanks[1]).where(db.Ad.id == self.listing.id).execute()
         self.report()
-        self.assertEqual(self.send_all()[0]["To"], "mellerudskanin@gotlandskaninen.se")
+        sent = self.send_all()[0]
+        self.assertEqual(sent["To"], "mellerudskanin@gotlandskaninen.se")
+        self.assertIn("Radera det här mejlet senast 90 dagar efter att anmälan är avgjord.", str(sent.get_content()))
 
     def test_what_is_refused_and_the_trap(self):
         empty = self.report(body=" ", status=400)

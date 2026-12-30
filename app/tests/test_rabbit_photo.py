@@ -934,7 +934,7 @@ class TestUpgrade(IsolatedSchemaTest):
         ht_row("TRANSFER", individual=sold, from_herd=g1, herd=g2, herd_tracking_date=date(2022, 1, 1))
         for rabbit in (sold, at_home, self.individuals[2]):
             db.Individual.update(has_photo=True).where(db.Individual.id == rabbit.id).execute()
-        db.DATABASE.execute_sql("DROP TABLE rabbit_photo")
+        db.DATABASE.execute_sql("DROP TABLE ad_photo, rabbit_photo")
         rewind_migrations(81)
 
         db.check_migrations()

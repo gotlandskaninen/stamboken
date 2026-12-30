@@ -31,8 +31,13 @@ Regler för dagligt arbete (`utils/annonser.py`, `utils/annonser_kontakt.py`):
    föräldrarnas nummer, intygsnumret och födelsedatumet, oavsett vem annonsen
    säljs till. Säljaren kan visa den annonserade kaninens individnummer för alla.
    I filen till Koharen, med de annonser som har krysset för tidningen, står
-   individnumret, födelsedatumet och föräldrarnas nummer också. En bild är med
-   bara om föreningen får använda den. **I en kullannons** ser alla när ungarna
+   individnumret och födelsedatumet också, och föräldrarnas namn (numret bara om
+   namnet saknas). En bild är med bara om den är vald i annonsen och föreningen
+   får använda den. **Säljaren väljer bilderna** (#841): en annons visar bara
+   valda bilder på kaninen eller kullen. Mors och fars profilbild visas utan val
+   när föräldern står i säljarens besättning, annars bara om föreningen får
+   använda den. Regeln prövas när annonsen visas och gäller också bildens
+   adress. **I en kullannons** ser alla när ungarna
    är födda, för köparen behöver veta hur gamla de är. Föräldrarnas nummer ser
    bara samma läsare som ovan, och säljaren kan inte visa dem för alla.
 2. **Målgruppen** (`alla`, `medlem`, `besattning`) avgör vem som får kontakta

@@ -87,7 +87,7 @@ export interface Differing {
   label: string;
   typed: string;
   registry: string;
-  /** The row and its two values: a kept choice holds only for these. */
+  /** The rabbit, the row and its two values: an answer holds only for these. */
   id: string;
   /** The registry's value as the API gave it: sent with a kept choice, so that a changed one is noticed. */
   raw: string;
@@ -96,6 +96,8 @@ export interface Differing {
 export function differingRows(
   answer: Reconciliation | null,
   values: CertForm & Grandparents,
+  /** Which rabbit is compared: an answer is for this one only (Codex 2026-12-19, 2026-12-29). */
+  rabbit: string,
 ): Differing[] {
   if (!answer) return [];
   return DATA_ROWS.filter((key) => answer.rows[key]?.status === "skiljer").map(
@@ -107,8 +109,7 @@ export function differingRows(
         label: labelOf(key),
         typed: shown(key, typed),
         registry,
-        // a choice is for this rabbit's row: another rabbit with the same difference is asked again (Codex 2026-12-19)
-        id: `${values.individual.trim()}|${key}|${typed}|${registry}`,
+        id: `${rabbit}|${key}|${typed}|${registry}`,
         raw: String(answer.rows[key]?.registry ?? ""),
       };
     },
@@ -276,7 +277,7 @@ function RabbitField({
  * registry's value and a status in words, recomputed by the caller as she
  * types. A number not in the registry offers those one character off, an
  * osäker row offers to take what was read, and a row the registry has a value
- * for offers "Samma som Stamboken" (#706). The grandparents have no field. A new rabbit's number already in
+ * for offers "Samma som Stamboken" (#706). A grandparent has a field only in `typedGrandparents`. A new rabbit's number already in
  * the registry offers to switch to that rabbit. In a narrow pane each row is a
  * card.
  */
@@ -295,6 +296,8 @@ export function ReconcileTable({
   genebankLetter,
   onLetter,
   written,
+  idPrefix,
+  typedGrandparents = [],
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -316,12 +319,18 @@ export function ReconcileTable({
   onLetter?: (on: boolean) => void;
   /** #756: the sender's grandparents, which the reading column does not have. */
   written?: Partial<Grandparents> | null;
+  /** The fields' ids start with it, so that the question below the table can take the handler to a row's field. */
+  idPrefix?: string;
+  /** #809: the grandparents with a field: those that differ from Stamboken, where the reading may be wrong. */
+  typedGrandparents?: RowKey[];
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = idPrefix ?? ownId;
 
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
-    const prefix = NUMBER_FIELDS.includes(key) ? letter : "";
+    const isNumber = NUMBER_FIELDS.includes(key) || GRANDPARENTS.has(key);
+    const prefix = isNumber ? letter : "";
     const type = (text: string, ownLetter = false) => {
       const stored = withLetter(prefix, text, !values[key] && !ownLetter);
       onChange(key, stored);
@@ -477,6 +486,7 @@ export function ReconcileTable({
               const row = answer?.rows[key];
               const read = proposal?.fields[key]?.read;
               const gp = GRANDPARENTS.has(key) || undefined;
+              const bare = gp && !typedGrandparents.includes(key);
               const take =
                 !gp && row?.status === "osaker" && read
                   ? takeRead(key, read, colors)
@@ -514,7 +524,7 @@ export function ReconcileTable({
                   data-missing={lacks(mode, key, values, colors) || undefined}
                 >
                   <th scope="row">
-                    {gp ? (
+                    {bare ? (
                       label
                     ) : (
                       <label htmlFor={`${id}-${key}`}>{label}</label>
@@ -536,13 +546,13 @@ export function ReconcileTable({
                     // the other genebank's letter left alone in a number field is nothing typed (#445)
                     onBlur={() => {
                       if (
-                        NUMBER_FIELDS.includes(key) &&
+                        (NUMBER_FIELDS.includes(key) || gp) &&
                         /^\s*[GM]{1,2}\s*$/i.test(values[key])
                       )
                         onChange(key, "");
                     }}
                   >
-                    {gp
+                    {bare
                       ? written?.[key as keyof Grandparents] || null
                       : field(key, label)}
                     {(take !== null || same !== null || spelled !== null) && (

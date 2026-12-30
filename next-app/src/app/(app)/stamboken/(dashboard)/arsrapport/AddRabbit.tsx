@@ -34,7 +34,7 @@ import {
   type Registered,
 } from "./rabbitActions";
 import { useLeaveWarning } from "./useLeaveWarning";
-import { reportError } from "./reportError";
+import { ReportWatch, reportError } from "./reportError";
 import type { ParentSex } from "./lib";
 import styles from "./arsrapport.module.css";
 
@@ -101,6 +101,20 @@ export const draftKey = (
   herd: string,
   year: number,
 ) => `arsrapport:kanin:${env}:${actor}:${herd}:${year}`;
+
+// The round has closed (#303): the drafts saved through the personal link are of no more use. An account's stay.
+export function dropLinkDrafts(herd: string, year: number) {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (
+        key.startsWith("arsrapport:kanin:prod:code-") &&
+        key.split("#")[0].endsWith(`:${herd}:${year}`)
+      )
+        localStorage.removeItem(key);
+  } catch {
+    // a blocked storage holds no draft
+  }
+}
 
 // A draft saved more than DRAFT_DAYS ago is gone, as is one that cannot be read.
 function readDrafts(
@@ -195,6 +209,7 @@ export function AddRabbitDialog({
   const [ask, setAsk] = React.useState(false);
   // A registration in progress: set outside React's transition, so a close or a cancel sees it at once
   const committing = React.useRef(false);
+  const watch = React.useContext(ReportWatch);
   const [colors, setColors] = React.useState<string[]>([]);
   const [key, setKey] = React.useState<string | null>(null); // known once the server has said who the actor is
   const top = stack[stack.length - 1];
@@ -307,7 +322,7 @@ export function AddRabbitDialog({
       const data = new FormData();
       data.set("file", file);
       try {
-        const res = await uploadPhoto(herd, year, data, env);
+        const res = watch(await uploadPhoto(herd, year, data, env));
         photo = res.ok
           ? { status: "klar", item_id: res.data.item_id }
           : {
@@ -355,11 +370,13 @@ export function AddRabbitDialog({
     committing.current = true;
     let res;
     try {
-      res = await registerRabbit(
-        herd,
-        year,
-        { ...payload, item_id: draft.photo.item_id ?? null },
-        env,
+      res = watch(
+        await registerRabbit(
+          herd,
+          year,
+          { ...payload, item_id: draft.photo.item_id ?? null },
+          env,
+        ),
       );
     } catch {
       return {

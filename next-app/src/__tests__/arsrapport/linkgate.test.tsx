@@ -30,7 +30,7 @@ const routeMina = () => {
 };
 
 import { LinkGate, resetLinkQueue } from "@/app/(app)/rapport/LinkGate";
-import { CLEAR_HASH_SCRIPT } from "@/app/(app)/rapport/clearHash";
+import { CLEAR_HASH_SCRIPT, takeToken } from "@/app/(app)/rapport/clearHash";
 
 afterEach(() => {
   cleanup();
@@ -112,6 +112,47 @@ describe("LinkGate", () => {
     });
   });
 
+  it.each(["#rapport-kvar", "#rabbit-12"])(
+    "the page's own anchor %s stays, from the start and after a click",
+    async (hash) => {
+      const post = vi.fn();
+      vi.stubGlobal("fetch", post);
+      history.replaceState(null, "", `/rapport${hash}`); // opened in a new tab
+      new Function(CLEAR_HASH_SCRIPT)();
+      expect(location.hash).toBe(hash);
+      render(
+        <LinkGate>
+          <p>Rapporten</p>
+        </LinkGate>,
+      );
+      expect(await screen.findByText("Rapporten")).toBeTruthy();
+      act(() => void window.dispatchEvent(new HashChangeEvent("hashchange")));
+      expect(location.hash).toBe(hash);
+      expect(screen.getByText("Rapporten")).toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
+    },
+  );
+
+  // a whole link, and what a mail program may leave of one
+  it.each([
+    `12.${"a".repeat(22)}`,
+    "12.abc",
+    "12",
+    "12.",
+    ".abc",
+    `%2012.${"a".repeat(22)}`,
+    "abc.def",
+    "prov",
+  ])("the link %s leaves the address bar", (token) => {
+    history.replaceState(null, "", `/rapport#${token}`);
+    new Function(CLEAR_HASH_SCRIPT)();
+    expect(location.hash).toBe("");
+    expect(takeToken()).toBe(token);
+    history.replaceState(null, "", `/rapport#${token}`); // the script did not run
+    expect(takeToken()).toBe(token);
+    expect(location.hash).toBe("");
+  });
+
   it("a link opened inside the open page (hash change only) is cleared and exchanged", async () => {
     replace.mockReset();
     const bodies: string[] = [];
@@ -154,15 +195,19 @@ describe("LinkGate", () => {
     render(<LinkGate />);
     await waitFor(() => expect(pending.A).toBeTruthy());
     await act(async () => {
-      history.pushState(null, "", "/rapport#B");
+      history.pushState(null, "", "/rapport#2.b");
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     await act(async () => {
       pending.A({ status: 403, ok: false }); // the old link answers first, and is stale
     });
-    await waitFor(() => expect(pending.B).toBeTruthy());
+    await waitFor(() => expect(pending["2.b"]).toBeTruthy());
     await act(async () => {
-      pending.B({ status: 200, ok: true, json: () => ({ herd: "M2" }) });
+      pending["2.b"]({
+        status: 200,
+        ok: true,
+        json: () => ({ herd: "M2", year: 2025 }),
+      });
     });
     await waitFor(() => expect(goTo).toHaveBeenCalledWith("/rapport?kod=2"));
     expect(replace).not.toHaveBeenCalledWith("/rapport/ogiltig");
@@ -226,7 +271,7 @@ describe("LinkGate", () => {
   const good = (herd: string) => ({
     status: 200,
     ok: true,
-    json: () => ({ herd }),
+    json: () => ({ herd, year: 2025 }),
   });
 
   it("runs one exchange at a time: B is not sent before A has answered", async () => {
@@ -238,15 +283,15 @@ describe("LinkGate", () => {
     (window as { __rapportToken?: string }).__rapportToken = "A";
     render(<LinkGate />);
     await waitFor(() => expect(sent).toEqual(["A"]));
-    await hashTo("B");
+    await hashTo("2.b");
     await act(async () => {}); // time for a wrongly eager second request
     expect(sent).toEqual(["A"]);
     await act(async () => {
       pending.A(good("M1"));
     });
-    await waitFor(() => expect(sent).toEqual(["A", "B"]));
+    await waitFor(() => expect(sent).toEqual(["A", "2.b"]));
     await act(async () => {
-      pending.B(good("M2"));
+      pending["2.b"](good("M2"));
     });
     await waitFor(() => expect(goTo).toHaveBeenCalledWith("/rapport?kod=2"));
     expect(goTo).toHaveBeenCalledTimes(1); // only the latest link navigates
@@ -259,12 +304,12 @@ describe("LinkGate", () => {
     (window as { __rapportToken?: string }).__rapportToken = "A";
     render(<LinkGate />);
     await waitFor(() => expect(sent).toEqual(["A"]));
-    await hashTo("B");
-    await hashTo("C");
+    await hashTo("2.b");
+    await hashTo("3.c");
     await act(async () => {
       pending.A(good("M1"));
     });
-    await waitFor(() => expect(sent).toEqual(["A", "C"]));
+    await waitFor(() => expect(sent).toEqual(["A", "3.c"]));
   });
 
   it("no continuation after unmount", async () => {
@@ -306,14 +351,14 @@ describe("LinkGate", () => {
     const first = render(<LinkGate />);
     await waitFor(() => expect(sent).toEqual(["A"]));
     first.unmount();
-    (window as { __rapportToken?: string }).__rapportToken = "B";
+    (window as { __rapportToken?: string }).__rapportToken = "2.b";
     render(<LinkGate />);
     await act(async () => {});
     expect(sent).toEqual(["A"]);
     await act(async () => {
       pending.A(good("M1"));
     });
-    await waitFor(() => expect(sent).toEqual(["A", "B"]));
+    await waitFor(() => expect(sent).toEqual(["A", "2.b"]));
   });
 
   it("a request that never answers is aborted after 20 s, shows the retry and lets the next link run", async () => {
@@ -334,11 +379,11 @@ describe("LinkGate", () => {
     expect(signal.aborted).toBe(true);
     expect(screen.getByRole("button", { name: "Försök igen" })).toBeTruthy();
     await act(async () => {
-      history.pushState(null, "", "/rapport#B");
+      history.pushState(null, "", "/rapport#2.b");
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
     await act(async () => {});
-    expect(sent).toEqual(["A", "B"]);
+    expect(sent).toEqual(["A", "2.b"]);
   });
 
   it("a code list that never answers shows the retry too", async () => {
@@ -376,10 +421,41 @@ describe("LinkGate", () => {
     await act(async () => {});
     unmount();
     await act(async () => {
-      release({ herd: "M1" });
+      release({ herd: "M1", year: 2025 });
     });
     expect(getMine).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [2025, 1],
+    [2026, 2],
+  ])(
+    "opens the link's own year when the herd has two: %i",
+    async (year, code) => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() =>
+          Promise.resolve({
+            status: 200,
+            ok: true,
+            json: () => ({ herd: "M1", year }),
+          }),
+        ),
+      );
+      routeMina();
+      getMine.mockResolvedValue(
+        mina([
+          { code_id: 1, herd: "M1", herd_name: null, year: 2025 },
+          { code_id: 2, herd: "M1", herd_name: null, year: 2026 },
+        ]),
+      );
+      (window as { __rapportToken?: string }).__rapportToken = "A";
+      render(<LinkGate />);
+      await waitFor(() =>
+        expect(goTo).toHaveBeenCalledWith(`/rapport?kod=${code}`),
+      );
+    },
+  );
 
   it("a hash change is exchanged whichever listener sees it first", async () => {
     // The root script's listener is registered before LinkGate mounts, as in the served page.
