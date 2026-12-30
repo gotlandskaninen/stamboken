@@ -477,7 +477,7 @@
       "closed": "Mejlet stängdes, för inget svar behöver det längre.",
       "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",
       "notCompared": "Jämförelsen med Stamboken misslyckades. Klicka på Försök igen under raderna. Sedan går mejlet att skicka.",
-      "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
+      "numberFirst": "Välj först kaninens nummer, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
       "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",

@@ -919,9 +919,6 @@
   gap: 8px;
   margin-top: 6px;
 }
-.chip {
-  white-space: normal;
-}
 /* The status in a word, coloured as well: never by colour alone. */
 .chip {
   display: inline-block;
@@ -1005,6 +1002,9 @@
 .openRow > .chip,
 .openRow > .done {
   justify-self: start;
+}
+.openRow > .chip {
+  white-space: normal;
 }
 .openRow .requiredMark {
   margin-left: -8px;

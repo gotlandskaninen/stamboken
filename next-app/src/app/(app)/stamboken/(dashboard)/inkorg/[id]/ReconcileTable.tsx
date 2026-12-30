@@ -137,7 +137,13 @@ function voidedSettled(
   for (const key of [...NUMBER_FIELDS, ...GRANDPARENTS]) {
     const number = normalNumber(values[key]);
     const theirs = String(rows[key]?.registry ?? "").split(" ")[0];
-    if (number && number === normalNumber(theirs)) delete rows[key];
+    // the API takes the save unanswered only for this note
+    if (
+      rows[key]?.note === "makulerat i Stamboken" &&
+      number &&
+      number === normalNumber(theirs)
+    )
+      delete rows[key];
   }
   return { ...answer, rows };
 }
@@ -373,6 +379,7 @@ export function ReconcileTable({
   canAsk,
   sides = [],
   onChoose,
+  onTakeHers,
   bulk,
   senderSays,
   readSays,
@@ -389,6 +396,7 @@ export function ReconcileTable({
   /** No answer for this mode yet. */
   waiting: boolean;
   colors: string[];
+  /** The same object until the next save: a new one opens its rows again. */
   errors: Partial<Record<keyof CertForm, string>>;
   /** Pappersintyg på en kanin som finns, for the rabbit with this number. */
   onExisting: (number: string) => void;
@@ -415,6 +423,8 @@ export function ReconcileTable({
   canAsk: boolean;
   sides?: Sides[];
   onChoose?: (row: Sides, value: string) => void;
+  /** What only the sender has, put in an empty field. */
+  onTakeHers?: (key: RowKey, value: string) => void;
   /** Two or more rows are still to be chosen: all of one source at once. */
   bulk?: { onWritten: () => void; onRead: () => void };
   /** What the sender wrote and the reading read of a row, "" for nothing; null when there is no such source. */
@@ -442,7 +452,7 @@ export function ReconcileTable({
   const [typing, setTyping] = useState<RowKey[]>([]);
   // Rows the handler is done with, and the value then: closed also where the registry has a remark.
   const [passed, setPassed] = useState<Partial<Record<RowKey, string>>>({});
-  const [errorsAt, setErrorsAt] = useState("{}");
+  const [errorsAt, setErrorsAt] = useState(errors);
   const [picked, setPicked] = useState<RowKey | null>(null);
   const [reopened, setReopened] = useState<RowKey | null>(null);
   // The row of the second part with the focus: it does not move while it has it.
@@ -454,10 +464,14 @@ export function ReconcileTable({
   const [go, setGo] = useState<{ from: RowKey | null } | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
   if (answer && answer !== seen) setSeen(answer);
-  const saidErrors = JSON.stringify(errors);
-  if (errorsAt !== saidErrors) {
-    setErrorsAt(saidErrors);
-    setPassed({});
+  // by identity: the same refusal again, of a row the handler was done with, is said again
+  if (errorsAt !== errors) {
+    setErrorsAt(errors);
+    setPassed((all) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([key]) => !(key in errors)),
+      ),
+    );
   }
   const anew = resetAt !== reset;
   if (anew) {
@@ -1007,7 +1021,7 @@ export function ReconcileTable({
         <>
           <small>{name}</small>
           {text ? (
-            <strong>
+            <strong id={who === "bt" ? `${id}-${key}-read` : undefined}>
               {both && who !== "sb" && typeof text === "string" ? (
                 <Marked
                   text={text}
@@ -1046,7 +1060,10 @@ export function ReconcileTable({
             onClick={() => {
               onChoose?.(both, value);
               // a question about the row is still to be answered here
-              if (q && !q.answer) setTarget({ id: rowId(key) });
+              // unless this is what Stamboken has: the next comparison then closes the row
+              const same =
+                value.toLowerCase() === String(row?.value ?? "").toLowerCase();
+              if (q && !q.answer && !same) setTarget({ id: rowId(key) });
               else done(key);
             }}
           >
@@ -1061,6 +1078,7 @@ export function ReconcileTable({
             className={styles.source}
             data-who={who}
             aria-label={`Ta inläst: ${label}`}
+            aria-describedby={`${id}-${key}-read`}
             onClick={() => {
               change(key, take);
               done(key);
@@ -1144,7 +1162,7 @@ export function ReconcileTable({
         {!field_ && row?.tip && <p>{row.tip}</p>}
         {field_ && <div onBlur={dropLetter(key)}>{field(key, label)}</div>}
         {offers(key, () => done(key))}
-        {q && (
+        {q && !both?.pending && (
           <>
             {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
             <div className={styles.answers}>
@@ -1226,7 +1244,9 @@ export function ReconcileTable({
     const matched = bare && row?.status === "stammer" && row.registry != null;
     // not in Köpt kanin, where hers are only shown
     const offered =
-      onChoose && !gp && !value && sender ? takes("sender", key, sender) : null;
+      onTakeHers && !gp && !value && sender
+        ? takes("sender", key, sender)
+        : null;
     const compared = matched
       ? String(row.registry).split(" ")[0]
       : bare
@@ -1253,7 +1273,7 @@ export function ReconcileTable({
         onFocus={() => setFocused(key)}
         onBlur={(e) => {
           if (e.currentTarget.contains(e.relatedTarget)) return;
-          const leave = () => setFocused(null);
+          const leave = () => setFocused((now) => (now === key ? null : now));
           // the row may move now: not between a button's press and its release, or the click misses it
           if (document.querySelector("button:active"))
             window.addEventListener("pointerup", () => setTimeout(leave), {
@@ -1298,7 +1318,7 @@ export function ReconcileTable({
               className={styles.linkButton}
               aria-label={`Ta insändarens: ${label}`}
               onClick={() => {
-                change(key, offered);
+                onTakeHers?.(key, offered);
                 document.getElementById(`${id}-${key}`)?.focus();
               }}
             >

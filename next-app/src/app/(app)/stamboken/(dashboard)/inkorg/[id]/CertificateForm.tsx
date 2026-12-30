@@ -98,6 +98,7 @@ const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
 const noLookup: Lookup = async () => undefined;
 // The numbers as the table matched them ("g9001 2411" is G9001-2411), so what stämmer is what Spara sends.
+const NO_ERRORS = {}; // one object: the table tells saves apart by it
 const NUMBERS = ["individual", "paper_number", "father", "mother"];
 const asMatched = (payload: Record<string, unknown>) =>
   Object.fromEntries(
@@ -628,7 +629,7 @@ function NewCertificateForm({
         : ownGrandparents,
     [buying, ownGrandparents, answered],
   );
-  const { grandparents, written } = useMemo(() => {
+  const { grandparents, written, grandparentsBy } = useMemo(() => {
     const numbers = (from: Proposal | null) => {
       const all = initialGrandparents(from, comparedLetter);
       // #832: a number one character off is taken for the registry's. The paper of a new rabbit may be what is wrong,
@@ -647,13 +648,15 @@ function NewCertificateForm({
       return sure;
     };
     const read = numbers(reading);
-    const own = filledFrom === "transcription" ? numbers(hers) : null;
+    const byHer = numbers(hers);
+    const own = filledFrom === "transcription" ? byHer : null;
     const merged = { ...read };
     for (const key of Object.keys(read) as (keyof typeof read)[])
       if (own?.[key]) merged[key] = own[key];
     return {
       grandparents: { ...merged, ...typedIn },
       written: own,
+      grandparentsBy: { sender: byHer, reading: read },
     };
   }, [
     reading,
@@ -728,8 +731,13 @@ function NewCertificateForm({
   const taken = (key: RowKey, field: ProposedField | undefined, text: string) =>
     (NUMBER_FIELDS.includes(key)
       ? numberRead(field, numberLetter)
-      : takeRead(key, text, colors)) ??
+      : key === "paper_certificate" && field?.value // "990 074" is no certificate number as it stands
+        ? String(field.value)
+        : takeRead(key, text, colors)) ??
     (field?.value != null ? String(field.value) : null);
+  const isPending = (key: RowKey, id: string) =>
+    !chosen.includes(id) &&
+    !(edited.includes(key) && !chosen.some((c) => c.startsWith(`${key}|`)));
   // `reading`: while the photo is read again, and if that fails, the last one still counts
   const sides: Sides[] = (
     buying || !reading || !theirs
@@ -743,7 +751,9 @@ function NewCertificateForm({
     if (
       takeWritten !== null &&
       takeFromPhoto !== null &&
-      (!differs || takeWritten === takeFromPhoto)
+      // a number left without its letter is the genebank's: M9003-2311 is not 9003-2311 in G
+      ((!differs && !NUMBER_FIELDS.includes(key)) ||
+        takeWritten === takeFromPhoto)
     )
       return [];
     const id = `${key}|${written}|${read}`;
@@ -765,30 +775,52 @@ function NewCertificateForm({
         saidRead: itsIs.said,
         takeWritten,
         takeRead: takeFromPhoto,
-        pending:
-          !chosen.includes(id) &&
-          !(
-            edited.includes(key) && !chosen.some((c) => c.startsWith(`${key}|`))
-          ),
+        pending: isPending(key, id),
       },
     ];
   });
+  // A grandparent is only compared, so the two are chosen between where the one the form has is Stamboken's: where it
+  // is not, the row is a question already.
+  for (const key of ["farfar", "farmor", "morfar", "mormor"] as const) {
+    const { sender, reading: photo } = grandparentsBy;
+    if (buying || !reading || !sender[key] || !photo[key]) continue;
+    if (sender[key] === photo[key] || last?.rows[key]?.status !== "stammer")
+      continue;
+    const id = `${key}|${sender[key]}|${photo[key]}`;
+    sides.push({
+      key,
+      id,
+      written: sender[key],
+      read: photo[key],
+      takeWritten: sender[key],
+      takeRead: photo[key],
+      pending: isPending(key, id),
+    });
+  }
   const unchosen = sides.filter((s) => s.pending);
-  /** All of one source: the rows it has a value for are chosen. */
+  /** The form filled from one source: the rows it has a value for are chosen, and no earlier choice holds. */
   const choose = (values: CertForm) =>
-    setChosen((all) => [
-      ...all,
-      ...sides.filter((s) => values[s.key as keyof CertForm]).map((s) => s.id),
-    ]);
+    setChosen(
+      sides
+        .filter(
+          (s) => GRANDPARENTS.has(s.key) || values[s.key as keyof CertForm],
+        )
+        .map((s) => s.id),
+    );
   /** Typed by hand: no longer a choice between the two. */
-  const type = (key: RowKey, value: string) => {
-    setChosen((all) => all.filter((id) => !id.startsWith(`${key}|`)));
+  const type = (key: RowKey, value: string, id?: string) => {
+    setChosen((all) => [
+      ...all.filter((c) => !c.startsWith(`${key}|`)),
+      ...(id ? [id] : []),
+    ]);
     set(key, value);
   };
+  /** The sender's, before the photo is read: a reading that says something else asks. */
+  const takeHers = (key: RowKey, value: string) => type(key, value, `${key}|`);
   const chooseOne = (row: Sides, value: string) => {
-    set(row.key, value);
-    setChosen((all) => [...all, row.id]);
+    type(row.key, value, row.id);
     if (row.key !== "paper_number") return;
+    if (value !== row.takeWritten && value !== row.takeRead) return; // neither's: typed, then Klar
     // The number says which rabbit it is: one in Stamboken, or a new one. As when all of hers are used.
     const [from, other] =
       value === row.takeWritten ? [theirs, reading] : [reading, theirs];
@@ -907,6 +939,8 @@ function NewCertificateForm({
   // A name Stamboken has none of locks nothing and is offered by itself.
   const [nameId, setNameId] = useState<string | null>(null);
   const answerOf = (r: (typeof differs)[number]): Answer | null => {
+    // what the paper has is not said yet, so nothing can be answered or written about it
+    if (unchosen.some((s) => s.key === r.key)) return null;
     const given = answers.find((a) => a.id === r.id);
     const row = last?.rows[r.key];
     if (given?.answer === "change")
@@ -1539,6 +1573,7 @@ function NewCertificateForm({
     (key) =>
       !buying &&
       (key in typedIn ||
+        sides.some((s) => s.key === key) ||
         differs.some((r) => r.key === key) ||
         (unread as RowKey[]).includes(key)),
   );
@@ -1648,7 +1683,7 @@ function NewCertificateForm({
             answer={shown}
             waiting={!shown && !failed}
             colors={colors}
-            errors={{}}
+            errors={NO_ERRORS}
             onExisting={() => {}}
             fixed={["individual"]}
           />
@@ -1733,14 +1768,33 @@ function NewCertificateForm({
             <ReconcileTable
               {...tableRows}
               onChoose={chooseOne}
+              onTakeHers={takeHers}
+              // only the rows not chosen yet, and the empty ones: what the handler has typed or chosen stays
               bulk={
                 unchosen.length > 1
                   ? {
-                      onWritten: fillWritten,
-                      // only the rows not chosen yet: what the handler has typed or chosen stays
+                      onWritten: () => {
+                        for (const row of unchosen)
+                          if (row.takeWritten !== null)
+                            chooseOne(row, row.takeWritten);
+                        for (const key of enteredKeys(doc.transcription)) {
+                          if (form[key] || sides.some((s) => s.key === key))
+                            continue;
+                          const value = taken(
+                            key,
+                            theirs?.fields[key],
+                            tableRows.senderSays?.(key) ?? "",
+                          );
+                          if (value) takeHers(key, value);
+                        }
+                      },
+                      // nor one the reading is unsure of: that takes a click of its own
                       onRead: () => {
                         for (const row of unchosen)
-                          if (row.takeRead !== null)
+                          if (
+                            row.takeRead !== null &&
+                            reading?.fields[row.key]?.source !== "osäker"
+                          )
                             chooseOne(row, row.takeRead);
                       },
                     }

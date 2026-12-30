@@ -569,11 +569,13 @@ sina egna kaniner blir du alltså avsändare.
      stämmer. Det som skiljer är markerat. Stämmer ingen klickar du **Ingen stämmer, skriv själv**,
      skriver det som står på fotot och klickar **Klar**. Spara väntar tills du har valt. Är två eller
      fler sådana rader kvar kan du ta allt från en av dem med **Använd insändarens uppgifter** eller
-     **Fyll i det inlästa**, som bara fyller i raderna du inte har valt än. Att de är eniga är inget
-     bevis: jämför också resten med fotot.
+     **Fyll i det inlästa**. Det du redan har valt eller skrivit står kvar. En osäker läsning följer
+     inte med: den klickar du på själv. För far- och morföräldrar väljer du på samma sätt när en av
+     de två stämmer med Stamboken. Att de är eniga är inget bevis: jämför också resten med fotot.
 
      **Skiljer en rad från Stamboken** står **Vad gäller?** vid raden, med svaren som knappar, och
-     Spara är låst tills du har svarat. Raderna kan ha olika svar.
+     Spara är låst tills du har svarat. Raderna kan ha olika svar. Har insändaren och bildtolkningen
+     olika uppgifter på raden väljer du först den som står på fotot. Sedan kommer svaren.
 
      **Titta först på fotot.** Tolkningen kan ha läst fel. Står det något annat på fotot klickar du
      **Står det något annat på fotot? Skriv själv**, skriver det som står på intyget och klickar

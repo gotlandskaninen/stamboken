@@ -477,7 +477,7 @@
       "closed": "The mail was closed, because no answer needs it any longer.",
       "unsent": "Send the mail you have written, or click Cancel in it",
       "notCompared": "The comparison with Stamboken failed. Click Try again below the rows. Then the mail can be sent.",
-      "numberFirst": "First choose the rabbit's number under What is right?, so that the mail goes to the right herd.",
+      "numberFirst": "First choose the rabbit's number, so that the mail goes to the right herd.",
       "reply": "Reply to {{name}}",
       "replyHelp": "What does Reply do?",
       "replyTip": "A mail to the person who sent this in. The answer comes to the case.",

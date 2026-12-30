@@ -6487,4 +6487,283 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
       screen.queryByRole("button", { name: "Ta insändarens: Namn" }),
     ).toBeNull();
   });
+
+  const payload = async () => {
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Nej", detail: "Nej" },
+    });
+    fireEvent.click(spara());
+    await settle();
+    return vi.mocked(saveCertificate).mock.lastCall![2] as Record<
+      string,
+      unknown
+    >;
+  };
+
+  it("uses the sender's for the rows not chosen, and her words where the form is empty", async () => {
+    const d = two();
+    d.transcription = {
+      ...d.transcription,
+      ogonfarg: "Brun",
+      fodda_i_kullen: "6",
+    } as never;
+    d.transcription_proposal!.fields.litter_size = f("6");
+    show(d);
+    await settle();
+    click("Bildtolkningen 990074");
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990074");
+    expect(rowOf("Namn")).toHaveTextContent("Elsa");
+    expect(rowOf("Antal födda")).toHaveTextContent("6");
+    expect(field("Ögonfärg")).toHaveValue("Brun");
+    expect(await payload()).toMatchObject({
+      paper_certificate: "990074",
+      name: "Elsa",
+      litter_size: 6,
+    });
+  });
+
+  it("chooses the sender's also where Stamboken has another", async () => {
+    const d = two();
+    for (const key of ["paper_certificate", "name"])
+      Object.assign(d.transcription_proposal!.fields[key]!, {
+        value: null,
+        source: "avviker",
+      });
+    show(d);
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990024");
+    expect(spara()).toBeEnabled();
+  });
+
+  it("leaves an unsure reading to a click of its own", async () => {
+    const d = two();
+    d.proposal!.fields.name = { value: null, source: "osäker", read: "Elza" };
+    show(d);
+    await settle();
+    click("Fyll i det inlästa");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("Från bildtolkningen.");
+    expect(rowOf("Namn")).not.toHaveTextContent("Från bildtolkningen.");
+    expect(spara()).toBeDisabled();
+  });
+
+  it("asks again about a row the filled form has empty", async () => {
+    const d = two("990024", "Elza");
+    d.proposal!.fields.name = { value: null, source: "osäker", read: "Elza" };
+    show(d);
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(spara()).toBeEnabled();
+    click("Fyll i det inlästa");
+    await settle();
+    expect(spara()).toBeDisabled();
+  });
+
+  it("does not take up a choice again when an old reading comes back", async () => {
+    const { rerender } = show(two("990074", "Elsa"));
+    await settle();
+    click("Bildtolkningen 990074");
+    rerender(form(two("990099", "Elsa")));
+    await settle();
+    click("Bildtolkningen 990099");
+    await settle();
+    expect(spara()).toBeEnabled();
+    rerender(form(two("990074", "Elsa")));
+    await settle();
+    expect(spara()).toBeDisabled();
+  });
+
+  it("asks about the sender's value taken before the photo was read", async () => {
+    const d = two("990074", "Elsa");
+    const { rerender } = show({
+      ...d,
+      interpretation_status: "vantar",
+      proposal: null,
+    });
+    await settle();
+    click("Ta insändarens: Intygsnummer");
+    act(() => field("Intygsnummer").blur()); // it does not move while it has the focus
+    rerender(form(d));
+    await settle();
+    expect(opened("Intygsnummer")).toHaveTextContent(
+      "Klicka på det som står på fotot",
+    );
+    expect(screen.queryByLabelText("Intygsnummer")).toBeNull();
+  });
+
+  it("says a refusal again when the same comes back", async () => {
+    show(two());
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 409,
+        title: "Nej",
+        detail: "Intygsnumret 990024 används redan.",
+        extensions: { field: "paper_certificate" },
+      },
+    });
+    fireEvent.click(spara());
+    await settle();
+    const said = () => rowOf("Intygsnummer").textContent;
+    expect(said()).toContain("används redan");
+    fireEvent.click(
+      within(rowOf("Intygsnummer")).getByRole("button", { name: "Klar" }),
+    );
+    expect(said()).not.toContain("används redan");
+    await settle();
+    fireEvent.click(spara());
+    await settle();
+    expect(saveCertificate).toHaveBeenCalledTimes(2);
+    expect(said()).toContain("används redan");
+  });
+
+  const kin = (registry: string, status: "stammer" | "skiljer") => ({
+    father: { registry: "G9002-2311", status: "stammer" as const },
+    farfar: { registry, status, known: true, note: "skiljer sig" },
+  });
+  const farfar = () =>
+    doc({
+      proposal: full({ farfar: { ...f("G9003-2011"), read: "G9003 2011" } }),
+      ...sent({ farfar: { genbanksnr: "G9003", ar_kull_individ: "2017" } }, {}),
+    });
+
+  it("asks about the same number where Stamboken's rabbit is not voided", async () => {
+    answers(kin("G9003-2011", "skiljer"));
+    show(farfar());
+    await settle();
+    expect(question("Farfar")).not.toBeNull();
+  });
+
+  it("has a grandparent chosen where the two differ and one is Stamboken's", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: kin(
+        "G9003-2011",
+        (typed as { farfar?: string }).farfar === "G9003-2011"
+          ? "stammer"
+          : "skiljer",
+      ),
+      checks: [],
+    }));
+    show(farfar());
+    await settle();
+    expect(spara()).toBeDisabled();
+    expect(screen.getByText("Kvar att fylla i: farfar.")).toBeInTheDocument();
+    click("Insändaren G9003-2017");
+    await settle();
+    expect(question("Farfar")).not.toBeNull(); // the paper has another than Stamboken
+    expect(spara()).toBeDisabled();
+  });
+
+  it("does not take another genebank's number for the same", async () => {
+    show(
+      doc({
+        proposal: full({
+          father: {
+            value: null,
+            source: "avviker",
+            read: "9002 2311",
+            number: "G9002-2311",
+          },
+        }),
+        ...sent(
+          { far: { genbanksnr: "M9002", ar_kull_individ: "2311" } },
+          {
+            father: {
+              value: null,
+              source: "avviker",
+              read: "M9002 2311",
+              number: "M9002-2311",
+            },
+          },
+        ),
+      }),
+    );
+    await settle();
+    expect(opened("Far")).toHaveTextContent("Klicka på det som står på fotot");
+  });
+
+  it("takes the certificate number as the server read it", async () => {
+    const d = two("990074", "Elsa");
+    d.proposal!.fields.paper_certificate!.read = "990 074";
+    show(d);
+    await settle();
+    click(/^Bildtolkningen 990/);
+    await settle();
+    expect(await payload()).toMatchObject({ paper_certificate: "990074" });
+  });
+
+  it("has no answer to give, and no letter, before the source is chosen", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => {
+      const { name } = typed as { name: string };
+      return {
+        rows: {
+          name: {
+            registry: "Elsa",
+            value: "Elsa",
+            status: name === "Elsa" ? "stammer" : "skiljer",
+          },
+        },
+        checks: [],
+      };
+    });
+    const d = two("990024", "Elza");
+    d.proposal!.fields.individual = f("G9001-2511");
+    show(d);
+    await settle();
+    expect(opened("Namn")).toHaveTextContent("Klicka på det som står på fotot");
+    expect(screen.queryByRole("button", { name: WRONG })).toBeNull();
+    click("Insändaren Elsa"); // what Stamboken has: the row closes, and the focus is not lost
+    await settle();
+    expect(
+      screen.getByRole("heading", { name: "Alla rader är avgjorda" }),
+    ).toHaveFocus();
+  });
+
+  it("keeps the rabbit when a number that is neither's is kept with Klar", async () => {
+    const at = (read: string) => {
+      const p = full({ paper_number: f(read) });
+      p.fields.individual = f(read);
+      return doc({
+        proposal: p,
+        ...sent(
+          { genbanksnr: "G9001", ar_kull_individ: "2517" },
+          { individual: f("G9001-2517"), paper_number: f("G9001-2517") },
+        ),
+      });
+    };
+    const { rerender } = show(at("G9001-2511"));
+    await settle();
+    click("Bildtolkningen G9001-2511");
+    rerender(form(at("G9001-2513")));
+    await settle();
+    click("Ingen stämmer, skriv själv");
+    click("Klar");
+    await settle();
+    expect(field("Individnummer i Stamboken")).toHaveValue("G9001-2511");
+  });
+
+  it("reads out the value of an unsure reading's button", async () => {
+    answers({ name: { registry: null, status: "osaker" } });
+    show(
+      doc({
+        proposal: full({
+          name: { value: null, source: "osäker", read: "Elza" },
+        }),
+      }),
+    );
+    await settle();
+    openRow("Namn");
+    expect(
+      screen.getByRole("button", { name: "Ta inläst: Namn" }),
+    ).toHaveAccessibleDescription("Elza");
+  });
 });
