@@ -30,11 +30,11 @@ describe("GeneticsSummary", () => {
     expect(screen.getByText(/F 3,1\s%/)).toBeTruthy();
   });
 
-  it("opens the info panel on tap with MK, completeness and the preliminary rule", () => {
+  it("opens the info panel on tap with MK and the preliminary rule, without a pedigree percentage (#846)", () => {
     render(<GeneticsSummary data={base} />);
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
     expect(screen.getByText(/\(MK\) 1,4\s%/)).toBeTruthy();
-    expect(screen.getByText(/97 % känd stamtavla/)).toBeTruthy();
+    expect(screen.queryByText(/känd stamtavla/)).toBeNull();
     expect(screen.getByText(/820 djur/)).toBeTruthy();
     expect(screen.getByText(/preliminär regel/)).toBeTruthy();
   });
@@ -208,7 +208,6 @@ describe("GeneticsSummary", () => {
       expect(screen.getByText(/Hur inavlad kaninen är/)).toBeTruthy();
       expect(screen.getByText(/Hur nära släkt kaninen/)).toBeTruthy();
       expect(screen.queryByText(/ovanligare gener/)).toBeNull();
-      expect(screen.getByText(/vara högre än talen visar/)).toBeTruthy();
       expect(screen.queryByText(/Bandet A–E/)).toBeNull();
     },
   );

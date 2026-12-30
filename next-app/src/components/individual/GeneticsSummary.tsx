@@ -145,18 +145,6 @@ export function GeneticsSummary({
             {breedable && " För ungarna beror det på vem du parar den med."}
           </p>
           <p>
-            <strong>
-              {Math.round(data.pedigree_completeness * 100)} % känd stamtavla (5
-              generationer)
-            </strong>
-          </p>
-          <p>
-            Så stor del av förfäderna finns i stamboken. Saknas många kan{" "}
-            {data.mean_kinship != null
-              ? "medelsläktskapet och inavelskoefficienten vara högre än talen visar."
-              : "inavelskoefficienten vara högre än talet visar."}
-          </p>
-          <p>
             Avelsstammen just nu: {data.reference_size} djur.
             {data.mean_kinship != null &&
               ` Medelsläktskapet ${data.band ? "och bandet " : ""}jämför med dem.`}
