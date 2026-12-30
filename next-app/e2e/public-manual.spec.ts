@@ -71,7 +71,7 @@ for (const [width, height] of [
 
     // Both ways back find the same questions open.
     await page
-      .getByRole("navigation", { name: "Tillbaka till manualen" })
+      .getByRole("navigation", { name: "Tillbaka" })
       .getByRole("link", { name: "Alla frågor" })
       .click();
     await expect(title).toHaveText("Manual för Stamboken");
@@ -107,7 +107,7 @@ test("both ways back open the heading the question was under", async ({
   await question.click();
   await expect(title).toHaveText("Ladda upp intyg");
   await page
-    .getByRole("navigation", { name: "Tillbaka till manualen" })
+    .getByRole("navigation", { name: "Tillbaka" })
     .getByRole("link")
     .click();
   await expect(heading("Intyg")).toHaveAttribute("aria-expanded", "true");
@@ -322,7 +322,7 @@ for (const [width, height] of [
     // … and the way back is in reach from the bottom of it.
     await page.getByText("Fick du inte svar?").scrollIntoViewIfNeeded();
     const back = page
-      .getByRole("navigation", { name: "Tillbaka till manualen" })
+      .getByRole("navigation", { name: "Tillbaka" })
       .getByRole("link");
     await expect(back).toBeInViewport();
     await back.click();
@@ -340,7 +340,7 @@ for (const [width, height] of [
     const heading = page.locator("h2#logga-in-med-kod");
     await expect(heading).toBeInViewport();
     const bar = page.getByRole("navigation", {
-      name: "Tillbaka till manualen",
+      name: "Tillbaka",
     });
     await expect
       .poll(async () => {

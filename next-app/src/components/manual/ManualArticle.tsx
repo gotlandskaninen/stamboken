@@ -163,7 +163,10 @@ const SUBHEADING = {
   lineHeight: 1.2,
 } as const;
 
-type TextProps = {
+/** Clear of the menu, and of the bar on a section's page. */
+export const BELOW_BARS = "calc(var(--shell-top, 73px) + 87px)";
+
+export type TextProps = {
   markdown: string;
   /** Directory on disk the screenshots are read from (for their sizes). */
   imageDir: string;
@@ -212,7 +215,7 @@ export async function ManualText({
         "& > :first-child": { mt: 0 },
         "& h2, & h3, & h4, & p[id], & [id^='film-']": {
           // clear of the site's menu, and on a section's page of its bar too
-          scrollMarginTop: section ? "160px" : "96px",
+          scrollMarginTop: section ? BELOW_BARS : "96px",
         },
         "& h2, & h3, & h4": { textWrap: "balance", breakAfter: "avoid" },
         "& h2": section

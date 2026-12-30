@@ -3,7 +3,21 @@ import type { ReactNode } from "react";
 import { LINK } from "./ManualArticle";
 
 /** Where to ask when the manual does not answer. */
-export function NoAnswer({ children }: { children?: ReactNode }) {
+export function NoAnswer({
+  ask = (
+    <>
+      Fråga din genbanksansvarig, eller mejla{" "}
+      <a href="mailto:stamboken@gotlandskaninen.se">
+        stamboken@gotlandskaninen.se
+      </a>
+      .
+    </>
+  ),
+  children,
+}: {
+  ask?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <Box
       sx={{
@@ -16,12 +30,7 @@ export function NoAnswer({ children }: { children?: ReactNode }) {
       }}
     >
       <p>
-        <strong>Fick du inte svar?</strong> Fråga din genbanksansvarig, eller
-        mejla{" "}
-        <a href="mailto:stamboken@gotlandskaninen.se">
-          stamboken@gotlandskaninen.se
-        </a>
-        .
+        <strong>Fick du inte svar?</strong> {ask}
       </p>
       {children && <Box sx={{ mt: 4 }}>{children}</Box>}
     </Box>
