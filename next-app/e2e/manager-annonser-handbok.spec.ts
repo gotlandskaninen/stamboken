@@ -9,7 +9,7 @@ for (const [width, height] of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.goto("/stamboken/handbok");
+    await page.goto("/stamboken/handbok/hela-handboken");
     await expect(
       page.getByRole("heading", { name: "Ta hand om en anmäld annons" }),
     ).toBeVisible();

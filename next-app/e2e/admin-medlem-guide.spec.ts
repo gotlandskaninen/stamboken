@@ -15,6 +15,27 @@ test("an admin reads the guide, its pictures and its anchors", async ({
     page.getByRole("heading", { level: 1, name: "Guide för matrikeln" }),
   ).toBeVisible();
 
+  // An old link to a section, opened from somewhere else, leads to its page.
+  await page.goto("about:blank");
+  await page.goto("/medlem/guide#koppla-ett-konto");
+  await expect(page).toHaveURL(/\/medlem\/guide\/koppla-ett-konto$/);
+  await page.getByRole("link", { name: "← Till guiden" }).first().click();
+  await page
+    .getByRole("searchbox", { name: "Sök i guiden" })
+    .fill("betalat avgiften");
+  await expect(
+    page.getByRole("link", { name: "Notera betald avgift" }),
+  ).toBeVisible();
+
+  // Who may do what is in the table's head, so it stays on a phone.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/medlem/guide/koppla-en-besättning");
+  await expect(
+    page.getByRole("columnheader", { name: "Ny besättning" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto("/medlem/guide/hela-guiden");
   const shot = page.getByRole("img", { name: "Matrikeln" });
   await shot.scrollIntoViewIfNeeded();
   await expect
@@ -29,12 +50,21 @@ test("an admin reads the guide, its pictures and its anchors", async ({
   expect(missing).toEqual([]);
 });
 
+const TEXTS = [
+  "/medlem/guide",
+  "/medlem/guide/koppla-ett-konto",
+  "/medlem/guide/hela-guiden",
+  "/medlem/guide/sokindex",
+];
+
 test.describe("a breeder", () => {
   test.use({ storageState: "e2e/.auth/gk-owner.json" });
 
   test("gets 404 for the guide and its pictures", async ({ page, request }) => {
-    const res = await page.goto("/medlem/guide");
-    expect(res?.status()).toBe(404);
+    for (const text of TEXTS) {
+      const res = await page.goto(text);
+      expect(res?.status(), text).toBe(404);
+    }
     expect(
       (await request.get("/medlem/guide/bild/matrikel.png")).status(),
     ).toBe(404);
@@ -49,8 +79,10 @@ test.describe("someone not logged in", () => {
     request,
   }) => {
     // Like every page under /medlem: the middleware asks for a login first.
-    await page.goto("/medlem/guide");
-    await expect(page).toHaveURL(/\/auth\/sign-in/);
+    for (const text of TEXTS) {
+      await page.goto(text);
+      await expect(page, text).toHaveURL(/\/auth\/sign-in/);
+    }
     expect(
       (await request.get("/medlem/guide/bild/matrikel.png")).status(),
     ).toBe(404);

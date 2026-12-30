@@ -101,8 +101,9 @@ const typeEpostBuyer = () => {
     screen.getByRole("radio", { name: "Nej, men köparen har e-post" }),
   );
   type(/Köparens namn/, "Anna Köpare");
-  type(/^Ort/, "Visby");
-  type(/^Postadress/, "Väg 1");
+  type(/^Postort/, "Visby");
+  type(/^Gatuadress/, "Väg 1");
+  type(/^Postnummer/, "623 55");
   type(/^E-post/, "anna@example.org");
 };
 const gotBevis = () =>
@@ -125,7 +126,7 @@ describe("SalePanel with a buyer outside the association", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     gotBevis();
     expect(screen.getByLabelText(/Köparens namn/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Ort/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Postort/)).toBeInTheDocument();
     expect(screen.getByTestId("sell-buyer").className).not.toContain(
       "memberFields",
     ); // the queue keeps its compact fields
@@ -135,7 +136,7 @@ describe("SalePanel with a buyer outside the association", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/sparas inte/)).toBeNull();
-    expect(screen.getByLabelText("Postadress")).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Gatuadress/)).toBeInTheDocument();
     expect(screen.queryByLabelText("E-post")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
     expect(screen.getByLabelText("E-post")).toBeInTheDocument();
@@ -165,10 +166,11 @@ describe("SalePanel with a buyer outside the association", () => {
     );
     gotBevis();
     type(/Köparens namn/, "Anna Köpare");
-    type(/^Ort/, "Visby");
+    type(/^Postort/, "Visby");
     await new Promise((r) => setTimeout(r, 400)); // the lookup that says it is a new sale
     expect(save().disabled).toBe(true);
-    type(/^Postadress/, "Väg 1");
+    type(/^Gatuadress/, "Väg 1");
+    type(/^Postnummer/, "623 55");
     await waitFor(() => expect(save().disabled).toBe(false));
   });
 
@@ -183,7 +185,7 @@ describe("SalePanel with a buyer outside the association", () => {
     gotBevis();
     expect(save().disabled).toBe(true);
     type(/Köparens namn/, "Anna Köpare");
-    type(/^Ort/, "Visby");
+    type(/^Postort/, "Visby");
     fireEvent.click(screen.getByRole("checkbox", { name: OPTIN }));
     type(/^Telefon/, "0700000000");
     await waitFor(() => expect(save().disabled).toBe(false)); // once the lookup says it is a new sale
@@ -243,7 +245,7 @@ describe("SalePanel with a buyer outside the association", () => {
     expect(registerSale.mock.calls[0][2].buyer).toEqual({
       name: "Anna Köpare",
       town: "Visby",
-      postal_address: "Väg 1",
+      postal_address: "Väg 1, 623 55 Visby",
       email: "anna@example.org",
       notice_only: true,
     });
@@ -367,6 +369,8 @@ const READ_BUYER = {
   town: "Visby",
   email: "kopa@example.com",
 };
+// the form sends the whole line, as on the försäljningsbevis
+const SENT_BUYER = { ...READ_BUYER, postal_address: "Väg 1, 623 55 Visby" };
 function readDoc(sale: object) {
   return {
     ...doc,
@@ -446,7 +450,8 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     ).toBeChecked();
     expect(screen.getByRole("radio", { name: "Ja" })).toBeChecked(); // before 2026: "Har köparen e-post?"
     expect(value(/Köparens namn/)).toBe("Köpa Testsson");
-    expect(value(/^Postadress/)).toBe("Väg 1, 623 55");
+    expect(value(/^Gatuadress/)).toBe("Väg 1");
+    expect(value(/^Postnummer/)).toBe("623 55");
     fireEvent.click(
       screen.getByRole("button", { name: "Spara försäljningen" }),
     );
@@ -455,7 +460,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
       individual: "G9001-2511",
       herd: "GX1",
       date: "2025-06-01",
-      buyer: { ...READ_BUYER, notice_only: true },
+      buyer: { ...SENT_BUYER, notice_only: true },
       from_photo: true, // the server refuses it once the reading is gone
     });
   });
@@ -473,7 +478,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     );
     await waitFor(() => expect(registerSale).toHaveBeenCalledTimes(1));
     expect(registerSale.mock.calls[0][2].buyer).toEqual({
-      ...READ_BUYER,
+      ...SENT_BUYER,
       notice_only: true,
     });
     // Saved: Stamboken holds the buyer now. No copy of it is left here, and nothing can send it again.
@@ -688,7 +693,7 @@ describe("SalePanel with the seller and buyer read off the photo", () => {
     expect(registerSale.mock.calls[0][2].buyer).toEqual({
       name: "Köpa Testsson",
       town: "Visby",
-      postal_address: "Väg 1, 623 55",
+      postal_address: "Väg 1, 623 55 Visby",
       contact_consent: false,
       membership_optin: false,
     });

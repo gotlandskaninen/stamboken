@@ -35,6 +35,7 @@ describe("manualSections (#817)", () => {
         markdown: "Steg.\n## Första `kullen`\nMer.\n\n\n",
         anchors: ["kull", "första-kullen"],
         screen: false,
+        part: "Del 1",
       },
       {
         id: "årsrapport",
@@ -42,6 +43,7 @@ describe("manualSections (#817)", () => {
         markdown: `${FILM}\n`,
         anchors: ["årsrapport", "film-sa"],
         screen: true,
+        part: "Del 1",
       },
       {
         id: "min-profil",
@@ -49,6 +51,7 @@ describe("manualSections (#817)", () => {
         markdown: "Fält.\n",
         anchors: ["min-profil"],
         screen: true,
+        part: "Del 1",
       },
     ]);
   });

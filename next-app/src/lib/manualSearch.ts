@@ -81,6 +81,7 @@ const TYPED_PHRASES: [string, string][] = [
   ["skriva? in", "registrera"],
   ["(funkar|fungerar) (inte|ej)|krånglar", "felmeddelanden"],
   ["väg(a|er)", "vikt"],
+  ["säg(a|er) upp|gå(r|tt)? ur( föreningen)?", "avsluta"],
   ["komm(er|a)( inte| ej)? in", "logga in"],
 ];
 const joined = (s: string, phrases: [string, string][]) =>
@@ -123,11 +124,14 @@ const stems = (s: string) => words(s).map(stem);
 
 const stopWords = new Set(words(STOP));
 const plainStopWords = new Set([...stopWords].map(plainLetters));
-const synonyms = new Map<string, Set<string>>();
-for (const row of SYNONYMS) {
-  const same = stems(row);
-  for (const w of same)
-    synonyms.set(w, new Set([...(synonyms.get(w) ?? []), ...same]));
+function synonymsOf(rows: string[]) {
+  const synonyms = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const same = stems(row);
+    for (const w of same)
+      synonyms.set(w, new Set([...(synonyms.get(w) ?? []), ...same]));
+  }
+  return synonyms;
 }
 
 /** Misspellings between two words, where two letters that changed places count as one; 9 when over max. */
@@ -171,7 +175,15 @@ function likeness(typed: string, word: string): number {
 /** The manual's words that answer one typed word, each with how well. */
 type Term = Map<string, number>;
 
-export function manualSearch(pages: SearchPage[]) {
+/** What the page fetches for its search. */
+export type SearchSource = {
+  pages: SearchPage[];
+  /** Rows of words that mean the same, beyond the members' own. */
+  words?: string[];
+};
+
+export function manualSearch({ pages, words: rows = [] }: SearchSource) {
+  const synonyms = synonymsOf([...SYNONYMS, ...rows]);
   const index = pages.map((page) => ({
     page,
     title: new Set(stems(`${page.title} ${page.questions}`)),
