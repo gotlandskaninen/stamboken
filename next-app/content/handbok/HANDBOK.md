@@ -52,8 +52,13 @@ rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
 Samma knappar som uppfödaren har: du kan klicka **Rapportera död** och
 **Sälj eller flytta** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
 kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen säljer den till
-en annan. När du säljer till GX1/MX1 är **Postadress** frivillig, till exempel för
-gamla papper utan adress.
+en annan. När du säljer till GX1/MX1 räcker **Köparens namn** och **Postort**, till exempel
+för gamla papper utan adress. Ett postnummer du skriver måste ha fem siffror.
+
+**Köpare utomlands:** en uppfödare kan inte själv registrera en utländsk adress.
+Uppfödaren hör av sig till dig, och du registrerar försäljningen: skriv gata, utländskt
+postnummer och land i **Gatuadress**, lämna **Postnummer** tomt och skriv orten i
+**Postort**.
 
 ### Registrera en kanin i en annan besättning
 
@@ -232,7 +237,7 @@ När en flytt registrerats fel eller saknas rättar du historiken på kaninens s
    dialogen det vid fältet. Bekräftelsen "Historiken är rättad." visas.
    Klick utanför dialogen stänger den inte; **Esc** frågar först om du vill slänga ändringarna.
    En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
-   som när du säljer (**Köparens namn**, **Ort**, **Postadress** och de två rutorna).
+   som när du säljer (**Köparens namn**, **Gatuadress**, **Postnummer**, **Postort** och de två rutorna).
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
    frågar dialogen inte.
 

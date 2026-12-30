@@ -19,7 +19,8 @@ const filled = (changes: Partial<BuyerDraft>): BuyerDraft => ({
   ...EMPTY_BUYER,
   name: " Anna Köpare ",
   town: "Visby",
-  postal_address: "Väg 1",
+  street: "Väg 1",
+  postal_code: "62355",
   email: "anna@example.org",
   ...changes,
 });
@@ -52,7 +53,7 @@ describe("buyerPayload", () => {
     ).toEqual({
       name: "Anna Köpare",
       town: "Visby",
-      postal_address: "Väg 1",
+      postal_address: "Väg 1, 623 55 Visby",
       email: "anna@example.org",
       notice_only: true,
     });
@@ -65,7 +66,7 @@ describe("buyerPayload", () => {
       town: "Visby",
       contact_consent: false,
       membership_optin: false,
-      postal_address: "Väg 1",
+      postal_address: "Väg 1, 623 55 Visby",
     });
     expect(
       buyerPayload({ ...bevis, contact_consent: true }, 2027),
@@ -97,9 +98,9 @@ describe("buyerComplete", () => {
   it("needs address and e-mail for epost", () => {
     const epost = filled({ mode: "epost" });
     expect(buyerComplete(epost, false, 2026)).toBe(true);
-    expect(buyerComplete({ ...epost, postal_address: " " }, false, 2026)).toBe(
-      false,
-    );
+    expect(
+      buyerComplete({ ...epost, street: " ", postal_code: "" }, false, 2026),
+    ).toBe(false);
     expect(buyerComplete({ ...epost, email: "" }, false, 2026)).toBe(false);
   });
 
@@ -124,7 +125,7 @@ describe("buyerComplete", () => {
   });
 
   it("asks for the address of a bevis only when required", () => {
-    const bevis = filled({ mode: "bevis", postal_address: "" });
+    const bevis = filled({ mode: "bevis", street: "", postal_code: "" });
     expect(buyerComplete(bevis, false, 2027)).toBe(true);
     expect(buyerComplete(bevis, true, 2027)).toBe(false);
   });
