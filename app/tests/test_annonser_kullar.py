@@ -462,6 +462,13 @@ class TestPictures(LitterTest):
         self.assertIsNone(annonser.picture(stranger, ad.id, mine.id, "stor"))
         self.assertIsNotNone(annonser.picture(self.owner, ad.id, mine.id, "stor"))
 
+    def test_a_photo_the_form_did_not_list_is_hidden_at_the_first_publication(self):
+        listed = self.add(litter=self.litter)
+        later = self.add(litter=self.litter)  # uploaded after the form listed the photos, before its first save
+        ad = self.publish(self.draft(photos={str(listed.id): True}))
+        self.assertEqual([p["id"] for p in annonser.public_view(ad)["litter"]["photos"]], [str(listed.id)])
+        self.assertIsNone(annonser.picture(None, ad.id, later.id, "stor"))
+
     def test_a_litters_picture_is_not_a_rabbit_ads(self):
         # a rabbit without a litter has no mother or father: nothing may match the photo's missing rabbit
         lone = db.Individual.create(origin_herd=self.herd, number="G1-2698", certificate="C-1")

@@ -341,7 +341,7 @@ class ChosenPhotoTest(ViewTest):
 
     def test_the_seller_leaves_one_out_and_a_later_one_does_not_come_by_itself(self):
         first, second = self.add(self.rabbit), self.add(self.rabbit)
-        ad = self.published(photos={second: False})
+        ad = self.published(photos={first: True, second: False})
         self.assertEqual(self.ids(ad), [first])
         later = self.add(self.rabbit)
         self.assertEqual(self.ids(ad), [first])
@@ -377,6 +377,28 @@ class ChosenPhotoTest(ViewTest):
             self.assertNotIn(photo, str(rabbit))
         self.assertIsNone(annonser.picture(None, ad.id, photo, "stor"))
 
+    def test_a_photo_the_form_did_not_list_is_hidden_at_the_first_publication(self):
+        listed = self.add(self.rabbit)
+        later = self.add(self.rabbit)  # uploaded after the form listed the photos, before its first save
+        draft = self.published(publish=False, photos={listed: True})
+        ad = annonser.publish(self.owner, draft, draft.updated_at)
+        self.assertEqual(self.ids(ad), [listed])
+        self.assertIsNone(annonser.picture(None, ad.id, later, "stor"))
+
+    def test_the_form_gets_no_sold_rabbits_photos(self):
+        mine, sold = self.add(self.rabbit), self.add(self.second)
+        ad = self.published(self.rabbit, self.second)
+        ht_row("TRANSFER", herd=self.herds[1], individual=self.second, herd_tracking_date=date.today())
+        fields = annonser.edit_view(ad)["fields"]
+        self.assertEqual(fields["photos"], {mine: True})
+        self.assertNotIn(sold, fields["photos"])
+
+    def test_the_form_reads_the_saved_version_whole(self):
+        ad = self.published()
+        stale = db.Ad.get_by_id(ad.id)
+        annonser.update(self.owner, ad, {"body": "Ny text"}, ad.updated_at)
+        self.assertEqual(annonser.edit_view(stale)["fields"]["body"], "Ny text")
+
     def test_the_preview_is_what_is_saved(self):
         first, second = self.add(self.rabbit), self.add(self.rabbit)
         ad = self.published()
@@ -411,7 +433,7 @@ class ChosenPhotoTest(ViewTest):
 
     def test_a_photo_that_is_not_chosen_is_not_at_its_address(self):
         first, second = self.add(self.rabbit), self.add(self.rabbit)
-        ad = self.published(photos={second: False})
+        ad = self.published(photos={first: True, second: False})
         other = self.account("annan", self.herds[1], "g2@example.invalid")
         for user in (None, other):
             self.assertIsNotNone(annonser.picture(user, ad.id, first, "stor"))
@@ -590,6 +612,7 @@ class EditTest(ViewTest):
         ht_row("TRANSFER", herd=self.herds[1], individual=self.rabbit, herd_tracking_date=date.today())
         self.assertEqual(annonser.edit_view(ad)["state"], "vilar")
         ad.expires_at = ad.published_at
+        ad.save()
         self.assertEqual(annonser.edit_view(ad)["state"], "utgangen")
         ad = annonser.end(self.owner, ad)
         self.assertEqual(annonser.edit_view(ad)["state"], "borttagen")

@@ -628,16 +628,15 @@ def _own_photos(ad):
 def _choose(ad, had, picks, unasked):
     """
     Writes the chosen photos (#841). `had`: whose photos the ad already had a choice for (rabbit ids; None: the
-    litter). Theirs keep it, so that a photo added later is not shown by itself. `unasked`: the ad has never been
-    out, so another's starts as
-    chosen_from_start. `picks` is what the seller says now (None: nothing). In an ad that has been out, another's
-    photo the seller has not ticked stays hidden.
+    litter). Theirs keep it unless `picks`, what the seller says now, names them. Any other photo is chosen only by
+    `picks`: a choice that was sent hides what it does not name. Without one (`picks` None), an ad that has never been
+    out (`unasked`) starts as chosen_from_start.
     """
     kept = _chosen(ad)
     def before(photo):
         if photo.individual_id in had:
             return photo.id in kept
-        return unasked and chosen_from_start(photo, ad.herd_id)
+        return unasked and picks is None and chosen_from_start(photo, ad.herd_id)
 
     chosen = [photo.id for photo in _own_photos(ad) if (picks or {}).get(str(photo.id), before(photo))]
     AdPhoto.delete().where(AdPhoto.ad == ad.id).execute()
@@ -1802,6 +1801,11 @@ def on_rabbit(user, rabbit):
 
 def edit_view(ad):
     """The advertiser's form. The caller has checked that it is the advertiser who asks."""
+    with snapshot_read():  # the text and the photo choice of one version
+        return _edit_view(Ad.get_by_id(ad.id))
+
+
+def _edit_view(ad):
     current = state(ad)
     place = {"body": ad.body, "town": ad.town, "region": ad.town_region}
     ticks = {"show_phone": ad.show_phone, "show_email": ad.show_email, "koharen": ad.koharen_at is not None}
@@ -1830,7 +1834,12 @@ def edit_view(ad):
         underlag = form_basis(ad.advertiser.user, ad.herd, ad)
     if ad.kind != "sok":
         chosen = _chosen(ad)
-        fields["photos"] = {str(photo.id): photo.id in chosen for photo in _own_photos(ad)}
+        listed = set(fields.get("individuals", ()))  # not a sold rabbit's: they are the buyer's now
+        fields["photos"] = {
+            str(photo.id): photo.id in chosen
+            for photo in _own_photos(ad)
+            if ad.breeding_id or photo.individual_id in listed
+        }
     return {
         "kind": ad.kind,
         "state": current,
