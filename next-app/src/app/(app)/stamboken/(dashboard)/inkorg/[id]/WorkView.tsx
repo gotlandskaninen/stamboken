@@ -700,7 +700,8 @@ export function WorkView({
     setWhy("");
   };
 
-  const doAction = (action: ItemAction) => {
+  /** `stay`: the form the click was in, which keeps the focus and its place on the screen. */
+  const doAction = (action: ItemAction, stay: HTMLElement | null = null) => {
     const id = item.id;
     // A form closes only once its action has gone through: a server error keeps what was typed.
     const close = () => setAsking(null);
@@ -711,7 +712,10 @@ export function WorkView({
         return run(
           () => takeItem(id, mode, shownAssignment(item), action === "ta_over"),
           ({ undo }) => {
-            focusCaseHeading();
+            if (stay) {
+              stay.tabIndex = -1;
+              stay.focus({ preventScroll: true });
+            } else focusCaseHeading();
             offerUndo(
               undo,
               t(
@@ -894,6 +898,65 @@ export function WorkView({
     !noRole &&
     item.assigned_to?.id === user.id &&
     item.state === "tagen";
+
+  // Why nothing can be saved, and the step that changes it: above the form, and beside its Spara (#827), where a
+  // refusal is said too and the click keeps its place in the form.
+  const lockNote = (atSave = false) =>
+    doc &&
+    !saving &&
+    !checking &&
+    !noRole &&
+    !saleProposal &&
+    !purchase && (
+      <div className={styles.note}>
+        {CLOSED_STATES.includes(item.state)
+          ? "Ärendet är stängt."
+          : item.ref_type && !reportPhoto
+            ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i inkorgen.`
+            : null}
+        {!CLOSED_STATES.includes(item.state) &&
+          (!item.ref_type || reportPhoto) && (
+            <>
+              {wait && (
+                // the same as the line at the top of the messages (#758); it may name the sender
+                <span data-tyck-till="dolj">{wait.full} </span>
+              )}
+              {item.assigned_to?.id === user.id
+                ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill spara ändå.`
+                : item.assigned_to
+                  ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
+                  : "Ta ärendet för att spara."}
+            </>
+          )}
+        {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
+          <div className={styles.row} style={{ marginTop: 8 }}>
+            {takeButtons.map((a) => (
+              <button
+                key={a}
+                type="button"
+                className={
+                  askOf(item, user.id) // the answer is the step (#409)
+                    ? "sb-btn sb-btn-secondary"
+                    : "sb-btn"
+                }
+                disabled={pending}
+                onClick={(e) =>
+                  doAction(
+                    a,
+                    atSave
+                      ? e.currentTarget.closest<HTMLElement>("form, section")
+                      : null,
+                  )
+                }
+              >
+                {ACTION_LABEL[a]}
+              </button>
+            ))}
+          </div>
+        )}
+        {atSave && error && <p className={styles.error}>{error}</p>}
+      </div>
+    );
 
   // "Tolka igen", once on the page: in the notice by the photo when it was turned after the reading (#726), else
   // where the certificate's buttons are (a report photo's in ReportPhotoCheck).
@@ -1536,53 +1599,7 @@ export function WorkView({
               {purchaseUpload.from_herd}, {fmtDate(purchaseUpload.date)}.
             </p>
           )}
-          {doc &&
-            !saving &&
-            !checking &&
-            !noRole &&
-            !saleProposal &&
-            !purchase && (
-              <div className={styles.note}>
-                {CLOSED_STATES.includes(item.state)
-                  ? "Ärendet är stängt."
-                  : item.ref_type && !reportPhoto
-                    ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i inkorgen.`
-                    : null}
-                {!CLOSED_STATES.includes(item.state) &&
-                  (!item.ref_type || reportPhoto) && (
-                    <>
-                      {wait && (
-                        // the same as the line at the top of the messages (#758); it may name the sender
-                        <span data-tyck-till="dolj">{wait.full} </span>
-                      )}
-                      {item.assigned_to?.id === user.id
-                        ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill spara ändå.`
-                        : item.assigned_to
-                          ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                          : "Ta ärendet för att spara."}
-                    </>
-                  )}
-                {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
-                  <div className={styles.row} style={{ marginTop: 8 }}>
-                    {takeButtons.map((a) => (
-                      <button
-                        key={a}
-                        type="button"
-                        className={
-                          askOf(item, user.id) // the answer is the step (#409)
-                            ? "sb-btn sb-btn-secondary"
-                            : "sb-btn"
-                        }
-                        disabled={pending}
-                        onClick={() => doAction(a)}
-                      >
-                        {ACTION_LABEL[a]}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+          {lockNote()}
 
           {registration && !correction && (
             <div className={styles.row}>
@@ -2205,16 +2222,17 @@ export function WorkView({
               colors={colors}
               colorsByLetter={colorsByLetter}
               canSave={saving}
+              lockNote={lockNote(true)}
               canAsk={requesting}
               canRetract={editable}
               askBreeder={
                 asks
-                  ? (text, herd, onDone) => (
+                  ? (text, herd, onDone, blocked, about, onOwn, held) => (
                       <AskBreeder
                         itemId={item.id}
                         replyTo={item.reply_to ?? null}
-                        // the breeder of the rabbit compared, not of the one the reading saw
-                        breederHerd={herd ?? doc.breeder_herd ?? null}
+                        // the breeder of the rabbit compared, never of the one the reading saw
+                        breederHerd={herd}
                         managers={item.can_ask_managers === true}
                         documentId={!masking && !unsavedAngle ? doc.id : null}
                         crop={
@@ -2230,6 +2248,10 @@ export function WorkView({
                         turn={{ rotation: doc.rotation, straighten }}
                         onFrame={frameFor("differs")}
                         draft={text}
+                        blocked={blocked}
+                        about={about}
+                        held={held}
+                        onOwn={onOwn}
                         onClose={onDone}
                       />
                     )
@@ -2243,6 +2265,7 @@ export function WorkView({
               }
               onSaved={(d) => advance(d)}
               onSkip={() => advance(doc, true)}
+              leavesOnSkip={nextOpenDocument(docs, doc.id, true) !== null}
             />
           ) : doc.doc_type === "bevis" ? (
             <SalePanel
@@ -2251,6 +2274,7 @@ export function WorkView({
               doc={doc}
               herds={herds}
               canSave={saving}
+              lockNote={lockNote(true)}
               onDone={(d) => advance(d)}
               addressRequired={!manages(user, null)}
               memberLookup={

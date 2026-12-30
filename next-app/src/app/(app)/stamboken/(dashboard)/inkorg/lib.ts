@@ -224,6 +224,10 @@ export type ProposedField = {
   read?: string;
   /** The registry's value, where it differs. */
   registry?: string | number;
+  /** The name beside a grandparent's number on the paper, on one that differs. */
+  name?: string;
+  /** A number not confirmed, as the registry writes it; missing when `read` is no number. */
+  number?: string;
 };
 /** A line under the form: ok true passed, false failed, null for information. */
 export type Check = {
@@ -231,6 +235,11 @@ export type Check = {
   text: string;
   /** The box it is about, on the sender's own reading (#799). */
   field?: string;
+  /** Says which litter or grandparent differs (#808). */
+  explains?: boolean;
+  /** The litter a line is about, and those an explanation tells of (#808). */
+  litter?: number;
+  litters?: number[];
   /** A button fills this row with this value; the handler decides (#348). */
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
@@ -304,13 +313,21 @@ const RAW_KEYS: Record<string, keyof CertForm> = {
   mor: "mother",
 };
 
+/** The number in a box of the sender's transcription as she wrote it, "" when she wrote none (a name alone). */
+const boxText = (box: unknown) =>
+  ["genbanksnr", "ar_kull_individ"]
+    .map((part) => (box as Record<string, string> | null)?.[part])
+    .filter(Boolean)
+    .join(" ");
+
 /** The form's rows the sender filled in, from her own transcription (not from what the register added to it). */
 export function enteredKeys(
   raw: Record<string, unknown> | null | undefined,
 ): (keyof CertForm)[] {
   const keys = new Set<keyof CertForm>();
+  // a parent's name alone says nothing of its number
   for (const [k, v] of Object.entries(raw ?? {}))
-    if (RAW_KEYS[k] && v && (typeof v === "string" || Object.keys(v).length))
+    if (RAW_KEYS[k] && (typeof v === "string" ? v : boxText(v)))
       keys.add(RAW_KEYS[k]);
   return [...keys];
 }
@@ -417,9 +434,29 @@ const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
  * What the sender wrote that "Använd insändarens uppgifter" leaves empty, and what the handler should check, in the server's
  * words where it has any (#790). A transcription may be right and still lack what the server compares with.
  */
+/** Whether a litter line tells of a litter that the facts above already tell of (#808). */
+export function litterTold(line: Check, above: Check[]): boolean {
+  return (
+    line.litter !== undefined &&
+    above.some((c) => c.litters?.includes(line.litter!))
+  );
+}
+
+/** An explanation whoever said it: the sender's words and the photo's, saying the same (#808). */
+export function sameSaid(text: string): string {
+  return text
+    .replace(
+      /Insändaren skrev (\S+) också som (\w+)\./,
+      "$1 står också som $2 på intyget.",
+    )
+    .replace(/Insändaren skrev|Intyget säger|På intyget står/g, "§");
+}
+
 export function transcriptionGaps(
   { fields, checks }: Proposal,
   raw: Record<string, unknown> | null | undefined,
+  /** #809: the rows whose box has what she wrote though Stamboken has another value: the form asks about them. */
+  inBox: readonly string[] = [],
 ): {
   reasons: Check[];
   unfilled: string[];
@@ -460,7 +497,12 @@ export function transcriptionGaps(
     const field = fields[key];
     const theirs =
       field?.value ?? (key in GRANDPARENTS ? field?.registry : null);
-    if (field?.read && theirs != null && !sameNumber(field.read, theirs))
+    if (
+      field?.read &&
+      theirs != null &&
+      !sameNumber(field.read, theirs) &&
+      !reasons.some((c) => c.text.startsWith(`${label} skiljer sig`)) // (#808)
+    )
       reasons.push({
         ok: false,
         text: `Insändaren skrev ${field.read} som ${label.toLowerCase()}, men Stamboken har ${theirs}.`,
@@ -499,15 +541,17 @@ export function transcriptionGaps(
     );
   return {
     reasons,
-    unfilled: empty.map(({ label, field, read }) => {
-      const theirs =
-        field.registry === undefined || sameNumber(read, field.registry)
-          ? "" // the number is hers: saying Stamboken has it too reads as nonsense
-          : ` (Stamboken har ${registryText(field.registry)})`;
-      // the paper's words alone are a phrase of their own, not a colour's name
-      const written = read.startsWith("på intyget") ? `(${read})` : read;
-      return `${label} ${written}${theirs}`;
-    }),
+    unfilled: empty
+      .filter(({ key }) => !inBox.includes(key))
+      .map(({ label, field, read }) => {
+        const theirs =
+          field.registry === undefined || sameNumber(read, field.registry)
+            ? "" // the number is hers: saying Stamboken has it too reads as nonsense
+            : ` (Stamboken har ${registryText(field.registry)})`;
+        // the paper's words alone are a phrase of their own, not a colour's name
+        const written = read.startsWith("på intyget") ? `(${read})` : read;
+        return `${label} ${written}${theirs}`;
+      }),
   };
 }
 
@@ -1543,6 +1587,24 @@ export type Grandparents = Record<
 export type RowKey = keyof CertForm | keyof Grandparents;
 
 /**
+ * The number read in a field, as the registry writes it: as the proposal parsed it, else (a proposal stored before
+ * #809) as `read` stands, with the genebank's letter when it has none. Null when it is no number.
+ */
+export const numberRead = (
+  field: ProposedField | undefined,
+  letter = "",
+): string | null => {
+  if (!field) return null;
+  const read = field.read?.trim() ?? "";
+  return (
+    field.number ??
+    (field.value ? String(field.value) : null) ??
+    normalNumber(read) ??
+    normalNumber(letter + read)
+  );
+};
+
+/**
  * The grandparents as the reading has them: they have no field (#445), so this is what the table compares with the
  * registry. Nothing not read off the paper (the proposal fills an unread box from the registry itself), and nothing
  * the reading is unsure of. A number read without its letter gets the genebank's.
@@ -1550,6 +1612,8 @@ export type RowKey = keyof CertForm | keyof Grandparents;
 export function initialGrandparents(
   proposal: Proposal | null,
   letter = "",
+  /** Köpt kanin: only what stands as a number in `read`, for there is no box to correct it in (Codex 2026-12-29). */
+  asItStands = false,
 ): Grandparents {
   const value = (key: keyof Grandparents) => {
     const field = proposal?.fields[key];
@@ -1558,7 +1622,10 @@ export function initialGrandparents(
       return String(field.value);
     if (field.source === "osäker") return "";
     return (
-      normalNumber(field.read) ?? normalNumber(letter + field.read.trim()) ?? ""
+      numberRead(
+        asItStands ? { ...field, number: undefined } : field,
+        letter,
+      ) ?? ""
     );
   };
   return {
@@ -1572,6 +1639,7 @@ export function initialGrandparents(
 /** #756: the sender's grandparents, in the shape initialGrandparents reads a proposal. */
 export const writtenGrandparents = (
   raw: Record<string, unknown> | null | undefined,
+  proposal?: Proposal | null,
 ): Proposal => ({
   fields: Object.fromEntries(
     (["morfar", "mormor", "farfar", "farmor"] as const).map((key) => [
@@ -1579,10 +1647,8 @@ export const writtenGrandparents = (
       {
         value: null,
         source: "läst",
-        read: ["genbanksnr", "ar_kull_individ"]
-          .map((part) => (raw?.[key] as Record<string, string>)?.[part])
-          .filter(Boolean)
-          .join(" "),
+        read: boxText(raw?.[key]),
+        number: proposal?.fields[key]?.number,
       },
     ]),
   ),
@@ -1598,6 +1664,8 @@ export type NearRabbit = {
   sex: string | null;
 };
 export type ReconciledRow = {
+  /** A new rabbit's grandparent: Stamboken has one there whom the user may read, also a voided one, without `link` (#809). */
+  known?: boolean;
   /** The number of the rabbit the row names, when the reader may open it (#268). */
   link?: string;
   registry: string | number | null;
@@ -1675,7 +1743,7 @@ export function withLetter(letter: string, raw: string, empty = true): string {
   return after ? text.slice(1) : raw;
 }
 
-/** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise. */
+/** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise, or in the future (98 is 1998). */
 function isoDate(text: string): string | null {
   const t = text.trim().replace(/\.$/, "");
   const ymd =
@@ -1691,6 +1759,7 @@ function isoDate(text: string): string | null {
   const [y, m, d] = parts.map(Number);
   const day = new Date(Date.UTC(y < 100 ? 2000 + y : y, m - 1, d));
   if (day.getUTCMonth() !== m - 1 || day.getUTCDate() !== d) return null;
+  if (day.getTime() > Date.now()) return null;
   return day.toISOString().slice(0, 10);
 }
 

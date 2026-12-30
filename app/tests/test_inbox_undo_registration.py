@@ -240,6 +240,16 @@ class TestInboxRegistration(GrantTest):
         self.assertEqual((case.state, case.assigned_to_id, case.assigned_at), ("ny", None, None))
         self.assertFalse(db.Notice.select().where(db.Notice.kind == "registrering_angrad").exists())
 
+    def test_a_report_photo_read_before_the_undo_is_rebuilt_for_no_reader_beside_it(self):  # #803, #814
+        item, doc, rabbit = self.registered()
+        item.kind, item.ref_type, item.ref_id = "kontroll", "individual", rabbit.id
+        item.save()
+        db.InboxDocument.update(
+            done_at=None, interpretation_status="klar", interpretation={"namn": "Testa"}, proposal={"fields": {}}
+        ).where(db.InboxDocument.id == doc.id).execute()
+        self.undo_on_rabbit_page(rabbit)
+        self.assertNotIn("VOID-", json.dumps(self.case(item)))
+
     def test_second_document_waits_while_the_first_is_corrected_and_can_be_registered_again(self):
         item, doc, rabbit = self.registered(count=2)
         self.mask(item, doc)
