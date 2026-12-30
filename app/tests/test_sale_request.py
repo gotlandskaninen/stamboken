@@ -1223,6 +1223,14 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(response.status_code, 201, response.get_json())
         return other, second
 
+    def test_an_approved_request_for_an_undone_registration_is_forgotten(self):  # #803
+        self.digital()
+        self.direct_with_another_left()
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertTrue(inbox.sold_through_request(document))
+        db.Individual.update(voided=True).where(db.Individual.id == self.rabbit.id).execute()  # as the undo leaves it
+        self.assertFalse(inbox.sold_through_request(document))
+
     def test_masking_the_last_copy_waits_for_the_seller(self):
         # Codex 2026-12-06, round 2: a document done some other way (a copy confirmed) closes nothing while a
         # request from the item waits.

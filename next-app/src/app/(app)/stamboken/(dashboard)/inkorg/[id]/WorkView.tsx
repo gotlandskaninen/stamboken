@@ -71,6 +71,7 @@ import {
   type QueueUser,
   type Rect,
   type RowKey,
+  undoneKept,
 } from "../lib";
 import { fmtDate } from "../../arsrapport/lib";
 import { getReceiptRegistration } from "../../min-besattning/actions";
@@ -128,6 +129,8 @@ const EVENT_LABEL: Record<string, string> = {
   slappt: "Lades tillbaka",
   angrad: "Ändringen ångrad",
   lage: "Nytt läge",
+  kanin_rattad: "Registreringen rättad",
+  registrering_angrad: "Registreringen ångrad",
   dokument: "Dokument ändrat",
   sparad: "Sparat",
   kopia: "Kopia lagd på kaninen",
@@ -1665,8 +1668,71 @@ export function WorkView({
               }
             />
           )}
+          {doc?.registration_undone && (
+            <p className={styles.note} role="status" data-tyck-till="dolj">
+              Registreringen ångrades {formatTime(doc.registration_undone.at)}
+              {doc.registration_undone.by && (
+                <>
+                  {" av "}
+                  <AccountRef person={doc.registration_undone.by} user={user} />
+                </>
+              )}
+              .{" "}
+              {!doc.has_original
+                ? "Originalet är gallrat, så kaninen kan inte sparas igen härifrån."
+                : !undoneKept(doc)
+                  ? "Spara kaninen igen från originalet."
+                  : item.kind === "kontroll"
+                    ? "Fotot kan inte längre kontrolleras mot kaninen."
+                    : "Kaninen kan inte sparas igen härifrån."}
+            </p>
+          )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
-          {!doc || purchase ? null : toCompare ? (
+          {!doc || purchase ? null : undoneKept(doc) ? (
+            <div className={styles.card}>
+              <OutcomeHeading
+                itemId={item.id}
+                documentId={doc.id}
+                className={styles.cardTitle}
+              >
+                {docStatusLabel(doc)}
+              </OutcomeHeading>
+              <div className={styles.row}>
+                {/* one still waiting for its copy is finished by dismissing it */}
+                {(saving || checking) && doc.status === "sparad" && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary"
+                    disabled={pending}
+                    onClick={() =>
+                      run(
+                        () =>
+                          updateDocument(
+                            item.id,
+                            doc.id,
+                            {
+                              dismissed: true,
+                              seen_cert_format: doc.cert_format,
+                            },
+                            mode,
+                          ),
+                        (d) => advance(d.document, true),
+                      )
+                    }
+                  >
+                    Avfärda
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={() => advance(doc, true)}
+                >
+                  Nästa dokument
+                </button>
+              </div>
+            </div>
+          ) : toCompare ? (
             <ReportPhotoCheck
               doc={doc}
               registered={toCompare}

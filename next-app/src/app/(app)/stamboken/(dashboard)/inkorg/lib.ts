@@ -135,6 +135,8 @@ export interface InboxDocument {
   transcription_proposal?: Proposal | null;
   individual: string | null;
   individual_id?: number | null;
+  /** #803: the registration of the document's rabbit is undone, when and by whom. */
+  registration_undone?: { id: number; at: string; by: Person | null } | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
   /** #507: a proof shows up to two rabbits, one buyer and one date; the second rabbit and its sale. */
@@ -813,10 +815,22 @@ export const DOC_STATUS_LABEL: Record<DocStatus, string> = {
   avfardad: "Avfärdat",
 };
 
+/**
+ * #803: an undone registration the document still shows, its original erased (or a report photo): no rabbit is saved.
+ * A released document is "ny" again and saved as any other.
+ */
+export const undoneKept = (
+  d: Pick<InboxDocument, "status" | "registration_undone">,
+) =>
+  !!d.registration_undone &&
+  d.status !== "ny" &&
+  d.status !== "vantar_foralder";
+
 /** A document's status in words: one a sale request's answer made done says how the request ended (#450). */
 export function docStatusLabel(
-  d: Pick<InboxDocument, "status" | "sale_ended">,
+  d: Pick<InboxDocument, "status" | "sale_ended" | "registration_undone">,
 ): string {
+  if (undoneKept(d)) return "Registreringen ångrad";
   if (d.status === "avfardad" && d.sale_ended)
     return d.sale_ended === "godkand"
       ? "Försäljningen registrerad"
@@ -1392,7 +1406,7 @@ export function itemActions(
 
 type StepDoc = Pick<
   InboxDocument,
-  "status" | "doc_type" | "cert_format" | "has_copy"
+  "status" | "doc_type" | "cert_format" | "has_copy" | "registration_undone"
 > & { id?: number };
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
@@ -1410,17 +1424,19 @@ export function klarLeft(item: {
     if (d.status === "klar" || d.status === "avfardad") return [];
     // a digital certificate's bought rabbit lacking its sale: dismissing would close the item without it (Codex)
     const bought = item.sale_missing?.rabbits.find((r) => r.document === d.id);
-    const what = digital(d)
-      ? bought
-        ? `registrera köpet av ${bought.number} under Köpt kanin`
-        : "avfärda fotot av det digitala intyget"
-      : d.status === "sparad"
-        ? "lägg bilden på kaninens sida"
-        : d.status === "vantar_foralder"
-          ? "lägg in föräldern"
-          : d.doc_type === "intyg"
-            ? "spara kaninen, lägg bilden på kaninens sida"
-            : "lägg in dokumentet";
+    const what = undoneKept(d)
+      ? "avfärda dokumentet"
+      : digital(d)
+        ? bought
+          ? `registrera köpet av ${bought.number} under Köpt kanin`
+          : "avfärda fotot av det digitala intyget"
+        : d.status === "sparad"
+          ? "lägg bilden på kaninens sida"
+          : d.status === "vantar_foralder"
+            ? "lägg in föräldern"
+            : d.doc_type === "intyg"
+              ? "spara kaninen, lägg bilden på kaninens sida"
+              : "lägg in dokumentet";
     return [many ? `dokument ${i + 1}: ${what}` : what];
   });
   // the seller's answer closes the item itself (Codex 2026-12-20)
@@ -1431,7 +1447,7 @@ export function klarLeft(item: {
 export function klarSteps(item: { documents: StepDoc[] }) {
   const many = item.documents.length > 1;
   return item.documents.flatMap((d, i) => {
-    if (d.status === "avfardad") return [];
+    if (d.status === "avfardad" || undoneKept(d)) return [];
     // done without a copy (a sale registered from it), or a digital one: one step (Codex 2026-12-20)
     const steps =
       d.doc_type === "intyg" &&

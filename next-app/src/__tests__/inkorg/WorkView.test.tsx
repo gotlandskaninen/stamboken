@@ -467,6 +467,107 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
     );
   });
 
+  it("says that the registration is undone, when and by whom, and offers the form again (#803)", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "ny",
+              individual: null,
+              has_original: true,
+              registration_undone: {
+                id: 7,
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+          events: [
+            {
+              id: 1,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "kanin_rattad",
+              user: other,
+              detail: { individual: 5 },
+            },
+            {
+              id: 2,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "registrering_angrad",
+              user: other,
+              detail: { individual: 5, documents: [31] },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Spara kaninen igen från originalet.");
+    expect(screen.getByText(/Registreringen rättad/)).toBeInTheDocument();
+    expect(screen.getByText(/Registreringen ångrad ·/)).toBeInTheDocument();
+    expect(screen.queryByText(/registrering_angrad|kanin_rattad/)).toBeNull();
+  });
+
+  it("claims nothing is saved on an undone registration whose original is erased (#803)", () => {
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({
+              status: "klar",
+              individual: null,
+              has_copy: true,
+              has_original: false,
+              registration_undone: {
+                id: 7,
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Originalet är gallrat");
+    expect(
+      screen.getByRole("heading", { name: "Registreringen ångrad" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Kaninen är sparad")).toBeNull();
+    expect(screen.queryByText(/pappersintyget ligger på kaninen/)).toBeNull();
+  });
+
+  it("lets an uncopied document whose original is erased be dismissed after the undo (#803)", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "sparad",
+              individual: null,
+              has_original: false,
+              registration_undone: {
+                id: 7,
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Originalet är gallrat");
+    expect(screen.getByRole("button", { name: "Avfärda" })).toBeEnabled();
+    expect(screen.getByText(/Kvar: avfärda dokumentet/)).toBeInTheDocument();
+  });
+
   it("closed without the sale on purpose: the history says so, and no line asks for it", () => {
     render(
       view(

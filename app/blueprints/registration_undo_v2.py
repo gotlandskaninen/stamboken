@@ -5,6 +5,7 @@ genebank manager's correction of a registered rabbit's number (#484).
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
+from utils import inbox_purge
 from utils.data_access import _visible
 from utils.database import Individual, User
 from utils.individual_correction import correct
@@ -46,6 +47,7 @@ def post_undo_registration(id):
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
+    inbox_purge.remove_originals(done.pop("copies"), folder="inkorg/kopia")
     invalidate_herd_cache(Individual.get_by_id(id))
     return jsonify(done), 200
 

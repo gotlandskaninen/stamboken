@@ -555,7 +555,7 @@ dokument går inte att öppna igen.
 | `flytt_angrad` | `{"other_item": 12}`; flytten ångrades, på båda posterna (`…/angra-flytt`) |
 | `tolka_igen` | `{"document": 31}`; handläggaren lade dokumentet i tolkningens kö igen |
 | `kontrollerad` | `{"document": 31, "outcome": "stammer" \| "rattat"}`; ett foto från årsrapporten är jämfört med kaninen (`…/kontrollerad`) |
-| `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
+| `registrering_angrad`, `kanin_rattad` | `{"individual": 42}` anger kaninens id. `registrering_angrad` har också `documents`, id för de dokument som släpptes. Händelsen visas i registreringens ärende och på berörda fotoposter. En tidigare kontroll upphör att gälla. |
 | `original_raderat` | `{"document": 31}`; originalet raderades på begäran (`…/radera-original`) |
 | `kopia_borttagen` | `{"document": 31, "format": "digitalt_v2"}`; den maskade kopian togs bort (`…/kopia`); `format` bara när ett digitalt format skickades med |
 | `besattning` | `{"herd": "G1"}`; handläggaren valde besättning åt en post som saknade (`…/besattning`) |
@@ -1806,8 +1806,27 @@ POST-anrop finns under `/api/inkorg/{id}/dokument/{dok}` och `/api/v2/inkorg/{id
 | `ratta` | `individual_id`, `shown` (de värden formuläret visade), `values` (de rättade uppgifterna), eventuellt `reason` | Rättar samma kanin. Antal födda och levande vid sex veckor på pappret ska stämma med målkullen. Svaret innehåller registreringen, `item` och `document`. Ärendet stängs när alla dokument är klara. |
 | `provratta` | Samma som `ratta` | Samma kontroll och svarskuvert som vid provsparande. Alla skrivningar rullas tillbaka. |
 
-När besättningen ångrar på kaninsidan står ärendet kvar i sitt läge. Kopior på andra dokument
-ligger kvar på den ångrade kaninens id. En annan kanin som får numret ärver ingen kopia.
+Ångras registreringen, från ärendet eller från kaninens sida (#803), släpps alla intygsdokument som
+pekar på kaninen i poster utan `ref_type`: `individual`, `done_at`, kopian, kontrollen, de sparade
+numren och en makulerad försäljnings `herd_tracking_id` tas bort, och dokumentet går att spara om från originalet. Ett ärende i läget `klar` öppnas då
+(`tagen`, eller `ny` utan handläggare), och handläggaren får notisen `registrering_angrad` när någon
+annan ångrade. Skräp, dubbletter och övriga lägen ändras inte. En handläggare som inte längre får
+arbeta med posten tas bort när ärendet öppnas, och får ingen notis. En väntande kull i årsrapporten
+som fick modern genom ärendets köp väntar på köpet igen. En försäljningsbegäran för en ångrad kanin
+räknas inte längre.
+
+Ett släppt dokument sparas bara med `seen_undo` = `registration_undone.id` i `…/spara` och
+`…/provspara` (409 annars: registreringen har ångrats sedan sidan laddades) och bara så länge
+originalet finns. `…/maskning` nekar ett `seen_individual_id` som inte är dokumentets kanin, och en
+jämförelse utan id efter en ångring. En tolkning av ett årsrapportfoto som blir klar efter
+ångringen jämförs inte med den ångrade kaninen.
+
+Ett dokument vars original är raderat behåller kopplingen och kopian, som är den enda bilden av
+pappret, och ärendet står kvar i sitt läge. Detsamma gäller årsrapportens foton. Svaret har då
+`individual` `null`: en ångrad kanins interna nummer lämnar aldrig inkorgen. Dokumentet har
+`registration_undone` (`id`, `at`, `by`) så länge det visar den ångrade registreringen, annars `null`; ett
+släppt dokument som sedan avfärdats eller gjorts klart har `null`.
+En annan kanin som får numret ärver ingen kopia.
 Vid rättelse bredvid pappret sparas de rättade numren på just det dokumentet. Andra foton
 behåller de nummer som lästes från dem.
 
@@ -2538,6 +2557,7 @@ Alla har notiser, också den som bara laddar upp. Notiserna gäller poster och n
 | `overtagen` | Någon har tagit över din post | den som hade posten |
 | `lamnad` | En post har lämnats till genbanksansvarig | genbanksansvariga i postens genbank |
 | `foralder_inlagd` | Föräldern är inlagd, och posten väntar inte längre | handläggaren |
+| `registrering_angrad` | En registrering från ett av dina ärenden har ångrats | handläggaren, när någon annan ångrade på kaninens sida och ärendet har något att spara om (#803) |
 | `svar` | Ett svar har kommit in | handläggaren, också för en kollegas svar på **Be en kollega titta** (#409); genbanksansvariga i postens genbank när posten saknar handläggare |
 | `titta` | En kollega vill att du tittar på ett ärende | den som handläggaren har bett titta (#409) |
 | `klar` | Ditt inskick är klart, eller Ditt inskick är behandlat när något av uppladdarens dokument är avfärdat; då har notisen `lines`, samma rader som `dismissed` i [Mina inskick](#mina-inskick) ("Intyg 2: Avfärdat. …") | uppladdaren; länka till Mina inskick, inte till kön |
