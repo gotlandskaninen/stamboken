@@ -493,8 +493,9 @@ sina egna kaniner blir du alltså avsändare.
    Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Hela fotot syns
    från början. Klicka på det där du vill förstora, och dra i fotot för att flytta det. Klicka
    en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
-   och **−**, med musens rullhjul där pekaren står och med två fingrar på en pekskärm. På en
-   bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
+   och **−**, med musens rullhjul där pekaren står och genom att nypa på fotot, på styrplattan
+   eller en pekskärm. Nyper du utanför fotot förstoras hela sidan. Då är nyp på fotot också
+   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret i tabellen. Varje rad har kolumnerna **Inläst från fotot** (det bildtolkningen läste),
@@ -564,7 +565,6 @@ sina egna kaniner blir du alltså avsändare.
      intyget är fel, för då vet Stamboken inte vad som står där.
 
      Svaren är:
-
      - **Intyget stämmer: ändra i Stamboken.** Stambokens uppgift byts mot intygets när du sparar,
        i samma steg som intyget. Svaret finns för namnet, färganteckningen, ögonfärgen, klofärgen
        och färgen på buken. Samma personer får ändra här som på kaninens sida. Får du inte, står
@@ -610,7 +610,6 @@ sina egna kaniner blir du alltså avsändare.
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
      **När uppfödaren skickar ett rättat intyg:**
-
      1. Uppfödaren svarar på mejlet med ett nytt foto. Så länge väntar ärendet, och inget är sparat.
         Det du har fyllt i finns kvar bara så länge du har sidan öppen.
      2. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
@@ -654,7 +653,7 @@ sina egna kaniner blir du alltså avsändare.
    fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Efter **Fylls inte i** står vad insändaren
    skrev som inte läggs in: titta på fotot och skriv in det själv. Att något står där betyder inte
    att insändaren har fel, uppgifterna kan bara vara ofullständiga.
-   Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
+   Rader med stjärna (\*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), far och mor. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
@@ -708,6 +707,7 @@ sina egna kaniner blir du alltså avsändare.
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in.
+
 4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
    kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
    och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
@@ -721,8 +721,11 @@ sina egna kaniner blir du alltså avsändare.
    tar bort den). Inne i ramen förstorar och flyttar du fotot som vanligt. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
    en svart ruta: **Lägg till ruta**, och flytta den på samma sätt. **Ta bort vald ruta** tar bort den. Klicka **Bekräfta
    maskningen och nästa**. Ramen, rutorna och fotots vridning och vinkel skickas tillsammans, så
-   kopian görs som du ser fotot. Vinkeln går inte att ändra här. **Hitta pappret** lägger
-   ramen runt pappret utom dess nedre tredjedel, med fotot vridet som du ser det. Visar intyget ingen säljare eller köpare tar du bort ramen och
+   kopian görs som du ser fotot. Är fotot snett kan du räta upp det här också. Ramen och
+   rutorna följer med: rutorna täcker minst det de täckte, och ramen släpper inte in något som
+   låg utanför. Den kan därför bli lite för liten. Kontrollera den mot fotot och dra ut den om
+   det behövs. **Hitta pappret** rätar upp fotot och lägger ramen runt pappret utom dess nedre
+   tredjedel. Inget sparas förrän du bekräftar. Visar intyget ingen säljare eller köpare tar du bort ramen och
    rutorna, kryssar i **Fotot visar inga säljar- eller köparuppgifter** och klickar
    **Bekräfta maskningen och nästa**. Har du
    jämfört intyget med registret och de stämmer, kryssa i **Jag har jämfört intyget med
@@ -1224,7 +1227,7 @@ Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en 
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga
 och administratörer. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
-blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
+blankett**. En runda som stängde utan att aktiveras visar "Rundan _år_ är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
 genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
 ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
@@ -1391,7 +1394,7 @@ kontot också. Ditt eget konto kan du inte radera.
 2. Bekräfta "Radera kontots uppgifter?" med **Radera**.
 
 Namn, e-post, inloggningar och profilbild raderas, och kontot maskeras i
-ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-*nummer*, eftersom
+ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-_nummer_, eftersom
 andra uppgifter pekar på den, och sidan visar en gul ruta om det.
 
 ### Skapa en besättning
