@@ -2722,7 +2722,12 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    med intyget, minst en av dem och ingen emot. Fel kön eller ett annat namn i registret gör
    föräldern osäker. Kullsyskon har samma föräldrar och födelsedatum, och en felläst siffra landar
    på ett av dem: en förälder med ett kullsyskon av samma kön är bekräftad bara när namnet på
-   intyget är dess eget. Far- och morföräldrar föreslås bara under en bekräftad förälder. Står något
+   intyget är dess eget. Förnamnet (orden före "von", "v.", "av", "af", "från" eller "fr.") ska då vara läst
+   ord för ord, och inget av orden får likna ett ord i syskonets namn eller i kennelnamnet. En likhet
+   ger alltid tvekan, aldrig en bekräftelse. Därför är "Max v. Ekudden" bekräftad när brodern heter
+   Mats von Ekudden, men inte Vega när systern heter Vera. Börjar båda namnen med samma ord
+   ("Ekuddens Max" och "Ekuddens Stella") ska det också vara läst, men bara orden efter det jämförs.
+   "Max Ekudden" och "Stella Ekudden" ger tvekan: inget säger att det sista ordet är kennelnamnet. Far- och morföräldrar föreslås bara under en bekräftad förälder. Står något
    annat på intyget markeras hela grenen, eftersom det lika gärna kan vara föräldern som är fel
    läst. Är en far- eller morförälder inläst med förälderns eget nummer (mormor som mor) har
    modellen läst fel ruta: ingen kanin är sin egen förälder. Då blir grenen osäker i stället för
@@ -2738,8 +2743,8 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
 Tolkningen säger inte vilka värden som är överstrukna eller rättade på intyget. En lista över
 dem prövades och togs bort 2026-11-15: modellen fyllde den med upprepningar tills svaret klipptes.
 Modellen ombeds läsa det som gäller, och kontrollerna mot registret avgör. Finns kaninen redan i
-Stamboken prövas den på samma sätt: föräldrarna mot registret, kön och namn, och namnet när kaninen
-har ett kullsyskon av samma kön. Ett annat födelsedatum än kullens gör den `avviker`, utan värde.
+Stamboken prövas den på samma sätt: föräldrarna mot registret, kön och namn, och namnet enligt punkt 3
+när kaninen har ett kullsyskon av samma kön, eller av vilket kön som helst när könet på intyget inte är entydigt läst ("Hane?"). Är ett syskons förnamn exakt det lästa, med eller utan kennelnamnet, blir det alltid tvekan. Ett annat födelsedatum än kullens gör den `avviker`, utan värde.
 Har den digitalt intyg och går allt igenom blir förslaget bara "finns redan med digitalt intyg". Ger tolkningen inte två
 bekräftade föräldrar hjälper registret: en förälder som hittats, eller uppladdarens besättning när
 ingen förälder gick att läsa, ger sina kullar. En bekräftad förälder går före en som bara hittats. En enda kull född det lästa datumet fyller i mor och

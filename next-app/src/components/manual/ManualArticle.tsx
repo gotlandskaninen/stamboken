@@ -295,6 +295,14 @@ export async function ManualText({
         "& tr:last-child td": { borderBottom: 0 },
         // Three columns do not fit a phone, and the last one holds the answer:
         // each row becomes a block, with its first cell as the heading.
+        // The others keep their head and get as narrow as they need to.
+        ...(section &&
+          !stackTables && {
+            "@media (max-width: 639px)": {
+              "& table": { fontSize: "0.85em", hyphens: "auto" },
+              "& th, & td": { minWidth: 0, px: 2 },
+            },
+          }),
         ...(stackTables && {
           "@media (max-width: 639px)": {
             "& table:has(td:nth-of-type(3))": {

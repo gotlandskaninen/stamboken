@@ -197,7 +197,12 @@ export function guideStart(sections: ManualSection[], path: string) {
       questions: tasks.filter((s) => s.part === part).map(link),
     }),
   );
-  const homes = new Map(tasks.map((s) => [s.id, groupId(s.part)]));
+  // a part's own page and its screens lead on to what there is to do in the part
+  const homes = new Map(
+    open
+      .filter((s) => groups.some((g) => g.title === s.part))
+      .map((s) => [s.id, groupId(s.part)]),
+  );
   return { groups, homes, rest: open.filter((s) => s.screen).map(link) };
 }
 
