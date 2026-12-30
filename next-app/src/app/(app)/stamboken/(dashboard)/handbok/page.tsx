@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { adSections } from "@/lib/adSections";
 import { requireQueueWorker } from "@/lib/inkorg-server";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 import { Masthead } from "@/components/shell/Masthead";
 import { ManualArticle } from "@/components/manual/ManualArticle";
 import styles from "./handbok.module.css";
@@ -14,6 +16,7 @@ export const metadata = { title: "Handbok" };
 export default async function HandbokPage() {
   await requireQueueWorker();
   const markdown = await readFile(path.join(HANDBOK_DIR, "HANDBOK.md"), "utf8");
+  const ads = await siteListingsEnabled();
 
   return (
     <>
@@ -24,7 +27,7 @@ export default async function HandbokPage() {
       />
       <div className={styles.container}>
         <ManualArticle
-          markdown={markdown}
+          markdown={adSections(markdown, ads)}
           imageDir={HANDBOK_DIR}
           imageUrl={HANDBOK_IMAGE_URL}
           partsLabel="Handbokens delar"

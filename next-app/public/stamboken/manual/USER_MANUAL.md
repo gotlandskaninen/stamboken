@@ -875,7 +875,7 @@ bilden också ur den.
 
 **I en annons** (när annonserna har öppnat) kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
-**Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt, men en kull har ingen
+**Bilder på en kull** (när annonserna har öppnat) lägger du till på samma sätt, men en kull har ingen
 profilbild. Knappen heter **Visa först**, och bilden som visas först är märkt **Först**. Öppna **Min besättning**, fliken **Kullar
 och parningar**, och fäll ut kullens kort. Rubriken är **Bilder på kullen**. En kull kan ha
 högst åtta bilder. Bilderna hör till kullen och stannar där, också när en unge registreras.
@@ -1310,7 +1310,8 @@ meddelande, som i stegen nedan.
 
 1. Öppna annonsen. Under **Kontakta säljaren** skriver du ett **Meddelande**.
 2. Är du inloggad medlem ser du vad säljaren får veta om dig. Klicka **Skicka**.
-3. Annars skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
+3. Annars, också om du är medlem men föreningen saknar en e-postadress till dig som går att
+   använda, skriver du **Din e-post** och klickar **Fortsätt**. Du får en kod i ett mejl.
    Det kan ta någon minut. Titta i skräpposten om den inte kommer.
 4. Skriv koden i fältet **Kod** och klicka **Skicka meddelandet**. Koden gäller i tio
    minuter. Kom den inte fram klickar du **Skicka koden igen**. Då får du en ny kod, och den
