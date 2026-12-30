@@ -1,6 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #787: the whole photo shows without scrollbars, stays beside the form while the page scrolls, and is enlarged where
@@ -358,3 +364,85 @@ test("touch: a swipe the photo has no room for scrolls the page, and a second fi
     fixture({ item });
   }
 });
+
+// #853. A trackpad's pinch is Chrome's own synthetic one (it comes as a wheel with ctrlKey), the fingers real touches.
+for (const by of ["trackpad", "fingers"] as const)
+  test(`a pinch on the photo enlarges it, one outside it the page, and the page can always be taken back: ${by}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    test.slow(); // the gestures take their time
+    const { item } = fixture({ user: TEST_USERS.helper.username });
+    try {
+      const fingers = by === "fingers";
+      const size = fingers
+        ? { width: 375, height: 812 }
+        : { width: 1280, height: 900 };
+      const helper = await signedIn(
+        browser,
+        baseURL!,
+        "helper",
+        size.width,
+        size.height,
+        fingers,
+      );
+      await helper.goto(`/stamboken/inkorg/${item}`);
+      await helper.waitForLoadState("networkidle");
+      await expect(drawn(helper)).toBeVisible();
+      const cdp = await helper.context().newCDPSession(helper);
+      const scale = () => helper.evaluate(() => window.visualViewport!.scale);
+      /** Pinches in the middle of what shows of `on`: `by` times as large. */
+      const pinch = async (on: Locator, by: number) => {
+        await on.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const box = (await on.boundingBox())!;
+        const seen = await scale();
+        const middle = (at: number, length: number, all: number) =>
+          (Math.max(0, at) + Math.min(all / seen, at + length)) / 2;
+        const x = middle(box.x, box.width, size.width);
+        const y = middle(box.y, box.height, size.height);
+        if (!fingers)
+          return void (await cdp.send("Input.synthesizePinchGesture", {
+            x,
+            y,
+            scaleFactor: by,
+            gestureSourceType: "mouse",
+          }));
+        const far = 120 / seen;
+        const [from, to] = by > 1 ? [far / by, far] : [far, far * by];
+        const touch = (type: "touchStart" | "touchMove", half: number) =>
+          cdp.send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints: [
+              { x: x - half, y, id: 0 },
+              { x: x + half, y, id: 1 },
+            ],
+          });
+        await touch("touchStart", from);
+        for (let i = 1; i <= 20; i++)
+          await touch("touchMove", from + ((to - from) * i) / 20);
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      };
+      const percent = async () =>
+        parseInt(await helper.locator("output").first().innerText());
+
+      await pinch(photo(helper), 2);
+      await expect.poll(percent).toBeGreaterThan(130);
+      expect(await scale()).toBe(1);
+      await pinch(photo(helper), 0.3);
+      await expect.poll(percent).toBe(100);
+
+      await pinch(helper.getByLabel("Far", { exact: true }), 2.5);
+      await expect.poll(scale).toBeGreaterThan(1.5);
+      expect(await percent()).toBe(100);
+      await expect(async () => {
+        await pinch(photo(helper), 0.2);
+        expect(await scale()).toBeLessThan(1.02);
+      }).toPass();
+      expect(await percent()).toBe(100);
+    } finally {
+      fixture({ item });
+    }
+  });
