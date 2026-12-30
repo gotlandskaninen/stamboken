@@ -9,10 +9,14 @@ import { HANDBOK_WORDS } from "@/app/(app)/stamboken/(dashboard)/handbok/handbok
 
 const read = (file: string) => readFileSync(`content/${file}`, "utf8");
 
+const tour = readFileSync("src/components/tour/tour.ts", "utf8");
+const publicSearch = readFileSync("src/lib/manualSearch.ts", "utf8");
+
 describe.each([
   {
     name: "the handbook",
     path: "/stamboken/handbok",
+    constant: "HANDBOK_PATH",
     markdown: adSections(read("handbok/HANDBOK.md"), true),
     words: HANDBOK_WORDS,
     asked: [
@@ -26,6 +30,7 @@ describe.each([
   {
     name: "the matrikel guide",
     path: "/medlem/guide",
+    constant: "GUIDE_PATH",
     markdown: read("matrikel-guide/GUIDE.md"),
     words: GUIDE_WORDS,
     asked: [
@@ -36,7 +41,7 @@ describe.each([
       ["säga upp medlemskap", "avsluta-ett-medlemskap"],
     ],
   },
-])("$name in pages (#817)", ({ path, markdown, words, asked }) => {
+])("$name in pages (#817)", ({ path, constant, markdown, words, asked }) => {
   const sections = manualSections(markdown, { parts: true });
   const { groups, homes, rest } = guideStart(sections, path);
 
@@ -68,6 +73,21 @@ describe.each([
       .map((m) => decodeURIComponent(m[1]))
       .filter((anchor) => !pages[anchor]?.startsWith(`${path}/`));
     expect(lost).toEqual([]);
+  });
+
+  it("has a page for every link from the guided tour", () => {
+    const anchors = [
+      ...tour.matchAll(new RegExp(`\\{${constant}\\}#([^\`]+)\``, "g")),
+    ].map((m) => m[1]);
+    expect(anchors.length).toBeGreaterThan(0);
+    const pages = anchorPages(sections, path);
+    expect(anchors.filter((a) => !pages[a]?.startsWith(`${path}/`))).toEqual(
+      [],
+    );
+  });
+
+  it("keeps its words out of the search everyone downloads", () => {
+    expect(words.filter((row) => publicSearch.includes(row))).toEqual([]);
   });
 
   it.each(asked)("the search for %s finds %s", (query, section) => {
