@@ -100,8 +100,10 @@ export function BuyerAddressFields({
         }
         onBlur={() => {
           setLeft((l) => ({ ...l, [key]: "left" }));
-          if (key === "postal_code" && value.postal_code)
-            onChange({ postal_code: formatPostalCode(value.postal_code) });
+          // only when it changes something: a write of the old value would undo a postort just filled in
+          const formatted = formatPostalCode(value.postal_code);
+          if (key === "postal_code" && formatted !== value.postal_code)
+            onChange({ postal_code: formatted });
         }}
         required={required}
         error={!!error}
