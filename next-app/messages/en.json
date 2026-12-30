@@ -553,6 +553,10 @@
       },
       "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
       "tellNoteSale": "Optional. If you send it, the case waits for an answer: take the case again to register the sale.",
+      "paperFirst": {
+        "why": "The certificate is wrong for {{rows}}. The rabbit cannot be saved until a corrected certificate has come in.",
+        "next": "Next step: ask the breeder for a corrected certificate and a new photo."
+      },
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",
       "naming": "The name becomes {{name}} when you save.",

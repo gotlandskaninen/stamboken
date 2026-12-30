@@ -199,7 +199,8 @@ export function SkiljerBox({
           <p>{t("queueDetail.differs.askNote")}</p>
         </div>
       )}
-      {has("wrong") && onTell && !numbers && (
+      {/* a new rabbit's stands beside Spara, which waits for it (#832) */}
+      {has("wrong") && onTell && !numbers && tellTo !== "breeder" && (
         <div className={styles.differsNext}>
           <button
             type="button"

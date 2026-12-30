@@ -4389,22 +4389,25 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     },
     checks: [],
   });
+  const shownForm = ({ proposal = READ, canSave = true }) => (
+    <CertificateForm
+      itemId={12}
+      doc={doc({ proposal })}
+      colors={["viltgrå"]}
+      canSave={canSave}
+      lockNote={<p>Klicka på Arbeta vidare</p>}
+      askBreeder={letterStub}
+      onSaved={() => undefined}
+      onSkip={() => undefined}
+    />
+  );
   const open = async (proposal = READ) => {
     vi.mocked(reconcileDocument).mockImplementation(respond);
     vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
     vi.mocked(saveCertificate).mockResolvedValue({ ok: false } as never);
-    render(
-      <CertificateForm
-        itemId={12}
-        doc={doc({ proposal })}
-        colors={["viltgrå"]}
-        canSave
-        askBreeder={letterStub}
-        onSaved={() => undefined}
-        onSkip={() => undefined}
-      />,
-    );
+    const view = render(shownForm({ proposal }));
     await wait(250);
+    return view;
   };
   const box = () => screen.getByTestId("ask") as HTMLTextAreaElement;
 
@@ -4442,37 +4445,70 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     expect(screen.queryByTestId("ask")).toBeNull();
   });
 
-  it("keeps Spara shut until answered, and says that the paper is wrong", async () => {
-    await open();
+  const fillNew = async () => {
     type("Individnummer på pappret", "G9001-2511");
     type("Intygsnummer", "P-1");
     type("Mor", "G9001-2211");
     type("Födelsedatum", "2025-05-10");
     fillPaper();
     await wait(250);
-    const spara = () => screen.getByRole("button", { name: "Spara och nästa" });
+  };
+  const spara = () => screen.getByRole("button", { name: "Spara och nästa" });
+
+  it("is not saved from a paper that is wrong, and says at Spara what to do (#832)", async () => {
+    const { rerender } = await open();
+    await fillNew();
     expect(spara()).toBeDisabled();
+    vi.mocked(trySave).mockClear();
     pick(WRONG, "Farfar");
     await wait(250);
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Skriv till uppfödaren att pappret behöver rättas",
-      }),
+    expect(spara()).toBeDisabled();
+    expect(vi.mocked(trySave)).not.toHaveBeenCalled();
+    const why =
+      /^Intyget är fel för farfar\. Kaninen går inte att spara förrän ett rättat intyg har kommit in\./;
+    const note = screen.getByText(why);
+    expect(note).toHaveTextContent(
+      "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
     );
+    const form = spara().closest("form")!;
+    expect(form).toContainElement(note);
+    expect(screen.queryByText(/^Frivilligt/)).toBeNull();
+    const write = screen.getByRole("button", {
+      name: "Skriv till uppfödaren att pappret behöver rättas",
+    });
+    expect(form).toContainElement(write);
+    fireEvent.click(write);
     expect(box().dataset.herd).toBe("G9001");
     expect(box().value).toBe(
-      "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas:\n" +
-        "- Farfar: på intyget G9003-1911 Stamfar, rätt är G9002-2015 Gustav\n" +
-        "Rätta det och svara på det här mejlet med ett nytt foto.",
+      "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n" +
+        "- Farfar: på intyget G9003-1911 Stamfar, i Stamboken G9002-2015 Gustav\n" +
+        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
     );
+    // sent: the case waits, and nothing at Spara says that it can be saved anyway
+    rerender(shownForm({ canSave: false }));
+    await wait(250);
+    expect(screen.getByText(why)).not.toHaveTextContent("Nästa steg");
+    expect(screen.queryByText("Klicka på Arbeta vidare")).toBeNull();
+    expect(spara()).toBeDisabled();
+  });
+
+  it("is saved when the photo was misread, not the paper wrong", async () => {
+    await open();
+    await fillNew();
+    pick(WRONG, "Farfar");
+    await wait(250);
+    pick(MISREAD, "Farfar");
+    await wait(250);
+    expect(screen.queryByText(/^Intyget är fel för/)).toBeNull();
     fireEvent.click(spara());
     await wait(0);
-    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+    const sent = vi.mocked(saveCertificate).mock.lastCall?.[2];
+    expect(sent).toMatchObject({
       action: "ny_kanin",
       compared: expect.objectContaining({ farfar: "G9003-1911" }),
       registry_kept: { farfar: "G9002-2015 Gustav" },
-      paper_wrong: ["farfar"],
     });
+    expect(sent).not.toHaveProperty("paper_wrong");
   });
 
   it("leaves a father empty that the reading is unsure of, or that is another rabbit's", async () => {
@@ -5116,17 +5152,18 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   });
 
   it("sends nothing on the comparison a refused save was made with", async () => {
-    await open();
+    // a rabbit in Stamboken: a new one is not saved while its letter is written (#832)
+    await open({ proposal: DIFFERENT });
+    vi.mocked(reconcileDocument).mockImplementation(twoRows);
+    fireEvent.click(button("Pappersintyg på en kanin som finns")!);
+    type("Individnummer i Stamboken", "G9001-2511");
     type("Individnummer på pappret", "G9001-2511");
-    type("Mor", "G9001-2211");
     type("Intygsnummer", "50501");
-    type("Födelsedatum", "2025-05-10");
-    fillPaper();
     await settle();
-    pick(WRONG, "Farfar");
+    for (const row of ["Antal födda", "Farfar"]) pick(WRONG, row);
     await settle();
     fireEvent.click(
-      button("Skriv till uppfödaren att pappret behöver rättas")!,
+      button("Skriv till den som har kaninen att pappret behöver rättas")!,
     );
     expect(button("Skicka mejlet")).toBeEnabled();
     vi.mocked(reconcileDocument).mockRejectedValue(new Error("nere"));
@@ -5505,7 +5542,9 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       fireEvent.click(button("G9001-2511 (fotot)")!);
       await settle();
     }
-    fireEvent.click(button(/^Skriv till uppfödaren att pappret/)!);
+    fireEvent.click(
+      button("Skriv till uppfödaren att pappret behöver rättas")!,
+    );
     fireEvent.click(button("Skicka mejlet")!);
     await wait(0);
     expect(vi.mocked(askBreeder).mock.lastCall?.[6] ?? null).toBeNull();

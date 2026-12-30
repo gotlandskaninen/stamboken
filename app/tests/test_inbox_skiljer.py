@@ -262,15 +262,41 @@ class TestNewRabbit(ReconcileTest):
                 compared = same({"mother": typed}, {"mother": number}, self.queue_item.genebank_id, self.manager)
                 self.assertEqual(compared["mother"], number)
 
-    def test_the_paper_is_marked_wrong_and_the_rabbit_registered(self):
+    def test_a_wrong_paper_registers_no_rabbit(self):  # #832
         answers = {"compared": self.compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}
-        plan = self.post(f"{self.path}/provspara", **self.body, **answers).get_json()["plan"]
-        self.assertIn("Farfar markeras som fel på intyget: där står G9004-2011. Stamboken ändras inte.", plan)
+        why = "Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in."
+        trial = self.post(f"{self.path}/provspara", **self.body, **answers).get_json()
+        self.assertEqual((trial["plan"], trial["refused"]), ([], True))
+        self.assertIn(why, trial["problem"]["detail"])
         resp = self.post(f"{self.path}/spara", **self.body, **answers)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn(why, resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+        self.assertFalse(db.InboxEvent.select().where(db.InboxEvent.kind == "sparad").exists())
+
+    def test_each_wrong_grandparent_stops_a_new_rabbit(self):  # #832
+        for row in ("farfar", "farmor", "morfar", "mormor"):
+            with self.subTest(row=row):
+                compared = {**self.compared, "farfar": TYPED["farfar"], row: "G9002-2011"}
+                answers = {"compared": compared, "registry_kept": {row: TYPED[row]}, "paper_wrong": [row]}
+                resp = self.post(f"{self.path}/spara", **self.body, **answers)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("ett rättat intyg och ett nytt foto", resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+
+    def test_a_misread_photo_registers_the_rabbit(self):
+        resp = self.post(f"{self.path}/spara", **self.body, compared=self.compared, registry_kept=KEPT)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.assertEqual(self.born().breeding.father.breeding.father.number, "G9003-2011")
         event = db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
-        self.assertEqual((event["registry_kept"], event["paper_wrong"]), (["farfar"], WRONG))
+        self.assertEqual(event["registry_kept"], ["farfar"])
+        self.assertNotIn("paper_wrong", event)
+
+    def test_an_answer_that_no_longer_differs_stops_nothing(self):  # #832: Stamboken was corrected since
+        compared = {**self.compared, "farfar": TYPED["farfar"]}
+        answers = {"compared": compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}
+        resp = self.post(f"{self.path}/spara", **self.body, **answers)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
 
     def read_as(self, farfar, into="proposal"):
         """The document's proposal, from a photo with the certificate TYPED but for its farfar."""

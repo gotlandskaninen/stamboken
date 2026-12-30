@@ -570,7 +570,8 @@ sina egna kaniner blir du alltså avsändare.
        ändringshistorik och i ärendets historik.
      - **Stamboken stämmer: intyget är fel.** Pappret har verkligen fel uppgift, till exempel ett
        födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
-       vilken uppgift som är fel och vad det står på pappret.
+       vilken uppgift som är fel och vad det står på pappret. En ny kanin går inte att spara då: den
+       väntar på ett rättat intyg, se nedan.
      - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
        avskrift hade fel. Stamboken ändras inte.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
@@ -592,8 +593,8 @@ sina egna kaniner blir du alltså avsändare.
      Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året på intyget med numret. Raden följer med i mejlen.
 
-     Är något fel på intyget kan du klicka **Skriv till den som har kaninen att pappret behöver
-     rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
+     Är något fel på intyget för en kanin som finns kan du klicka **Skriv till den som har kaninen
+     att pappret behöver rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
      **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på svar; gör det till tagen
      igen för att spara. I **Köpt kanin** går mejlet till säljaren. Har kaninen hunnit flytta skickas
      inget mejl. Stamboken säger var kaninen står nu och jämför raderna igen.
@@ -606,6 +607,13 @@ sina egna kaniner blir du alltså avsändare.
      redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Kaninen
      är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
+
+     **Är intyget fel för en ny kanin** väntar kaninen på ett rättat intyg. **Spara och nästa** är
+     låst, och vid knappen står vilken uppgift som är fel. Klicka **Skriv till uppfödaren att pappret
+     behöver rättas** där. Mejlet är ifyllt: det säger vad som står på intyget, vad Stamboken har, och
+     ber om ett rättat intyg och ett nytt foto. Klicka **Skicka mejlet**, så väntar ärendet på
+     uppfödaren. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
+     fel** och sparar som vanligt.
 
      **När uppfödaren skickar ett rättat intyg:**
 
@@ -659,8 +667,8 @@ sina egna kaniner blir du alltså avsändare.
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
    inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
-   inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För en
-   kanin som finns gäller **Vad gäller?** ovan.
+   inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För
+   far- och morföräldrarna, och för en kanin som finns, gäller **Vad gäller?** ovan.
    Fyller du i färganteckning, ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
    står det genast bland kontrollerna, till exempel "Ögonfärgen läggs till: brun.". **När du sparar**
    visar samma rader redan innan allt är klart, överst med vad som återstår, till exempel "Svara

@@ -11,7 +11,13 @@ test.skip(
   "needs the API's container",
 );
 
-type Made = { item: number; rabbit: string; herd: string; sender_herd: string };
+type Made = {
+  item: number;
+  rabbit: string;
+  herd: string;
+  sender_herd: string;
+  reading: Record<string, unknown>;
+};
 
 function fixture(user: string, variant = {}): Made {
   const output = execFileSync(
@@ -36,6 +42,8 @@ function fixture(user: string, variant = {}): Made {
 
 const CHANGE = "Intyget stämmer: ändra i Stamboken";
 const WRONG = "Stamboken stämmer: intyget är fel";
+const MISREAD =
+  "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
 const UNSURE = "Vet inte: fråga uppfödaren";
 const row = (page: Page, name: string) =>
   page.getByRole("group", { name, exact: true });
@@ -177,13 +185,14 @@ for (const width of [375, 1280]) {
     ).toBeAttached();
   });
 
-  test(`a new rabbit's farfar is asked about at once, at ${width} px`, async ({
+  test(`a new rabbit's farfar is asked about at once, and a wrong paper waits for a corrected one, at ${width} px`, async ({
     page,
     baseURL,
-  }) => {
-    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
-      new: true,
-    });
+  }, info) => {
+    const { item, rabbit, herd, reading } = fixture(
+      TEST_USERS.manager.username,
+      { new: true },
+    );
     await page.setViewportSize({ width, height: 900 });
     await loginInline(page, page.context(), TEST_USERS.manager);
     await page
@@ -216,21 +225,69 @@ for (const width of [375, 1280]) {
       ),
     );
 
+    // #832: the paper is wrong, so the rabbit waits for a corrected one
+    await field(page, "Färg").selectOption({ index: 1 });
     await farfar.getByRole("radio", { name: WRONG }).check();
+    const form = page.locator("form").filter({ has: save(page) });
+    const why = form.getByText(/^Intyget är fel för farfar\./);
+    await expect(why).toContainText(
+      "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
+    );
+    await expect(save(page)).toBeDisabled();
+    await expect(plan(page)).toHaveCount(0);
+    // misread, not wrong: it can be saved
+    await farfar.getByRole("radio", { name: MISREAD }).check();
+    await expect(save(page)).toBeEnabled();
+    await expect(why).toHaveCount(0);
+    await farfar.getByRole("radio", { name: WRONG }).check();
+    await expect(save(page)).toBeDisabled();
+    await save(page).scrollIntoViewIfNeeded();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("fel-intyg.png") });
+    await form
+      .getByRole("button", {
+        name: "Skriv till uppfödaren att pappret behöver rättas",
+      })
+      .click();
+    await expect(
+      page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${herd}`,
+      }),
+    ).toHaveValue(
+      `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n` +
+        `- Farfar: på intyget ${herd}-1911 Stamfar, i Stamboken ${herd}-2011 Gustav\n` +
+        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+    );
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await expect(
+      page.getByText(`Väntar på svar från ${herd}`).first(),
+    ).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await expect(why).not.toContainText("Nästa steg");
+    expect(
+      (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
+    ).toBe(404);
+
+    // the corrected certificate comes in on the same case
+    fixture(TEST_USERS.manager.username, {
+      answer: item,
+      reading: {
+        ...reading,
+        farfar: { genbanksnr: herd, ar_kull_individ: "2011", namn: "Gustav" },
+      },
+    });
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await page.waitForLoadState("networkidle");
+    await expect(farfar).toBeVisible(); // the old photo, still first
+    await page.getByRole("button", { name: "Avfärda", exact: true }).click();
+    await page.getByRole("button", { name: /^2\b/ }).click();
+    await expect(farfar).toHaveCount(0);
     await field(page, "Individnummer på pappret").fill(rabbit);
     await field(page, "Färg").selectOption({ index: 1 });
-    await expect(plan(page)).toContainText(
-      `Farfar markeras som fel på intyget: där står ${herd}-1911.`,
-    );
+    await expect(plan(page)).toContainText(`registreras som ${rabbit}`);
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
     expect((await rabbitOf(page, rabbit)).number).toBe(rabbit);
-    await page.goto(`/stamboken/inkorg/${item}`);
-    await expect(
-      page.getByText(
-        new RegExp(`Intyget är fel: farfar \\(där står ${herd}-1911\\)`),
-      ),
-    ).toBeAttached();
   });
 
   test(`no letter goes to a herd on a guess, and it follows what is shown, at ${width} px`, async ({
