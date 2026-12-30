@@ -86,9 +86,10 @@ describe.each([
   });
 
   it("has a page for every link from the guided tour", () => {
-    const anchors = [
-      ...tour.matchAll(new RegExp(`\\{${constant}\\}#([^\`]+)\``, "g")),
-    ].map((m) => m[1]);
+    const anchors = tour
+      .split(`{${constant}}#`)
+      .slice(1)
+      .map((rest) => rest.split("`")[0]);
     expect(anchors.length).toBeGreaterThan(0);
     const pages = anchorPages(sections, path);
     expect(anchors.filter((a) => !pages[a]?.startsWith(`${path}/`))).toEqual(
