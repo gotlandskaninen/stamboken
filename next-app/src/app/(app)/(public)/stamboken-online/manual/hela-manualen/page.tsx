@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 import type { Metadata } from "next";
 import { ManualArticle } from "@/components/manual/ManualArticle";
+import { ManualPdf } from "@/components/manual/ManualPdf";
 import print from "@/components/print/print.module.css";
 import { SkrivUt } from "@/components/print/SkrivUt.client";
 import { LinkButton } from "@/components/public/LinkButton";
@@ -33,6 +34,7 @@ export default async function WholeManualPage() {
             ← Alla frågor
           </LinkButton>
           <SkrivUt label="Skriv ut hela manualen" />
+          <ManualPdf />
         </Box>
         <ManualArticle
           markdown={markdown}

@@ -2,6 +2,7 @@ import { Box } from "@mui/material";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LINK } from "@/components/manual/ManualArticle";
+import { ManualPdf } from "@/components/manual/ManualPdf";
 import { StartLists } from "@/components/manual/StartLists";
 import { NoAnswer } from "@/components/manual/NoAnswer";
 import { LinkButton } from "@/components/public/LinkButton";
@@ -45,9 +46,12 @@ export default async function ManualPage() {
             Är du ny i Stamboken? Börja med{" "}
             <Link href="/stamboken-online/kom-igang">Kom igång</Link>.
           </p>
-          <LinkButton href={MANUAL_WHOLE_PATH} variant="outlined">
-            Hela manualen på en sida
-          </LinkButton>
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
+            <LinkButton href={MANUAL_WHOLE_PATH} variant="outlined">
+              Hela manualen på en sida
+            </LinkButton>
+            <ManualPdf />
+          </Box>
           <NoAnswer />
         </Box>
       </Box>
