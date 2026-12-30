@@ -4059,8 +4059,8 @@ class ReportGrant:
 
 def request_hash(sub: Submission, *, completion=False) -> str:
     """
-    D21: HMAC-SHA256 with the app's SECRET_KEY over the parsed submission without its key and revision, with the
-    matrikel and every buyer. Nothing in it depends on today, so a retry from an old tab matches. A completion's is
+    D21: HMAC-SHA256 with the app's SECRET_KEY over the parsed submission without its key, revision and
+    clearing, with the matrikel and every buyer. Nothing in it depends on today, so a retry from an old tab matches. A completion's is
     over the partial answer as sent, marked, so its key never matches an ordinary Skicka.
     """
     fields = {name: value for name, value in asdict(sub).items() if name not in ("key", "revision", "cleared")}

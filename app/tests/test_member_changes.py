@@ -458,7 +458,8 @@ class TestLoggedIn(DetailsTest):
     def test_a_body_without_details_hashes_as_before(self):
         """A retry made before step 5 still matches its stored hash: no `matrikel` key in the hash."""
         sub = arsrapport.parse_submission(self.body(self.kvar(self.rabbits_[0], vikt=2.8)), paper=False)
-        fields = {k: v for k, v in dataclasses.asdict(sub).items() if k not in ("key", "revision", "matrikel")}
+        later = ("matrikel", "cleared")  # fields the first stored hashes knew nothing of
+        fields = {k: v for k, v in dataclasses.asdict(sub).items() if k not in ("key", "revision", *later)}
         canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
         with APP.app_context():
             expected = hmac.new(APP.secret_key.encode(), canonical.encode(), hashlib.sha256).hexdigest()
