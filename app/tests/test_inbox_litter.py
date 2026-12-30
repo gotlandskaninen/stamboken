@@ -5,6 +5,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox_proposal as inbox_proposal
+from utils.inbox_reconcile import TAKEN
 
 from tests.ht_helpers import count_queries, ht_row
 from tests.test_inbox_proposal import ancestor, reading
@@ -249,6 +250,19 @@ class TestASpellingOfARabbitThatExists(LitterTest):
         proposal = self.proposed(ar_kull_individ="25011", fodelsedatum="240510")
         self.assertEqual(proposal["fields"]["birth_date"]["source"], "osäker")
         self.assertIn("Årssiffrorna i individnumret stämmer inte med födelsedatumet.", self.said(proposal))
+
+
+class TestAPaddedNumberInStamboken(LitterTest):
+    def setUp(self):
+        super().setUp()
+        self.born(kits=("G9001-25011",))
+
+    def test_no_other_number_is_suggested(self):
+        proposal = self.proposed(ar_kull_individ="2511")
+        self.assertIn("G9001-25011 finns redan", self.said(proposal))
+        self.assertNotIn("Stamboken ger", self.said(proposal))
+        row = self.answer(paper_number="G9001-2511")
+        self.assertEqual(self.note(row, "paper_number"), TAKEN)
 
 
 class TestTheQuotaOfTheCountSaved(LitterTest):

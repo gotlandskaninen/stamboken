@@ -2737,8 +2737,9 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    som pappersnumret vid registreringen), och intygsnumret ska vara ledigt. Ett nummer slås upp
    först som skrivet och sedan som registreringen skriver det (G1-25011 är G1-2511): finns en kanin
    med någon av stavningarna föreslås inget annat nummer. Inget nummer föreslås heller när kullens
-   intygskvot är fylld, och en kontroll säger det. Sparandet av en ny kanin nekas (409, `paper_number`)
-   när en kanin har numret i någon av stavningarna, utan att erbjuda ett annat.
+   intygskvot är fylld, och en kontroll säger det. Numren jämförs på besättning, år, kull och plats. Sparandet
+   av en ny kanin nekas (409, `paper_number`) när en kanin i samma kull (mor och födelsedatum) har numret, utan att
+   erbjuda ett annat. Har den en annan kull, eller går kullen inte att avgöra, får nummerprövningen fråga.
 6. Där intyget och registret skiljer sig blir fältet `avviker`, med båda värdena. Förslaget
    väljer aldrig.
 

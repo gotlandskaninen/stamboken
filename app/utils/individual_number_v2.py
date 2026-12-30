@@ -1355,6 +1355,19 @@ def parse_number(number):
     return (match[1].upper(), match[2], int(match[3]), int(match[4])) if match else None
 
 
+def rabbits_numbered(number):
+    """
+    The live rabbits whose number means the same herd, year, litter and position as `number`, the one stored as
+    written first: a legacy row may hold G1-25011 for G1-2511.
+    """
+    parts = parse_number(number)
+    if parts is None:
+        return []
+    near = Individual.select().where(Individual.number.startswith(f"{parts[0]}-{parts[1]}") & not_voided())
+    held = [rabbit for rabbit in near if parse_number(rabbit.number) == parts]
+    return sorted(held, key=lambda rabbit: rabbit.number != number.strip().upper())
+
+
 def litter_mismatch(number, litter, right):
     """The refusal of a number its litter does not give (legacy's add form and the write commands)."""
     return (

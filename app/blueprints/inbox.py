@@ -68,7 +68,7 @@ from utils.herd_tracking import (
     reads_matrikel,
     set_no_proof_reason,
 )
-from utils.inbox_proposal import as_registered, number_key
+from utils.inbox_proposal import number_key
 from utils.individual_commands import (
     AssignPaperCertificate,
     EditDescription,
@@ -84,6 +84,7 @@ from utils.individual_number_v2 import (
     RosterActionError,
     digital_holder,
     parse_number,
+    rabbits_numbered,
 )
 from utils.legacy_compat import NOT_PROMOTED
 from utils.matrikel import resolve_own_membership
@@ -1273,20 +1274,23 @@ def _as_on_paper(body, individual):
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
 
 
-def _require_no_holder(paper_number):
+def _require_not_this_rabbit(form):
     """
-    #826: a rabbit in Stamboken has the paper's number, as written or as registration writes it: nothing is saved and
-    no other number is offered.
+    #826: a rabbit of the litter the form names has the paper's number, in any spelling: it is this rabbit, so nothing
+    is saved and no other number is offered. A holder in another litter, or in one that cannot be told, is left to the
+    number check, which asks: two certificates do carry the same number.
     """
-    number = paper_number.strip().upper() if isinstance(paper_number, str) else ""
-    if not parse_number(number):
-        return  # the registration asks for a number
-    spellings = [number, as_registered(number)]
-    holder = Individual.get_or_none(Individual.number.in_(spellings) & not_voided())
-    if holder is not None:
-        wrote = f", men pappret skriver {number}" if holder.number != number else ""
-        text = f"{holder.number} finns redan i Stamboken{wrote}. Jämför med fotot."
-        raise _Refused(problem(409, "Conflict", text, field="paper_number"))
+    paper, born, mother = (form.get(key) for key in ("paper_number", "birth_date", "mother"))
+    for holder in rabbits_numbered(paper) if isinstance(paper, str) else ():
+        litter = holder.breeding
+        if litter is None or litter.mother is None or str(litter.birth_date) != born:
+            continue
+        genebank = holder.origin_herd.genebank_id
+        if number_key(litter.mother.number, genebank) == number_key(mother, genebank):
+            number = paper.strip().upper()
+            wrote = f", men pappret skriver {number}" if holder.number != number else ""
+            text = f"{holder.number} finns redan i Stamboken{wrote}. Jämför med fotot."
+            raise _Refused(problem(409, "Conflict", text, field="paper_number"))
 
 
 def _register_new(body, user, grant, item):
@@ -1298,7 +1302,7 @@ def _register_new(body, user, grant, item):
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form.update(inbox_reconcile.paper_texts(form))  # #762: stored and listed without the spaces typed around them
     form["certificate_type"] = "paper"
-    _require_no_holder(body.get("paper_number"))
+    _require_not_this_rabbit(form)
     try:
         inbox.check_kit_litter(item, form)
         registered = register_rabbit(

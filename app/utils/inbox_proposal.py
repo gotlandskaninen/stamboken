@@ -38,6 +38,7 @@ from utils.individual_number_v2 import (
     certificate_quota_full,
     number_check,
     parse_number,
+    rabbits_numbered,
 )
 
 READ, DERIVED, DEVIATES, UNSURE = "läst", "härlett", "avviker", "osäker"
@@ -335,14 +336,12 @@ class _Registry:
 
     def holder(self, number):
         """
-        (the number, whether it may be read) of the rabbit that has `number`, as written first and then as
-        registration writes it, or None.
+        (the number, whether it may be read) of the genebank's rabbit that has `number` in any spelling, as written
+        first, or None.
         """
-        for spelling in dict.fromkeys((number, as_registered(number))):
-            if self.rabbit(spelling) is not None:
-                return spelling, True
-            if self.hidden(spelling):
-                return spelling, False
+        for rabbit in rabbits_numbered(number):
+            if rabbit.origin_herd is not None and rabbit.origin_herd.genebank_id == self.genebank_id:
+                return rabbit.number, self.readable(rabbit) is not None
         return None
 
     def find(self, parsed):
