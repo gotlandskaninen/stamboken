@@ -20,6 +20,7 @@ import {
   type BuyerDraft,
   type MemberLookupAccess,
 } from "@/components/individual/BuyerFields";
+import { splitAddress } from "@/lib/buyerAddress";
 import {
   BuyerMemberPicker,
   type BuyerMember,
@@ -155,8 +156,7 @@ export function SalePanel({
       setBuyer({
         ...EMPTY_BUYER,
         name,
-        town,
-        postal_address,
+        ...splitAddress(postal_address, town),
         ...(notice ? { email, mode: "epost" as const } : {}),
       });
     } else {

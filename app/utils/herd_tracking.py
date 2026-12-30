@@ -116,11 +116,23 @@ def buyer_address_conflicts(email, name, *, replaces=None):
     return any(_buyer_name_key(contact.name) != name for contact in contacts)
 
 
+def _address_key(line, town):
+    """An address as it compares before and after the three fields (#840): its words and numbers in order, without
+    the postort at the end and with the postcode written one way."""
+    line, town = (line or "").strip(), (town or "").strip()
+    if town:  # the postort as its own part, not the end of "Solås" in Ås
+        line = re.sub(rf"(^|,|\d{{3}}\s?\d{{2}})\s*{re.escape(town)}$", r"\1", line, flags=re.IGNORECASE)
+    line = re.sub(r"(\d{3})\s(\d{2})[\s,]*$", r"\1\2", line)
+    return [word for word in re.split(r"[\s,]+", line) if word]
+
+
 def _same_contact_fields(contact, fields):
     for key in BUYER_TEXT_FIELDS:
         old, new = getattr(contact, key), fields[key]
         if key == "email":
             old, new = (old or "").strip().lower(), (new or "").strip().lower()
+        elif key == "postal_address":
+            old, new = _address_key(old, contact.town), _address_key(new, fields["town"])
         if old != new:
             return False
     ticks = ("contact_consent_at", "membership_optin_at", "email_notice_only")
