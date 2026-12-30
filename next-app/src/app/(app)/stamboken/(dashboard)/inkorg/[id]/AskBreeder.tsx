@@ -56,6 +56,7 @@ export function AskBreeder({
   draft,
   blocked = false,
   about,
+  held = null,
   onOwn,
   onClose,
 }: {
@@ -74,6 +75,8 @@ export function AskBreeder({
   draft?: string | null;
   blocked?: string | boolean;
   about?: "ask" | "tell";
+  /** The letter is to whoever has this rabbit, `breederHerd`; `onRefused` says why it was not sent. */
+  held?: { rabbit: number; onRefused: (why: string) => void } | null;
   onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
@@ -94,6 +97,8 @@ export function AskBreeder({
   const [unsure, setUnsure] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const [wrote, setWrote] = useState(false);
+  // the question about a changed letter goes away when it is answered, and the text takes its focus
+  const box = useRef<HTMLTextAreaElement>(null);
   const shown = herd ?? breederHerd ?? "";
   // The draft and the herd the text stands for.
   const latest = `${breederHerd}|${draft}`;
@@ -182,14 +187,14 @@ export function AskBreeder({
     tellOwn.current?.(typed);
     return () => tellOwn.current?.(false);
   }, [typed]);
-  const close = () => {
+  const close = (gone = false) => {
     setTo(null);
     setText("");
     setRecalled(false);
     setError(null);
     setUnsure(null);
     onFrame(false);
-    onClose?.();
+    onClose?.(gone);
   };
 
   const chosen = shown.trim().toUpperCase();
@@ -264,6 +269,9 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
+          // another herd that the handler has typed is asked whether it has the rabbit or not
+          const asHolder =
+            to === "innehavaren" && chosen === breederHerd ? held : null;
           // a lost connection says nothing of whether the mail went: the text stays, and one looks before sending again
           const res = await askBreeder(
             itemId,
@@ -272,6 +280,7 @@ export function AskBreeder({
             part,
             to,
             to === "innehavaren" ? chosen : null,
+            asHolder?.rabbit ?? null,
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
@@ -279,6 +288,9 @@ export function AskBreeder({
             keep(lost ? { unsure: target } : {});
           if (!res || lost) return setUnsure(target);
           if (res.ok) close();
+          // shown beside the letter, which may be written anew or closed when the rows are compared again
+          else if (asHolder && res.problem.status === 409)
+            asHolder.onRefused(res.problem.detail);
           else setError(res.problem.detail);
         });
       }}
@@ -332,6 +344,7 @@ export function AskBreeder({
           t("queueDetail.ask.question")
         )}
         <textarea
+          ref={box}
           className="sb-input"
           value={text}
           onChange={(e) => {
@@ -393,7 +406,10 @@ export function AskBreeder({
                   key={name}
                   type="button"
                   className="sb-btn sb-btn-secondary"
-                  onClick={() => rewrite(i === 1)}
+                  onClick={() => {
+                    rewrite(i === 1);
+                    box.current?.focus();
+                  }}
                 >
                   {t("queueDetail.ask.redoTo", { to: name })}
                 </button>
@@ -402,7 +418,11 @@ export function AskBreeder({
               <button
                 type="button"
                 className="sb-btn sb-btn-secondary"
-                onClick={draft ? () => rewrite() : close}
+                onClick={() => {
+                  if (!draft) return close(true);
+                  rewrite();
+                  box.current?.focus();
+                }}
               >
                 {t(
                   draft ? "queueDetail.ask.redo" : "queueDetail.ask.closeText",
@@ -419,6 +439,7 @@ export function AskBreeder({
                     standNow();
                     if (twoTo && i === 0) setTo("innehavaren");
                     if (!chose || (twoTo && i === 0)) setHerd(null);
+                    box.current?.focus();
                   }}
                 >
                   {name

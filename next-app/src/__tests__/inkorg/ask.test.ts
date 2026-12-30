@@ -37,6 +37,7 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
       crop,
       ...turn,
     });
+    await askBreeder(12, "Rätta", "prod", null, "innehavaren", "G2", 7);
     await askBreeder(12, "Vilket år?", "prod", null, "avsandaren");
     await askBreeder(12, "Godkänns färgen?", "prod", null, "genbanksansvarig");
     expect(
@@ -52,11 +53,16 @@ describe("Svara avsändaren och Fråga uppfödaren", () => {
           ...turn,
         },
       ],
+      [
+        "/v2/inkorg/12/fraga-besattning",
+        { text: "Rätta", herd: "G2", held_rabbit: 7 },
+      ],
       ["/v2/inkorg/12/svara", { text: "Vilket år?" }],
       ["/v2/inkorg/12/fraga-genbanksansvarig", { text: "Godkänns färgen?" }],
     ]);
     expect(api.mock.calls.map((c) => c[1]?.expectedMode)).toEqual([
       "demo",
+      "prod",
       "prod",
       "prod",
       "prod",

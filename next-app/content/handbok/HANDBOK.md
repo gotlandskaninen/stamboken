@@ -565,7 +565,7 @@ sina egna kaniner blir du alltså avsändare.
        ändringshistorik och i ärendets historik.
      - **Stamboken stämmer: intyget är fel.** Pappret har verkligen fel uppgift, till exempel ett
        födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
-       vilken uppgift som är fel och vad det står på pappret. Svaret finns inte för **Köpt kanin**.
+       vilken uppgift som är fel och vad det står på pappret.
      - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
        avskrift hade fel. Stamboken ändras inte.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
@@ -590,7 +590,11 @@ sina egna kaniner blir du alltså avsändare.
      Är något fel på intyget kan du klicka **Skriv till den som har kaninen att pappret behöver
      rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
      **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på svar; gör det till tagen
-     igen för att spara.
+     igen för att spara. I **Köpt kanin** går mejlet till säljaren. Har kaninen hunnit flytta skickas
+     inget mejl. Stamboken säger var kaninen står nu och jämför raderna igen.
+
+     Står det **Jämförelsen med Stamboken misslyckades** under tabellen klickar du **Försök igen**.
+     Det du har skrivit står kvar.
 
      **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
      intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
@@ -816,7 +820,8 @@ står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken i
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
 taget visas samma tabell som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
-Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt.
+Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt. När begäran är
+skickad går svaren inte att ändra. Det du svarade står i ärendets historik.
 
 Titta sedan på fotot och svara på frågan om säljaren har undertecknat försäljningen på intyget.
 Frågan nämner besättningen som har kaninen i dag och besättningen som köper. Det är den
@@ -1148,7 +1153,9 @@ status på varje rad, och kontrollerna under fälten; medan
 fotot tolkas står det "Fotot tolkas". Gäller ärendet en genbank där du inte har rollen står det "Du kan läsa det här ärendet men inte
 spara: du har inte rollen för den här genbanken." överst, och knapparna för att ta, byta läge och
 spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
-den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
+den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Samma text och knapp står vid
+**Spara och nästa** när den är grå av det skälet, också **Arbeta vidare** när ärendet väntar. Det du har
+skrivit i formuläret står kvar när du klickar. Ett mejlat ärende visar
 avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
 mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar i inkorgen skickade
 mejlet vidare, **Det här kan vara ett svar i** när det kan höra till ett annat ärende, och

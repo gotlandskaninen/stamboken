@@ -407,6 +407,7 @@ def create_for_item(
     signed=False,
     compared=None,
     registry_kept=None,
+    paper_wrong=None,
     compared_rabbit=None,
     date_unknown=False,
 ) -> SaleRequest:
@@ -455,6 +456,7 @@ def create_for_item(
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
     try:  # #617: a row of the table that differs needs the handler's word, as in …/spara
         kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user, buying=True)
+        wrong = inbox_reconcile.paper_wrong(compared, paper_wrong, kept, registry_kept)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
     _seller_for(rabbit, item)
@@ -476,6 +478,11 @@ def create_for_item(
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
     if kept:
         sent["registry_kept"] = kept
+    if wrong:  # #813: what the paper says on the rows it has wrong, as …/spara records it
+        sent["paper_wrong"] = wrong
+        if document.verified_at is not None:  # masked and marked in another tab: the badge goes
+            document.verified_at = document.verified_by = None
+            document.save()
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))
@@ -819,7 +826,9 @@ def _ended(request, state, user, told, note):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
-            inbox.saved(item, document, None, request.individual, "pappersintyg", _paper_number(document, request))
+            # #813: the paper is as wrong as the handler said in the sale, so its copy is not marked as checked
+            number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
+            inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
             inbox.drop_sale_reading(document)
         elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()

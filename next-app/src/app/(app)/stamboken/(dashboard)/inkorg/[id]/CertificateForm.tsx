@@ -79,7 +79,10 @@ import {
   type Answer,
   type Question,
 } from "./SkiljerBox";
-import { SaleRequestFromItem } from "./SaleRequestFromItem";
+import {
+  SaleRequestFromItem,
+  takeFocus as focusIfLost,
+} from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
 import styles from "../inkorg.module.css";
@@ -288,6 +291,8 @@ interface CertificateFormProps {
   /** The item's genebank's letter (G or M): the empty number fields start with it (#445). */
   genebankLetter?: string;
   canSave: boolean;
+  /** Why it may not be saved, with the button that changes it (#827): beside Spara. */
+  lockNote?: ReactNode;
   /** Köpt kanin may send a request: also while the item waits for its other requests (#450). */
   canAsk?: boolean;
   /** Köpt kanin may take back the item's waiting request: its handler (Jonas 2026-12-07). */
@@ -309,6 +314,8 @@ interface CertificateFormProps {
     about: "ask" | "tell",
     /** The handler has written in it. */
     onOwn: (own: boolean) => void,
+    /** The rabbit `herd` was found to have, and what to do when the letter is refused; null for a breeder. */
+    held: { rabbit: number; onRefused: (why: string) => void } | null,
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
@@ -383,6 +390,7 @@ function NewCertificateForm({
   colorsByLetter,
   genebankLetter,
   canSave,
+  lockNote,
   canAsk = canSave,
   canRetract,
   buyer = null,
@@ -446,8 +454,13 @@ function NewCertificateForm({
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
     latest?.fields[key]?.value ?? latest?.fields[key]?.read;
+  // The rabbit Köpt kanin shows. Its herd may be another than when the rows were compared: they are compared anew, and
+  // the letter to the seller waits for that (#813).
+  const [bought, setBought] = useState(doc.held_elsewhere ?? null);
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [edits, setVersion] = useState(0);
+  // "Försök igen" after a failed comparison (#812): the `edits` it was clicked at, so a later change ends it
+  const [again, setAgain] = useState<number | null>(null);
   const setMode = (value: SaveMode) => {
     setTouched(true);
     setVersion((v) => v + 1);
@@ -488,6 +501,24 @@ function NewCertificateForm({
   // parents than the paper's, for those are asked about; never in Köpt kanin.
   const senders =
     filledFrom === "transcription" ? enteredKeys(doc.transcription) : [];
+  // #809: one answer per row where the paper differs from the registry. It holds only for the rabbit and the two
+  // values it was given for (the row's id), and a change also only for the rabbit with that database id. The latest
+  // one is last.
+  const [answers, setAnswers] = useState<
+    { id: string; answer: Answer; rabbit?: number }[]
+  >([]);
+  // Köpt kanin fills in nothing the reading is unsure of, but an answer given in another view says what the paper has:
+  // that row goes along, for the same rabbit, and is sent with the sale (#813).
+  const answeredFor = normalNumber(own.individual) ?? own.individual.trim();
+  const answered = useCallback(
+    (key: RowKey, text: string | null) =>
+      !!text &&
+      answers.some(
+        ({ id }) =>
+          id.startsWith(`${answeredFor}#`) && id.includes(`|${key}|${text}|`),
+      ),
+    [answers, answeredFor],
+  );
   // A grandparent known to differ whose number cannot be made out has a box, and its parent is not filled in, until
   // the handler has typed it (Codex 2026-12-29).
   const hers = useMemo(
@@ -533,7 +564,8 @@ function NewCertificateForm({
         ? text
         : null;
     const theirs = last?.rows[key]?.value;
-    if (!writes || theirs === undefined) return null;
+    if (theirs === undefined || !(writes || (buying && answered(key, text))))
+      return null;
     return text && text.toLowerCase() !== String(theirs).toLowerCase()
       ? text
       : null;
@@ -563,17 +595,29 @@ function NewCertificateForm({
       .toUpperCase() ??
     (genebankLetter || paperLetter);
   // #756: the sender's, after a fill from the transcription; a box she left empty keeps the reading's
-  // Köpt kanin has no box for them, so what was typed in another view does not lock the sale
-  const typedIn = useMemo(
-    () => (buying ? {} : ownGrandparents),
-    [buying, ownGrandparents],
+  // Köpt kanin has no box for them, so what was typed in another view does not lock the sale, unless it was answered
+  const typedIn = useMemo<Partial<Grandparents>>(
+    () =>
+      buying
+        ? Object.fromEntries(
+            Object.entries(ownGrandparents).filter(([key, text]) =>
+              answered(key as RowKey, text.trim()),
+            ),
+          )
+        : ownGrandparents,
+    [buying, ownGrandparents, answered],
   );
   const { grandparents, written } = useMemo(() => {
-    const read = initialGrandparents(reading, comparedLetter, buying);
-    const own =
-      filledFrom === "transcription"
-        ? initialGrandparents(hers, comparedLetter, buying)
-        : null;
+    const numbers = (from: Proposal | null) => {
+      const all = initialGrandparents(from, comparedLetter);
+      if (!buying) return all;
+      const sure = initialGrandparents(from, comparedLetter, true);
+      for (const key of Object.keys(all) as (keyof typeof all)[])
+        if (answered(key, all[key])) sure[key] = all[key];
+      return sure;
+    };
+    const read = numbers(reading);
+    const own = filledFrom === "transcription" ? numbers(hers) : null;
     const merged = { ...read };
     for (const key of Object.keys(read) as (keyof typeof read)[])
       if (own?.[key]) merged[key] = own[key];
@@ -581,7 +625,7 @@ function NewCertificateForm({
       grandparents: { ...merged, ...typedIn },
       written: own,
     };
-  }, [reading, comparedLetter, filledFrom, hers, typedIn, buying]);
+  }, [reading, comparedLetter, filledFrom, hers, typedIn, buying, answered]);
   // An answer is for exactly what was sent: also the grandparents, which a new reading changes under a form the
   // handler has begun, the view, and the readings, which the API compares too (Codex 2026-12-29).
   const version = JSON.stringify([
@@ -590,6 +634,7 @@ function NewCertificateForm({
     grandparents,
     effective,
     buying,
+    buying && [bought?.id, bought?.herd],
     latest,
     hers,
   ]);
@@ -656,7 +701,7 @@ function NewCertificateForm({
   // the save never waits behind a recompute it does not need. An answer shows
   // only for the version of the values it was asked for; until the current
   // one has its answer the table waits. A failed recompute, or one the
-  // network rejected, shows the error line, and the next change asks again.
+  // network rejected, shows the error line with "Försök igen"; the next change asks again too.
   // Spara waits until nothing mandatory is left, as in "Registrera kanin" (Jonas 2026-11-27).
   // No list to choose from: the fetch failed, or an item without a genebank has no number to tell it yet.
   const noList = mode === "ny_kanin" && colors.length === 0;
@@ -713,18 +758,15 @@ function NewCertificateForm({
   const comparedAs = isNew
     ? subject
     : `${subject}#${last?.rows.eye_color?.rabbit ?? last?.rows.name?.rabbit ?? ""}`;
-  // #809: one answer per row where the paper differs from the registry. It holds only for the rabbit and the two
-  // values it was given for (the row's id), and a change also only for the rabbit with that database id. The latest
-  // one is last.
-  const [answers, setAnswers] = useState<
-    { id: string; answer: Answer; rabbit?: number }[]
-  >([]);
   // the open letter: the question about the rows with Vet inte, or that the paper needs correcting
   const [asking, setAsking] = useState<"ask" | "tell" | null>(null);
   const [letterGone, setLetterGone] = useState(false);
+  // why the letter was not sent: the rabbit has moved, so the rows are compared again
+  const [notSent, setNotSent] = useState<string | null>(null);
   const openLetter = (kind: "ask" | "tell") => {
     setAsking(kind);
     setLetterGone(false);
+    setNotSent(null);
   };
   // In Ny kanin only the parents of a mother or father who is in Stamboken: the other rows have their own checks.
   const differs = differingRows(last, { ...form, ...grandparents }, comparedAs)
@@ -748,8 +790,6 @@ function NewCertificateForm({
       return writes && row?.may_change && given.rabbit === row.rabbit
         ? "change"
         : null;
-    // Köpt kanin: the sale request does not record that the paper is wrong
-    if (given?.answer === "wrong" && buying) return "misread";
     return given?.answer ?? null;
   };
   const rowsWith = (...wanted: (Answer | null)[]) =>
@@ -892,6 +932,11 @@ function NewCertificateForm({
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const [failed, setFailed] = useState(false);
+  const closedLine = useRef<HTMLParagraphElement>(null);
+  // a button that went away gives its focus to the line that says why, here and below
+  useEffect(() => {
+    if (letterGone) focusIfLost(closedLine.current);
+  }, [letterGone]);
   const [letterOwn, setLetterOwn] = useState(false);
   // Hoppa över with a letter the handler has written in asks first: another click takes the text away
   const [skipAsked, setSkipAsked] = useState(false);
@@ -968,6 +1013,7 @@ function NewCertificateForm({
     }
     if (dirty.current) return; // asked again once the save is done
     setFailed(result === null);
+    if (!result) setAgain(null);
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
     if (result) setAnswer({ version: sent.version, result, trial });
@@ -1009,6 +1055,37 @@ function NewCertificateForm({
     sellTo,
     saleDate,
   ]);
+  const compareLine = useRef<HTMLParagraphElement>(null);
+  const compareDone = !failed && !!shown && again === edits;
+  useEffect(() => {
+    if (compareDone) focusIfLost(compareLine.current);
+  }, [compareDone]);
+  // Köpt kanin has no trial save: an answer that still holds is all it needs
+  const mayRetry = failed && !(buying && shown);
+  // the line stays in the page, empty, so that the focus it took is not lost when the form compares once more
+  const compareStatus = (
+    <div className={mayRetry || compareDone ? styles.row : undefined}>
+      <p role="status" className={styles.muted} ref={compareLine} tabIndex={-1}>
+        {mayRetry
+          ? t("queueDetail.compare.failed")
+          : compareDone && t("queueDetail.compare.done")}
+      </p>
+      {mayRetry && (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          aria-disabled={again === edits}
+          onClick={() => {
+            if (again === edits) return;
+            setAgain(edits);
+            void ask(); // the same version: an answer that still holds stays
+          }}
+        >
+          {t(`queueDetail.compare.${again === edits ? "asking" : "again"}`)}
+        </button>
+      )}
+    </div>
+  );
   const trial = answer?.version === version ? answer.trial : undefined;
   // #762: before everything is answered the trial cannot be run (…/provspara refuses): "När du sparar" then says
   // what is left, and what the table already knows is added.
@@ -1184,15 +1261,22 @@ function NewCertificateForm({
             ? !!last?.rows[r.key]?.may_change
             : undefined,
       }))}
-      canBeWrong={!buying}
       onAnswer={(r, given) => {
         setAnswers((all) => [
           ...all.filter((a) => a.id !== r.id),
           { id: r.id, answer: given, rabbit: last?.rows[r.key]?.rabbit },
         ]);
         setLetterGone(false);
+        setNotSent(null);
         dropTrial(); // "När du sparar" is asked again
       }}
+      locked={
+        buying && bought?.waiting
+          ? bought.waiting.from_item
+            ? "sent"
+            : "waiting"
+          : null
+      }
       onEdit={(key) => document.getElementById(`${fieldId}-${key}`)?.focus()}
       canEdit={(key) => !buying || !GRANDPARENTS.has(key)}
       asking={asking === "ask"}
@@ -1203,7 +1287,7 @@ function NewCertificateForm({
           ? () => openLetter("tell")
           : undefined
       }
-      toBreeder={isNew}
+      tellTo={isNew ? "breeder" : buying ? "seller" : "holder"}
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>
@@ -1227,14 +1311,20 @@ function NewCertificateForm({
   // the grandparents have a field once they differ, and keep it while the handler types
   const typedGrandparents = [...GRANDPARENTS].filter(
     (key) =>
-      key in typedIn ||
-      (!buying &&
-        (differs.some((r) => r.key === key) ||
-          (unread as RowKey[]).includes(key))),
+      !buying &&
+      (key in typedIn ||
+        differs.some((r) => r.key === key) ||
+        (unread as RowKey[]).includes(key)),
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
+  const heldRabbit = last?.rows.eye_color?.rabbit;
   const askForm = (
     <>
+      {notSent && (
+        <p role="alert" className={styles.note}>
+          {notSent}
+        </p>
+      )}
       {asking &&
         letterNow &&
         askBreeder?.(
@@ -1243,20 +1333,35 @@ function NewCertificateForm({
           (gone = false) => {
             setAsking(null);
             setLetterGone(gone);
+            if (!gone) setNotSent(null);
           },
           needsNumber
             ? t("queueDetail.ask.numberFirst")
             : !shown && (!failed || t("queueDetail.ask.notCompared")),
           asking,
           setLetterOwn,
+          asking === "tell" && !isNew && heldRabbit != null
+            ? {
+                rabbit: heldRabbit,
+                onRefused: (why) => {
+                  setNotSent(why);
+                  setVersion((v) => v + 1);
+                },
+              }
+            : null,
         )}
       {asking && !letterNow && failed && (
         <p role="status" className={styles.note}>
           {t("queueDetail.ask.notCompared")}
         </p>
       )}
-      <p role="status" className={letterGone ? styles.note : undefined}>
-        {letterGone && t("queueDetail.ask.closed")}
+      <p
+        role="status"
+        className={letterGone && !notSent ? styles.note : undefined}
+        ref={closedLine}
+        tabIndex={-1}
+      >
+        {letterGone && !notSent && t("queueDetail.ask.closed")}
       </p>
     </>
   );
@@ -1319,19 +1424,24 @@ function NewCertificateForm({
             onExisting={() => {}}
             fixed={["individual"]}
           />
+          {compareStatus}
           {skiljer}
           <SaleRequestFromItem
             blocked={
-              blockedBy ?? (letterOwn ? t("queueDetail.ask.unsent") : null)
+              (failed && !shown && t("queueDetail.compare.first")) ||
+              blockedBy ||
+              (letterOwn ? t("queueDetail.ask.unsent") : null)
             }
             waiting={waiting}
             onRefused={() => setVersion((v) => v + 1)}
             extra={skiljerBody({ ...form, ...grandparents })}
-            onFound={(number) => {
+            onFound={(found) => {
+              setBought(found);
               // the table compares the rabbit the sale is for, or none
-              if ((number ?? "") !== form.individual) {
+              const number = found?.number ?? "";
+              if (number !== form.individual) {
                 setVersion((v) => v + 1);
-                setForm((f) => ({ ...f, individual: number ?? "" }));
+                setForm((f) => ({ ...f, individual: number }));
               }
             }}
             key={JSON.stringify([buyer, doc.held_elsewhere, saleRead])} // a refresh or a later reading starts over
@@ -1344,6 +1454,7 @@ function NewCertificateForm({
             canRetract={canRetract}
             signable={hasSellerBox(doc.cert_format)}
           />
+          {!canAsk && lockNote}
           <div className={styles.row}>{skipButton}</div>
           {skipQuestion}
         </section>
@@ -1460,11 +1571,7 @@ function NewCertificateForm({
                 )}
               </fieldset>
             )}
-            {failed && (
-              <p className={styles.muted} role="status">
-                Kontrollerna kunde inte räknas om just nu.
-              </p>
-            )}
+            {compareStatus}
             {shown && (
               <ProposalChecks
                 // a grandparent has a field to fill only where it differs
@@ -1523,6 +1630,7 @@ function NewCertificateForm({
         footer={
           <>
             {skipQuestion}
+            {!canSave && lockNote}
             {canSave && noList && unfetched && (
               <p className={styles.error}>
                 Färglistan kunde inte hämtas, så en ny kanin kan inte sparas här

@@ -42,13 +42,16 @@ export async function askBreeder(
   } | null = null,
   to: AskTo = "innehavaren",
   herd: string | null = null,
+  /** The rabbit the letter is about, when it is to the herd that has it: refused if that is another by now. */
+  heldRabbit: number | null = null,
 ): Promise<ActionResult<InboxItem>> {
   if (
     !isId(id) ||
     typeof text !== "string" ||
     (part && !isId(part.document)) ||
     !Object.hasOwn(PATH, to) ||
-    (herd !== null && (typeof herd !== "string" || herd.length > 20))
+    (herd !== null && (typeof herd !== "string" || herd.length > 20)) ||
+    (heldRabbit !== null && !isId(heldRabbit))
   )
     return {
       ok: false,
@@ -70,6 +73,7 @@ export async function askBreeder(
       straighten: part.straighten,
     }),
     ...(herd !== null && { herd }),
+    ...(heldRabbit !== null && { held_rabbit: heldRabbit }),
   };
   try {
     const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${PATH[to]}`, {

@@ -119,11 +119,11 @@ for (const width of [375, 1280])
         ),
       ).toBe(true);
 
-      // the whole case says at the form what the line at the top says
+      // the whole case says at the form what the line at the top says, above it and beside its locked button (#827)
       await page.goto(`/stamboken/inkorg/${item}`);
       await expect(
         page.getByText(/^Ärendet väntar på svar från .+ sedan \d+ [a-z]+\./),
-      ).toBeVisible();
+      ).toHaveCount(2);
 
       // a colleague who does not have the case writes a note, not a mail
       const other = await signedIn(role === "helper" ? "manager" : "helper");

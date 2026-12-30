@@ -476,7 +476,7 @@
       "keepText": "Behåll min text",
       "closed": "Mejlet stängdes, för inget svar behöver det längre.",
       "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",
-      "notCompared": "Jämförelsen med Stamboken misslyckades. Ändra något i tabellen, så görs den om. Sedan går mejlet att skicka.",
+      "notCompared": "Jämförelsen med Stamboken misslyckades. Klicka på Försök igen under tabellen. Sedan går mejlet att skicka.",
       "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
@@ -506,6 +506,13 @@
       "showPhoto": "Visa fotot",
       "backToForm": "Tillbaka till frågan"
     },
+    "compare": {
+      "failed": "Jämförelsen med Stamboken misslyckades.",
+      "again": "Försök igen",
+      "asking": "Jämför igen …",
+      "done": "Jämförelsen är gjord.",
+      "first": "Jämförelsen med Stamboken, klicka på Försök igen under tabellen"
+    },
     "differs": {
       "number": {
         "one": "Kontrollera kaninens nummer mot fotot, så går mejlet till rätt besättning.",
@@ -516,6 +523,10 @@
         "other": "Skriv numret i tabellen"
       },
       "label": "Skiljer från Stamboken",
+      "locked": {
+        "sent": "Svaren går inte att ändra medan begäran väntar. Vad som sades när den skickades står i ärendets historik.",
+        "waiting": "Svaren går inte att ändra medan begäran väntar."
+      },
       "title": "Vad gäller?",
       "source": {
         "paper": "På intyget står",
@@ -535,9 +546,13 @@
       },
       "askBreeder": "Skriv frågan till uppfödaren",
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
-      "tell": "Skriv till den som har kaninen att pappret behöver rättas",
-      "tellBreeder": "Skriv till uppfödaren att pappret behöver rättas",
+      "tell": {
+        "holder": "Skriv till den som har kaninen att pappret behöver rättas",
+        "breeder": "Skriv till uppfödaren att pappret behöver rättas",
+        "seller": "Skriv till säljaren att pappret behöver rättas"
+      },
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
+      "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
       "naming": "Namnet blir {{name}} när du sparar.",
