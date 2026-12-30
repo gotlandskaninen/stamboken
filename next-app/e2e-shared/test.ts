@@ -2,18 +2,24 @@
 // an uncaught error, or called our own address and got 500 or higher, or no answer. Contexts that a spec opens
 // itself (browser.newContext, also in beforeAll) are watched too.
 //
-// A test that provokes an error on purpose says so: test.use({ tillatnaFel: /svar 503/ }); several go in one with |.
+// An error belongs to the context it came from. The contexts a test opens are closed when it ends, and what they
+// report after that is dropped. A context from beforeAll is judged in the test that is running.
+//
+// A test that provokes an error on purpose says so: test.use({ tillatnaFel: /inget svar: .*\/api\/x$/ }); several go
+// in one with |. It is matched against the failing line without query strings. For a 500 or higher the match must
+// name the status and the path: /svar 503: \S+\/api\/x$/.
 // One RegExp, not a list: Playwright reads a two-item list in test.use as [value, options].
 import { test as base, type BrowserContext } from "@playwright/test";
 
 export * from "@playwright/test";
 
-// One line per exception, with its reason. Matched against the line that would have failed the test. None of them
-// excuses a 500 from our own address: only the test's own tillatnaFel does.
+// One line per exception, with its reason. Matched like tillatnaFel. None of them excuses a 500 from our own
+// address: only the test's own tillatnaFel does.
 const ALLTID_TILLATNA: RegExp[] = [
   // Google's sign-in button: a third party, and it has no client ID in the test stacks
   /https:\/\/accounts\.google\.com\/|\[GSI_LOGGER\]|gis is not defined/,
-  /^inget svar: net::ERR_ABORTED /, // the test left the page before the answer came
+  // The test left the page before the answer came. Also hides the app's own aborts: telling them apart is not built.
+  /^inget svar: net::ERR_ABORTED /,
   /\[HMR\]|_next\/webpack-hmr/, // the dev server's own hot reloading
   // React in the dev server, when a page answers 404: the root layout is drawn in the browser too, with the
   // inline script of app/(app)/layout.tsx, which has already run or has nothing to do there.
@@ -25,41 +31,62 @@ const ALLTID_TILLATNA: RegExp[] = [
   /unique "key" prop[\s\S]*render method of `QueueBrowser`[\s\S]*passed a child from InkorgPage/,
 ];
 
-type Fel = { rad: string; var: string; femhundra?: boolean };
+type Fel = {
+  rad: string;
+  var: string;
+  context: BrowserContext;
+  femhundra?: boolean;
+};
+type Vakt = {
+  fel: Fel[];
+  oppnade: BrowserContext[];
+  slutade: WeakSet<BrowserContext>;
+};
 
 export const test = base.extend<
   { tillatnaFel: RegExp | null; faller: void },
-  { fel: Fel[] }
+  { vakt: Vakt }
 >({
   tillatnaFel: [null, { option: true }],
-  fel: [
+  vakt: [
     async ({ browser }, use, workerInfo) => {
       const baseURLs = workerInfo.project.use.baseURL;
-      const fel: Fel[] = [];
+      const vakt: Vakt = { fel: [], oppnade: [], slutade: new WeakSet() };
       const newContext = browser.newContext.bind(browser);
       browser.newContext = async (options) => {
         const context = await newContext(options);
-        lyssna(context, fel);
+        vakt.oppnade.push(context);
+        lyssna(context, vakt.fel);
         return context;
       };
-      await use(fel);
+      await use(vakt);
       browser.newContext = newContext;
       // What arrived after the last test ended.
-      kasta(egna(fel.splice(0), baseURLs), null);
+      kasta(egna(tag(vakt), baseURLs), null);
     },
     { scope: "worker", auto: true },
   ],
   faller: [
-    async ({ fel, tillatnaFel, baseURL }, use) => {
-      // From a beforeAll, or late from the test before: this test's tillatnaFel says nothing about them.
-      const fore = fel.splice(0);
+    async ({ vakt, tillatnaFel, baseURL }, use) => {
+      // From a beforeAll, or late from a shared context: this test's tillatnaFel says nothing about them.
+      const fore = tag(vakt);
+      const forst = vakt.oppnade.length;
       await use();
+      const testets = vakt.oppnade.splice(forst);
+      await Promise.all(testets.map((context) => context.close()));
+      const under = tag(vakt);
+      for (const context of testets) vakt.slutade.add(context);
       kasta(egna(fore, baseURL), null);
-      kasta(egna(fel.splice(0), baseURL), tillatnaFel);
+      kasta(egna(under, baseURL), tillatnaFel);
     },
     { auto: true },
   ],
 });
+
+/** Empties the queue, without what came from a context whose test has ended. */
+function tag({ fel, slutade }: Vakt) {
+  return fel.splice(0).filter((f) => !slutade.has(f.context));
+}
 
 /** `var` is the address of a failed request, and empty for what the page itself reported. */
 function lyssna(context: BrowserContext, fel: Fel[]) {
@@ -68,24 +95,27 @@ function lyssna(context: BrowserContext, fel: Fel[]) {
     // Chromium's own line for a failed request: a 4xx is part of what the tests try, and the rest is
     // reported from the request itself.
     if (m.text().startsWith("Failed to load resource:")) return;
-    fel.push({ rad: `konsol: ${m.text()} (${m.location().url})`, var: "" });
+    const rad = `konsol: ${m.text()} (${m.location().url})`;
+    fel.push({ rad, var: "", context });
   });
   context.on("weberror", (e) =>
     fel.push({
       rad: `ofångat fel: ${e.error().message} (${e.page()?.url()})`,
       var: "",
+      context,
     }),
   );
   context.on("response", (r) => {
     if (r.status() >= 500) {
       const rad = `svar ${r.status()}: ${r.url()}`;
-      fel.push({ rad, var: r.url(), femhundra: true });
+      fel.push({ rad, var: r.url(), context, femhundra: true });
     }
   });
   context.on("requestfailed", (r) =>
     fel.push({
       rad: `inget svar: ${r.failure()?.errorText} ${r.url()}`,
       var: r.url(),
+      context,
     }),
   );
 }
@@ -98,11 +128,17 @@ function egna(fel: Fel[], baseURL: string | undefined) {
 
 function kasta(fel: Fel[], tillatna: RegExp | null) {
   const otillatna = fel
-    .filter(
-      (f) =>
-        !tillatna?.test(f.rad) &&
-        (f.femhundra || !ALLTID_TILLATNA.some((t) => t.test(f.rad))),
-    )
+    .filter((f) => {
+      // Query strings are not part of what an exception matches.
+      const rad = f.rad.replace(/\?[^\s)"']*/g, "");
+      const traff = tillatna?.exec(rad);
+      if (f.femhundra) {
+        // The match must run from the status into the path.
+        const namnger = /^svar \d{3}: https?:\/\/[^/]+\/./;
+        return !(traff?.index === 0 && namnger.test(traff[0]));
+      }
+      return !traff && !ALLTID_TILLATNA.some((t) => t.test(rad));
+    })
     .map((f) => f.rad);
   if (otillatna.length) {
     throw new Error(`Fel i webbläsaren (#772):\n${otillatna.join("\n")}`);
