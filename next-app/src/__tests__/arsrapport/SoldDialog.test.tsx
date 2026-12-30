@@ -87,8 +87,12 @@ function expectBuyerAsked() {
   fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
   for (const [field, text] of [
     [screen.getByLabelText(/Köparens namn/), "Skriv köparens namn."],
-    [screen.getByLabelText(/^Ort/), "Skriv köparens ort."],
-    [screen.getByLabelText(/^Postadress/), "Skriv köparens postadress."],
+    [screen.getByLabelText(/^Postort/), "Skriv köparens postort."],
+    [screen.getByLabelText(/^Gatuadress/), "Skriv köparens gatuadress."],
+    [
+      screen.getByLabelText(/^Postnummer/),
+      "Skriv köparens postnummer, till exempel 623 55.",
+    ],
     [screen.getByLabelText(/^E-post/), "Skriv köparens e-post."],
   ] as const) {
     expect(field.getAttribute("aria-invalid")).toBe("true");
@@ -100,8 +104,9 @@ function expectBuyerAsked() {
 const typeEpostBuyer = () => {
   for (const [label, value] of [
     [/Köparens namn/, "Ola Köpare"],
-    [/^Ort/, "Visby"],
-    [/^Postadress/, "Testgatan 1"],
+    [/^Postort/, "Visby"],
+    [/^Gatuadress/, "Testgatan 1"],
+    [/^Postnummer/, "623 55"],
     [/^E-post/, "ola@example.invalid"],
   ] as const)
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -179,11 +184,14 @@ describe("SoldDialog", () => {
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
       target: { value: "Ola Köpare" },
     });
-    fireEvent.change(screen.getByLabelText(/^Ort/), {
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
       target: { value: "Visby" },
     });
-    fireEvent.change(screen.getByLabelText(/^Postadress/), {
+    fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
       target: { value: "Testgatan 1" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "623 55" },
     });
     fireEvent.click(
       screen.getByLabelText(
@@ -205,7 +213,7 @@ describe("SoldDialog", () => {
       kopare: {
         name: "Ola Köpare",
         town: "Visby",
-        postal_address: "Testgatan 1",
+        postal_address: "Testgatan 1, 623 55 Visby",
         contact_consent: false,
         membership_optin: true,
         email: "ola@example.invalid",
@@ -233,7 +241,7 @@ describe("SoldDialog", () => {
       kopare: {
         name: "Ola Köpare",
         town: "Visby",
-        postal_address: "Testgatan 1",
+        postal_address: "Testgatan 1, 623 55 Visby",
         email: "ola@example.invalid",
         notice_only: true,
       },
@@ -388,11 +396,11 @@ describe("SoldDialog", () => {
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
       target: { value: "Ola Köpare" },
     });
-    fireEvent.change(screen.getByLabelText(/^Ort/), {
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
       target: { value: "Visby" },
     });
     save();
-    expect(screen.getByText("Skriv köparens postadress.")).toBeTruthy();
+    expect(screen.getByText("Skriv köparens gatuadress.")).toBeTruthy();
     expect(screen.getByText("Skriv köparens e-post.")).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
   });

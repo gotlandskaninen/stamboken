@@ -26,6 +26,7 @@ import {
   type BuyerDraft,
   reasonOf,
 } from "@/components/individual/BuyerFields";
+import { addressErrors } from "@/lib/buyerAddress";
 import { NO_PROOF_REASON_FROM_YEAR } from "@/lib/noProofReason";
 import type { getGenebankHerds } from "../individ/[number]/actions";
 import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
@@ -242,8 +243,9 @@ function Body({
   const typed =
     [
       buyer.name,
+      buyer.street,
+      buyer.postal_code,
       buyer.town,
-      buyer.postal_address,
       buyer.email,
       buyer.phone,
     ].some((v) => v.trim()) || !!buyer.member;
@@ -257,6 +259,13 @@ function Body({
   const buyerHalf = typed && !complete;
   const buyerMissing = outside && !kept && !stored && !complete;
   const buyerWanted = outside && !removed && (buyerMissing || buyerHalf);
+  const address =
+    buyerWanted && mode && mode !== "medlem"
+      ? addressErrors(buyer, {
+          strict: needsAddress,
+          needsLine: mode === "epost",
+        })
+      : {};
   // Each refusal beside its field, all at once once Spara is pressed.
   const errors = {
     // code is only ever the picker's own choice or the saved buyer, so it needs
@@ -277,16 +286,9 @@ function Body({
       buyerWanted && mode && mode !== "medlem" && !buyer.name.trim()
         ? "Skriv köparens namn."
         : null,
-    town:
-      buyerWanted && mode && mode !== "medlem" && !buyer.town.trim()
-        ? "Skriv köparens ort."
-        : null,
-    postal_address:
-      buyerWanted &&
-      (needsAddress || mode === "epost") &&
-      !buyer.postal_address.trim()
-        ? "Skriv köparens postadress."
-        : null,
+    street: address.street ?? null,
+    postal_code: address.postal_code ?? null,
+    town: address.town ?? null,
     email:
       buyerWanted && mode === "epost" && !buyer.email.trim()
         ? "Skriv köparens e-post."
@@ -437,8 +439,9 @@ function Body({
               errors={{
                 mode: shown(errors.mode) ?? undefined,
                 name: shown(errors.name) ?? undefined,
+                street: shown(errors.street) ?? undefined,
+                postal_code: shown(errors.postal_code) ?? undefined,
                 town: shown(errors.town) ?? undefined,
-                postal_address: shown(errors.postal_address) ?? undefined,
                 email: shown(errors.email) ?? undefined,
                 reason: shown(errors.reason) ?? undefined,
               }}
