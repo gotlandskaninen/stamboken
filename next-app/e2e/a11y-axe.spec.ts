@@ -36,6 +36,14 @@ const PAGES: Record<string, [Role, Target]> = {
   "/stamboken-online": ["anon", "/stamboken-online"],
   "/stamboken-online/kom-igang": ["anon", "/stamboken-online/kom-igang"],
   "/stamboken-online/manual": ["anon", "/stamboken-online/manual"],
+  "/stamboken-online/manual/[avsnitt]": [
+    "anon",
+    "/stamboken-online/manual/logga-in",
+  ],
+  "/stamboken-online/manual/hela-manualen": [
+    "anon",
+    "/stamboken-online/manual/hela-manualen",
+  ],
   "/auth/sign-in": ["anon", "/auth/sign-in"],
   "/error/404": ["anon", "/error/404"],
   "/error/500": ["anon", "/error/500"],

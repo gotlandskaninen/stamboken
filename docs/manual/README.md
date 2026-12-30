@@ -1,9 +1,31 @@
 # Så underhålls användarmanualen
 
 Manualen är `next-app/public/stamboken/manual/USER_MANUAL.md`, och skärmbilderna
-ligger i samma katalog. Hemsidan visar den på `/stamboken-online/manual`: sidan läser
-filen vid varje anrop, så en ändrad manual syns efter nästa release utan något extra
-steg. Länkar inom manualen skrivs som GitHubs rubrikankare (`#logga-in`).
+ligger i samma katalog. Hemsidan läser filen vid varje anrop, så en ändrad manual syns
+efter nästa release utan något extra steg. Länkar inom manualen skrivs som GitHubs
+rubrikankare (`#logga-in`).
+
+På hemsidan har manualen tre slags sidor (issue #817):
+
+- **Startsidan**, `/stamboken-online/manual`, frågar vad läsaren vill göra. Frågorna står i
+  `src/lib/manualQuestions.ts`, var och en med det ankare som svarar. Ett avsnitt utan
+  fråga hamnar under "Allt annat i manualen". Skriv en fråga när ett nytt avsnitt svarar
+  på något som en medlem undrar, med medlemmens egna ord. Byter en rubrik namn faller
+  `manualQuestions.test.ts` tills frågan pekar rätt.
+  Överst finns ett sökfält. Sökningen (`src/lib/manualSearch.ts`) sker i läsarens
+  webbläsare, och det man skriver skickas aldrig någonstans. Den klarar böjningar, stavfel
+  och medlemmarnas egna ord, som står i `SYNONYMS`. Hittar en sökning inte rätt: skriv en
+  fråga eller lägg till ordet där.
+- **En sida per avsnitt**, `/stamboken-online/manual/<ankare>`, som går att skriva ut för
+  sig. `src/lib/manualSections.ts` delar filen: en sida per `###`-rubrik med sina `####`,
+  men under "Skärmarna" en sida per `####`. En rubrik får bara finnas en gång i manualen,
+  annars får den ett annat ankare på sin sida än på GitHub; `manualSections.test.ts`
+  stoppar det.
+- **Hela manualen**, `/stamboken-online/manual/hela-manualen`, att skriva ut eller söka i
+  med webbläsaren.
+
+Länkar till `/stamboken-online/manual#<ankare>`, i Stamboken, mejl och filmer, leder
+vidare till avsnittets sida. Skriv nya länkar på samma sätt.
 
 Texten är delad i två filer (issue #491). Manualen är publik och har Del 0 Komma
 igång, Del 1 Uppfödare och bilagorna. Handboken för genbanksansvariga,
@@ -116,6 +138,7 @@ Så förs bilderna in:
    ```
 
    Lägg bilderna i en PR.
+
 3. Läs om avsnitten som visar de ändrade bilderna.
 
 Bilderna visar seedens påhittade besättningar (Visby Kaninuppfödning, G1274) och

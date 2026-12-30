@@ -119,7 +119,9 @@ export function PhotoViewer({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  // The one pointer that moves the photo: a mouse and a finger are both the first of their kind (isPrimary).
   const pan = useRef<{
+    id: number;
     x: number;
     y: number;
     left: number;
@@ -328,23 +330,42 @@ export function PhotoViewer({
     if (vp && stage && at) place(vp, stage, at);
   }, [zoom]);
 
+  // One finger scrolls the page along an axis where the whole photo fits, also enlarged: there is nothing to move.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    const stage = stageRef.current;
+    if (!vp || !stage) return;
+    const seen = new ResizeObserver(() => {
+      const fits = [
+        stage.offsetWidth <= vp.clientWidth && "pan-x",
+        stage.offsetHeight <= vp.clientHeight && "pan-y",
+      ].filter(Boolean);
+      vp.style.touchAction = fits.join(" ") || "none";
+    });
+    seen.observe(vp);
+    seen.observe(stage);
+    return () => seen.disconnect();
+  }, [viewer, failed]);
+
   // A drag moves the enlarged photo, by mouse, pen or one finger; a click enlarges the photo there, or shows all of it.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const vp = viewportRef.current;
     if (e.button || !e.isPrimary || e.target !== canvasRef.current || !vp)
       return;
+    if (dragging.current || pan.current) return; // a rectangle's drag needs the photo still
+    vp.setPointerCapture(e.pointerId); // first: it throws when the pointer is gone already
     pan.current = {
+      id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       left: vp.scrollLeft,
       top: vp.scrollTop,
       moved: false,
     };
-    vp.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const vp = viewportRef.current;
-    if (!pan.current || !vp || !e.isPrimary) return;
+    if (!vp || pan.current?.id !== e.pointerId) return;
     const dx = e.clientX - pan.current.x;
     const dy = e.clientY - pan.current.y;
     if (Math.hypot(dx, dy) > CLICK_SLACK) pan.current.moved = true;
@@ -353,8 +374,8 @@ export function PhotoViewer({
     vp.scrollTop = pan.current.top - dy;
   };
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.isPrimary) return;
-    const click = pan.current && !pan.current.moved;
+    if (pan.current?.id !== e.pointerId) return;
+    const click = !pan.current.moved;
     pan.current = null;
     if (!click || e.timeStamp - clicked.current < DOUBLE_CLICK) return;
     clicked.current = e.timeStamp;
@@ -380,7 +401,9 @@ export function PhotoViewer({
     if (!mask || !stage) return;
     e.preventDefault();
     e.stopPropagation();
-    if (dragging.current) return; // a second finger, on this rectangle or another
+    // A second finger, on this rectangle or another, or while the photo is moved: the rectangle would follow a photo
+    // that is not still, and uncover what it hides.
+    if (!e.isPrimary || dragging.current || pan.current) return;
     mask.onSelect(i);
     const { width, height } = stage.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, rect: mask.rects[i] };
@@ -601,7 +624,9 @@ export function PhotoViewer({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => (pan.current = null)}
+        onPointerCancel={(e) => {
+          if (pan.current?.id === e.pointerId) pan.current = null;
+        }}
         onKeyDown={onPanKey}
       >
         {failed ? (

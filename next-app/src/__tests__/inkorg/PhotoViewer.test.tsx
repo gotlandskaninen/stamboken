@@ -510,6 +510,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
         box.dispatchEvent(
           Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
             pointerId,
+            isPrimary: pointerId !== 2,
             clientX: x,
             clientY: 45,
           }),
@@ -557,6 +558,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       box.dispatchEvent(
         Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
           pointerId,
+          isPrimary: true,
           clientX: x,
           clientY: 45,
         }),
@@ -574,6 +576,113 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
     act(() => pointer("pointermove", 2, 100));
     act(() => pointer("pointerup", 2, 100));
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["rectangle", 0],
+    ["frame around the copy", 1],
+  ])("never changes the %s while the photo is moved", async (_, at) => {
+    loadedPhoto(400, 300);
+    const onChange = vi.fn();
+    const noop = () => {};
+    setup({
+      rects: [
+        { x: 0.1, y: 0.1, w: 0.3, h: 0.2 },
+        { x: 0.1, y: 0.1, w: 0.3, h: 0.2 },
+      ],
+      frameAt: 1,
+      selected: null,
+      onSelect: noop,
+      onChange,
+      onRemove: noop,
+    });
+    await screen.findByRole("button", { name: /^Ramen runt kopian\./ });
+    const box = document.querySelectorAll<HTMLElement>("button[style]")[at];
+    const canvas = screen.getByRole("img");
+    for (const el of [box, box.firstElementChild as HTMLElement])
+      el.setPointerCapture = vi.fn(); // jsdom has none
+    const send = (
+      on: EventTarget,
+      type: string,
+      pointerId: number,
+      isPrimary: boolean,
+      x: number,
+    ) =>
+      act(() => {
+        on.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            pointerId,
+            isPrimary,
+            button: 0,
+            clientX: x,
+            clientY: 200,
+          }),
+        );
+      });
+    for (const on of [box, box.firstElementChild!]) {
+      // a second finger, also once the first has been let go of by the pinch
+      send(canvas, "pointerdown", 1, true, 200);
+      send(on, "pointerdown", 2, false, 160);
+      send(on, "pointermove", 2, false, 100);
+      send(on, "pointerup", 2, false, 100);
+      // a mouse on the photo and a finger, which is the first of its kind
+      // again before the mouse lets go: the first tap's release was not the mouse's
+      for (const end of ["pointerup", "pointercancel", "pointerup"]) {
+        send(on, "pointerdown", 3, true, 160);
+        send(on, "pointermove", 3, true, 100);
+        send(on, end, 3, true, 100);
+      }
+      // nor does a finger on the photo take over
+      send(canvas, "pointerdown", 5, true, 200);
+      send(canvas, "pointerup", 5, true, 200);
+      send(on, "pointerdown", 3, true, 160);
+      send(on, "pointermove", 3, true, 100);
+      send(on, "pointerup", 3, true, 100);
+      send(canvas, "pointerup", 1, true, 200);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    // alone it is dragged
+    send(box, "pointerdown", 4, true, 160);
+    send(box, "pointermove", 4, true, 180);
+    send(box, "pointerup", 4, true, 180);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the photo still while a rectangle is dragged", async () => {
+    loadedPhoto(400, 300);
+    const noop = () => {};
+    const region = setup({
+      rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+      selected: null,
+      onSelect: noop,
+      onChange: noop,
+      onRemove: noop,
+    });
+    const box = await screen.findByRole("button", {
+      name: /^Svart ruta 1 av 1\./,
+    });
+    box.setPointerCapture = vi.fn();
+    const send = (on: EventTarget, type: string, id: number, x: number) =>
+      act(() => {
+        on.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            pointerId: id,
+            isPrimary: true,
+            button: 0,
+            clientX: x,
+            clientY: 100,
+          }),
+        );
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Zooma in" }));
+    const before = region.scrollLeft;
+    send(box, "pointerdown", 1, 60); // the mouse
+    const canvas = screen.getByRole("img");
+    send(canvas, "pointerdown", 2, 200); // a finger
+    send(canvas, "pointermove", 2, 100);
+    send(canvas, "pointerup", 2, 100);
+    expect(region.scrollLeft).toBe(before);
+    send(box, "pointerup", 1, 60);
   });
 });
 

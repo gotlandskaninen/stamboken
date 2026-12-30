@@ -15,7 +15,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 test.setTimeout(180_000);
 
 const BASE = "http://localhost:3000";
-const MANUAL = "/stamboken-online/manual";
+const MANUAL = "/stamboken-online/manual/hela-manualen";
 const NAME = "sa-gor-du-arsrapporten";
 const LINK = "Se filmen: så gör du årsrapporten";
 const ALT = "e2e-film";
