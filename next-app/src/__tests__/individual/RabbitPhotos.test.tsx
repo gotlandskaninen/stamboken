@@ -1613,7 +1613,12 @@ describe("RabbitPhotos in the ad's form (#841)", () => {
     onChoose.mockClear();
 
     serve({
-      photos: [photo("p1", { first: true }), photo("p2"), photo("new")],
+      photos: [
+        photo("p1", { first: true }),
+        photo("p2"),
+        photo("new"),
+        photo("elsewhere"), // added from another tab meanwhile
+      ],
     });
     choose("a.jpg");
     fireEvent.click(await screen.findByRole("button", { name: "Ladda upp" }));

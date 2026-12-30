@@ -1140,3 +1140,37 @@ it("sends every listed photo, so that what is ticked is what is saved (#841)", a
     ),
   );
 });
+
+it("keeps the saved ad's choice over a kept draft that lacks it (#841)", async () => {
+  const one = {
+    first: false,
+    allowed: false,
+    photographer: null,
+    large: false,
+    may_tick: true,
+    may_untick: true,
+    in_ad_from_start: true,
+  };
+  vi.mocked(listPhotos).mockResolvedValueOnce({
+    ok: true,
+    data: {
+      individual_id: 1,
+      may_edit: true,
+      max: 8,
+      photos: [
+        { ...one, id: "p1" },
+        { ...one, id: "p2" },
+      ],
+    },
+  });
+  const ad = published({
+    fields: fields({ photos: { p1: true, p2: true } }),
+  });
+  // kept in the tab before p2 was there
+  sessionStorage.setItem(
+    "marknad:5:prod:7",
+    JSON.stringify({ photos: { p1: true }, base: ad.updated_at }),
+  );
+  form({ ad });
+  expect(await screen.findByRole("checkbox", { name: "Bild 2" })).toBeChecked();
+});
