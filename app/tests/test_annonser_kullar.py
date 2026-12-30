@@ -570,5 +570,5 @@ class TestAsForARabbit(LitterTest):
         self.assertEqual((db.Ad.select().count(), db.AdKit.select().count()), (0, 0))
         self.published()
         with db.DB_PROXY.atomic():
-            annonser.erase_member(self.main.id)
+            annonser.erase_member(self.main.id, ())
         self.assertEqual((db.Ad.select().count(), db.AdKit.select().count()), (0, 0))
