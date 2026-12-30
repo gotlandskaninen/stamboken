@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-shared/test";
 
 // The CI stack runs with the ads on (#60). Who may read the handbook at all is admin-handbok.spec.ts.
 for (const [width, height] of [

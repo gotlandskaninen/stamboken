@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // #825, #826: en kull med fylld intygskvot får inget nummerförslag, och en annan stavning av en kanin som
