@@ -21,6 +21,7 @@ import operator
 import re
 import unicodedata
 from datetime import date, timedelta
+from itertools import takewhile
 from types import SimpleNamespace
 
 from utils.database import (
@@ -178,11 +179,12 @@ def _count(text):
     return int(match[1]) if match else None
 
 
+def _words(name):
+    return re.findall(r"[A-Z]+", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper())
+
+
 def _same_name(a, b):
-    a, b = (
-        re.sub(r"[^A-Z]", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().upper())
-        for s in (a, b)
-    )
+    a, b = ("".join(_words(s)) for s in (a, b))
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
 
 
@@ -192,6 +194,33 @@ def _has_certificate(rabbit):
 
 def _sex(value):
     return {"eunuch": "male"}.get(value, value)
+
+
+_PARTICLES = {"VON", "V", "AV", "AF", "FRAN"}  # what a kennel name begins with: "Max von Ekudden"
+
+
+def _given(name):
+    """The words of a name before its kennel name; all of them when no particle says where that begins."""
+    return list(takewhile(lambda word: word not in _PARTICLES, _words(name)))
+
+
+def _any_alike(words, others):
+    return any(_same_name(a, b) or _one_off(a, b) for a in words for b in others if b not in _PARTICLES)
+
+
+def _tells_apart(read, own, other):
+    """
+    The name read is `own` and cannot be its littermate's `other` misread: the given name is read word for word, and
+    no word of it is like any word of the littermate's name or of the kennel name (#453). Likeness only ever gives
+    doubt, so a new reading that confirms the wrong rabbit is a new row in LITTERMATES (test_inbox_proposal.py) first.
+    """
+    given = _given(own)
+    return (
+        bool(given)
+        and _given(read) == given
+        and not _any_alike(given, _words(own)[len(given) :] + _words(other))
+        and not _any_alike(_given(other), _words(read))
+    )
 
 
 def _littermate_doubt(rabbit, name):
@@ -208,12 +237,7 @@ def _littermate_doubt(rabbit, name):
     alike = [m for m in mates if not (rabbit.sex and m.sex) or _sex(m.sex) == _sex(rabbit.sex)]
     if not alike:
         return None
-    if (
-        name
-        and rabbit.name
-        and _same_name(name, rabbit.name)
-        and not any(_same_name(name, m.name or "") for m in alike)
-    ):
+    if all(_tells_apart(name, rabbit.name or "", m.name or "") for m in alike):
         return None
     return f"{rabbit.number} har ett kullsyskon av samma kön, och namnet på intyget skiljer dem inte åt"
 
