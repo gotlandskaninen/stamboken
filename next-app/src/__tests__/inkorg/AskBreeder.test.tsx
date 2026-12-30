@@ -264,6 +264,7 @@ describe("Svara och Fråga någon annan", () => {
         "avsandaren",
         null,
         null,
+        null,
       ),
     );
   });
@@ -301,7 +302,22 @@ describe("Svara och Fråga någon annan", () => {
         "innehavaren",
         "M3",
         null,
+        null,
       ),
+    );
+  });
+
+  it("says which certificate the breeder is asked to correct (#832)", async () => {
+    render(<AskBreeder {...props(null, "G2")} newPaperFor={31} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    send("Farfar är fel.");
+    await waitFor(() =>
+      expect(askBreeder.mock.lastCall?.slice(4)).toEqual([
+        "innehavaren",
+        "G2",
+        null,
+        31,
+      ]),
     );
   });
 
@@ -340,6 +356,7 @@ describe("Svara och Fråga någon annan", () => {
         "prod",
         null,
         "genbanksansvarig",
+        null,
         null,
         null,
       ),
