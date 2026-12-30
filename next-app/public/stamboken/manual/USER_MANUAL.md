@@ -2161,9 +2161,10 @@ Under listan:
   **Levande vid 6 veckor**. Ovanför tabellen står kullarna sammanräknade. Saknas ett antal för
   någon kull räknas det inte som 0: det står för hur många kullar antalet saknas, och hur många
   kullar summan gäller. **Lägg till kull** lägger till en kull. Finns redan en kull efter
-  honan nära det datumet frågar dialogen "Är det samma kull?". En registrerad kull
-  utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
-  antalet**. Knappen finns också när antalet födda saknas. Minst en kull krävs för stödet.
+  honan nära det datumet frågar dialogen "Är det samma kull?". Lämnade du antalet
+  vid sex veckor tomt när du lade till kullen i rapporten står antalet födda där med
+  "(preliminärt)". Står det "–" saknas antalet. I båda fallen finns knappen **Bekräfta
+  antalet**, också när antalet födda saknas. Minst en kull krävs för stödet.
   När du lägger till en kull eller registrerar en kanin i årsrapporten söker **Mor** och **Far** på individnummer eller namn medan du skriver.
   Har du köpt en hona som ännu inte står i din besättning kan du välja henne som **Mor**
   och spara kullen. Den visas i samma tabell med etiketten **Väntar på köpet**. Du kan skicka

@@ -1093,4 +1093,15 @@ test("14. Kullen utan antal vid 6 veckor sägs sakna det", async ({
       );
     }
   }
+
+  // The owner of another genebank's herds gets neither the report nor the line.
+  await loginInline(page, context, {
+    username: "seed-gk-arsrapport@test.local",
+    password: "seed-gk-arsrapport-pass",
+  });
+  await page.goto(url);
+  await expect(
+    page.getByRole("heading", { name: "Sidan kunde inte hittas" }),
+  ).toBeVisible();
+  await expect(summary).toHaveCount(0);
 });
