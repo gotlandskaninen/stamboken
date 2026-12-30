@@ -34,6 +34,6 @@ describe("IndividualGenetics", () => {
     });
     render(await IndividualGenetics({ number: "G1-1", breedable: false }));
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
-    expect(screen.queryByText(/värd att avla på/)).toBeNull();
+    expect(screen.queryByText(/väljer avelsdjur/)).toBeNull();
   });
 });
