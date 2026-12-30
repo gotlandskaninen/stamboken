@@ -463,6 +463,21 @@
     },
     "toBreederOf": "the breeder, {{herd}}",
     "ask": {
+      "changed": "The details in the table have changed since you started writing.",
+      "gone": "You have changed your answer, so the mail may no longer be needed.",
+      "redo": "Write the mail anew",
+      "closeText": "Close the mail",
+      "moved": "The herd is now {{herd}}.",
+      "frameGoes": "The part of the photo is taken off. Tick it again if it is to go along.",
+      "keepTextTo": "Keep my text, to {{to}}",
+      "skipAsks": "The mail you have written has not been sent. If you skip, the text is lost.",
+      "skipAnyway": "Skip anyway",
+      "redoTo": "Write the mail anew, to {{to}}",
+      "keepText": "Keep my text",
+      "closed": "The mail was closed, because no answer needs it any longer.",
+      "unsent": "Send the mail you have written, or click Cancel in it",
+      "notCompared": "The comparison with Stamboken failed. Click Try again below the table. Then the mail can be sent.",
+      "numberFirst": "First choose the rabbit's number under What is right?, so that the mail goes to the right herd.",
       "reply": "Reply to {{name}}",
       "replyHelp": "What does Reply do?",
       "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
@@ -490,6 +505,58 @@
       "unsure": "The connection was lost. We do not know whether the mail was sent. Open the case in a new tab and look at the messages before you send again.",
       "showPhoto": "Show the photo",
       "backToForm": "Back to the question"
+    },
+    "compare": {
+      "failed": "The comparison with Stamboken failed.",
+      "again": "Try again",
+      "asking": "Comparing again …",
+      "done": "The comparison is done.",
+      "first": "The comparison with Stamboken, click Try again below the table"
+    },
+    "differs": {
+      "number": {
+        "one": "Check the rabbit's number against the photo, so that the mail goes to the right herd.",
+        "two": "The photo and the sender have different numbers for the rabbit. Choose the one on the certificate, so that the mail goes to the right herd.",
+        "write": "First write the rabbit's number from the certificate, so that the mail goes to the right herd.",
+        "photo": "{{number}} (the photo)",
+        "sender": "{{number}} (the sender)",
+        "other": "Write the number in the table"
+      },
+      "label": "Differs from Stamboken",
+      "locked": {
+        "sent": "The answers cannot be changed while the request waits. What was said when it was sent is in the case's history.",
+        "waiting": "The answers cannot be changed while the request waits."
+      },
+      "title": "What is right?",
+      "source": {
+        "paper": "The certificate says",
+        "written": "The transcription says",
+        "read": "The photo was read as"
+      },
+      "registry": "Stamboken says",
+      "other": "Does the photo say something else?",
+      "edit": "Correct it in the table",
+      "mayNot": "You may not change this in Stamboken. If the certificate is right, leave the case to the gene bank manager.",
+      "answer": {
+        "change": "The certificate is right: change Stamboken",
+        "wrong": "Stamboken is right: the certificate is wrong",
+        "misread": "Stamboken is right: the photo was misread, the certificate says the same",
+        "ask": "I do not know: ask the breeder",
+        "unsure": "I do not know"
+      },
+      "askBreeder": "Write the question to the breeder",
+      "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
+      "tell": {
+        "holder": "Write to whoever has the rabbit that the paper needs correcting",
+        "breeder": "Write to the breeder that the paper needs correcting",
+        "seller": "Write to the seller that the paper needs correcting"
+      },
+      "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
+      "tellNoteSale": "Optional. If you send it, the case waits for an answer: take the case again to register the sale.",
+      "noName": "Stamboken has no name for the rabbit.",
+      "addName": "Add the name {{name}} in Stamboken",
+      "naming": "The name becomes {{name}} when you save.",
+      "undoName": "Do not change the name"
     },
     "move": {
       "label": "Maybe an answer in another case",

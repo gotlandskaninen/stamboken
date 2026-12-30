@@ -118,6 +118,29 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("sends no answer given for another rabbit than the one found", async () => {
+    const onRefused = vi.fn();
+    findSaleRabbit.mockResolvedValue({ ok: true, data: held() });
+    render(
+      <SaleRequestFromItem
+        itemId={12}
+        documentId={31}
+        held={held()} // rabbit 7
+        read=""
+        buyer="G9001"
+        canAsk
+        extra={{ compared: {}, registry_kept: {}, compared_rabbit: 5 }}
+        onRefused={onRefused}
+      />,
+    );
+    dateAndSend();
+    expect(
+      await screen.findByText(/Numret har gått till en annan kanin/),
+    ).toBeInTheDocument();
+    expect(createSaleRequest).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["M9001", "MXXXX-XXXX eller XXXXXX"],
     ["G9001", "GXXXX-XXXX eller XXXXXX"],
