@@ -71,7 +71,7 @@ class ProposalTest(DatabaseTest):
         mellerud_buck = make_individual(self.h["M9005"], "M9005-2399", date(2023, 4, 1), sex="male")
         self.r[mellerud_buck.number] = mellerud_buck
 
-    def litter(self, herd, mother, father, born, rabbits, size=None, **extra):
+    def litter(self, herd, mother, father, born, rabbits, size=None, number=1, **extra):
         breeding = db.Breeding.create(
             breeding_herd_id=self.h[herd],
             mother=self.r[mother],
@@ -80,7 +80,7 @@ class ProposalTest(DatabaseTest):
             breed_date=date.fromordinal(born.toordinal() - 31),
             litter_size=size or max(len(rabbits), 1),
             litter_size6w=size or max(len(rabbits), 1),
-            litter_number=1,
+            litter_number=number,
         )
         made = []
         for number, sex, name, *rest in rabbits:
@@ -250,11 +250,17 @@ class TestPedigree(ProposalTest):
         self.assertEqual(self.source(proposal, "mother"), ("osäker", None))
         self.assertNotIn("far- och morföräldrarna på intyget", " ".join(self.texts(proposal)))
         # Farmor copies the father, but farfar, read on its own, is not G9002-2311's father: still a disagreement.
-        proposal = self.propose(reading(far=ancestor("G9002", "2311", "Max"), farmor=ancestor("G9002", "2311")))
+        named = ancestor("G9003", "2011", "Farfar på pappret")
+        read = reading(far=ancestor("G9002", "2311", "Max"), farfar=named, farmor=ancestor("G9002", "2311"))
+        proposal = self.propose(read)
         self.assertEqual(self.source(proposal, "father"), ("avviker", None))
+        self.assertEqual(proposal["fields"]["farfar"]["name"], "Farfar på pappret")  # #809
+        self.assertNotIn("name", proposal["fields"]["father"])
         self.assertEqual(proposal["fields"]["farfar"]["registry"], "G9002-2011")
         self.assertIn(
-            "Far: far- och morföräldrarna på intyget är inte registrets för G9002-2311.", self.texts(proposal, False)
+            "Farfar skiljer sig. På intyget står G9003-2011 Farfar på pappret."
+            " I Stamboken har far G9002-2311 Max fadern G9002-2011.",
+            self.texts(proposal, False),
         )
 
     def test_a_misread_box_does_not_lead_to_another_rabbits_litter(self):
@@ -562,7 +568,12 @@ class TestTranscriptionReasons(ProposalTest):
         self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
         self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2511")
         self.assertEqual(
-            self.texts(proposal, False), ["Individnumret stämmer inte med kullen. Stamboken ger G9001-2511."]
+            self.texts(proposal, False),
+            [
+                "Individnumret stämmer inte med kullen. Stamboken ger G9001-2511.",
+                "Mor Mira (G9001-2211) och far Max (G9003-2311) har kull 1 år 2025 i G9001, född 2025-05-10."
+                " Intyget säger G9001-2521, född 2025-05-10.",
+            ],
         )
 
     def test_two_counts_alike_are_told_apart(self):
