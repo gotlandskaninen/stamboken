@@ -62,6 +62,9 @@ export function SectionPage({
 
   return (
     <>
+      {/* At the very top of the document. Next.js scrolls a new page up only when its first element is out of
+          view, and the bar below never is: the title would stay hidden behind it. */}
+      <Box aria-hidden sx={{ position: "absolute", top: 0 }} />
       <Box
         component="nav"
         aria-label="Tillbaka"

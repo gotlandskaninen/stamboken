@@ -39,6 +39,7 @@ describe.each([
       ["neka ansökan", "avslå-en-ansökan"],
       ["excel", "exportera"],
       ["säga upp medlemskap", "avsluta-ett-medlemskap"],
+      ["gå ur föreningen", "avsluta-ett-medlemskap"],
     ],
   },
 ])("$name in pages (#817)", ({ path, constant, markdown, words, asked }) => {
@@ -64,6 +65,15 @@ describe.each([
     expect(
       [...homes.values()].every((h) => groups.some((g) => g.id === h)),
     ).toBe(true);
+  });
+
+  it("leads on from a part's own page to the part's sections", () => {
+    const parts = sections.filter((s) => s.title === s.part);
+    expect(parts.length).toBeGreaterThan(0);
+    const withTasks = parts.filter((p) =>
+      groups.some((g) => g.title === p.title),
+    );
+    expect(withTasks.filter((p) => !homes.has(p.id))).toEqual([]);
   });
 
   it("has a page for every link within it", () => {

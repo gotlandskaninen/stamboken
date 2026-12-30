@@ -82,6 +82,31 @@ for (const width of [375, 768, 1280]) {
   });
 }
 
+test("a section opens at its title when the first page was scrolled a little", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/stamboken/handbok");
+  const link = page.getByRole("link", {
+    name: "Genbanksansvarig",
+    exact: true,
+  });
+  await link.waitFor();
+  await page.evaluate(() => window.scrollTo(0, 60));
+  await link.evaluate((a: HTMLElement) => a.click()); // a real click would scroll to it
+  const title = page.getByRole("heading", {
+    level: 1,
+    name: "Genbanksansvarig",
+  });
+  await expect(title).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  // and the page of a part leads on to what is in it
+  await expect(
+    page.getByRole("link", { name: "Rätta en kanins nummer" }),
+  ).toBeVisible();
+});
+
 test("the handbook's search answers in its readers' words", async ({
   page,
 }) => {
