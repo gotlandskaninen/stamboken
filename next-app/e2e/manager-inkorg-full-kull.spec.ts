@@ -136,9 +136,7 @@ for (const width of [375, 1280]) {
     await type("combobox", "Mor", paper.mother);
     await type("combobox", "Far", paper.father);
     await type("textbox", "Födelsedatum", paper.birth_date);
-    await expect(
-      page.getByText("kvoten är fylld").first(),
-    ).toBeVisible();
+    await expect(page.getByText("kvoten är fylld").first()).toBeVisible();
     await expect(
       page.getByText(/Kullens intygskvot är fylld: lika många/).first(),
     ).toBeVisible();
