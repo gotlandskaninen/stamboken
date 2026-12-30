@@ -1,6 +1,6 @@
 import "@/i18n";
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   cleanup,
@@ -37,7 +37,7 @@ function setup(mask?: MaskLayer) {
   );
   const region = screen.getByRole("region", { name: /^Fotot\./ });
   const stage = region.firstElementChild as HTMLElement;
-  const factor = () => parseFloat(stage.style.width) / 100;
+  const factor = () => Number(stage.style.getPropertyValue("--zoom"));
   const scroll = { left: 0, top: 0 };
   const edge = (value: number, size: number) =>
     Math.max(0, Math.min(value, size * factor() - size));
@@ -49,6 +49,8 @@ function setup(mask?: MaskLayer) {
     get: () => edge(scroll.top, HEIGHT),
     set: (value: number) => (scroll.top = edge(value, HEIGHT)),
   });
+  region.getBoundingClientRect = () => new DOMRect(0, 0, WIDTH, HEIGHT);
+  region.setPointerCapture = vi.fn(); // jsdom has none
   stage.getBoundingClientRect = () =>
     new DOMRect(
       -region.scrollLeft,
@@ -167,11 +169,110 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
     expect(screen.getByText("200 %")).toBeInTheDocument();
   });
 
-  it("leaves a pinch (ctrlKey) to the browser", () => {
+  it("zooms on a trackpad's pinch (ctrlKey), little by little, and never the page (#853)", () => {
     const region = setup();
-    expect(wheel(region, -100, { ctrlKey: true }).defaultPrevented).toBe(false);
+    const pinch = (deltaY: number, init = {}) =>
+      wheel(region, deltaY, { ctrlKey: true, ...init });
+    expect(pinch(5).defaultPrevented).toBe(true); // out at 100 %: nothing to do
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+    for (let i = 0; i < 100; i++) pinch(-0.5, { x: 100, y: 50 }); // e to the half
+    expect(screen.getByText(/^16[45] %$/)).toBeInTheDocument();
+    expect(region.scrollLeft).toBeGreaterThan(60); // about the pointer
+    expect(pinch(-20, { buttons: 1 }).defaultPrevented).toBe(true); // not during a drag
+    expect(screen.getByText(/^16[45] %$/)).toBeInTheDocument();
+    for (let i = 0; i < 4; i++) pinch(120);
     expect(screen.getByText("100 %")).toBeInTheDocument();
   });
+
+  describe("while the page itself is pinched larger (#853)", () => {
+    const page = Object.assign(new EventTarget(), { scale: 1 });
+    beforeEach(() => {
+      page.scale = 1;
+      vi.stubGlobal("visualViewport", page);
+    });
+
+    it("leaves the pinch to the page, on a trackpad and with two fingers", () => {
+      const region = setup();
+      const pinch = () => {
+        touch(region, "touchstart", pair(200, 150, 200));
+        touch(region, "touchmove", pair(200, 150, 300));
+        touch(region, "touchend", []);
+      };
+      page.scale = 2;
+      act(() => void page.dispatchEvent(new Event("resize")));
+      expect(region.style.touchAction).toContain("pinch-zoom");
+      expect(region.style.getPropertyValue("--pinch")).toBe("pinch-zoom");
+      expect(wheel(region, 10, { ctrlKey: true }).defaultPrevented).toBe(false);
+      pinch();
+      expect(screen.getByText("100 %")).toBeInTheDocument();
+      page.scale = 1;
+      act(() => void page.dispatchEvent(new Event("resize")));
+      expect(region.style.touchAction).not.toContain("pinch-zoom");
+      expect(region.style.getPropertyValue("--pinch")).toBe("none");
+      pinch();
+      expect(screen.getByText("150 %")).toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    "a second finger",
+    "the browser taking the first over",
+    "Delete, and then a second finger",
+  ])(
+    "puts a masking rectangle back when its drag was a pinch: %s (#853)",
+    async (how) => {
+      loadedPhoto(400, 300);
+      const onChange = vi.fn();
+      const noop = () => {};
+      const onUndo = vi.fn();
+      setup({
+        rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+        selected: null,
+        onSelect: noop,
+        onChange,
+        onRemove: noop,
+        onUndo,
+      });
+      const box = await screen.findByRole("button", {
+        name: /^Svart ruta 1 av 1\./,
+      });
+      box.setPointerCapture = vi.fn();
+      const send = (on: EventTarget, type: string, id: number, x: number) =>
+        act(() => {
+          on.dispatchEvent(
+            Object.assign(
+              new Event(type, { bubbles: true, cancelable: true }),
+              {
+                pointerId: id,
+                pointerType: "touch",
+                isPrimary: id === 1,
+                button: 0,
+                clientX: x,
+                clientY: 60,
+              },
+            ),
+          );
+        });
+      send(box, "pointerdown", 1, 60);
+      send(box, "pointermove", 1, 90);
+      expect(onChange).toHaveBeenCalledTimes(1);
+      if (how.startsWith("Delete")) {
+        // the next rectangle has its number now: neither moved nor put back
+        fireEvent.keyDown(box, { key: "Delete" });
+        send(box, "pointermove", 1, 95);
+        send(screen.getByRole("img"), "pointerdown", 2, 300);
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onUndo).not.toHaveBeenCalled();
+        return;
+      }
+      if (how === "a second finger")
+        send(screen.getByRole("img"), "pointerdown", 2, 300);
+      else send(box, "pointercancel", 1, 90);
+      expect(onUndo).toHaveBeenCalledTimes(1);
+      send(box, "pointermove", 1, 200);
+      expect(onChange).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("keeps the point under the pointer where it was", () => {
     const region = setup();
@@ -273,8 +374,9 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
     touch(region, "touchend", []);
     fireEvent.click(screen.getByRole("button", { name: "Zooma ut" }));
     expect(screen.getByText("400 %")).toBeInTheDocument();
-    // No finger to zoom about: the scroll stays, as far as the smaller photo allows.
-    expect([region.scrollLeft, region.scrollTop]).toEqual([1000, 800]);
+    // No finger to zoom about: the middle of the box keeps its point, 1200 of 2400 px across and 950 of 1800 px down.
+    expect(region.scrollLeft).toBeCloseTo(600);
+    expect(region.scrollTop).toBeCloseTo((950 / 1800) * 1200 - 150);
   });
 
   it("lands where the last move says, however fast the fingers turn before a layout", () => {
@@ -340,6 +442,7 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
       onSelect: noop,
       onChange: noop,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -357,6 +460,135 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
   });
 });
 
+describe("PhotoViewer: moved without scrollbars (#787)", () => {
+  let now = 0;
+  /** A press on the photo that slides to `to` and lets go there, a second after the last one. */
+  function press(
+    from: { x: number; y: number },
+    to = from,
+    init: { pointerId?: number; isPrimary?: boolean; button?: number } = {},
+    after = 1000,
+  ) {
+    now += after;
+    const canvas = screen.getByRole("img");
+    const send = (type: string, at: { x: number; y: number }) =>
+      act(() => {
+        const event = Object.assign(
+          new Event(type, { bubbles: true, cancelable: true }),
+          {
+            pointerId: 1,
+            isPrimary: true,
+            button: 0,
+            ...init,
+            clientX: at.x,
+            clientY: at.y,
+          },
+        );
+        Object.defineProperty(event, "timeStamp", { value: now });
+        canvas.dispatchEvent(event);
+      });
+    send("pointerdown", from);
+    send("pointermove", to);
+    send("pointerup", to);
+  }
+
+  it("enlarges the photo where it is clicked, and a second click shows all of it", () => {
+    const region = setup();
+    press({ x: 100, y: 50 }, { x: 102, y: 51 }); // a hand is not still
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+    // The point 102 px in is now 204 px in.
+    expect(region.scrollLeft).toBeCloseTo(102);
+    expect(region.scrollTop).toBeCloseTo(51);
+    press({ x: 10, y: 10 });
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("enlarges once on a double-click", () => {
+    setup();
+    press({ x: 100, y: 50 });
+    press({ x: 100, y: 50 }, undefined, {}, 150);
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+  });
+
+  it("follows a drag when enlarged, which is no click", () => {
+    const region = setup();
+    press({ x: 200, y: 150 });
+    expect([region.scrollLeft, region.scrollTop]).toEqual([200, 150]);
+    press({ x: 200, y: 150 }, { x: 150, y: 170 });
+    expect([region.scrollLeft, region.scrollTop]).toEqual([250, 130]);
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+  });
+
+  it("takes neither a drag on the whole photo, the right button nor a second finger for a click", () => {
+    setup();
+    press({ x: 200, y: 150 }, { x: 150, y: 170 });
+    press({ x: 200, y: 150 }, undefined, { button: 2 });
+    press({ x: 200, y: 150 }, undefined, { pointerId: 2, isPrimary: false });
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("does not click when a second finger lands", () => {
+    const region = setup();
+    const canvas = screen.getByRole("img");
+    const pointer = (type: string) =>
+      act(() => {
+        canvas.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true }), {
+            pointerId: 1,
+            isPrimary: true,
+            button: 0,
+            clientX: 100,
+            clientY: 100,
+          }),
+        );
+      });
+    pointer("pointerdown");
+    touch(region, "touchstart", pair(100, 150, 100));
+    pointer("pointerup");
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("moves with the arrow keys when enlarged, and leaves them to the page otherwise", () => {
+    const region = setup();
+    // fireEvent answers false when the key's own action is prevented
+    expect(fireEvent.keyDown(region, { key: "ArrowDown" })).toBe(true);
+    press({ x: 0, y: 0 });
+    expect(fireEvent.keyDown(region, { key: "ArrowDown" })).toBe(false);
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    fireEvent.keyDown(region, { key: "ArrowLeft" });
+    expect([region.scrollLeft, region.scrollTop]).toEqual([60, 60]);
+    // the browser's own way back
+    expect(fireEvent.keyDown(region, { key: "ArrowLeft", altKey: true })).toBe(
+      true,
+    );
+    expect(region.scrollLeft).toBe(60);
+  });
+
+  it("moves with a sideways swipe when enlarged, and leaves it to the page otherwise", () => {
+    const region = setup();
+    expect(wheel(region, 0, { deltaX: 30 }).defaultPrevented).toBe(false);
+    press({ x: 0, y: 0 });
+    expect(wheel(region, 0, { deltaX: 30 }).defaultPrevented).toBe(true);
+    expect(region.scrollLeft).toBe(30);
+    // Firefox counts in lines, about three a notch
+    wheel(region, 0, { deltaX: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    expect(region.scrollLeft).toBe(80);
+  });
+
+  it("offers the way back to the whole photo only when enlarged", () => {
+    const region = setup();
+    const back = () =>
+      screen.queryByRole("button", { name: "Visa hela fotot" });
+    expect(back()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Zooma in" }));
+    fireEvent.click(back()!);
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+    expect(back()).toBeNull();
+    expect(region).toHaveFocus(); // not lost with the button
+  });
+});
+
 describe("PhotoViewer: dragging a masking rectangle", () => {
   it("follows the first finger only, and a second one lifting does not end the drag", async () => {
     loadedPhoto(400, 300);
@@ -368,6 +600,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       onSelect: noop,
       onChange,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -378,6 +611,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
         box.dispatchEvent(
           Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
             pointerId,
+            isPrimary: pointerId !== 2,
             clientX: x,
             clientY: 45,
           }),
@@ -417,6 +651,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       onSelect: noop,
       onChange,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -425,6 +660,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       box.dispatchEvent(
         Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
           pointerId,
+          isPrimary: true,
           clientX: x,
           clientY: 45,
         }),
@@ -442,6 +678,115 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
     act(() => pointer("pointermove", 2, 100));
     act(() => pointer("pointerup", 2, 100));
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["rectangle", 0],
+    ["frame around the copy", 1],
+  ])("never changes the %s while the photo is moved", async (_, at) => {
+    loadedPhoto(400, 300);
+    const onChange = vi.fn();
+    const noop = () => {};
+    setup({
+      rects: [
+        { x: 0.1, y: 0.1, w: 0.3, h: 0.2 },
+        { x: 0.1, y: 0.1, w: 0.3, h: 0.2 },
+      ],
+      frameAt: 1,
+      selected: null,
+      onSelect: noop,
+      onChange,
+      onRemove: noop,
+      onUndo: noop,
+    });
+    await screen.findByRole("button", { name: /^Ramen runt kopian\./ });
+    const box = document.querySelectorAll<HTMLElement>("button[style]")[at];
+    const canvas = screen.getByRole("img");
+    for (const el of [box, box.firstElementChild as HTMLElement])
+      el.setPointerCapture = vi.fn(); // jsdom has none
+    const send = (
+      on: EventTarget,
+      type: string,
+      pointerId: number,
+      isPrimary: boolean,
+      x: number,
+    ) =>
+      act(() => {
+        on.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            pointerId,
+            isPrimary,
+            button: 0,
+            clientX: x,
+            clientY: 200,
+          }),
+        );
+      });
+    for (const on of [box, box.firstElementChild!]) {
+      // a second finger, also once the first has been let go of by the pinch
+      send(canvas, "pointerdown", 1, true, 200);
+      send(on, "pointerdown", 2, false, 160);
+      send(on, "pointermove", 2, false, 100);
+      send(on, "pointerup", 2, false, 100);
+      // a mouse on the photo and a finger, which is the first of its kind
+      // again before the mouse lets go: the first tap's release was not the mouse's
+      for (const end of ["pointerup", "pointercancel", "pointerup"]) {
+        send(on, "pointerdown", 3, true, 160);
+        send(on, "pointermove", 3, true, 100);
+        send(on, end, 3, true, 100);
+      }
+      // nor does a finger on the photo take over
+      send(canvas, "pointerdown", 5, true, 200);
+      send(canvas, "pointerup", 5, true, 200);
+      send(on, "pointerdown", 3, true, 160);
+      send(on, "pointermove", 3, true, 100);
+      send(on, "pointerup", 3, true, 100);
+      send(canvas, "pointerup", 1, true, 200);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    // alone it is dragged
+    send(box, "pointerdown", 4, true, 160);
+    send(box, "pointermove", 4, true, 180);
+    send(box, "pointerup", 4, true, 180);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the photo still while a rectangle is dragged", async () => {
+    loadedPhoto(400, 300);
+    const noop = () => {};
+    const region = setup({
+      rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
+      selected: null,
+      onSelect: noop,
+      onChange: noop,
+      onRemove: noop,
+      onUndo: noop,
+    });
+    const box = await screen.findByRole("button", {
+      name: /^Svart ruta 1 av 1\./,
+    });
+    box.setPointerCapture = vi.fn();
+    const send = (on: EventTarget, type: string, id: number, x: number) =>
+      act(() => {
+        on.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            pointerId: id,
+            isPrimary: true,
+            button: 0,
+            clientX: x,
+            clientY: 100,
+          }),
+        );
+      });
+    fireEvent.click(screen.getByRole("button", { name: "Zooma in" }));
+    const before = region.scrollLeft;
+    send(box, "pointerdown", 1, 60); // the mouse
+    const canvas = screen.getByRole("img");
+    send(canvas, "pointerdown", 2, 200); // a finger
+    send(canvas, "pointermove", 2, 100);
+    send(canvas, "pointerup", 2, 100);
+    expect(region.scrollLeft).toBe(before);
+    send(box, "pointerup", 1, 60);
   });
 });
 
@@ -474,6 +819,7 @@ describe("PhotoViewer: the frame around the copy", () => {
           onSelect: noop,
           onChange: noop,
           onRemove: noop,
+          onUndo: noop,
         }}
       />,
     );
@@ -511,6 +857,45 @@ function loadedPhoto(width: number, height: number) {
   );
   return ctx;
 }
+
+describe("PhotoViewer: a photo that comes late", () => {
+  it.each(["comes", "fails"])(
+    "says nothing of the photo shown before when that one %s last (#854)",
+    async (how) => {
+      loadedPhoto(400, 300);
+      const waiting: { onload: () => void; onerror: () => void }[] = [];
+      vi.stubGlobal(
+        "Image",
+        class {
+          naturalWidth = 400;
+          naturalHeight = 300;
+          onload = () => {};
+          onerror = () => {};
+          constructor() {
+            waiting.push(this);
+          }
+        },
+      );
+      const onReady = vi.fn();
+      const viewer = (id: number) => (
+        <PhotoViewer
+          key={id}
+          src={`/${id}.jpg`}
+          rotation={0}
+          onRotate={() => {}}
+          onReady={(photo) => onReady(id, photo)}
+        />
+      );
+      const { rerender } = render(viewer(1));
+      rerender(viewer(2));
+      act(() => waiting[1].onload());
+      act(() =>
+        how === "comes" ? waiting[0].onload?.() : waiting[0].onerror?.(),
+      );
+      expect(onReady.mock.calls).toEqual([[2, { width: 400, height: 300 }]]);
+    },
+  );
+});
 
 describe("PhotoViewer: straightening", () => {
   it("draws the photo turned by its rotation and angle on a canvas the size of the turned photo", async () => {

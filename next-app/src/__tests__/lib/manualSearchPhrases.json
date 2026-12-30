@@ -1,0 +1,278 @@
+{
+  "Jag har köpt en kanin med intyg på papper": [
+    "ladda-upp-intyg",
+    "begära-en-kanin-du-har-köpt"
+  ],
+  "Vad gör jag när en kanin har dött?": ["rapportera-en-kanin-som-död"],
+  "Var ändrar jag min adress?": ["uppdatera-din-profil"],
+  "Jag hittar inte min kull": ["min-besättning"],
+  "Hur byter jag namn på en kanin?": ["ändra-en-kanins-uppgifter"],
+  "Jag får ingen kod i mejlen": ["logga-in-med-kod"],
+  "Jag har sålt en kanin till någon som inte är med i föreningen": [
+    "sälja-eller-flytta-en-kanin"
+  ],
+  "Jag skrev fel när jag registrerade ungen": [
+    "ångra-eller-rätta-en-registrering"
+  ],
+  "Min sambo ska också kunna sköta kaninerna": [
+    "lägg-till-en-familjemedlem-eller-skötare"
+  ],
+  "Det står att parningen redan är registrerad": [
+    "registrera-en-parning",
+    "felmeddelanden-och-vad-de-betyder"
+  ],
+  "losenord": [
+    "logga-in",
+    "med-föreningskontot-eller-lösenord",
+    "felmeddelanden-vid-inloggning"
+  ],
+  "inloging": ["logga-in", "logga-in-med-kod"],
+  "skräpposten": ["logga-in-med-kod", "logga-in"],
+  "ungar": [
+    "föra-kullistan",
+    "registrera-en-kull",
+    "registrera-en-unge-och-utfärda-intyg"
+  ],
+  "betäckning": ["registrera-en-parning", "min-besättning"],
+  "stamtavla": ["min-besättning", "kaninens-sida"],
+  "avliden": [
+    "rapportera-en-kanin-som-död",
+    "se-över-gamla-kaniner",
+    "årsrapport-för-en-besättning",
+    "kaninens-sida",
+    "föra-kullistan"
+  ],
+  "inavel": ["provpara", "provparning", "avelsråd"],
+  "fotografi": ["lägg-till-bilder-på-en-kanin"],
+  "pälsfärg": [
+    "färgatlas",
+    "ändra-en-kanins-uppgifter",
+    "registrera-en-unge-och-utfärda-intyg"
+  ],
+  "adressändring": [
+    "uppdatera-din-profil",
+    "uppdatera-besättningsuppgifter",
+    "min-profil"
+  ],
+  "arsrapport": ["årsrapport", "årsrapport-för-en-besättning"],
+  "öva": ["testmiljön-och-riktiga-stamboken", "min-besättning"],
+  "utskrift av blankett": ["blanketter"],
+  "anonser": [
+    "annonsera-en-kanin",
+    "mina-annonser",
+    "köpa-en-kanin-genom-en-annons"
+  ],
+  "kommer inte in": [
+    "logga-in",
+    "felmeddelanden-vid-inloggning",
+    "logga-in-med-kod"
+  ],
+  "koden funkar inte": [
+    "felmeddelanden-vid-inloggning",
+    "logga-in-med-kod",
+    "logga-in-med-länken-i-mejlet"
+  ],
+  "para mina kaniner": ["registrera-en-parning"],
+  "nya kanin ungar": ["registrera-en-kull"],
+  "skriva in ungarna i stamboken": [
+    "registrera-en-unge-och-utfärda-intyg",
+    "föra-kullistan"
+  ],
+  "gjort fel vid registrering": ["ångra-eller-rätta-en-registrering"],
+  "sällja kanin": ["sälja-eller-flytta-en-kanin"],
+  "kvitto till köparen": ["sälja-eller-flytta-en-kanin", "blanketter"],
+  "skaffat kanin av annan uppfödare": [
+    "begära-en-kanin-du-har-köpt",
+    "ladda-upp-intyg",
+    "ladda-upp-pappersintyget-för-en-kanin-i-stamboken"
+  ],
+  "räven tog kaninen": ["rapportera-en-kanin-som-död"],
+  "byta nammn på kanin": ["ändra-en-kanins-uppgifter"],
+  "min fru ska kunna logga in": ["lägg-till-en-familjemedlem-eller-skötare"],
+  "skicka in gammalt pappers intyg": [
+    "ladda-upp-intyg",
+    "ladda-upp-pappersintyget-för-en-kanin-i-stamboken",
+    "skriv-av-intyget"
+  ],
+  "fel kull nummer": ["när-kullnumren-inte-stämmer"],
+  "Hur gör jag när en kanin har dött?": ["rapportera-en-kanin-som-död"],
+  "Var ser jag vilken farg min kanin har?": ["färgatlas", "kaninens-sida"],
+  "Får jag para syskon med varandra?": ["provpara", "avelsråd", "provparning"],
+  "Hur lägger jag till en bild från telefonen?": [
+    "lägg-till-bilder-på-en-kanin"
+  ],
+  "Varför står det att sesionen har gått ut?": [
+    "felmeddelanden-och-vad-de-betyder"
+  ],
+  "Vem ringer jag om jag behöver hjälp?": ["kontakt", "tyck-till"],
+  "Nummret på pappret stämer inte med datorn, vad gör jag?": [
+    "när-pappret-och-stamboken-har-olika-individnummer"
+  ],
+  "Hur får jag ett intyg till en unge som är sex veckor?": [
+    "registrera-en-unge-och-utfärda-intyg"
+  ],
+  "påminelser": [
+    "notiser",
+    "min-besättning",
+    "uppdatera-din-profil",
+    "registrera-en-parning",
+    "föra-kullistan",
+    "begära-en-kanin-du-har-köpt"
+  ],
+  "anor": [
+    "provpara",
+    "min-besättning",
+    "kaninens-sida",
+    "en-annan-medlems-besättning",
+    "provparning"
+  ],
+  "insest": [
+    "provpara",
+    "provparning",
+    "registrera-en-parning",
+    "kaninens-sida"
+  ],
+  "kulör": [
+    "färgatlas",
+    "registrera-en-unge-och-utfärda-intyg",
+    "skriv-av-intyget",
+    "ändra-en-kanins-uppgifter",
+    "föra-kullistan"
+  ],
+  "fotgrafier": ["lägg-till-bilder-på-en-kanin", "annonsera-en-kanin"],
+  "laddar om sig själv": ["när-stamboken-uppdateras"],
+  "sköttare": [
+    "lägg-till-en-familjemedlem-eller-skötare",
+    "uppdatera-din-profil",
+    "ordlista"
+  ],
+  "leta upp nån annans kanin": ["alla-kaniner", "en-annan-medlems-besättning"],
+  "äkthet": [
+    "verifiera-intyg",
+    "ordlista",
+    "registrera-en-unge-och-utfärda-intyg",
+    "kaninens-sida"
+  ],
+  "klagomål": ["tyck-till", "vad-är-på-gång", "årsrapport-för-en-besättning"],
+  "tidningen": [
+    "ta-med-annonsen-i-koharen",
+    "uppdatera-din-profil",
+    "lägg-till-bilder-på-en-kanin",
+    "annonsera-en-kull",
+    "årsrapport-för-en-besättning"
+  ],
+  "inget mail med koden": [
+    "logga-in-med-kod",
+    "felmeddelanden-vid-inloggning",
+    "köpa-en-kanin-genom-en-annons",
+    "logga-in",
+    "lägg-till-en-familjemedlem-eller-skötare"
+  ],
+  "byta mejl adress": [
+    "uppdatera-din-profil",
+    "årsrapport-för-en-besättning",
+    "tyck-till",
+    "notiser"
+  ],
+  "söker en avelshane": ["skriv-vad-du-söker"],
+  "ge bort kanin som sällskapsdjur": [
+    "sälja-eller-flytta-en-kanin",
+    "föra-kullistan",
+    "ordlista",
+    "annonsera-en-kanin"
+  ],
+  "skriva in nyfödda ungar": ["registrera-en-kull", "föra-kullistan"],
+  "ta kort på stamtavlepappret": [
+    "ladda-upp-intyg",
+    "ladda-upp-pappersintyget-för-en-kanin-i-stamboken",
+    "ladda-upp-intyg-skärmen",
+    "registrera-en-unge-och-utfärda-intyg",
+    "lägga-till-en-kanin-utan-registrerad-kull",
+    "årsrapport-för-en-besättning"
+  ],
+  "fel farg pa kaninen": [
+    "ändra-en-kanins-uppgifter",
+    "ångra-eller-rätta-en-registrering",
+    "föra-kullistan"
+  ],
+  "vilka parningar rekomenderas": ["avelsråd", "provparning"],
+  "göra ogjort en försäljning": [
+    "sälja-eller-flytta-en-kanin",
+    "kaninens-sida",
+    "felmeddelanden-och-vad-de-betyder",
+    "årsrapport-för-en-besättning"
+  ],
+  "väga kaninerna": ["årsrapport-för-en-besättning", "kaninens-sida"],
+  "nödslaktad": [
+    "rapportera-en-kanin-som-död",
+    "föra-kullistan",
+    "se-över-gamla-kaniner",
+    "årsrapport-för-en-besättning",
+    "kaninens-sida"
+  ],
+  "nummrera om kullar": [
+    "när-kullnumren-inte-stämmer",
+    "min-besättning",
+    "lägga-till-en-kanin-utan-registrerad-kull",
+    "registrera-en-unge-och-utfärda-intyg",
+    "är-det-årets-första-kull"
+  ],
+  "min fru ska också kunna logga in": [
+    "lägg-till-en-familjemedlem-eller-skötare",
+    "logga-in-med-kod",
+    "uppdatera-din-profil"
+  ],
+  "vart tog mitt inskickade foto vägen": [
+    "mina-inskick",
+    "ladda-upp-intyg",
+    "ladda-upp-pappersintyget-för-en-kanin-i-stamboken"
+  ],
+  "Hur får jag in en kanin jag skaffat av en annan uppfödare?": [
+    "begära-en-kanin-du-har-köpt",
+    "ladda-upp-intyg",
+    "min-besättning",
+    "årsrapport-för-en-besättning"
+  ],
+  "Vad gör jag om jag har glömt mitt lössenord?": [
+    "med-föreningskontot-eller-lösenord",
+    "logga-in-med-kod",
+    "logga-in"
+  ],
+  "Varför stämmer inte numret på mitt papper med det i datorn?": [
+    "när-pappret-och-stamboken-har-olika-individnummer",
+    "när-kullnumren-inte-stämmer",
+    "kaninens-sida"
+  ],
+  "Kan jag skicka årsraporten med posten istället?": [
+    "årsrapport-för-en-besättning",
+    "ordlista"
+  ],
+  "Hur gammal måste en kanin unge vara innan den får papper?": [
+    "registrera-en-unge-och-utfärda-intyg",
+    "föra-kullistan",
+    "lägga-till-en-kanin-utan-registrerad-kull"
+  ],
+  "Vem kan se min adress och mitt telefonummer?": [
+    "uppdatera-besättningsuppgifter",
+    "uppdatera-din-profil",
+    "annonsera-en-kanin",
+    "ta-med-annonsen-i-koharen",
+    "sälja-eller-flytta-en-kanin"
+  ],
+  "Jag vill inte ha så många mail, hur stänger jag av dom?": [
+    "uppdatera-din-profil",
+    "ladda-upp-intyg"
+  ],
+  "Var hittar jag papper att fylla i när någon köper en kanin av mej?": [
+    "sälja-eller-flytta-en-kanin",
+    "blanketter"
+  ],
+  "Jag har sålt en kanin och köparen vill inte stå kvar hos er, hur gör hen?": [
+    "ta-bort-köparens-uppgifter"
+  ],
+  "Får man reda på om två kaniner är för nära släckt innan man sätter ihop dom?": [
+    "provpara",
+    "provparning",
+    "registrera-en-parning"
+  ]
+}

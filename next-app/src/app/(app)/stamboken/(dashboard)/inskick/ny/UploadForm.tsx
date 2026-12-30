@@ -5,10 +5,14 @@ import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import { Autocomplete, TextField } from "@mui/material";
+import { colorsFor } from "@/components/herd/ColorPicker";
+import type { ColorOption } from "../../min-besattning/actions";
 import type { GenebankHerd } from "@/utils/saleRules";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { warningText } from "@/lib/inkorg";
+import { useLeaveWarning } from "../../arsrapport/useLeaveWarning";
 import { uploadIntyg } from "./actions";
+import { checkCertificate } from "./certificateCheck";
 import { prepare } from "./prepare";
 import {
   TranscriptionFields,
@@ -85,6 +89,7 @@ export function UploadForm({
   onPending,
   intro,
   initialHerd,
+  colors = null,
 }: {
   herds: string[];
   herdOptions?: GenebankHerd[];
@@ -94,6 +99,8 @@ export function UploadForm({
   intro?: boolean;
   // The herd chosen on the page the member came from (?herd=), if it is one of `herds`.
   initialHerd?: string;
+  /** Every genebank's colours, for the transcription (#786) */
+  colors?: Record<string, ColorOption[]> | null;
 }) {
   const router = useRouter();
   const mode = useMode();
@@ -133,6 +140,9 @@ export function UploadForm({
   // What the sender read off each picture, kept with the File so it follows a removal.
   const [reads, setReads] = useState<Map<File, Reading>>(new Map());
   const carried = useRef<Reading | null>(null);
+  const [sent, setSent] = useState(false);
+  // Nothing is kept of what is chosen or typed: a reload or a closed tab asks first (#802).
+  useLeaveWarning(!sent && (files.length > 0 || message.trim() !== ""));
   // A cancelled retake leaves no transcription to hand on to the next file.
   useEffect(() => {
     const input = inputRef.current;
@@ -241,6 +251,7 @@ export function UploadForm({
           byFile[d.file] = [...(byFile[d.file] ?? []), ...d.warnings];
         return setWarnings(byFile);
       }
+      setSent(true);
       if (remembers) {
         try {
           localStorage.setItem(
@@ -272,6 +283,10 @@ export function UploadForm({
       send(acceptWarnings);
     }
   };
+
+  // No herd chosen yet means no genebank: the colour is a free text then.
+  const herdCode = herd.trim().split(/\s/)[0].toUpperCase();
+  const herdColors = herdCode ? colorsFor(colors, undefined, herdCode) : [];
 
   return (
     <section className="sb-card">
@@ -419,9 +434,18 @@ export function UploadForm({
                 </div>
                 {!onSent && (
                   <TranscriptionFields
+                    // nothing half typed follows from a removed photo to the next
+                    key={`${f.name}-${f.size}-${f.lastModified}`}
                     label={label}
                     pdf={f.type === "application/pdf"}
                     value={reads.get(f)}
+                    colors={herdColors}
+                    checkFor={herdCode}
+                    check={
+                      herdCode
+                        ? (numbers) => checkCertificate(herdCode, numbers, mode)
+                        : undefined
+                    }
                     disabled={pending}
                     onChange={(next) =>
                       setReads((m) => new Map(m).set(f, next))

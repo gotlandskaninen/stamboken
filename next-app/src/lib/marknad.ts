@@ -275,10 +275,13 @@ interface SaleFields {
   price: number | string | null;
   audience: Listing["audience"];
   show_number: boolean;
+  /** By photo id: whether the ad shows it (#841). */
+  photos?: Record<string, boolean>;
 }
 
 /** A litter's ad: no rabbits, and no tick for numbers (only members see the parents'). */
-interface LitterFields extends Pick<SaleFields, "kind" | "price" | "audience"> {
+interface LitterFields
+  extends Pick<SaleFields, "kind" | "price" | "audience" | "photos"> {
   litter: number;
   kits: number[];
 }

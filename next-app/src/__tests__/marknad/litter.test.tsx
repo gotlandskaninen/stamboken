@@ -283,7 +283,7 @@ describe("a litter's photos", () => {
     });
     expect(
       screen.getByText(
-        "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.",
+        "Bilderna hör till kullen och stannar på kullen. Alla kan se de bilder som har valts i kullens annons. Fotografens namn ser bara inloggade medlemmar.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/nya ägaren/)).not.toBeInTheDocument();

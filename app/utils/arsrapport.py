@@ -20,6 +20,7 @@ from flask import current_app
 from peewee import JOIN, SQL, Case, IntegrityError, OperationalError, fn
 
 import utils.inbox as inbox
+import utils.rabbit_photo as rabbit_photo
 import utils.report_code as report_code
 from utils import settings
 from utils.arsrapport_statistik import SEXES, Kanin, innehav, statistik
@@ -427,6 +428,7 @@ class Access:
     role: str  # owner | caretaker | manager | admin | helper | code
     item: InboxItem | None = None  # paper only: the taken item with an arsblankett document
     code: ReportAccessCode | None = None  # the personal link (step 3): role "code"
+    read_only: bool = False  # the link after its round closed (#302)
 
     @property
     def source(self):
@@ -485,44 +487,57 @@ def report_access(user, herd, item_id=None):
     return None
 
 
-def code_access(herd, round_, code_ids):
+def _link_refused(reads):
+    """The refusal of a link that may not do this: 409 `rundan_stangd` while it still `reads` (#302), else 403."""
+    if reads:
+        return ArsrapportError(409, "Rundan är inte öppen.", code="rundan_stangd")
+    return ArsrapportError(403, LINK_INVALID, code="lank_ogiltig")
+
+
+def code_access(herd, round_, code_ids, *, for_read=False):
     """
     The link's access: the session's valid code for this herd and round, else None. A code for the herd that is
-    no longer valid (revoked, expired, a new main member) is a 403 `lank_ogiltig`, which the page shows as 5.13.
+    no longer valid (revoked, a new main member, the next round begun) is a 403 `lank_ogiltig`, which the page shows
+    as 5.13. One whose round has closed reads the report (`for_read`) and is a 409 `rundan_stangd` for the rest.
     """
     codes = list(
         ReportAccessCode.select().where(
             ReportAccessCode.id.in_(code_ids), ReportAccessCode.herd == herd.id, ReportAccessCode.round == round_.id
         )
     )
-    for code in codes:
+    reading = [code for code in codes if report_code.refusal(code, herd, today=today(), for_read=True) is None]
+    for code in reading:
         if report_code.refusal(code, herd, today=today()) is None:
             return Access("code", code=code)
+    if reading and for_read:
+        return Access("code", code=reading[0], read_only=True)
     if codes:
-        raise ArsrapportError(403, LINK_INVALID, code="lank_ogiltig")
+        raise _link_refused(bool(reading))
     return None
 
 
-def require_valid_code(code_id, herd, on=None, *, lock=False):
+def require_valid_code(code_id, herd, *, lock=False):
     """
-    E4 on rows read afresh: 403 `lank_ogiltig` unless the code is valid for the herd. With `lock` the code row is
+    E4 on rows read afresh, for a write: 403 `lank_ogiltig` unless the code is valid for the herd, 409
+    `rundan_stangd` when only its round has closed. With `lock` the code row is
     read FOR SHARE and held to the end of the transaction, so a revoke (an UPDATE of that row) waits for the write
     that passed this check, and a revoke that came first is seen.
     """
     query = ReportAccessCode.select().where(ReportAccessCode.id == code_id)
     code = (query.for_update("FOR SHARE") if lock else query).get()
-    if report_code.refusal(code, Herd.get_by_id(herd.id), today=on or today()) is not None:
-        raise ArsrapportError(403, LINK_INVALID, code="lank_ogiltig")
+    herd, on = Herd.get_by_id(herd.id), today()  # the day once a wait for the lock is over
+    if report_code.refusal(code, herd, today=on) is not None:
+        raise _link_refused(report_code.refusal(code, herd, today=on, for_read=True) is None)
 
 
-def _recheck_access(access, user, herd, on=None):
+def _recheck_access(access, user, herd):
     """
     E4 again, under the report's lock: the manager may have revoked the code since the page. An account's
     membership and grant rows are read again too, so a grant revoked or expired since the route read it writes
     nothing (#326). Owner and caretaker have the same rights here, so a switch between them is no refusal.
     """
     if access.code is not None:
-        require_valid_code(access.code.id, herd, on, lock=True)
+        require_valid_code(access.code.id, herd, lock=True)
     elif access.source == "login":
         now_access = report_access(user, herd)
         if now_access is None or now_access.editor != access.editor:
@@ -1060,8 +1075,7 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
     alone (K1): the client's is dropped, the stored one stays on a sale still outside the genebank, and goes with a
     cleared one.
     """
-    day = today()
-    require_open(round_, herd, access, day)
+    require_open(round_, herd, access, today())
     if not isinstance(data, dict):
         raise ArsrapportError(400, "Utkastet ska vara ett objekt.")
     if "form" in data and not isinstance(data["form"], dict):
@@ -1073,9 +1087,9 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
         raise ArsrapportError(400, "Utkastet är för stort.")
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)  # first, as Skicka: a round closed meanwhile is read here
-        require_open(round_, herd, access, day)
         lock_report(round_, herd)
-        _recheck_access(access, user, herd, day)
+        require_open(round_, herd, access, today())
+        _recheck_access(access, user, herd)
         draft = _draft(herd, round_)
         report = current_report(herd, round_)
         current = report.revision if report else None
@@ -1213,8 +1227,17 @@ def withdraw_until(report, access):
     return report.received_at + timedelta(days=WITHDRAW_DAYS)
 
 
+def _receipt_data(data):
+    """
+    A submission's data for the link after its round closed (#302): without the membership choice, the reason, which
+    may name a buyer, and what was answered about a buyer (the "Nej" beside a sale, _with_marks).
+    """
+    return {k: v for k, v in data.items() if k not in ("membership_after_end", "reason", "utan_kopare")}
+
+
 def _report_json(report, round_, access, is_open):
     submissions = _submissions(report)
+    shown = _receipt_data if access.read_only else _with_marks
     until = withdraw_until(report, access)
     if access.editor:
         can_withdraw = True
@@ -1228,7 +1251,7 @@ def _report_json(report, round_, access, is_open):
         "received_at": _iso(report.received_at),
         "report_date": _iso(report.report_date),
         "on_time": on_time(report, round_),
-        "submitted": _with_marks(submissions[-1].data) if submissions else None,
+        "submitted": shown(submissions[-1].data) if submissions else None,
         "submission_id": submissions[-1].id if submissions else None,  # the receipt waits for a view this new
         # fråga 16, P39c: after end_date only an editor changes the report; the others read it
         "can_change": is_open or access.editor,
@@ -1590,7 +1613,11 @@ def _require_waiting(keys, waiting):
 
 
 def report_view(herd, round_, access, user):
-    """ReportView for the herd and the round's year, as `access` sees it ."""
+    """
+    ReportView for the herd and the round's year, as `access` sees it. `read_only` (#302), the link after its round
+    closed, gets what the receipt shows: no draft and nothing of the membership, the account, the contact details or
+    a buyer, also masked. That view settles no purchase either: reading it writes nothing.
+    """
     import utils.purchase_notice as purchase_notice  # pylint: disable=import-outside-toplevel  # it imports this module
     import utils.sale_request as sale_request  # pylint: disable=import-outside-toplevel  # it imports this module
 
@@ -1599,7 +1626,7 @@ def report_view(herd, round_, access, user):
     activated = _activations(round_).where(YearlyReportRoundGenebank.genebank == herd.genebank_id).exists()
     is_open = round_open(round_, herd.genebank_id, today())
     report = current_report(herd, round_)
-    draft = _draft(herd, round_)
+    draft = None if access.read_only else _draft(herd, round_)
     ToHerd = Herd.alias()
     # shortcut: a sale is found by from_herd, which older rows may lack; read the holder before it if they matter.
     sales = (
@@ -1631,19 +1658,26 @@ def report_view(herd, round_, access, user):
     )
     # 5.7: the membership choices are hidden when the main member's membership has another active herd
     other_active = (
-        herd.membership_id is not None
+        not access.read_only
+        and herd.membership_id is not None
         and Herd.select()
         .where(Herd.membership == herd.membership_id, Herd.id != herd.id, Herd.is_active == True)  # noqa: E712
         .exists()
     )
     item = access.item
     rabbits = {row["id"]: row for row in report_list(herd, year, report)}
+    if access.read_only:  # what happened after 31 December may be after the closing: the receipt needs none of it
+        for row in rabbits.values():
+            row |= {"state": "att_valja", "later": None, "last_reported": None}
+            row |= {"death_date": None, "death_day_known": True, "death_month_known": True}
     ops = report_ops(report) if report else set()
-    removed, removed_dates = _removed_buyers(herd, round_, list(rabbits), ops)
+    removed, removed_dates = _removed_buyers(herd, round_, [] if access.read_only else list(rabbits), ops)
     for rabbit, dates in removed_dates.items():
         rabbits[rabbit]["removed_buyer_dates"] = sorted(day.isoformat() for day in dates)
     for rabbit in removed:
         rabbits[rabbit]["buyer_removed"] = True
+    for rabbit, count in rabbit_photo.counts(rabbits).items():
+        rabbits[rabbit]["photos"] = count
     moved = {  # a sale after 31 December keeps the rabbit on the list, counted by its move (via_flytt)
         rabbit for rabbit, row in rabbits.items() if row["state"] == "via_flytt" and row["later"]["kind"] == "TRANSFER"
     }
@@ -1678,7 +1712,7 @@ def report_view(herd, round_, access, user):
     for row_id, (rabbit, to) in later_sales.items():  # `undo_to`: the buyer's herd, for Ångra's question
         rabbits[rabbit] |= {"undo": row_id if row_id in undo else None, "undo_to": to}
     claims = _kept_claims(draft.data) if draft and access.can_sell else {}
-    if ops or claims:
+    if (ops or claims) and not access.read_only:
         dates = HerdTracking.select(
             HerdTracking.individual, HerdTracking.herd_tracking_date, HerdTracking.voided_at
         ).where(
@@ -1694,8 +1728,9 @@ def report_view(herd, round_, access, user):
         for sale in dates:
             key = "registered_buyer_date" if sale.voided_at is None else "kept_buyer_date"
             rabbits[sale.individual_id][key] = _iso(sale.herd_tracking_date)
-    notices = purchase_notice.report_notices(herd, round_, access)
-    requests = sale_request.report_requests(herd, year)  # settle registered purchases before listing waiting rabbits
+    # settle registered purchases before listing waiting rabbits
+    notices = [] if access.read_only else purchase_notice.report_notices(herd, round_, access)
+    requests = [] if access.read_only else sale_request.report_requests(herd, year)
     report_json = _report_json(report, round_, access, is_open) if report else None
     submitted = (report_json or {}).get("submitted") or {}
     data = draft.data if draft else submitted
@@ -1723,13 +1758,13 @@ def report_view(herd, round_, access, user):
     own_answers = data.get("rabbits")
     for rabbit, row in rabbits.items():
         key = str(rabbit)
-        if key not in answers or row["state"] != "att_valja":
+        if access.read_only or key not in answers or row["state"] != "att_valja":
             continue
         own = own_answers.get(key) if isinstance(own_answers, dict) else None
         sent = (submitted.get("rabbits") or {}).get(key) or {}
         if not (isinstance(own, dict) and own.get("val")) and not sent.get("val"):
             row["svar"] = answers[key]
-    waiting = _waiting_rabbits(herd, year)
+    waiting = {} if access.read_only else _waiting_rabbits(herd, year)
     draft_view = draft_json(draft, user) if draft else None
     if draft_view:
         # Keep answers that can still prefill an ordinary row after the purchase.
@@ -1750,6 +1785,7 @@ def report_view(herd, round_, access, user):
         "round": {**{key: _iso(getattr(round_, key)) for key in DATE_FIELDS}, "activated": activated, "open": is_open},
         "access": access.role,
         "source": access.source,
+        "read_only": access.read_only,
         "can_sell": access.can_sell,
         "other_active_herd": other_active,
         "rabbits": list(rabbits.values()),
@@ -4352,7 +4388,7 @@ def _mail(kind, herd, user, params, ref, *, other_actor_only=False, with_member=
 def check_paper(sub, access, on):
     """5.5 rules 1 and 5, for the dry run and Skicka: the body's item is the route's, and the form came by `on`."""
     if sub.paper["inbox_item_id"] != access.item.id:
-        raise _bad("inbox_item_id", "Blanketten hör till en annan post i kön.")
+        raise _bad("inbox_item_id", "Blanketten hör till ett annat ärende i inkorgen.")
     if sub.paper["received_on"] > on:
         raise _bad("received_on", "Mottagningsdagen kan inte vara senare än i dag.")
 
@@ -4366,7 +4402,7 @@ def _lock_form(access, user, herd):
     item = inbox.lock_item(access.item.id)
     inbox.require_handler(item, user)  # its 409 says who holds the item now
     if not _form_item(item, user, herd):
-        raise ArsrapportError(409, "Posten kan inte matas in längre. Öppna den i kön.")
+        raise ArsrapportError(409, "Ärendet kan inte matas in längre. Öppna det i inkorgen.")
     if inbox.blocking_paper_documents().where(InboxDocument.item == item.id).exists():
         raise ArsrapportError(409, "Registrera intygen i posten först.")
     return item, list(item.documents.where(InboxDocument.doc_type == "arsblankett").order_by(InboxDocument.id))
@@ -4448,7 +4484,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)  # the dates check() reads under the locks: a round closed meanwhile is seen
         lock_report(round_, herd)
-        _recheck_access(access, user, herd, on)  # E4 before a retry's receipt too; the paper item's exception is below
+        _recheck_access(access, user, herd)  # E4 before a retry's receipt too; the paper item's exception is below
         saved = find_submission(sub.key, herd, round_, user, digest)
         if saved is not None:  # before any item gate: a retry after the item closed (Codex 5)
             return receipt(saved)
@@ -4488,7 +4524,15 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         # set_member_email reserves the address under lock when the paper change is actually written.
         transfers = {}
         refusals, _ = check(
-            herd, round_, access, report, sub, on=on, check_email=False, transfers=transfers, completion=completion
+            herd,
+            round_,
+            access,
+            report,
+            sub,
+            on=today(),  # not `on`: the locks may have been waited for past midnight, after the last day
+            check_email=False,
+            transfers=transfers,
+            completion=completion,
         )
         if refusals:
             raise _cannot(refusals)
@@ -4770,7 +4814,7 @@ def sell_now(herd, round_, access, user, rabbit_id, sald, *, now=None):
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)
         lock_report(round_, herd)
-        _recheck_access(access, user, herd, on)
+        _recheck_access(access, user, herd)
         if current_report(herd, round_) is not None:
             raise ArsrapportError(409, SOLD_WITH_SKICKA)
         draft = _draft(herd, round_)
@@ -4780,7 +4824,7 @@ def sell_now(herd, round_, access, user, rabbit_id, sald, *, now=None):
         item, pages = _lock_form(access, user, herd) if paper else (None, [])
         _lock_rabbits([rabbit_id], items)
         transfers = {}
-        refusals, _ = check(herd, round_, access, None, sub, on=on, check_email=False, transfers=transfers)
+        refusals, _ = check(herd, round_, access, None, sub, on=today(), check_email=False, transfers=transfers)
         # the rabbit's own, the round's, and the reason a late entry needs (orsak_kravs): that sale goes with Skicka
         refusals = [r for r in refusals if r.individual_id == rabbit_id or r.code in ("rundan_stangd", "orsak_kravs")]
         if refusals:
@@ -4845,11 +4889,11 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
     if access.editor and not reason:
         raise _bad("reason", "Skriv varför rapporten dras tillbaka.")
     at = now or globals()["now"]()  # the parameter hides the module's clock, which the tests patch
-    on, last = at.astimezone(STOCKHOLM).date(), date(round_.report_year, 12, 31)
+    last = date(round_.report_year, 12, 31)
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)  # its end_date as kept_until reads it
         lock_report(round_, herd)
-        _recheck_access(access, user, herd, on)
+        _recheck_access(access, user, herd)
         # The membership before the report row and the link's change rows, as Skicka; the confirmation page takes it
         # before those rows too, so cancelling them below never deadlocks with a Bekräfta (review round 2).
         _lock_matrikel(herd)
@@ -4867,7 +4911,7 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
             raise ArsrapportError(409, "Rapporten har ändrats.")
         submissions = _submissions(report)
         until = withdraw_until(report, access)
-        if not access.editor and not (round_open(round_, herd.genebank_id, on) and at <= until):
+        if not access.editor and not (round_open(round_, herd.genebank_id, today()) and at <= until):
             raise ArsrapportError(403, WITHDRAW_LATE, withdraw_until=_iso(until))
         # every rabbit of every submission: one an unchanged later submission left out keeps its effects (P39a)
         rabbits = sorted({int(key) for submission in submissions for key in submission.data.get("rabbits") or {}})
@@ -5529,13 +5573,12 @@ def _litter_refused(exc):
 def require_round_open(herd, round_, access):
     """
     The round open for a write from the report that is not the report itself (a litter, a rabbit, a photo): an editor
-    or a helper also after its last day, as Skicka; otherwise 409 rundan_stangd. Returns today.
+    or a helper also after its last day, as Skicka; otherwise 409 rundan_stangd.
     """
     on = today()
     activated = _activations(round_).where(YearlyReportRoundGenebank.genebank == herd.genebank_id).exists()
     if not (round_open(round_, herd.genebank_id, on) or ((access.editor or access.role == "helper") and activated)):
         raise ArsrapportError(409, "Rundan är inte öppen.", code="rundan_stangd")
-    return on
 
 
 PHOTO_NOT_OURS = "Fotot hör inte till den här rapporten. Ladda upp det igen."
@@ -5571,9 +5614,9 @@ def _litter_write(herd, round_, access, user, write):
     """
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)  # first, as Skicka: a round closed meanwhile is read here
-        on = require_round_open(herd, round_, access)
         lock_report(round_, herd)
-        _recheck_access(access, user, herd, on)
+        require_round_open(herd, round_, access)
+        _recheck_access(access, user, herd)
         paper = access.item is not None
         item, pages = _lock_form(access, user, herd) if paper else (None, [])
         report = current_report(herd, round_)
@@ -5833,9 +5876,9 @@ def report_missing_parent(herd, round_, access, user, *, number, reason, text):
 
     with DB_PROXY.atomic():
         round_ = _lock_round(round_)
-        on = require_round_open(herd, round_, access)
         lock_report(round_, herd)
-        _recheck_access(access, user, herd, on)
+        require_round_open(herd, round_, access)
+        _recheck_access(access, user, herd)
         if access.item is not None:
             raise ArsrapportError(409, "Pappersrapporten skickar inga sådana ärenden.")
         existing = list(
@@ -5934,8 +5977,8 @@ HELP_MAX_TEXT = inbox.MAX_NOTE
 def report_help(herd, round_, access, user, *, text):
     """
     #473, "Få hjälp": the member's question about the report to the genebank's queue, as a text item like
-    report_missing_parent's, with the report year and the page it came from. It can be sent as long as the report
-    opens (a valid link or the account's access), also after the round has closed (Jonas 2026-12-16), and at most
+    report_missing_parent's, with the report year and the page it came from. It can be sent through a
+    link to the round's end date and with the account's access also after it (Jonas 2026-12-16; #302), and at most
     HELP_LIMIT per herd and report year; the receipt invites replies to the same item instead.
     """
     if not isinstance(text, str) or len(text) > HELP_MAX_TEXT:
@@ -6309,3 +6352,9 @@ def report_parent(herd, number):
 def genebank_colors(herd):
     """The colour names of the herd's genebank, which the registration accepts (it drops any other name)."""
     return [row.name for row in Color.select(Color.name).where(Color.genebank == herd.genebank_id).order_by(Color.name)]
+
+
+def genebank_color_options(herd):
+    """The same colours with number and comment, in number order: the colour picker's list (#786)."""
+    rows = Color.select().where(Color.genebank == herd.genebank_id).order_by(Color.id)
+    return [{"id": row.id, "name": row.name, "comment": row.comment} for row in rows]

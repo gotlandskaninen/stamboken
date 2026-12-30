@@ -29,11 +29,14 @@ const typeBuyer = () => {
   fireEvent.change(screen.getByLabelText(/Köparens namn/), {
     target: { value: "Anna Köpare" },
   });
-  fireEvent.change(screen.getByLabelText(/^Ort/), {
+  fireEvent.change(screen.getByLabelText(/^Postort/), {
     target: { value: "Visby" },
   });
-  fireEvent.change(screen.getByLabelText(/^Postadress/), {
+  fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
     target: { value: "Väg 1" },
+  });
+  fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+    target: { value: "623 55" },
   });
   fireEvent.change(screen.getByLabelText(/^E-post/), {
     target: { value: "anna@example.org" },
@@ -151,7 +154,7 @@ describe("HerdTrackingCorrectionDialog", () => {
           buyer: {
             name: "Anna Köpare",
             town: "Visby",
-            postal_address: "Väg 1",
+            postal_address: "Väg 1, 623 55 Visby",
             email: "anna@example.org",
             notice_only: true,
           },

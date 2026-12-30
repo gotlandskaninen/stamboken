@@ -30,7 +30,7 @@ from herdbook import APP, limiter
 from utils.arsrapport import Access, ArsrapportError
 from utils.report_code import CodeActor
 
-from tests.arsrapport_fixtures import TRANSCRIPTIONS, ArsrapportTest
+from tests.arsrapport_fixtures import TRANSCRIPTIONS, ArsrapportTest, as_stored
 from tests.concurrency import WAIT, in_thread, lock_waiter, run_all, until
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
@@ -823,7 +823,7 @@ class PurchaseNoticeTest(ArsrapportTest):
                 response = self.client.post(url, json={**body, "documents": documents})
                 self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
                 stored = db.InboxDocument.get_by_id(cert["document_id"])
-                self.assertEqual(stored.transcription, kept)
+                self.assertEqual(stored.transcription, as_stored(kept))
                 fields = (stored.transcription_proposal or {}).get("fields", {})
                 for key, field in (("ogonfarg", "eye_color"), ("klofarg", "claw_color"), ("bukfarg", "belly_color")):
                     self.assertEqual(fields.get(field, {}).get("value"), (kept or {}).get(key))

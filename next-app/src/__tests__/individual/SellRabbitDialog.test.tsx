@@ -167,8 +167,8 @@ describe("SellRabbitDialog", () => {
         "a herd in the association",
         "G2",
         undefined,
-        "Kaninens 3 bilder följer med till den nya ägaren. Ta bort dem du inte vill lämna över innan du säljer.",
-        "Kaninens bild följer med till den nya ägaren. Ta bort den innan du säljer om du inte vill lämna över den.",
+        "Kaninens 3 bilder följer med till den nya ägaren, som får använda dem i Stamboken och i sina annonser. Ta bort dem du inte vill lämna över innan du säljer. Har någon annan tagit en bild behöver du ha fått ja av den personen.",
+        "Kaninens bild följer med till den nya ägaren, som får använda den i Stamboken och i sina annonser. Ta bort den innan du säljer om du inte vill lämna över den. Har någon annan tagit bilden behöver du ha fått ja av den personen.",
       ],
       [
         "a buyer outside the association",
@@ -290,7 +290,7 @@ describe("SellRabbitDialog", () => {
       ).toBeTruthy();
       fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
       expect(screen.getByLabelText(/Köparens namn/)).toBeTruthy();
-      expect(screen.getByLabelText(/^Ort/)).toBeTruthy();
+      expect(screen.getByLabelText(/^Postort/)).toBeTruthy();
     });
 
     it("offers the bevis in 2026, with three options", async () => {
@@ -328,9 +328,10 @@ describe("SellRabbitDialog", () => {
       expect(confirmButton().disabled).toBe(true);
       type(/Köparens namn/, "Anna Köpare");
       expect(confirmButton().disabled).toBe(true);
-      type(/^Ort/, "Visby");
+      type(/^Postort/, "Visby");
       expect(confirmButton().disabled).toBe(true);
-      type(/^Postadress/, "Väg 1");
+      type(/^Gatuadress/, "Väg 1");
+      type(/^Postnummer/, "623 55");
       expect(confirmButton().disabled).toBe(true);
       type(/^E-post/, "anna@example.org");
       await waitFor(() => expect(confirmButton().disabled).toBe(false));
@@ -339,8 +340,9 @@ describe("SellRabbitDialog", () => {
     it("sends the e-mail buyer as notice_only", async () => {
       const onConfirm = await chooseOutside();
       type(/Köparens namn/, " Anna Köpare ");
-      type(/^Ort/, "Visby");
-      type(/^Postadress/, "Väg 1");
+      type(/^Postort/, "Visby");
+      type(/^Gatuadress/, "Väg 1");
+      type(/^Postnummer/, "623 55");
       type(/^E-post/, "anna@example.org");
       acknowledge();
       await waitFor(() => expect(confirmButton().disabled).toBe(false));
@@ -348,7 +350,7 @@ describe("SellRabbitDialog", () => {
       expect(onConfirm).toHaveBeenCalledWith("GX1", expect.any(String), {
         name: "Anna Köpare",
         town: "Visby",
-        postal_address: "Väg 1",
+        postal_address: "Väg 1, 623 55 Visby",
         email: "anna@example.org",
         notice_only: true,
       });
@@ -379,14 +381,14 @@ describe("SellRabbitDialog", () => {
       await chooseOutside(vi.fn(), true, "bevis");
       acknowledge();
       type(/Köparens namn/, "Anna Köpare");
-      type(/^Ort/, "Visby");
+      type(/^Postort/, "Visby");
       await waitFor(() => expect(confirmButton().disabled).toBe(false));
     });
 
     it("shows the address always, e-mail and phone only after a yes", async () => {
       await chooseOutside(vi.fn(), false, "bevis");
       const labels: [string, RegExp][] = [
-        ["Postadress", /^Postadress/],
+        ["Gatuadress", /^Gatuadress/],
         ["E-post", /^E-post/],
         ["Telefon", /^Telefon/],
       ];
@@ -394,19 +396,20 @@ describe("SellRabbitDialog", () => {
         labels
           .filter(([, label]) => screen.queryByLabelText(label) !== null)
           .map(([name]) => name);
-      expect(shown()).toEqual(["Postadress"]);
+      expect(shown()).toEqual(["Gatuadress"]);
       fireEvent.click(screen.getByRole("checkbox", { name: OPTIN }));
-      expect(shown()).toEqual(["Postadress", "E-post", "Telefon"]);
+      expect(shown()).toEqual(["Gatuadress", "E-post", "Telefon"]);
       fireEvent.click(screen.getByRole("checkbox", { name: OPTIN }));
       fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
-      expect(shown()).toEqual(["Postadress", "E-post", "Telefon"]);
+      expect(shown()).toEqual(["Gatuadress", "E-post", "Telefon"]);
     });
 
     it("sends the buyer, without fields hidden by an unticked box", async () => {
       const onConfirm = await chooseOutside(vi.fn(), false, "bevis");
       type(/Köparens namn/, " Anna Köpare ");
-      type(/^Ort/, "Visby");
-      type(/^Postadress/, "Väg 1"); // no yes needed for the address
+      type(/^Postort/, "Visby");
+      type(/^Gatuadress/, "Väg 1"); // no yes needed for the address
+      type(/^Postnummer/, "623 55");
       fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
       type(/E-post/, "anna@example.org");
       type(/^Telefon/, "0700000000");
@@ -420,7 +423,7 @@ describe("SellRabbitDialog", () => {
         town: "Visby",
         contact_consent: false,
         membership_optin: true,
-        postal_address: "Väg 1",
+        postal_address: "Väg 1, 623 55 Visby",
         email: "anna@example.org",
         phone: "0700000000",
       });
@@ -429,8 +432,9 @@ describe("SellRabbitDialog", () => {
     it("drops e-mail and phone when both boxes are unticked, keeps the address", async () => {
       const onConfirm = await chooseOutside(vi.fn(), false, "bevis");
       type(/Köparens namn/, "Anna Köpare");
-      type(/^Ort/, "Visby");
-      type(/^Postadress/, "Väg 1");
+      type(/^Postort/, "Visby");
+      type(/^Gatuadress/, "Väg 1");
+      type(/^Postnummer/, "623 55");
       fireEvent.click(screen.getByRole("checkbox", { name: CONSENT }));
       type(/E-post/, "anna@example.org");
       type(/^Telefon/, "0700000000");
@@ -440,7 +444,7 @@ describe("SellRabbitDialog", () => {
       fireEvent.click(confirmButton());
       const sent = onConfirm.mock.calls[0][2];
       expect(sent).toMatchObject({
-        postal_address: "Väg 1",
+        postal_address: "Väg 1, 623 55 Visby",
         contact_consent: false,
         membership_optin: false,
       });

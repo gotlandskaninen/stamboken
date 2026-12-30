@@ -2,7 +2,7 @@
 
 > **Gäller:** nya Stamboken på föreningens webbplats, för genbanksansvariga,
 > genbankshjälpare och administratörer.
-> **Senast kontrollerad mot gränssnittet:** 2026-12-22.
+> **Senast kontrollerad mot gränssnittet:** 2026-12-28.
 > Skärmbilderna är tagna i en testmiljö med påhittade kaniner och besättningar.
 
 Handboken fortsätter där [användarmanualen](https://gotlandskaninen.se/stamboken-online/manual)
@@ -32,7 +32,7 @@ administratör gör du det också. Här står det som bara du gör. Varje del b�
     [aktivitetslogg](#söka-i-aktivitetsloggen), [massutloggning](#logga-ut-alla-användare)
   - Skärmarna: [Adminpanel](#adminpanel), [Användare](#användare), [Användare – redigera](#användare--redigera),
     [Köpare](#köpare), [Besättningar](#besättningar), [Besättning – redigera](#besättning--redigera), [Ny besättning](#ny-besättning),
-    [Genbanker](#genbanker), [Genbank – redigera](#genbank--redigera), [Utskick](#utskick), [System](#system),
+    [Genbanker](#genbanker), [Genbank – redigera](#genbank--redigera), [Utskick](#utskick), [Bilder](#bilder), [System](#system),
     [Aktiva användare](#aktiva-användare), [Aktivitetslogg](#aktivitetslogg),
     [Demosynkronisering](#demosynkronisering), [Anropsgränser](#anropsgränser)
 
@@ -52,8 +52,13 @@ rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
 Samma knappar som uppfödaren har: du kan klicka **Rapportera död** och
 **Sälj eller flytta** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
 kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen säljer den till
-en annan. När du säljer till GX1/MX1 är **Postadress** frivillig, till exempel för
-gamla papper utan adress.
+en annan. När du säljer till GX1/MX1 räcker **Köparens namn** och **Postort**, till exempel
+för gamla papper utan adress. Ett postnummer du skriver måste ha fem siffror.
+
+**Köpare utomlands:** en uppfödare kan inte själv registrera en utländsk adress.
+Uppfödaren hör av sig till dig, och du registrerar försäljningen: skriv gata, utländskt
+postnummer och land i **Gatuadress**, lämna **Postnummer** tomt och skriv orten i
+**Postort**.
 
 ### Registrera en kanin i en annan besättning
 
@@ -87,6 +92,11 @@ registrering som du själv gjorde från ett ärende. Ärendet måste fortfarande
 vara tilldelat dig. Öppna ärendet och välj det klara intyget. Med **Rätta** ändrar
 du uppgifterna bredvid fotot. Dokumentet ligger kvar på samma kanin.
 Med **Ångra** kan du spara dokumentet på nytt. Var ärendet stängt öppnas det igen.
+
+Samma sak händer när någon annan ångrar registreringen på kaninens sida: ett klart
+ärende öppnas igen hos dig. Ångrade någon annan får du en notis. Ärendet visar vem som ångrade och när.
+Spara kaninen igen från originalet. Är originalet gallrat står ärendet kvar som det är,
+och det säger att kaninen inte kan sparas igen därifrån.
 
 ### Rätta en kanins nummer
 
@@ -227,7 +237,7 @@ När en flytt registrerats fel eller saknas rättar du historiken på kaninens s
    dialogen det vid fältet. Bekräftelsen "Historiken är rättad." visas.
    Klick utanför dialogen stänger den inte; **Esc** frågar först om du vill slänga ändringarna.
    En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
-   som när du säljer (**Köparens namn**, **Ort**, **Postadress** och de två rutorna).
+   som när du säljer (**Köparens namn**, **Gatuadress**, **Postnummer**, **Postort** och de två rutorna).
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
    frågar dialogen inte.
 
@@ -395,8 +405,11 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
-För en kull står mor och far, när ungarna föddes och hur många som är till salu, med kön
-och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
+En kanins föräldrar står med namn, eller med numret om namnet saknas. Bara bilder som säljaren har
+valt i annonsen och som föreningen får använda är med.
+
+För en kull står mor och far, när ungarna föddes, hur många de var och hur många som är till salu,
+med namn/märkning, kön och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
 En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
@@ -446,14 +459,14 @@ kommer från Stamboken, och rubriken säger vad de gäller och vilken kanin: **J
 **Anmält köp**, **Försäljning i årsrapporten**, **Försäljningsbegäran** och **Vill ändra kön**.
 Överst i ärendet bredvid listan står vad som har hänt och vad du ska göra, med knappen dit.
 Inkorgen är för
-administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela kön.
+administratörer, genbanksansvariga och genbankshjälpare, och alla tre kan se hela inkorgen.
 
 Ett ärende hör till den genbank som kaninens nummer på intyget anger, inte avsändarens
 besättning. Pekar alla intyg i ett nytt ärende ut den andra genbanken flyttas ärendet dit av sig
 självt, och historiken säger varför. Annars flyttar du det med knappen **Flytta till
 mellerudskanin** (eller gotlandskanin) vid **Genbank** i ärendets uppgifter. Knappen finns för
 dig som arbetar i någon av de två genbankerna, så länge ingen annan har ärendet, inget är sparat
-genom det och det inte väntar på svar. Arbetar du inte i den nya genbanken läggs ärendet i kön där,
+genom det och det inte väntar på svar. Arbetar du inte i den nya genbanken läggs ärendet i inkorgen där,
 och de som arbetar där får en notis. Har den som har ärendets besättning ingen besättning i den nya
 genbanken blir ärendet utan besättning.
 
@@ -485,9 +498,12 @@ sina egna kaniner blir du alltså avsändare.
    lutar och sätter vinkeln. Ingenting ändras förrän du klickar **Spara vinkeln**; kopian,
    tolkningen och utsnittet till uppfödaren görs av fotot med den sparade vinkeln. Klicka
    **Tolka igen** efteråt om fotot ska läsas om (se nedan). **Nollställ** sätter vinkeln till 0.
-   Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Med musens
-   rullhjul zoomar du in och ut där pekaren står, och på en pekskärm zoomar du med två
-   fingrar. Ange **Typ**
+   Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Hela fotot syns
+   från början. Klicka på det där du vill förstora, och dra i fotot för att flytta det. Klicka
+   en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
+   och **−**, med musens rullhjul där pekaren står och genom att nypa på fotot, på styrplattan
+   eller en pekskärm. Nyper du utanför fotot förstoras hela sidan. Då är nyp på fotot också
+   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret i tabellen. Varje rad har kolumnerna **Inläst från fotot** (det bildtolkningen läste),
@@ -510,8 +526,8 @@ sina egna kaniner blir du alltså avsändare.
    överst står hur många rader som är i ordning, är osäkra, avviker eller är utan jämförelse. Raderna står
    som på intyget: **Far** med **Farfar** och **Farmor** under, sedan **Mor** med **Morfar** och
    **Mormor**. Far- och morföräldrarna skriver du inte av:
-   de har inget fält. Stamboken jämför det tolkningen läste med vad registret har via mor och far,
-   och de sparas inte.
+   de har inget fält, utom när de skiljer sig. Stamboken jämför det tolkningen läste med vad
+   registret har via mor och far, och de sparas inte.
    - **Bokstaven i numren:** fälten för individnummer, mor och far börjar med bokstaven för
      ärendets genbank, så du skriver bara resten (1274-2512). Vill du skriva hela numret själv
      bockar du ur **Börja numren med G** (eller **M**) ovanför tabellen. Ett nummer som redan är
@@ -526,7 +542,8 @@ sina egna kaniner blir du alltså avsändare.
      fältet är tomt eller skiljer. Jämför varje rad med pappret; det finns ingen knapp för alla.
    - **Ny kanin**: I Stamboken visas mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
-     och numret kaninen skulle få. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
+     och numret kaninen skulle få. Har kullen redan lika många intyg som den hade levande efter 6 veckor
+     står **kvoten är fylld**, och inget nummer föreslås. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
      du se den kaninen, och är numret skrivet precis som kaninens, står också knappen **Byt till
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
@@ -536,44 +553,94 @@ sina egna kaniner blir du alltså avsändare.
      Saknas bara antal födda fyller du i det på kullen. Har kaninen en
      platshållare från det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
      ett ledigt intygsnummer ersätter platshållaren.
-   - **Ögonfärg**, **Klofärg** och **Färg på buken** står efter **Färg**, i samma ordning som på
-     intyget. Fälten är frivilliga, tolkningen läser dem inte och du skriver av dem från fotot.
+   - **Färganteckning**, **Ögonfärg**, **Klofärg** och **Färg på buken** står efter **Färg**.
+     Fälten är frivilliga, tolkningen läser dem inte och du skriver av dem från fotot. Har
+     insändaren skrivit en färganteckning följer den med när du använder insändarens uppgifter.
      För en ny kanin sparas det du skriver. För en kanin som finns står **tomt i Stamboken** när
      uppgiften saknas där, och då sparas den med intyget; får du inte ändra kaninen står det, och
      fältet lämnas tomt. Ett tomt fält tar aldrig bort något. Stora bokstäver och mellanslag är
      ingen skillnad.
 
-     Skiljer en rad från Stamboken låser Spara. Under tabellen står vad som
-     skiljer, till exempel "Antal födda skiljer: intyget visar 6, Stamboken har 5." (för en far- eller
-     morförälder "tolkningen av fotot läste"), och
-     **Vad gäller?** Klicka **Fotot lästes fel, Stamboken stämmer** när du har kontrollerat fotot:
-     då gäller Stamboken för raden, och Spara öppnas. **Ändra** tar valet tillbaka.
+     Skiljer en rad från Stamboken låser Spara. Under tabellen står **Vad gäller?** med en fråga för
+     varje rad som skiljer: det som står på intyget, det Stamboken har och svaren. Raderna kan ha
+     olika svar. Du kan byta svar ända tills du sparar.
 
-     De tre valen om samma rad betyder olika saker. **Samma som Stamboken** är till för när pappret
-     säger samma sak som Stamboken och du inte har skrivit av det. **Fotot lästes fel, Stamboken
-     stämmer** är när pappret stämmer med Stamboken men tolkningen eller din avskrift hade fel.
-     **Intyget är fel, Stamboken stämmer** är när pappret verkligen har fel uppgift, till exempel
-     ett födelseår som inte kan stämma med numret. Stamboken ändras inte, intyget går att spara och
-     ärendets historik säger vilken uppgift som är fel och vad det står på pappret. Du kan sedan
-     klicka **Skriv till den som har kaninen att pappret behöver rättas**. Mejlet är ifyllt, inget
-     skickas förrän du klickar **Skicka**, och det är frivilligt. Skickar du väntar ärendet på
-     svar; gör det till tagen igen för att spara. Valet finns inte för **Köpt kanin**.
-     Står det under **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
-     stämmer inte året du skrivit med numret.
+     **Titta först på fotot.** Tolkningen kan ha läst fel. När det lästa skiljer sig från Stamboken
+     står det redan i radens ruta i tabellen. Står det något annat på fotot klickar du **Rätta i
+     tabellen** och skriver det som står på intyget. Frågan, mejlen och historiken använder det du har skrivit.
+     Ändrar du rutan efter att ha svarat svarar du en gång till. Står det samma sak som i Stamboken
+     försvinner frågan. En far- eller morförälder får en ruta i tabellen när den skiljer, eller när
+     tolkningen inte kunde läsa numret: skriv då av det från fotot. Är rutan tom kan du inte svara att
+     intyget är fel, för då vet Stamboken inte vad som står där.
 
-     Tror du att intyget är fel men vill veta mer, klicka **Intyget kan vara fel: fråga uppfödaren**. Frågan står färdig, med raderna
-     som skiljer; kryssa i **Skicka med en del av fotot**, rama in dem på fotot och skicka. Det öppnar inget: när uppfödaren har svarat
-     väljer du antingen det första alternativet eller rättar kaninen på dess sida så att raden stämmer.
-     Ändrar du en rad efter valet låser den igen. Valet sparas i ärendets historik.
-   - Skiljer **bara namnet, ögonfärgen, klofärgen eller färgen på buken**, och stämmer intyget,
-     klicka **Intyget stämmer: ändra … i Stamboken**. Skiljer flera av dem ändras alla. Ändringen
-     görs när du sparar, i samma steg som intyget. För namnet: knappen heter **Intyget stämmer: ändra namnet i
-     Stamboken till …**. Namnet ändras när du sparar, i samma steg som intyget, och **När du
-     sparar** visar namnet före och efter. Det är det namn du själv har skrivit av som sparas, så
-     jämför det med fotot. **Ändra inte namnet** tar valet tillbaka. Har kaninen inget namn i
-     Stamboken heter knappen **Lägg in namnet … i Stamboken**. Samma personer får ändra namnet här
-     som på kaninens sida. Får du inte, står det under **Vad gäller?**: lämna då ärendet till
-     genbanksansvarig. Ändringen syns i kaninens ändringshistorik och i ärendets historik.
+     Svaren är:
+
+     - **Intyget stämmer: ändra i Stamboken.** Stambokens uppgift byts mot intygets när du sparar,
+       i samma steg som intyget. Svaret finns för namnet, färganteckningen, ögonfärgen, klofärgen
+       och färgen på buken. Samma personer får ändra här som på kaninens sida. Får du inte, står
+       det vid raden: stämmer intyget lämnar du ärendet till genbanksansvarig. Ändringen syns i kaninens
+       ändringshistorik och i ärendets historik.
+     - **Stamboken stämmer: intyget är fel.** Pappret har verkligen fel uppgift, till exempel ett
+       födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
+       vilken uppgift som är fel och vad det står på pappret. En ny kanin går inte att spara då: den
+       väntar på ett rättat intyg, se nedan.
+     - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
+       avskrift hade fel. Stamboken ändras inte.
+     - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
+       **Skriv frågan till uppfödaren**: frågan står färdig, med raderna där du har svarat Vet
+       inte. Mejlet går till uppfödaren, alltså besättningen i kaninens nummer, och ber om ett
+       nytt foto om intyget är fel. Kryssa i **Skicka med en del av fotot**, rama in raderna på
+       fotot och skicka. När uppfödaren har svarat väljer du ett annat svar. Är det Stamboken som
+       är fel rättas den först på kaninens sida.
+
+     **Ändrar du i tabellen medan mejlet är öppet** följer mejlet med. Har du skrivit något själv i
+     mejlet frågar Stamboken först: **Gör om mejlet** byter ut din text, och **Behåll min text** låter
+     den stå. Mejlet går inte att skicka förrän du har valt. Byter du numret till en kanin från en
+     annan besättning går mejlet dit. Har du själv valt en annan mottagare väljer du vem av dem som
+     ska ha det, och en del av fotot kryssar du i igen.
+
+     Du kan inte spara medan din text ligger kvar: klicka **Skicka mejlet** eller **Avbryt** i mejlet
+     först. Klickar du **Hoppa över** frågar Stamboken innan texten tas bort.
+
+     Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
+     stämmer inte året på intyget med numret. Raden följer med i mejlen.
+
+     Är något fel på intyget för en kanin som finns kan du klicka **Skriv till den som har kaninen
+     att pappret behöver rättas**. Mejlet är ifyllt med raderna där intyget är fel, inget skickas förrän du klickar
+     **Skicka mejlet**, och det är frivilligt. Skickar du väntar ärendet på svar; gör det till tagen
+     igen för att spara. I **Köpt kanin** går mejlet till säljaren. Har kaninen hunnit flytta skickas
+     inget mejl. Stamboken säger var kaninen står nu och jämför raderna igen.
+
+     Står det **Jämförelsen med Stamboken misslyckades** under tabellen klickar du **Försök igen**.
+     Det du har skrivit står kvar.
+
+     **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
+     intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
+     redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Frågan
+     kommer också när bara en siffra skiljer: titta på fotot om det är tolkningen eller intyget som har fel. Kaninen
+     är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
+     väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
+
+     **Är intyget fel för en ny kanin** väntar kaninen på ett rättat intyg. **Spara och nästa** är
+     låst, och vid knappen står vilken uppgift som är fel. Klicka **Skriv till uppfödaren att pappret
+     behöver rättas** där. Mejlet är ifyllt: det säger vad som står på intyget, vad Stamboken har, och
+     ber om ett rättat intyg och ett nytt foto. Klicka **Skicka mejlet**, så väntar ärendet på
+     uppfödaren. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
+     ärendet väntar. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
+     fel** och sparar som vanligt.
+
+     **När uppfödaren skickar ett rättat intyg:**
+
+     1. Uppfödaren svarar på mejlet med ett nytt foto. Så länge väntar ärendet, och inget är sparat.
+        Det du har fyllt i finns kvar bara så länge du har sidan öppen.
+     2. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
+     3. Välj det gamla fotot under **Dokument** och klicka **Avfärda**, så sparas inte det felaktiga
+        intyget.
+     4. Välj det nya fotot, jämför raderna och spara kaninen från det.
+
+     **När du sparar** visar vad som ändras i Stamboken, med värdet före och efter, och vad som
+     markeras som fel på intyget. Har kaninen inget namn i Stamboken finns knappen **Lägg in namnet
+     … i Stamboken**.
 
    Kaninen söks i den genbank som bokstaven i dess nummer anger, också när ärendet ligger i den
    andra genbanken. Arbetar du i båda jämförs kaninen som vanligt, och en kontroll säger att du
@@ -596,11 +663,17 @@ sina egna kaniner blir du alltså avsändare.
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
-   Har den som skickade in intyget skrivit av det visas avskriften ovanför tabellen, och **Fyll i
-   avskriften** lägger in den i fälten. Jämför den med fotot. Under **Det här behöver du
-   kontrollera** står vad Stamboken inte kan bekräfta, och efter **Fylls inte i** vad avsändaren
+   Passar numret eller födelsedatumet inte, och mor och far stämmer, står det vilka kullar Stamboken
+   har för dem och vad intyget säger. Jämför med fotot: Stamboken gissar inte vad som är felskrivet.
+   Innan du har fyllt i något kan det stå under "Bildtolkningen, kontrollera mot fotot".
+   Har insändaren också skrivit av uppgifterna på intyget står det ovanför tabellen, och **Använd
+   insändarens uppgifter** lägger in dem i fälten. Knappen försvinner sedan och rutan säger att
+   formuläret har insändarens uppgifter; med **Fyll i det inlästa** byter du tillbaka. Jämför dem med fotot. Under **Det här behöver du
+   kontrollera** står vad Stamboken inte kan bekräfta i det insändaren skrev. Har bildtolkningen
+   läst ett annat nummer i samma ruta och funnit det i Stamboken står det direkt efter: jämför med
+   fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Efter **Fylls inte i** står vad insändaren
    skrev som inte läggs in: titta på fotot och skriv in det själv. Att något står där betyder inte
-   att avskriften är fel, den kan bara vara ofullständig.
+   att insändaren har fel, uppgifterna kan bara vara ofullständiga.
    Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
@@ -608,20 +681,20 @@ sina egna kaniner blir du alltså avsändare.
    intyget inte att läsa letar du fram uppgifterna innan kaninen sparas: **Spara och nästa** går
    inte att klicka förrän allt obligatoriskt är ifyllt, och under knappen står "Kvar att fylla i"
    med det som fattas. För en ny kanin kan du spara fast en rad skiljer sig från registret, men
-   inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För en
-   kanin som finns gäller **Vad gäller?** ovan.
-   Fyller du i ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
+   inte när kullen redan har andra antal i Stamboken: ta reda på vilka som stämmer först. För
+   far- och morföräldrarna, och för en kanin som finns, gäller **Vad gäller?** ovan.
+   Fyller du i färganteckning, ögonfärg, klofärg eller färg på buken på en kanin som finns och saknar uppgiften,
    står det genast bland kontrollerna, till exempel "Ögonfärgen läggs till: brun.". **När du sparar**
    visar samma rader redan innan allt är klart, överst med vad som återstår, till exempel "Svara
    först på vad som gäller för namnet.". För en ny kanin står allt som sparas: namn, kön, färg,
-   ögonfärg, klofärg, färg på buken och päls.
+   färganteckning, ögonfärg, klofärg, färg på buken och päls.
    När allt obligatoriskt är ifyllt står **När du sparar** ovanför knappen. Där står vad Stamboken
    kommer att göra: Stamboken provar att spara, läser av vad som skulle sparas och ångrar sedan
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det inte är det
-   bildtolkningen läste, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
+   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det varken är det
+   bildtolkningen läste eller det insändaren skrev, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.
    Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
@@ -642,7 +715,8 @@ sina egna kaniner blir du alltså avsändare.
 
    Är bildtolkningen på har Stamboken redan läst fotot. Det som lästes och som registret
    bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
-   registret, är tomma med det som lästes under **Inläst från fotot**: skriv av dem från fotot. Jämför alltid
+   registret, är tomma med det som lästes under **Inläst från fotot**: skriv av dem från fotot. En rad som du
+   ska svara på under **Vad gäller?** har det lästa i rutan. Jämför alltid
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**
    vid fotot, med **Tolka igen** bredvid. Klickar du där tas den förra tolkningen bort och fotot läses
@@ -664,11 +738,15 @@ sina egna kaniner blir du alltså avsändare.
    utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
    säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
    hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete
-   tar bort den). Inne i ramen flyttar du fotot som vanligt när det är inzoomat. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
+   tar bort den). Inne i ramen förstorar och flyttar du fotot som vanligt. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
    en svart ruta: **Lägg till ruta**, och flytta den på samma sätt. **Ta bort vald ruta** tar bort den. Klicka **Bekräfta
    maskningen och nästa**. Ramen, rutorna och fotots vridning och vinkel skickas tillsammans, så
-   kopian görs som du ser fotot. Vinkeln går inte att ändra här. **Hitta pappret** lägger
-   ramen runt pappret utom dess nedre tredjedel, med fotot vridet som du ser det. Visar intyget ingen säljare eller köpare tar du bort ramen och
+   kopian görs som du ser fotot. Är fotot snett kan du räta upp det här också. Ramen och
+   rutorna följer med: rutorna täcker minst det de täckte, och ramen släpper inte in något som
+   låg utanför. Den kan därför bli lite för liten. Kontrollera den mot fotot och dra ut den om
+   det behövs. Får ramen inte plats vid vinkeln står det under fotot, och du kan inte bekräfta
+   förrän du har ändrat vinkeln eller lagt till en ny ram och dragit den rätt. **Hitta pappret** rätar upp fotot och lägger ramen runt pappret utom dess nedre
+   tredjedel. Inget sparas förrän du bekräftar. Visar intyget ingen säljare eller köpare tar du bort ramen och
    rutorna, kryssar i **Fotot visar inga säljar- eller köparuppgifter** och klickar
    **Bekräfta maskningen och nästa**. Har du
    jämfört intyget med registret och de stämmer, kryssa i **Jag har jämfört intyget med
@@ -719,19 +797,19 @@ sina egna kaniner blir du alltså avsändare.
    över** går till nästa dokument utan att spara.
 8. Rutan **Klart när** visar vad som återstår för varje dokument: för ett intyg att kaninen är
    sparad och att bilden ligger på kaninens sida, för andra dokument att det är inlagt. Knappen
-   **Gör ärendet klart** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
+   **Stäng ärendet** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
    raden under den säger vad som är kvar, till exempel "Kvar: spara kaninen, lägg bilden på
    kaninens sida." Är allt gjort står
-   där "Allt är gjort." Klicka på knappen, så blir ärendet klart och den som skickade in får
-   besked. Att bekräfta maskningen gör inte ärendet klart. Avfärdar du det sista dokumentet
+   där "Allt är gjort." Klicka på knappen, så stängs ärendet, det läggs under **Klara** och den som skickade in får
+   besked. Att bekräfta maskningen stänger inte ärendet. Avfärdar du det sista dokumentet
    stängs ärendet av sig självt. Står en köpt kanin fortfarande hos säljaren blir ärendet inte klart: under
    **Läge** står till exempel "G9002-2512 står i G9002. Registrera försäljningen till G9001 innan
    ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
    skicka en försäljningsbegäran. Ska ingen försäljning registreras, till exempel för att en
-   begäran drogs tillbaka när köpet inte blev av, klickar du **Klar utan försäljning** och
+   begäran drogs tillbaka när köpet inte blev av, klickar du **Stäng utan försäljning** och
    bekräftar. Frågan räknar upp alla köpta kaniner som saknar försäljning. Historiken visar att ärendet blev klart utan försäljning av dem. Raden **Kanin** (eller **Kaniner**) visar varje kanin som
    ärendets dokument har lagts in på eller sålts genom, med länk, också när ärendet är stängt. Ett ärende utan dokument, till exempel ett meddelande, stänger du som
-   handläggare med **Gör ärendet klart** (**Besvarat** för typen Meddelande) när det är besvarat.
+   handläggare med **Stäng ärendet** (**Besvarat** för typen Meddelande) när det är besvarat.
 
 **Meddelanden.** Allt som har skrivits i ärendet står samlat, överst på ärendets egen sida och under fotona
 bredvid listan. Rubriken säger vem som skrev till vem, till
@@ -776,7 +854,8 @@ står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken i
 skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
 taget visas samma tabell som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
-Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt.
+Stamboken gäller samma ruta, **Vad gäller?**, och knappen väntar tills du har valt. När begäran är
+skickad går svaren inte att ändra. Det du svarade står i ärendets historik.
 
 Titta sedan på fotot och svara på frågan om säljaren har undertecknat försäljningen på intyget.
 Frågan nämner besättningen som har kaninen i dag och besättningen som köper. Det är den
@@ -808,13 +887,13 @@ besättningen som har kaninen samma fråga som när en köpare själv begär kan
 frågan är skickad. Ärendet väntar på svar. Säger säljaren nej går begäran till genbanksansvarig,
 som avgör den. Avvisar genbanksansvarig den stängs ärendet. Godkänns den,
 läggs fotot på kaninen och ärendet blir ditt och taget igen: dölj säljare och köpare och bekräfta
-maskningen, så hamnar en kopia av intyget på kaninens sida. Klicka sedan **Gör ärendet klart**. Ett digitalt
+maskningen, så hamnar en kopia av intyget på kaninens sida. Klicka sedan **Stäng ärendet**. Ett digitalt
 intyg får ingen kopia, så där stängs ärendet direkt. Finns
 det fler dokument att lägga in blir ärendet i stället ditt och taget igen. Svaret går till
 avsändaren. Drar avsändaren tillbaka begäran blir ärendet ditt och taget
 igen. Står kaninen utanför genbanken (GX1/MX1), eller kan säljaren inte få frågan, går begäran
 direkt till genbanksansvarig. Är du själv genbanksansvarig heter knappen då **Registrera
-försäljningen**, och försäljningen registreras direkt utan något nytt ärende i kön. Avsändaren får
+försäljningen**, och försäljningen registreras direkt utan något nytt ärende i inkorgen. Avsändaren får
 ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
 är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
@@ -826,7 +905,7 @@ ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till de
 skickat en begäran av misstag, till exempel om fel kanin, klickar du **Dra tillbaka begäran**.
 Säljaren får då veta att hen inte behöver göra något. Sedan kan du skicka en ny eller stänga ärendet. Säljaren får en notis i Stamboken när du eller genbanksansvarig har
 registrerat försäljningen. Är alla
-dokument klara men ärendet fortfarande öppet, klickar du **Gör ärendet klart**. Väntar en försäljningsbegäran
+dokument klara men ärendet fortfarande öppet, klickar du **Stäng ärendet**. Väntar en försäljningsbegäran
 från ärendet går det inte, och inte heller **Skräp** eller **Dubblett**. Ärendet stängs själv när
 begäran är besvarad.
 
@@ -841,9 +920,9 @@ adress som inte finns i matrikeln räknas det som ditt: se då själv efter att 
 fattas.
 
 **Försäljningsbegäran hos genbanksansvarig.** En begäran som säljaren inte har svarat på inom 14
-dagar, som säljaren inte kan få, som säljaren har avvisat, där säljaren inte vet säljdatumet, eller
+dagar, som säljaren inte kan få, som säljaren har avvisat, eller
 där säljaren har svarat att kaninen finns kvar på säljdatumet eller senare (till exempel **Finns kvar** den 31 december), blir
-ett ärende **Försäljningsbegäran** med kaninens nummer i kön, med köparens
+ett ärende **Försäljningsbegäran** med kaninens nummer i inkorgen, med köparens
 besättning som avsändare. Det visar kaninen, köparen, säljaren,
 säljdatumet och varför begäran har kommit hit, och säljarens skäl när säljaren har avvisat den.
 Har säljaren angett ett annat säljdatum än köparen står det också. Står det att säljdatumet är okänt
@@ -861,8 +940,8 @@ Har avsändaren flera besättningar och ärendet ingen, väljer du besättning u
 **Besättning** i ärendet. Den besättning som numren på intygen pekar på är förvald. Valet går
 att ändra tills något har sparats genom ärendet.
 
-Intyg på ungar vars mor ännu inte är överförd visas inte i kön. De har läget **Väntar på att
-modern överförs** och kommer till kön när modern stod i besättningen på födelsedagen.
+Intyg på ungar vars mor ännu inte är överförd visas inte i inkorgen. De har läget **Väntar på att
+modern överförs** och kommer till inkorgen när modern stod i besättningen på födelsedagen.
 Registrera därför modern och köpet först. När du sedan registrerar den första ungen
 registreras kullen från årsrapporten samtidigt, om medlemmen inte redan har slutfört den.
 Mor, far och födelsedatum måste stämma med kullen i rapporten. I ärendet står medlemmens
@@ -926,7 +1005,9 @@ uppgifter ska anteckningar om personen med, men inte det som står om andra.
 
 **Be en kollega titta.** Vill du att en kollega tittar på ett ärende som är ditt klickar du **Be en kollega titta**.
 Välj vem, skriv frågan, välj vem den gäller och klicka **Fråga** och namnet. I listan står de andra som arbetar i
-ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Ärendet ligger
+ärendets genbank. Kollegan får en notis och ser ärendet under **Nytt till dig**, med din fråga överst. Är notisen oläst nästa
+morgon kommer den också i det dagliga mejlet om olästa notiser, om kollegan har det påslaget. Bland
+meddelandena står din fråga som **Du bad** namnet **titta**, och kollegans svar som namnet **svarade**. Ärendet ligger
 kvar hos dig. Väntar det inte på något annat säger raden i listan vem du har bett titta, tills kollegan har svarat.
 
 Är det du som har fått frågan klickar du **Svara** och kollegans namn, skriver och klickar **Spara svaret**. Har du
@@ -935,7 +1016,8 @@ inget att skriva räcker det med **Jag har tittat**. Den som frågade ser ärend
 står kvar bland meddelandena. Hade du börjat skriva ett svar står det kvar överst i ärendet, och du kan spara det som en anteckning.
 
 **Påminn mig.** Vill du vänta med ett ärende som är ditt klickar du **Påminn mig** och väljer **Om en vecka**, **Om två
-veckor**, **Om en månad** eller en annan dag, högst 90 dagar fram. Till dess ligger ärendet under **Väntar**, och raden
+veckor**, **Om en månad**. Vill du ha en annan
+dag, högst 90 dagar fram, fyller du i **Annan dag** och klickar **Spara dagen**. Till dess ligger ärendet under **Väntar**, och raden
 säger vilken dag. Kollegorna ser i ärendet vilken dag du följer upp det, tills den dagen kommer. Då står ärendet under
 **Behöver följas upp** och du får en notis. Välj en ny dag om du vill vänta längre, eller klicka **Ta bort påminnelsen**.
 
@@ -988,7 +1070,8 @@ genbankshjälparen ser inte **Registrera utan foto**. Se [Registrera en kanin i 
 #### Adminpanelen för genbanksansvarig
 
 Samma panel som administratörens men med färre flikar: **Översikt**, **Besättningar i** och
-genbankens namn, **Genbanker**, **Köpare** och **Utskick**. Rollraden lyder "Inloggad som genbanksansvarig ·
+genbankens namn, **Genbanker**, **Köpare**, **Utskick** och **Bilder**.
+Rollraden lyder "Inloggad som genbanksansvarig ·
 Gotlandskanin". Besättningslistan visar bara besättningarna i dina genbanker. Den har
 sökfältet "Sök besättningsnummer eller namn…" och filtren **Status** och **Ägare**, och
 **Genbank** om du ansvarar för fler än en. På genbankssidan kan du bara ändra **Namn**. Flikarna **Användare** och **System** finns
@@ -1006,7 +1089,7 @@ bara för administratör.
 i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
-till listan** går tillbaka. Den som inte arbetar i kön får "sidan finns inte".
+till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
 
 **Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 
@@ -1040,7 +1123,8 @@ till exempel "2 foton från G9002".
 En grupp visar de fem äldsta ärendena. **Visa alla** visar resten. **Väntar** och **Andra har hand
 om** är hopfällda, och **Visa** fäller ut dem. Söker du på en besättning visas allt som hittas. På en
 telefon, och när ett ärende är öppet, finns länkar överst till **Du arbetar med**, **Nya att ta** och
-**Väntar**. Upp- och nedpil flyttar markeringen, och Enter öppnar ärendet.
+**Väntar**. Genbanksansvarig och
+administratör har också **Är någon borta?** där. Upp- och nedpil flyttar markeringen, och Enter öppnar ärendet.
 
 Färgen säger vem som ska göra något härnäst: blå när ärendet är nytt eller pågår, gul när vi väntar
 på avsändaren, uppfödaren eller en förälder, lila för genbanksansvarig, grön för klart och grå streckad
@@ -1054,7 +1138,8 @@ Genbanksansvariga och hjälpare ser först bara ärenden i sina egna genbanker o
 och administratörer ser alla. Siffran överst och i menyn räknar alltid alla ärenden som behöver dig.
 **Vad betyder lägena?** förklarar texterna och färgerna. **Är någon borta?** finns för genbanksansvarig och
 administratör: välj personen, så visar listan de öppna ärenden som ligger där. Välj sedan någon under **Ge alla
-till** och klicka **Tilldela**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
+till** och klicka knappen med antalet, till exempel **Tilldela 3 ärenden**, eller öppna ett ärende i taget. I den listan finns bara de som kan få alla ärendena. Ärenden i en
+genbank där du inte kan tilldela räknas inte med i knappen. **Tillbaka till hela inkorgen** visar allt igen. **Ge en hel besättning till en person** finns för
 genbanksansvarig och administratör. Valen ligger i adressen, så en lista går att länka.
 
 **Det valda ärendet** till höger: ämnet,
@@ -1092,17 +1177,19 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
 status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
-ärendets läge, handläggare, avsändare och meddelande, de hopfällda
+ärendets läge, handläggare och avsändare, de hopfällda
 **Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din
-roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. I mitten fotot med
-verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
+roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. Överst till höger om dem står meddelandena, på en telefon allra först. Under
+meddelandena, i mitten: fotot med verktygen, varningar som "kan vara oskarp" och "samma bild i ärende 12", och **Typ**,
 **Format**, **Avfärda** och, när bildtolkningen är på, **Tolka igen**. Till höger formuläret för
 dokumentet: intyget, försäljningen eller maskningen. Ett intyg som tolkats har fälten ifyllda, en
 status på varje rad, och kontrollerna under fälten; medan
 fotot tolkas står det "Fotot tolkas". Gäller ärendet en genbank där du inte har rollen står det "Du kan läsa det här ärendet men inte
 spara: du har inte rollen för den här genbanken." överst, och knapparna för att ta, byta läge och
 spara finns inte. Har du inte ärendet står det vem som har det, med **Jag tar
-den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Ett mejlat ärende visar
+den** eller **Ta över**; du kan bara spara när ärendet är ditt och taget. Samma text och knapp står vid
+**Spara och nästa** när den är grå av det skälet, också **Arbeta vidare** när ärendet väntar. Det du har
+skrivit i formuläret står kvar när du klickar. Ett mejlat ärende visar
 avsändarens adress (med "Avsändaren är inte bekräftad" när den inte gick att bekräfta; inget
 mejl skickas då till adressen), **Vidarebefordrat av** när någon som arbetar i inkorgen skickade
 mejlet vidare, **Det här kan vara ett svar i** när det kan höra till ett annat ärende, och
@@ -1158,7 +1245,8 @@ adminpanelen.
 <!-- route: /stamboken/arsrapport/status/[year] -->
 
 Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en genbank; länken
-**Status för genbanken** finns på **Årsrapport** för genbanksansvariga. Överst väljer du
+**Status för genbanken** finns på **Årsrapport** för genbanksansvariga
+och administratörer. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
 blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
@@ -1174,7 +1262,8 @@ stängt då. Därefter står aktiveringen på en rad, med dagen då inbjudningar
 genbanksansvarig och administratör; hjälpare ser bara listan och antalen.
 
 **Länken i inbjudan** är personlig och ser ut som `/rapport#` följt av en kod. Medlemmen öppnar
-den utan att logga in, och länken gäller bara den besättningen till rundans sista dag. Koden
+den utan att logga in, och länken gäller bara den besättningen. Till och med rundans sista dag går det
+att rapportera med den. Efter det visar den bara den inskickade rapporten, tills nästa runda börjar. Koden
 står efter `#`, så den finns inte i adressen som webbläsaren ber servern om. Sidan tar
 bort koden ur adressfältet och skickar den sedan för att öppna rapporten. Skriv
 aldrig ut en riktig länk i ett ärende eller en rapport. Har medlemmen öppnat länkar för
@@ -1196,8 +1285,8 @@ kullar som väntar i rundan. Till exempel visas **2 väntande kaniner** och
 **1 kull väntar på modern**. Varje antal visas bara när det är större än noll.
 **Köp anmält** öppnar inkorgen med bara besättningens anmälda köp: köpanmälningar, skickade foton
 av en kanin som saknas, försäljningsbegäranden hos genbanksansvarig och ärenden som en väntande
-begäran skickats från. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** ovanför
-sökrutan tar bort urvalet.
+begäran skickats från. En begäran som köparen själv har gjort och som väntar på säljarens svar har inget ärende än. **Visa alla ärenden** överst i listan tar bort
+urvalet. Besättningen står kvar i sökrutan; töm den för att se alla.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
 medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar
@@ -1235,9 +1324,8 @@ hjälpare ser det inte.
 ## Administratör
 
 Adminpanelen öppnas från **Administrera** → **Adminpanel** och finns bara i riktiga stamboken.
-Flikarna är **Översikt**, **Användare**, **Besättningar**, **Genbanker**, **Köpare**, **Utskick** och
-**System**.
-Ändringar sparas när du klickar **Spara** eller slår om ett reglage. På användarens och
+Flikarna är **Översikt**, **Användare**, **Besättningar**, **Genbanker**, **Köpare**, **Utskick**, **Bilder** och
+**System**. Ändringar sparas när du klickar **Spara** eller slår om ett reglage. På användarens och
 besättningens sida står det "Ändringen är sparad.". När du har skapat en besättning eller bytt
 namn på en genbank visas listan igen. Fel visas som en röd ruta högst
 upp på sidan.
@@ -1492,7 +1580,7 @@ Använd detta om du misstänker att någon obehörig kommit åt ett konto.
 
 Startsidan med ett kort per avsnitt och antal: **Användare**, **Besättningar**,
 **Genbanker**, **Köpare**, **Utskick** ("Status för utgående e-post, med omförsök och stopp."),
-**Medlemsregister** (leder till matrikeln under /medlem) och **System**.
+**Bilder**, **Medlemsregister** (leder till matrikeln under /medlem) och **System**.
 Rollraden visar "Inloggad som administratör". Uppfödare som skriver adressen själva
 får "Sidan kunde inte hittas".
 
@@ -1634,7 +1722,7 @@ den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks u
 
 Här finns de bilder på kaniner och kullar som föreningen får använda, till exempel på hemsidan, i
 Koharen, i kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
-**Föreningen får använda bilderna** på kaninens sida eller vid kullen. Bara administratör och genbanksansvarig ser
+**Föreningen får använda bilderna** på kaninens sida. Det går också vid kullen (när annonserna har öppnat). Bara administratör och genbanksansvarig ser
 sidan, och genbanksansvarig ser bilderna i sin genbank.
 
 - **Ladda ned** sparar bilden på datorn. Varje nedladdning loggas med vem och när. Skriv

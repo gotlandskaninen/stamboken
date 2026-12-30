@@ -39,8 +39,8 @@ check() {
 	echo "Täckning: $total routes kontrollerade mot ${docs//$ROOT\//}"
 }
 
-# Handbokens egen sida behöver inget avsnitt.
-mapfile -t manual_pages < <(find "$APP/stamboken" "$APP/(auth)/auth" -name page.tsx -not -path "$APP/stamboken/(dashboard)/handbok/page.tsx" | sort)
+# Handbokens egna sidor behöver inget avsnitt.
+mapfile -t manual_pages < <(find "$APP/stamboken" "$APP/(auth)/auth" -name page.tsx -not -path "$APP/stamboken/(dashboard)/handbok/*" | sort)
 check "$MANUAL:$HANDBOOK" "${manual_pages[@]}"
 # The guide page itself needs no section.
 mapfile -t guide_pages < <(find "$APP/medlem" -name page.tsx -not -path "*/medlem/guide/*" | sort)

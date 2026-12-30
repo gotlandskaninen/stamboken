@@ -2,6 +2,7 @@
 
 import json
 
+from utils.database import Color
 from utils.inbox_interpreter import ANCESTORS, SCHEMA
 from utils.inbox_proposal import build_proposal
 from utils.log_masking import mask_cut
@@ -10,7 +11,7 @@ MAX_TEXT = 60  # characters of a field, the longest the reading's own fields all
 MAX_NOTE = 500  # characters of the sender's note, the upload form's maxLength
 NOTE = "anteckning"  # what the sender says is wrong and what is right: kept with the reading, never proposed
 # The paper's free texts, which the interpreter does not read (#731), and the form's field for each
-COLOURS = {"ogonfarg": "eye_color", "klofarg": "claw_color", "bukfarg": "belly_color"}
+COLOURS = {"farganteckning": "color_note", "ogonfarg": "eye_color", "klofarg": "claw_color", "bukfarg": "belly_color"}
 _OWN = (*(key for key in SCHEMA["properties"] if key not in ANCESTORS), *COLOURS)
 _PARENT_KEYS = tuple(SCHEMA["properties"]["far"]["properties"])
 
@@ -80,7 +81,14 @@ def by_file(raw, files):
     return cleaned
 
 
-def propose(reading, item):
+def _listed(text, genebank_id):
+    """The colour's name for the list's own label "11 Svart", typed before the list was there; else as written."""
+    words = " ".join(text.split()).casefold()
+    colours = Color.select().where(Color.genebank == genebank_id)
+    return next((c.name for c in colours if words == f"{c.id} {c.name}".casefold()), text)
+
+
+def propose(reading, item, photo=None, viewer=None):
     """
     The proposal from the sender's reading, built as the interpreter's is, for the item's genebank and herd; None
     when she wrote only a note.
@@ -88,7 +96,9 @@ def propose(reading, item):
     fields = {key: text for key, text in reading.items() if key != NOTE}
     if not fields:
         return None
-    proposal = build_proposal(fields, item.genebank_id, item.herd_id)
+    if picked := fields.get("farg"):
+        fields["farg"] = _listed(picked, item.genebank_id)
+    proposal = build_proposal(fields, item.genebank_id, item.herd_id, typed=True, photo=photo, viewer=viewer)
     for key, field in COLOURS.items():
         if text := fields.get(key):
             proposal["fields"][field] = {"value": text, "source": "läst", "read": text}

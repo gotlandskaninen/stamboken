@@ -36,8 +36,11 @@ import utils.purchase_notice as purchase_notice
 import utils.settings as settings
 from PIL import Image
 from utils.gmail import Gmail, HistoryTooOld
+from utils.inbox_proposal import build_proposal
 
 from tests.inbox_fixtures import APP, QUALITY, InboxTest, encoded, photo
+from tests.test_inbox_proposal import ProposalTest, ancestor
+from tests.test_inbox_proposal import reading as certificate
 from tests.test_mail_queue import HOST, MailTest
 
 # Token-shaped values are built from parts so that they are plainly synthetic.
@@ -1655,6 +1658,46 @@ class TestAskBreeder(GmailTest):
         with Image.open(io.BytesIO(attachment.get_content())) as part:
             self.assertEqual((part.format, part.size), ("JPEG", (800, 300)))  # the turned photo is 1600 x 1200
 
+    def test_a_letter_about_a_rabbit_goes_only_to_the_herd_that_has_it(self):
+        """The letter that the paper needs correcting: the rabbit may have moved since the page compared it."""
+
+        def born(number):
+            return db.Individual.create(origin_herd=self.herds[0], number=number, name="Kanel", sex="female")
+
+        gx1 = db.Herd.get_or_none(db.Herd.herd == "GX1") or db.Herd.create(
+            herd="GX1", genebank=self.herds[0].genebank_id
+        )
+        here, hidden = "Kaninen står nu i besättning G2.", "Kaninen står inte längre i besättning G1."
+        for number, to, says in (
+            ("G1-2602", self.herds[1], here),
+            ("G1-2603", self.herds[2], hidden),  # of a genebank the handler does not work in
+            ("G1-2604", gx1, "Kaninen är såld utanför genbanken."),
+        ):
+            with self.subTest(to.herd):
+                moved = born(number)
+                db.HerdTracking.create(
+                    kind="TRANSFER",
+                    individual=moved,
+                    from_herd=self.herds[0],
+                    herd=to,
+                    herd_tracking_date=date(2026, 6, 1),
+                    operation_id=uuid.uuid4(),
+                )
+                resp = self.ask(text="Rätta pappret", held_rabbit=moved.id)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertEqual(resp.get_json()["detail"], f"Mejlet är inte skickat. {says}")
+                self.assertEqual(self.questions(), [])
+                self.assertFalse(db.InboxEvent.select().where(db.InboxEvent.kind == "fraga").exists())
+                self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "tagen")
+        rabbit = born("G1-2601")
+        gone = self.ask(text="Rätta pappret", held_rabbit=rabbit.id + 1000)
+        self.assertEqual((gone.status_code, gone.get_json()["detail"]), (409, f"Mejlet är inte skickat. {hidden}"))
+        for bad in ("1", True, 1.5):
+            self.assertEqual(self.ask(text="Rätta pappret", held_rabbit=bad).status_code, 400)
+        self.assertEqual(self.ask(text="Rätta pappret", held_rabbit=rabbit.id).status_code, 200)
+        # an older page does not say which rabbit it is about, and a question to the breeder is about none held
+        self.assertEqual(self.ask(text="Rätta pappret", herd="G1").status_code, 200)
+
     def test_the_part_of_the_photo_is_cut_from_the_photo_straightened_as_it_was_when_asked(self):
         db.InboxDocument.update(straighten=5).where(db.InboxDocument.id == self.document.id).execute()
         crop = {"x": 0, "y": 0, "w": 0.5, "h": 0.25}
@@ -2139,6 +2182,171 @@ class TestAskBreeder(GmailTest):
         self.assertEqual([to for _, _, to in relay.sent], [["agare@example.org"]])
         statuses = {q.ref_id: q.status for q in self.questions()}
         self.assertEqual(statuses, {to_holder.id: "cancelled", to_sender.id: "sent", to_managers.id: "cancelled"})
+
+
+class TestCorrectedCertificate(GmailTest, ProposalTest):
+    """#832: a new rabbit's certificate has another farfar than Stamboken: it waits for a corrected one."""
+
+    BREEDER = "innehavare@example.org"
+
+    def read_as(self, document, **changes):
+        """The photo read, as the interpreter leaves it."""
+        raw = certificate(**changes)
+        db.InboxDocument.update(
+            doc_type="intyg",
+            interpretation_status="klar",
+            interpretation=raw,
+            proposal=build_proposal(raw, self.genebanks[0].id),
+        ).where(db.InboxDocument.id == document.id).execute()
+
+    def body(self, document, **answers):
+        """What the form sends: the boxes filled from the document's reading."""
+        rows = ("mother", "father", "birth_date", "farfar", "farmor", "morfar", "mormor")
+        fields = db.InboxDocument.get_by_id(document.id).proposal["fields"]
+        typed = {key: fields[key].get("number") or fields[key].get("value") or fields[key]["read"] for key in rows}
+        return {
+            **{key: typed[key] for key in ("mother", "father", "birth_date")},
+            "action": "ny_kanin",
+            "paper_number": "G9001-2511",
+            "paper_certificate": "50501",
+            "sex": "female",
+            "color": "bleighe",
+            "litter_size": 5,
+            "litter_size6w": 4,
+            "compared": typed,
+            "registry_kept": {},
+            **answers,
+        }
+
+    MISREAD = {"registry_kept": {"farfar": "G9003-2011"}}
+
+    def ask(self, item, document, **extra):
+        """The letter from the form: (the question's event id, its mail)."""
+        extra = extra or {"new_paper_for": document.id}
+        resp = self.post(f"/{item.id}/fraga-besattning", herd="G9001", text="Farfar är fel.", **extra)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.reload(item).state, "vantar_uppfodare")
+        question = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.fraga")
+        question = question.order_by(db.MailMessage.id.desc()).get()
+        return question.params["event_id"], question
+
+    def reply(self, question, *files):
+        dkim = "dkim=pass header.i=@example.org header.s=s1 header.b=AbC1"
+        reply_to = mail.message_id(question.id)
+        self.fake.deliver(message(sender=self.BREEDER, auth=dkim, files=list(files), In_Reply_To=reply_to))
+        self.read()
+
+    def shown(self, item, document):
+        documents = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"]
+        return next(d for d in documents if d["id"] == document.id)
+
+    def wrong_paper(self, item):
+        """The item in the helper's hands, its photo read with another farfar than Stamboken."""
+        (document,) = item.documents
+        self.read_as(document, farfar=ancestor("G9004", "2011"))
+        inbox.take(item, self.helper, over=False)
+        self.login("hjalp")
+        return document
+
+    def test_an_answer_given_before_the_letter_no_longer_saves_the_wrong_certificate(self):  # Codex 2026-12-30
+        self.holder(self.h["G9001"], address=self.BREEDER)
+        self.login("owner")
+        item = db.InboxItem.get_by_id(self.upload().get_json()["item"]["id"])
+        document = self.wrong_paper(item)
+        self.assertIsNone(self.shown(item, document)["new_paper_asked"])
+        event, question = self.ask(item, document)
+        self.reply(question)  # only a text: the case is back, with the certificate that is wrong
+        self.assertEqual(self.reload(item).state, "tagen")
+        path = f"/{item.id}/dokument/{document.id}"
+        stale = self.body(document, **self.MISREAD)
+        self.assertIn("ombedd att rätta intyget", str(self.post(f"{path}/provspara", **stale).get_json()))
+        resp = self.post(f"{path}/spara", **stale)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("ombedd att rätta intyget", resp.get_json()["detail"])
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).individual_id)
+        # the page as it is now: the handler has seen the letter, and may still say that the photo was misread
+        self.assertEqual(self.shown(item, document)["new_paper_asked"], event)
+        resp = self.post(f"{path}/spara", **stale, seen_new_paper_asked=event)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+
+    def test_the_letter_names_a_certificate_of_the_item(self):
+        self.holder(self.h["G9001"], address=self.BREEDER)
+        self.login("owner")
+        item = db.InboxItem.get_by_id(self.upload().get_json()["item"]["id"])
+        document = self.wrong_paper(item)
+        for bad, status in ((document.id + 1000, 404), ("x", 400), (True, 400)):
+            with self.subTest(bad):
+                body = {"herd": "G9001", "text": "Farfar är fel.", "new_paper_for": bad}
+                self.assertEqual(self.post(f"/{item.id}/fraga-besattning", **body).status_code, status)
+        self.assertEqual(self.reload(item).state, "tagen")
+
+    def test_a_breeder_who_sent_it_by_the_reports_link_answers_as_the_holder_asked(self):  # Codex 2026-12-30
+        breeder = self.holder(self.h["G9001"], address=self.BREEDER)
+        stored = [("inkorg/original/l.jpg", "l".rjust(64, "0"), QUALITY)]
+        item, _ = inbox.create_upload(None, self.h["G9001"], None, stored, member=breeder)
+        document = self.wrong_paper(item)
+        _, question = self.ask(item, document)
+        self.reply(question, ("ny.jpg", JPEG, encoded(photo(seed=2))))
+        self.assertIs(item.events.where(db.InboxEvent.kind == "svar").get().detail.get("uploader"), True)
+        self.assertEqual(self.reload(item).state, "tagen")
+        _, new = item.documents.order_by(db.InboxDocument.id)
+        self.read_as(new)
+        resp = self.post(f"/{item.id}/dokument/{new.id}/spara", **self.body(new))
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+
+    def test_the_new_photo_of_a_colleagues_certificate_asks_for_no_sale(self):  # Codex 2026-12-30
+        self.holder(self.h["G9001"], address=self.BREEDER)
+        for corrects in (False, True):  # the second is registered
+            with self.subTest(corrects):
+                self.login("owner")
+                item = db.InboxItem.get_by_id(self.upload(herd="G1").get_json()["item"]["id"])
+                arrived = item.events.where(db.InboxEvent.kind == "inkommen").get()
+                arrived.detail = {**arrived.detail, "colleague": True, "own_herds": [item.herd_id]}
+                arrived.save()
+                old = self.wrong_paper(item)
+                self.assertTrue(self.shown(item, old)["from_colleague"])
+                _, question = self.ask(item, old, **({} if corrects else {"to": "innehavaren"}))
+                self.reply(question, ("ny.jpg", JPEG, encoded(photo(seed=3))))
+                self.assertIs(item.events.where(db.InboxEvent.kind == "svar").get().detail["colleague"], False)
+                _, new = item.documents.order_by(db.InboxDocument.id)
+                self.read_as(new)
+                # another photo someone else adds may be of a rabbit that was bought, as before
+                self.assertEqual(self.shown(item, new)["from_colleague"], corrects)
+                if corrects:
+                    resp = self.post(f"/{item.id}/dokument/{new.id}/spara", **self.body(new))
+                    self.assertEqual(resp.status_code, 201, resp.get_json())
+                    self.assertIsNone(self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["sale_missing"])
+
+    def test_the_rabbit_waits_for_the_corrected_certificate_and_is_saved_from_its_photo(self):
+        self.holder(self.h["G9001"], address=self.BREEDER)
+        self.login("owner")
+        item = db.InboxItem.get_by_id(self.upload().get_json()["item"]["id"])
+        old = self.wrong_paper(item)
+
+        def path(document):
+            return f"/{item.id}/dokument/{document.id}"
+
+        wrong = {"registry_kept": {"farfar": "G9003-2011"}, "paper_wrong": ["farfar"]}
+        resp = self.post(f"{path(old)}/spara", **self.body(old, **wrong))
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+
+        _, question = self.ask(item, old)
+        self.reply(question, ("ny.jpg", JPEG, encoded(photo(seed=2))))
+        self.assertEqual(self.reload(item).state, "tagen")
+        self.assertEqual(self.reload(item).assigned_to_id, self.helper.id)
+        _, new = item.documents.order_by(db.InboxDocument.id)
+
+        # the new photo is compared by itself: what the old one said does not follow it
+        self.read_as(new)
+        rows = self.post(f"{path(new)}/avstamning", mode="ny_kanin", **self.body(new)["compared"]).get_json()["rows"]
+        self.assertEqual(rows["farfar"]["status"], "stammer")
+        resp = self.client.patch(f"/api/v2/inkorg{path(old)}", json={"dismissed": True})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        resp = self.post(f"{path(new)}/spara", **self.body(new))
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        born = db.Individual.get(db.Individual.number == "G9001-2511")
+        self.assertEqual(db.InboxDocument.get_by_id(new.id).individual_id, born.id)
+        self.assertIsNone(db.InboxDocument.get_by_id(old.id).individual_id)
 
 
 class TestChooseHerd(GmailTest):

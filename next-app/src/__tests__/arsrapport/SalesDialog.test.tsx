@@ -1,4 +1,5 @@
 import React from "react";
+import "@/i18n";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -72,6 +73,36 @@ function open(onDecided = vi.fn()) {
 }
 
 describe("SalesDialog", () => {
+  it("says the photos follow a sale to a herd in the association only (#841)", async () => {
+    saleProposals.mockResolvedValue({
+      ok: true,
+      data: {
+        forslag: [
+          { ...inGenebank, photos: 2 },
+          { ...outside, photos: 3 },
+          { ...inGenebank, id: 9, number: "G9001-2403", photos: 0 },
+        ],
+      },
+    });
+    render(
+      <SalesDialog
+        herd="G9001"
+        year={2025}
+        env="demo"
+        onDecided={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const inHerd = await screen.findByRole("region", { name: "G9001-2401" });
+    expect(inHerd.textContent).toContain(
+      "Kaninens 2 bilder följer med till den nya ägaren",
+    );
+    for (const name of ["G9001-2402", "G9001-2403"])
+      expect(screen.getByRole("region", { name }).textContent).not.toContain(
+        "följer med",
+      );
+  });
+
   it("lists each pending sale: the rabbit, the buyer and the date", async () => {
     open();
     const first = await screen.findByRole("region", { name: "G9001-2401" });

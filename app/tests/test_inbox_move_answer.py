@@ -282,7 +282,7 @@ class TestMoveAnswer(GmailTest):
         document = item.documents.get()
         db.InboxDocument.update(transcription={"namn": "Olle"}).where(db.InboxDocument.id == document.id).execute()
 
-        def lies_in(reading, where):
+        def lies_in(reading, where, _photo):
             return {"built": [reading["namn"], where.id, where.herd_id]}
 
         with mock.patch.object(inbox.transcription, "propose", side_effect=lies_in) as propose:

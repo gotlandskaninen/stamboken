@@ -427,7 +427,7 @@
       "rest": "Om det som saknas",
       "wasSent": "Skickat",
       "part": "Med en del av fotot",
-      "noteTo": "Till {{name}}",
+      "askedColleague": "{{name}} bad {{to}} titta",
       "colleagueAnswer": "{{name}} svarade"
     },
     "wait": {
@@ -463,6 +463,21 @@
     },
     "toBreederOf": "uppfödaren, {{herd}}",
     "ask": {
+      "changed": "Uppgifterna i tabellen har ändrats sedan du började skriva.",
+      "gone": "Du har bytt svar, så mejlet behövs kanske inte längre.",
+      "redo": "Gör om mejlet",
+      "closeText": "Stäng mejlet",
+      "moved": "Besättningen är nu {{herd}}.",
+      "frameGoes": "Delen av fotot tas bort. Kryssa i den igen om den ska med.",
+      "keepTextTo": "Behåll min text, till {{to}}",
+      "skipAsks": "Mejlet du har skrivit är inte skickat. Hoppar du över tas texten bort.",
+      "skipAnyway": "Hoppa över ändå",
+      "redoTo": "Gör om mejlet, till {{to}}",
+      "keepText": "Behåll min text",
+      "closed": "Mejlet stängdes, för inget svar behöver det längre.",
+      "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",
+      "notCompared": "Jämförelsen med Stamboken misslyckades. Klicka på Försök igen under tabellen. Sedan går mejlet att skicka.",
+      "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
       "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
@@ -490,6 +505,62 @@
       "unsure": "Anslutningen bröts. Vi vet inte om mejlet gick iväg. Öppna ärendet i en ny flik och titta bland meddelandena innan du skickar igen.",
       "showPhoto": "Visa fotot",
       "backToForm": "Tillbaka till frågan"
+    },
+    "compare": {
+      "failed": "Jämförelsen med Stamboken misslyckades.",
+      "again": "Försök igen",
+      "asking": "Jämför igen …",
+      "done": "Jämförelsen är gjord.",
+      "first": "Jämförelsen med Stamboken, klicka på Försök igen under tabellen"
+    },
+    "differs": {
+      "number": {
+        "one": "Kontrollera kaninens nummer mot fotot, så går mejlet till rätt besättning.",
+        "two": "Fotot och insändaren har olika nummer på kaninen. Välj det som står på intyget, så går mejlet till rätt besättning.",
+        "write": "Skriv först kaninens nummer från intyget, så går mejlet till rätt besättning.",
+        "photo": "{{number}} (fotot)",
+        "sender": "{{number}} (insändaren)",
+        "other": "Skriv numret i tabellen"
+      },
+      "label": "Skiljer från Stamboken",
+      "locked": {
+        "sent": "Svaren går inte att ändra medan begäran väntar. Vad som sades när den skickades står i ärendets historik.",
+        "waiting": "Svaren går inte att ändra medan begäran väntar."
+      },
+      "title": "Vad gäller?",
+      "source": {
+        "paper": "På intyget står",
+        "written": "I avskriften står",
+        "read": "Tolkningen av fotot läste"
+      },
+      "registry": "I Stamboken står",
+      "other": "Står det något annat på fotot?",
+      "edit": "Rätta i tabellen",
+      "mayNot": "Du får inte ändra det här i Stamboken. Stämmer intyget, lämna ärendet till genbanksansvarig.",
+      "answer": {
+        "change": "Intyget stämmer: ändra i Stamboken",
+        "wrong": "Stamboken stämmer: intyget är fel",
+        "misread": "Stamboken stämmer: fotot lästes fel, på intyget står samma sak",
+        "ask": "Vet inte: fråga uppfödaren",
+        "unsure": "Vet inte"
+      },
+      "askBreeder": "Skriv frågan till uppfödaren",
+      "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
+      "tell": {
+        "holder": "Skriv till den som har kaninen att pappret behöver rättas",
+        "breeder": "Skriv till uppfödaren att pappret behöver rättas",
+        "seller": "Skriv till säljaren att pappret behöver rättas"
+      },
+      "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
+      "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
+      "paperFirst": {
+        "why": "Intyget är fel för {{rows}}. Kaninen går inte att spara förrän ett rättat intyg har kommit in.",
+        "next": "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto."
+      },
+      "noName": "Stamboken har inget namn på kaninen.",
+      "addName": "Lägg in namnet {{name}} i Stamboken",
+      "naming": "Namnet blir {{name}} när du sparar.",
+      "undoName": "Ändra inte namnet"
     },
     "move": {
       "label": "Kanske ett svar i ett annat ärende",
@@ -933,10 +1004,11 @@
       "summaryDate": "Datum",
       "summaryOutside": "Kaninen lämnar genbanken.",
       "buyerName": "Köparens namn",
-      "buyerTown": "Ort",
+      "buyerStreet": "Gatuadress",
+      "buyerPostalCode": "Postnummer",
+      "buyerTown": "Postort",
       "buyerContactConsent": "Köparen har kryssat ja: föreningen får spara e-post och telefon så länge köparen har kaninen",
       "buyerMembershipOptin": "Köparen har kryssat ja: föreningen får kontakta köparen om medlemskap",
-      "buyerAddress": "Postadress",
       "buyerEmail": "E-post",
       "buyerPhone": "Telefon",
       "buyerNote": "Ge köparen försäljningsbeviset. Där står föreningens information till köparen.",
@@ -977,8 +1049,8 @@
       "moved": "{{name}} är såld till {{herd}}.",
       "movedOutside": "{{name}} är såld utanför genbanken.",
       "error": "Kunde inte spara försäljningen.",
-      "photosFollow_one": "Kaninens bild följer med till den nya ägaren. Ta bort den innan du säljer om du inte vill lämna över den.",
-      "photosFollow_other": "Kaninens {{count}} bilder följer med till den nya ägaren. Ta bort dem du inte vill lämna över innan du säljer.",
+      "photosFollow_one": "Kaninens bild följer med till den nya ägaren, som får använda den i Stamboken och i sina annonser. Ta bort den innan du säljer om du inte vill lämna över den. Har någon annan tagit bilden behöver du ha fått ja av den personen.",
+      "photosFollow_other": "Kaninens {{count}} bilder följer med till den nya ägaren, som får använda dem i Stamboken och i sina annonser. Ta bort dem du inte vill lämna över innan du säljer. Har någon annan tagit en bild behöver du ha fått ja av den personen.",
       "photosStay_one": "Köparen får inte bilden. Den ligger kvar på kaninens sida i Stamboken.",
       "photosStay_other": "Köparen får inte bilderna. De ligger kvar på kaninens sida i Stamboken.",
       "photosWait_one": "Bilden ligger kvar på kaninens sida i Stamboken. Startar köparen en besättning och kaninen flyttas dit följer den med.",
@@ -1004,7 +1076,6 @@
       "changeInProfile": "Ändra under Min profil.",
       "buyerKnownQuestion": "Vet du köparens namn och adress?",
       "buyerName": "Köparens namn",
-      "buyerAddress": "Postadress (gata, postnummer och ort)",
       "buyerNr": "Medl./bes.nr, om sådant finns",
       "dayKnownQuestion": "Vet du säljdagen?",
       "day": "Säljdatum",
@@ -1802,6 +1873,7 @@
     "cancel": "Avbryt",
     "ask": "Be en kollega titta",
     "asks": "Din kollega ser ärendet under Nytt till dig tills frågan är besvarad. Ärendet ligger kvar hos dig.",
+    "notified": "Kollegan får en notis i Stamboken. Är den oläst nästa morgon kommer den också i det dagliga mejlet, om kollegan har det påslaget.",
     "wants": "{{name}} vill att du tittar",
     "stays": "Ärendet ligger kvar hos {{name}}.",
     "answer": "Svara {{name}}",
@@ -1885,11 +1957,13 @@
     "loading": "Hämtar bilderna…",
     "certificateBroken": "Bilden av intyget gick inte att visa.",
     "enlargeNamed": "Förstora bilden: {{what}}",
-    "belongAds": "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.",
-    "removeQuestionAds": "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
+    "inAd": "Visa i annonsen",
+    "inAdPhoto": "Bild {{n}}",
+    "belongAds": "Alla kan se de bilder som har valts i en annons. Fotografens namn ser bara inloggade medlemmar.",
+    "removeQuestionAds": "Ta bort bilden? Visas den i annonsen försvinner den också därifrån. Det går inte att ångra.",
     "certificateNeverAds": "Det kommer aldrig med i en annons.",
     "litterAlt": "Bild {{n}} av {{total}} på kullen",
-    "litterBelong": "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.",
+    "litterBelong": "Bilderna hör till kullen och stannar på kullen. Alla kan se de bilder som har valts i kullens annons. Fotografens namn ser bara inloggade medlemmar.",
     "litterFull": "Kullen har åtta bilder. Ta bort en om du vill lägga till en ny.",
     "litterFirst": "Först",
     "litterMakeFirst": "Visa först",
@@ -1950,8 +2024,9 @@
       "done": "Klar",
       "photosOf": "Bilder på {{name}}",
       "uploadCertificate": "Ladda upp ett foto av intyget på kaninens sida, så kan annonsen få märket Verifierad",
-      "photosDirect": "Ändringar av bilderna gäller direkt.",
-      "photosShown": "Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyget bland bilderna, för där kan andras namn och adresser stå.",
+      "photosChoose": "Välj bara bilder som du har tagit själv eller får använda, och där de som syns har sagt ja.",
+      "photosDirect": "En bild som du tar bort försvinner direkt. Vilka bilder annonsen visar gäller när du har publicerat eller sparat den.",
+      "photosShown": "Annonsen visar bara de bilder du kryssar i, för vem som helst. Mor och far visas med sin profilbild om de står i din besättning, annars bara om föreningen får använda den. Lägg inte intyget bland bilderna, för där kan andras namn och adresser stå.",
       "about": "Berätta om {{name}}",
       "aboutMany": "Berätta om kaninerna",
       "aboutTip": "Skriv gärna hur stor kullen var och vilka egenskaper föräldrarna har. Det hjälper den som söker avelsdjur.",
@@ -2002,7 +2077,7 @@
       "contactWanted": "Medlemmar skriver till dig genom Stamboken",
       "contactNoEmailWanted": "Vi har ingen e-postadress till dig. Medlemmar når dig på telefonnumret, så kryssa för att visa det. Du får ingen påminnelse innan annonsen går ut.",
       "koharen": "Ta med annonsen i Koharen också",
-      "koharenSale": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer, födelsedatum och föräldrar trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "koharenSale": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer och födelsedatum och föräldrarnas namn trycks också. De valda bilderna, med fotografens namn, är med om föreningen får använda dem.",
       "koharenWanted": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de kontaktuppgifter du har kryssat för."
     },
     "preview": {
@@ -2090,8 +2165,8 @@
       "about": "Berätta om ungarna",
       "price": "Pris i kronor per unge (om du vill)",
       "certificate": "Ungarna får intyg innan de säljs.",
-      "photosShown": "Alla bilder på kullen visas i annonsen, för vem som helst. Ta bort den du inte vill visa. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
-      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas namn/märkning, kön och färg trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+      "photosShown": "Annonsen visar bara de bilder du kryssar i, för vem som helst. Mor och far visas med sin profilbild om de står i din besättning, annars bara om föreningen får använda den. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
+      "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas namn/märkning, kön och färg trycks också. De valda bilderna, med fotografens namn, är med om föreningen får använda dem.",
       "size_one": "{{count}} född unge",
       "size_other": "{{count}} födda ungar"
     }

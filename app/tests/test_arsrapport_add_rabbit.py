@@ -10,6 +10,8 @@ isort:skip_file
 import io
 import os
 import re
+import threading
+import time
 from datetime import date, datetime, timedelta
 from datetime import time as clock
 from unittest import mock
@@ -113,6 +115,15 @@ class TestColours(AddRabbitTest):
         self.assertEqual(self.kit(self.photo_item(), **self.COLOURS).status_code, 201)
         rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
         self.assertEqual((rabbit.eye_color, rabbit.claw_color, rabbit.belly_color), ("Brun", "Mörk", "Vit"))
+
+    def test_the_colour_note_is_saved_and_held_to_the_same_length(self):
+        self.open_link()
+        item_id = self.photo_item()
+        self.assertEqual(self.kit(item_id, color_note="x" * 61).get_json()["field"], "color_note")
+        self.assertEqual(self.kit(item_id, color_note="vit bläs").status_code, 201)
+        rabbit = db.Individual.select().order_by(db.Individual.id.desc()).first()
+        self.assertEqual(rabbit.color_note, "vit bläs")
+        self.assertEqual(inbox.registered_rabbit(self.reload(item_id))["color_note"], "vit bläs")
 
     def test_a_colour_too_long_or_not_text_is_refused(self):
         self.open_link()
@@ -246,6 +257,75 @@ class TestPhoto(AddRabbitTest):
         refused = self.upload_photo("/besattning/M9001/2025")
         self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "rundan_stangd"))
         self.assertFalse(db.InboxItem.select().where(db.InboxItem.herd << [self.h.id, mellerud.id]).exists())
+
+    def test_no_photo_that_waited_past_midnight_on_the_last_day(self):
+        lock, end = arsrapport.lock_report, self.round_.end_date
+
+        def wait(*args):
+            lock(*args)
+            self.at(datetime.combine(end + timedelta(days=1), clock(0, 1), arsrapport.STOCKHOLM))
+
+        self.at(datetime.combine(end, clock(23, 59), arsrapport.STOCKHOLM))
+        self.open_link()
+        with mock.patch.object(arsrapport, "lock_report", side_effect=wait):
+            refused = self.upload_photo()
+        self.assertEqual((refused.status_code, refused.get_json()["code"]), (409, "rundan_stangd"))
+        self.assertFalse(db.InboxItem.select().exists())
+
+    def test_close_or_revoke_while_upload_waits_changes_nothing(self):
+        """
+        The round closes, or the link is revoked, in another transaction while the photo is read: the upload waits
+        for its commit on the round's row or the code's, and then sees the change.
+        """
+        waiting = "SELECT count(*) FROM pg_locks WHERE NOT granted AND pid <> pg_backend_pid()"
+
+        def close():
+            query = db.YearlyReportRound.update(end_date=date(2026, 1, 10))
+            query.where(db.YearlyReportRound.id == self.round_.id).execute()
+
+        for change, answer in (
+            (lambda: report_code.revoke(self.code2, now=arsrapport.now()), (403, "lank_ogiltig")),
+            (close, (409, "rundan_stangd")),
+        ):
+            code, path = (self.code2, OTHER) if answer[0] == 403 else (self.code, REPORT)
+            with self.subTest(answer=answer):
+                client = APP.test_client(use_cookies=True)
+                self.open_link(code, client)
+                reading, changed, result = threading.Barrier(2), threading.Barrier(2), {}
+                write = inbox.write_jpeg
+                stored = []
+
+                def pause(*args, write=write, stored=stored, reading=reading, changed=changed):
+                    kept = write(*args)
+                    stored.append(kept[0])
+                    reading.wait(20)
+                    changed.wait(20)
+                    return kept
+
+                def upload(client=client, path=path, result=result):
+                    try:
+                        result["response"] = self.upload_photo(path, client=client)
+                    finally:
+                        db.DB_PROXY.close()
+
+                with mock.patch.object(inbox, "write_jpeg", pause):
+                    thread = threading.Thread(target=upload)
+                    thread.start()
+                    reading.wait(20)
+                    with db.DB_PROXY.atomic():
+                        change()
+                        changed.wait(20)
+                        deadline = time.monotonic() + 20
+                        while not (waits := db.DATABASE.execute_sql(waiting).fetchone()[0]):
+                            if time.monotonic() > deadline or not thread.is_alive():
+                                break
+                            time.sleep(0.05)
+                    thread.join(30)
+                self.assertTrue(waits, "the upload did not wait for the other transaction")
+                response = result["response"]
+                self.assertEqual((response.status_code, response.get_json()["code"]), answer)
+                self.assertFalse(db.InboxItem.select().exists())
+                self.assertEqual([os.path.exists(inbox.private_path(name)) for name in stored], [False])
 
     def test_upload_and_registration_ask_the_same_right(self):
         """Opus L4: a caretaker (a herd-access grant) may register in the herd, so may upload for it; whoever may not
@@ -650,6 +730,20 @@ class TestParentLookup(AddRabbitTest):
             {full.id: "litter_size", unnumbered.id: "no_litter_number"},
         )
 
+    def test_the_certificates_parents_are_looked_up_for_a_code_session(self):  # #786
+        path = f"/api/v2/arsrapport{REPORT}/intygskontroll"
+        mellerud = db.Herd.create(genebank=self.mellerud, herd="M9001", is_active=True)
+        boxes = {"far": self.buck.number, "mor": self.buck.number, "farfar": self.rabbits(mellerud, 1)[0].number}
+        self.assertEqual(self.client.get(path, query_string=boxes).status_code, 401)
+        self.open_link()
+        rows = self.client.get(path, query_string=boxes).get_json()["rows"]
+        # as kanin-sok: the herd's genebank, nothing outside it
+        self.assertEqual(rows, {"far": "finns", "mor": "hane", "farfar": "annan_genbank"})
+        other = f"/api/v2/arsrapport{OTHER}/intygskontroll"
+        self.assertEqual(self.client.get(other, query_string=boxes).status_code, 404)
+        self.login("owner")
+        self.assertEqual(self.client.get(path, query_string=boxes).get_json()["rows"], rows)
+
     def test_the_forms_colours_and_actor_for_a_code_session(self):
         db.Color.create(name="viltgrå", genebank=self.gotland)
         db.Color.create(name="svart", genebank=self.mellerud)
@@ -659,6 +753,9 @@ class TestParentLookup(AddRabbitTest):
         setup = self.client.get(path).get_json()
         self.assertIn("viltgrå", setup["farger"])
         self.assertNotIn("svart", setup["farger"])
+        choices = {choice["name"]: choice for choice in setup["fargval"]}  # the transcription's picker (#786)
+        self.assertEqual(sorted(choices), sorted(setup["farger"]))
+        self.assertEqual(sorted(choices["viltgrå"]), ["comment", "id", "name"])
         self.assertEqual(setup["aktor"], f"code-{self.code.id}")  # a draft in the browser is the link's own
         self.login("owner")
         self.assertEqual(self.client.get(path).get_json()["aktor"], f"user-{self.owner.id}")

@@ -172,7 +172,7 @@ class TestDigest(InboxMailTest):
         bodies = {to[0]: msg for msg, _, to in relay.sent}
         body = bodies[self.helper.email].get_content()
         self.assertEqual(bodies[self.helper.email]["Subject"], "Olästa notiser i Stamboken")
-        self.assertIn(f"Ny post i inläsningskön (ärende {first.id})", body)
+        self.assertIn(f"Nytt ärende i inkorgen (ärende {first.id})", body)
         self.assertNotIn(f"ärende {second.id}", body)
 
     def test_read_notices_and_klar_notices_are_left_out(self):

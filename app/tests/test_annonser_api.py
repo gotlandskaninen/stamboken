@@ -83,7 +83,7 @@ class FlagTest(ApiTest):
         client = self.as_user(self.owner)
         calls = []
         for rule in APP.url_map.iter_rules():
-            if not rule.endpoint.startswith("marknad.") or rule.endpoint == "marknad.status":
+            if not rule.endpoint.startswith("marknad.") or rule.endpoint in ("marknad.status", "marknad.towns"):
                 continue
             path = rule.rule.replace("<int:ad_id>", str(ad.id)).replace("<uuid:photo_id>", str(photo.id))
             method = next(m for m in ("GET", "POST", "PATCH") if m in rule.methods)
@@ -353,6 +353,7 @@ class ImageTest(ApiTest):
         litter.mother = mother
         litter.save()
         first, second = self.add(mother, RED), self.add(mother, GREEN)
+        rp.change(first, self.admin, allowed=True)  # she lives in another herd
         mine, other = self.add(self.rabbit, BLUE), self.add(self.second, GREEN)
         ad = self.ad(individuals=[self.rabbit])
         self.get(ad, mine)
@@ -464,7 +465,8 @@ class ImageTest(ApiTest):
     def test_the_photos_of_ten_ads_in_a_minute(self):
         pictures = []
         for rabbit in self.rabbits(self.herd, 10):
-            pictures.append((self.ad(individuals=[rabbit]), self.add(rabbit, RED)))
+            photo = self.add(rabbit, RED)
+            pictures.append((self.ad(individuals=[rabbit]), photo))
         with mock.patch.object(limiter, "enabled", True):
             limiter.reset()
             self.addCleanup(limiter.reset)
@@ -662,6 +664,8 @@ class TownTest(ApiTest):
         self.assertEqual(resp.headers["Cache-Control"], "public, max-age=86400")
         self.assertEqual(resp.data, orter.PATH.read_bytes())
         self.assertIn('"62355"', resp.get_data(as_text=True))
+        with mock.patch.object(settings.annonser, "enabled", False):  # the buyer's address fields use it (#840)
+            self.assertEqual(self.anonymous.get(f"{BASE}/orter").status_code, 200)
 
 
 class AccessRulesTest(ApiTest):

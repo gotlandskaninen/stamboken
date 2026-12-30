@@ -3,6 +3,7 @@ import { appVersion } from "@/lib/appVersion";
 import { siteListingsEnabled } from "@/lib/marknad-server";
 import Image from "next/image";
 import { Box, Typography } from "@mui/material";
+import print from "@/components/print/print.module.css";
 import { EUFundingBadge } from "./EUFundingBadge";
 import { PAYMENT } from "./MembershipSteps";
 
@@ -68,6 +69,7 @@ export async function PublicFooter() {
   return (
     <Box
       component="footer"
+      className={print.screenOnly}
       sx={{
         bgcolor: "background.paper",
         borderTop: 1,

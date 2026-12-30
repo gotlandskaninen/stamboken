@@ -118,6 +118,29 @@ describe("SaleRequestFromItem, Köpt kanin (#374)", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("sends no answer given for another rabbit than the one found", async () => {
+    const onRefused = vi.fn();
+    findSaleRabbit.mockResolvedValue({ ok: true, data: held() });
+    render(
+      <SaleRequestFromItem
+        itemId={12}
+        documentId={31}
+        held={held()} // rabbit 7
+        read=""
+        buyer="G9001"
+        canAsk
+        extra={{ compared: {}, registry_kept: {}, compared_rabbit: 5 }}
+        onRefused={onRefused}
+      />,
+    );
+    dateAndSend();
+    expect(
+      await screen.findByText(/Numret har gått till en annan kanin/),
+    ).toBeInTheDocument();
+    expect(createSaleRequest).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ["M9001", "MXXXX-XXXX eller XXXXXX"],
     ["G9001", "GXXXX-XXXX eller XXXXXX"],
@@ -575,7 +598,12 @@ describe("SaleRequestFromItem, the seller signed on the certificate (#734)", () 
       screen.getByRole("button", { name: "Registrera försäljningen" }),
     ).toBeDisabled();
     fireEvent.click(screen.getByRole("radio", { name: NO }));
-    expect(screen.getByText(/G9002 skriver säljdatumet\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /G9002 skriver säljdatumet, och kan inte godkänna utan det\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Vet säljaren det inte heller/)).toBeNull();
     fireEvent.click(
       screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
     );
@@ -1018,4 +1046,35 @@ describe("EscalatedSaleCard (#374 step 3)", () => {
       cleanup();
     }
   });
+});
+
+it("says how to go on for a rabbit without certificate, offers no sale and keeps the search", async () => {
+  vi.mocked(findSaleRabbit).mockResolvedValue({
+    ok: true,
+    data: held({ id: 8, number: "G2-2502" }),
+  });
+  show(held({ uncertified: true }));
+  expect(
+    screen.getByText(/Spara intyget på kaninen först/),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /Skicka försäljningsbegäran/ }),
+  ).toBeNull();
+  // a wrong rabbit hit: another number can be searched for
+  fireEvent.change(screen.getByLabelText("Individnummer eller intygsnummer"), {
+    target: { value: "G2-2502" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+  await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
+  expect(screen.queryByText(/Spara intyget på kaninen först/)).toBeNull();
+});
+
+it("believes the latest search about the certificate", async () => {
+  vi.mocked(findSaleRabbit).mockResolvedValue({ ok: true, data: held() });
+  show(held({ uncertified: true }));
+  fireEvent.change(screen.getByLabelText("Individnummer eller intygsnummer"), {
+    target: { value: "100071" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Sök" }));
+  await screen.findByRole("button", { name: /Skicka försäljningsbegäran/ });
 });

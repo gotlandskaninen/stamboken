@@ -16,6 +16,7 @@ const ROWS: [keyof CertForm, string][] = [
   ["sex", "Kön"],
   ["birth_date", "Födelsedatum"],
   ["color", "Färg"],
+  ["color_note", "Färganteckning"],
   ["eye_color", "Ögonfärg"],
   ["claw_color", "Klofärg"],
   ["belly_color", "Färg på buken"],

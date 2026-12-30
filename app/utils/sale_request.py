@@ -307,7 +307,10 @@ def create_for_report(herd, round_, access, user, *, number, sale_date, seller_c
 # What the queue's handler reads instead of the buyer's texts (create_for_item).
 HANDLER_TEXTS = {
     OTHER_SELLER: "Kaninen har bytt besättning. Ladda om posten.",
-    NO_CERTIFICATE: "Kaninen har inget intyg och kan inte säljas till en besättning i genbanken.",
+    NO_CERTIFICATE: (
+        "Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först (Pappersintyg på en kanin som finns), "
+        "och registrera sedan försäljningen."
+    ),
     PROPOSED: "Säljaren har redan rapporterat försäljningen. Den väntar på godkännande i årsrapportens statusvy.",
 }
 SENT = inbox.SALE_REQUEST_EVENT
@@ -404,6 +407,7 @@ def create_for_item(
     signed=False,
     compared=None,
     registry_kept=None,
+    paper_wrong=None,
     compared_rabbit=None,
     date_unknown=False,
 ) -> SaleRequest:
@@ -441,7 +445,7 @@ def create_for_item(
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
     if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
         raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
-    if signed and compared_rabbit is not None and compared_rabbit != rabbit.id:
+    if (signed or registry_kept) and compared_rabbit is not None and compared_rabbit != rabbit.id:
         raise SaleRequestError(409, OTHER_RABBIT, field="number")
     # one saved on the rabbit is a paper; else the numbers tell while no format is set, as in _copy_follows
     if signed and document.cert_format is None and document.individual_id is None:
@@ -451,7 +455,8 @@ def create_for_item(
     if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
     try:  # #617: a row of the table that differs needs the handler's word, as in …/spara
-        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user)
+        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user, buying=True)
+        wrong = inbox_reconcile.paper_wrong(compared, paper_wrong, kept, registry_kept)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
     _seller_for(rabbit, item)
@@ -473,6 +478,11 @@ def create_for_item(
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
     if kept:
         sent["registry_kept"] = kept
+    if wrong:  # #813: what the paper says on the rows it has wrong, as …/spara records it
+        sent["paper_wrong"] = wrong
+        if document.verified_at is not None:  # masked and marked in another tab: the badge goes
+            document.verified_at = document.verified_by = None
+            document.save()
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))
@@ -816,7 +826,9 @@ def _ended(request, state, user, told, note):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
-            inbox.saved(item, document, None, request.individual, "pappersintyg", _paper_number(document, request))
+            # #813: the paper is as wrong as the handler said in the sale, so its copy is not marked as checked
+            number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
+            inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
             inbox.drop_sale_reading(document)
         elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
@@ -868,7 +880,9 @@ def _paper_number(document, request):
     and all; None otherwise. A number the reading derived from the register, or the form's, is the register's: the
     copy is then never marked checked against it (confirm_mask).
     """
-    field = ((document.proposal or {}).get("fields") or {}).get("individual") if document.proposal else None
+    fields = (document.proposal or {}).get("fields") or {}
+    # a rabbit registered after the reading has its number under paper_number only
+    field = fields.get("individual") or fields.get("paper_number")
     if not isinstance(field, dict):
         return None
     shown = field.get("read") or (field.get("value") if field.get("source") == "läst" else None)
@@ -1523,6 +1537,7 @@ def _held_json(item, rabbit, holder, user):
         "herd": holder.herd,
         "decides": manager and waiting is None and _unreachable(holder, inbox.herd_holder(holder.id)) is not None,
         "waiting": waiting,
+        **({} if rabbit.certificate or rabbit.digital_certificate else {"uncertified": True}),
     }
 
 
@@ -1552,16 +1567,18 @@ def sender_works_queue(item):
 def from_colleague(item):
     """
     The ids of the item's documents a colleague sent (#701): all of them when the item is theirs, except those someone
-    else added by replying. Nothing on them is assumed bought.
+    else added by replying. Nothing on them is assumed bought. The breeder's new photo of one of them, asked for as it
+    was wrong (#832), is as the one it replaces.
     """
     if not sender_works_queue(item):
         return set()
-    replied = {
-        document
-        for event in item.events.where(InboxEvent.kind == "svar")
-        if (event.detail or {}).get("colleague") is False
-        for document in event.detail.get("documents", [])
-    }
+    replied, asked = set(), {}
+    for event in item.events.where(InboxEvent.kind.in_(("fraga", "svar"))).order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "fraga":
+            asked[event.id] = detail.get("new_paper_for")
+        elif detail.get("colleague") is False and asked.get(detail.get("question")) in {None, *replied}:
+            replied.update(detail.get("documents", []))
     return {document.id for document in item.documents} - replied
 
 

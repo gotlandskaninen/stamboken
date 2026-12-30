@@ -249,3 +249,9 @@ TRANSCRIPTIONS = {
         {"far": {"genbanksnr": "G9002-2401"}},
     ),
 }
+
+
+def as_stored(kept):
+    """`kept` as the document holds it: G9002-2401 is not in the register, which the sender was told (#786)."""
+    said = {who: "saknas" for who in ("far", "mor", "farfar", "farmor", "morfar", "mormor") if who in (kept or {})}
+    return {**kept, "svar": said} if said else kept

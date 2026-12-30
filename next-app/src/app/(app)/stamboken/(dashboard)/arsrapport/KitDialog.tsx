@@ -20,8 +20,11 @@ import {
   TranscriptionFields,
   withoutNumber,
   writtenReading,
+  type CertificateCheck,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
+import { useLeaveWarning } from "./useLeaveWarning";
+import type { ColorOption } from "../min-besattning/actions";
 import styles from "./arsrapport.module.css";
 
 const WIDE = { width: "100%", boxSizing: "border-box" } as const;
@@ -30,6 +33,8 @@ export function KitDialog({
   herd,
   year,
   litter,
+  colors,
+  check,
   upload,
   send,
   onSent,
@@ -37,6 +42,8 @@ export function KitDialog({
 }: {
   herd: string;
   year: number;
+  colors?: ColorOption[];
+  check?: CertificateCheck;
   litter?: PendingLitter; // #756: what the transcription starts with
   upload: Upload;
   send: (
@@ -54,10 +61,12 @@ export function KitDialog({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<React.ReactNode>(null);
   const [reading, setReading] = useState<Reading>();
-  const parent = (p?: { number?: string | null; name?: string | null }) => ({
-    genbanksnr: p?.number ?? "",
-    namn: p?.name ?? "",
-  });
+  const [sent, setSent] = useState(false);
+  const unsent = !sent && photo.status !== "tom";
+  const [asking, setAsking] = useState(false);
+  useLeaveWarning(unsent);
+  const close = () => (unsent ? setAsking(true) : onClose());
+  // Never the parents: the member copies them off the paper, or a wrong one there is not seen (#786).
   const prefill: Reading = {
     genbanksnr: INDIVIDUAL_NUMBER_PATTERN.test(number.trim())
       ? number.trim().toUpperCase()
@@ -66,8 +75,6 @@ export function KitDialog({
       fodelsedatum: litter.birth_date,
       fodda_i_kullen: String(litter.litter_size),
       levande_efter_6_veckor: String(litter.litter_size6w ?? ""),
-      far: parent(litter.father),
-      mor: parent(litter.mother),
     }),
   };
   const valid =
@@ -94,8 +101,10 @@ export function KitDialog({
       ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
     });
     setSending(false);
-    if (result.ok) onSent(result.data.vantande_kullar);
-    else setError(reportError("Intyget", "skickas", result.problem));
+    if (result.ok) {
+      setSent(true);
+      onSent(result.data.vantande_kullar);
+    } else setError(reportError("Intyget", "skickas", result.problem));
   }
 
   return (
@@ -103,8 +112,8 @@ export function KitDialog({
       open
       fullWidth
       maxWidth="xs"
-      // a stray tap must not lose what was written off (#756); Avbryt still closes
-      onClose={sending || reading ? undefined : onClose}
+      // a stray tap or Escape must not lose an unsent photo or what was written off (#756); Avbryt still closes
+      onClose={sending ? undefined : close}
       aria-labelledby="kit-title"
     >
       <DialogTitle id="kit-title">Lämna en unges intyg</DialogTitle>
@@ -136,6 +145,8 @@ export function KitDialog({
             pdf={photo.file?.type === "application/pdf"}
             value={reading}
             prefill={prefill}
+            colors={colors}
+            check={check}
             disabled={sending}
             onChange={setReading}
           />
@@ -198,22 +209,42 @@ export function KitDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary"
-          disabled={sending}
-          onClick={onClose}
-        >
-          Avbryt
-        </button>
-        <button
-          type="button"
-          onClick={submit}
-          className="sb-btn sb-btn-primary"
-          disabled={!valid || sending}
-        >
-          Skicka intyget
-        </button>
+        {asking ? (
+          <>
+            <p role="alertdialog" aria-label="Intyget är inte skickat">
+              Intyget är inte skickat. Stäng ändå?
+            </p>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              onClick={() => setAsking(false)}
+            >
+              Fortsätt
+            </button>
+            <button type="button" className="sb-btn" onClick={onClose}>
+              Stäng
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              disabled={sending}
+              onClick={onClose}
+            >
+              Avbryt
+            </button>
+            <button
+              type="button"
+              onClick={submit}
+              className="sb-btn sb-btn-primary"
+              disabled={!valid || sending}
+            >
+              Skicka intyget
+            </button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   );

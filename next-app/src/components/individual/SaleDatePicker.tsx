@@ -34,7 +34,7 @@ const iso = (date: Date | null) =>
   date && isValid(date) ? toIsoDate(date) : "";
 
 /** Why the typed or pasted date is refused: the field never shows red without words (accessibility). */
-const REFUSED: Record<string, string> = {
+const REFUSED = {
   maxDate: "Säljdatumet kan inte vara senare än i dag.",
 };
 const UNREADABLE = "Skriv datumet som ÅÅÅÅ-MM-DD.";
@@ -50,12 +50,19 @@ export function SaleDatePicker({
   label = "Säljdatum",
   error = false,
   helperText,
+  required = true,
+  disabled,
+  tooLate = REFUSED.maxDate,
 }: {
   value: string;
   onChange: (value: string) => void;
   label?: string;
   error?: boolean;
   helperText?: string;
+  required?: boolean;
+  disabled?: boolean;
+  /** What a date after today is refused with */
+  tooLate?: string;
 }) {
   // The picker's own date, half typed too. A new `value` from outside replaces it, never the echo of what it sent.
   const [date, setDate] = useState<Date | null>(() =>
@@ -74,7 +81,9 @@ export function SaleDatePicker({
       onChange={(next) => {
         // Never a date the server refuses: checked against today now, not the maxDate of the last render (midnight).
         const day = iso(next);
-        const out = day && day <= toIsoDate(stockholmToday()) ? day : "";
+        // nor a year half typed ("0002"), which MUI's own minDate marks as wrong
+        const out =
+          day >= "1900" && day <= toIsoDate(stockholmToday()) ? day : "";
         setDate(next);
         setSent(out);
         onChange(out);
@@ -82,15 +91,20 @@ export function SaleDatePicker({
       onError={(reason) => setRefused(reason)} // typed, pasted or from outside alike
       maxDate={stockholmToday()}
       format="yyyy-MM-dd"
+      disabled={disabled}
       closeOnSelect // on a phone too: the action bar has only Idag, no OK
       slotProps={{
         textField: {
           fullWidth: true,
           size: "small",
           margin: "dense",
-          required: true,
+          required,
           error: error || undefined, // false would hide the picker's own errors
-          helperText: refused ? (REFUSED[refused] ?? UNREADABLE) : helperText,
+          helperText: refused
+            ? refused === "maxDate"
+              ? tooLate
+              : UNREADABLE
+            : helperText,
         },
       }}
       slots={{ actionBar: StockholmTodayActionBar }}

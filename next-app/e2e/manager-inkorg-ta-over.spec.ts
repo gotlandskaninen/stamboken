@@ -72,7 +72,7 @@ for (const width of [375, 1280])
         page
           .getByRole("region", { name: "Registrering" })
           .getByRole("button", { name: "Ta över", exact: true }),
-      ).toBeVisible();
+      ).toHaveCount(2); // above the form and beside its locked button (#827)
       await context.close();
     });
 

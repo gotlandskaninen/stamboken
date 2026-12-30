@@ -39,8 +39,10 @@ import {
   TranscriptionFields,
   withoutNumber,
   writtenReading,
+  type CertificateCheck,
   type Reading,
 } from "../inskick/ny/TranscriptionFields";
+import type { ColorOption } from "../min-besattning/actions";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
@@ -81,6 +83,8 @@ interface Props {
   open: boolean;
   year: number;
   genebankId: number;
+  colors?: ColorOption[];
+  check?: CertificateCheck;
   ownHerd: string;
   canNotify: boolean;
   onRegister?: (number: string) => void; // available when the report allows registration
@@ -229,6 +233,8 @@ export function PhotoField({
 function Body({
   year,
   genebankId,
+  colors,
+  check,
   ownHerd,
   canNotify,
   onRegister,
@@ -276,6 +282,8 @@ function Body({
         pdf={shown.file?.type === "application/pdf"}
         value={reads[i]}
         prefill={prefill}
+        colors={colors}
+        check={check}
         disabled={busy}
         onChange={(next) =>
           setReads((all) => {

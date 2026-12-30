@@ -4,11 +4,11 @@ import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   within,
   waitFor,
 } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 import {
   ReportForm,
   forgetTabWrites,
@@ -640,15 +640,27 @@ it.each([
       },
     });
     await dialog.findByText("Fotot är uppladdat.");
+    const leaving = () =>
+      !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(leaving()).toBe(true); // an unsent photo
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    fireEvent.click(await dialog.findByRole("button", { name: "Fortsätt" }));
     fireEvent.click(dialog.getByRole("button", { name: "Skriv av intyget" }));
     expect(dialog.getAllByDisplayValue("G9001-2611")).toHaveLength(2);
     expect(dialog.getByDisplayValue("2026-05-14")).toBeTruthy();
     expect(dialog.getByDisplayValue("4")).toBeTruthy();
-    expect(dialog.getByDisplayValue(father.number)).toBeTruthy();
+    // #786: the parents are the member's to copy off the paper, never filled in
+    for (const who of ["far", "mor"])
+      expect(
+        document.querySelector<HTMLInputElement>(`[name="${who}-genbanksnr"]`)!
+          .value,
+      ).toBe("");
+    expect(dialog.queryByDisplayValue(father.number)).toBeNull();
     for (const [label, value] of Object.entries(typed))
       fireEvent.change(dialog.getByLabelText(label), { target: { value } });
     fireEvent.click(dialog.getByRole("button", { name: "Skicka intyget" }));
     await waitFor(() => expect(sendKit).toHaveBeenCalled());
+    await waitFor(() => expect(leaving()).toBe(false)); // sent: nothing to lose
     const body = (sendKit.mock.calls[0] as unknown[])[3] as {
       transcription?: Record<string, unknown>;
     };
@@ -657,8 +669,9 @@ it.each([
       genbanksnr: "G9001-2611",
       fodelsedatum: "2026-05-14",
       fodda_i_kullen: "4",
-      far: { genbanksnr: father.number },
       farg: "Blå",
     });
+    expect(body.transcription).not.toHaveProperty("far");
+    expect(body.transcription).not.toHaveProperty("mor");
   },
 );

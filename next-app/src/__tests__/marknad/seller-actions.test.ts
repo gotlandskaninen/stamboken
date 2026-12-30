@@ -51,5 +51,16 @@ describe("the seller's actions", () => {
     expect(await isPublished(7, sent)).toBe(false);
     answer({}, "utkast");
     expect(await isPublished(7, sent)).toBe(false);
+
+    const picked = fields({ photos: { a: true, gone: true } });
+    const saved = (photos: Record<string, boolean>) =>
+      vi.mocked(fetchApi).mockResolvedValueOnce({
+        state: "publik",
+        fields: { ...picked, photos },
+      });
+    saved({ a: true, unticked: false });
+    expect(await isPublished(7, picked)).toBe(true);
+    saved({ a: true, another: true }); // ticked and published from another tab
+    expect(await isPublished(7, picked)).toBe(false);
   });
 });

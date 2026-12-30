@@ -125,6 +125,8 @@ export interface InboxDocument {
   copy_frame: Rect | null;
   /** The frame a handwritten certificate starts from: all but its lower third. */
   frame_suggestion: Rect | null;
+  /** Which masking is stored: sent back when it is redone, so that a newer one is not replaced unseen. */
+  mask_version?: string;
   waiting_for: string[] | null;
   interpretation_status: InterpretationStatus;
   /** Turned or straightened after it was read, and "Tolka igen" can be used (#726). */
@@ -135,6 +137,10 @@ export interface InboxDocument {
   transcription_proposal?: Proposal | null;
   individual: string | null;
   individual_id?: number | null;
+  /** #803: the registration of the document's rabbit is undone, when and by whom. */
+  registration_undone?: { id: number; at: string; by: Person | null } | null;
+  /** #832: the latest letter that asks the breeder to correct this certificate; a new rabbit's save sends it back. */
+  new_paper_asked?: number | null;
   /** The sale registered from the document (for a proof: the sale it shows). */
   herd_tracking_id?: number | null;
   /** #507: a proof shows up to two rabbits, one buyer and one date; the second rabbit and its sale. */
@@ -183,6 +189,8 @@ export interface HeldElsewhere {
   name: string | null;
   /** The herd holding it now: the seller a request goes to. */
   herd: string;
+  /** No certificate in Stamboken, so no sale to a herd of the genebank yet */
+  uncertified?: boolean;
   /** Nobody can ask the seller, and the user is genbanksansvarig: the sale is registered at once (#450). */
   decides?: boolean;
   /**
@@ -220,11 +228,22 @@ export type ProposedField = {
   read?: string;
   /** The registry's value, where it differs. */
   registry?: string | number;
+  /** The name beside a grandparent's number on the paper, on one that differs. */
+  name?: string;
+  /** A number not confirmed, as the registry writes it; missing when `read` is no number. */
+  number?: string;
 };
 /** A line under the form: ok true passed, false failed, null for information. */
 export type Check = {
   ok: boolean | null;
   text: string;
+  /** The box it is about, on the sender's own reading (#799). */
+  field?: string;
+  /** Says which litter or grandparent differs (#808). */
+  explains?: boolean;
+  /** The litter a line is about, and those an explanation tells of (#808). */
+  litter?: number;
+  litters?: number[];
   /** A button fills this row with this value; the handler decides (#348). */
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
@@ -288,6 +307,7 @@ const RAW_KEYS: Record<string, keyof CertForm> = {
   kon: "sex",
   namn: "name",
   farg: "color",
+  farganteckning: "color_note",
   ogonfarg: "eye_color",
   klofarg: "claw_color",
   bukfarg: "belly_color",
@@ -297,13 +317,21 @@ const RAW_KEYS: Record<string, keyof CertForm> = {
   mor: "mother",
 };
 
+/** The number in a box of the sender's transcription as she wrote it, "" when she wrote none (a name alone). */
+const boxText = (box: unknown) =>
+  ["genbanksnr", "ar_kull_individ"]
+    .map((part) => (box as Record<string, string> | null)?.[part])
+    .filter(Boolean)
+    .join(" ");
+
 /** The form's rows the sender filled in, from her own transcription (not from what the register added to it). */
 export function enteredKeys(
   raw: Record<string, unknown> | null | undefined,
 ): (keyof CertForm)[] {
   const keys = new Set<keyof CertForm>();
+  // a parent's name alone says nothing of its number
   for (const [k, v] of Object.entries(raw ?? {}))
-    if (RAW_KEYS[k] && v && (typeof v === "string" || Object.keys(v).length))
+    if (RAW_KEYS[k] && (typeof v === "string" ? v : boxText(v)))
       keys.add(RAW_KEYS[k]);
   return [...keys];
 }
@@ -318,8 +346,14 @@ export function compareTranscription(
 } | null {
   if (!reading) return null;
   // The value, else what was read when the register could not confirm it: a field the sender wrote is never skipped.
+  // A date or a colour both sides understood is compared as understood: the form sends 2025-05-10 for "10/5-25".
+  const meant = (key: string) =>
+    (key === "birth_date" || key === "color") &&
+    transcription.fields[key]?.value != null &&
+    reading.fields[key]?.value != null;
   const text = (p: Proposal, key: string) => {
     const f = p.fields[key];
+    if (meant(key)) return String(f?.value);
     // What was written, before the register resolves it: two numbers of one rabbit are still two readings.
     return String(f?.read ?? f?.value ?? "").trim();
   };
@@ -335,7 +369,14 @@ export function compareTranscription(
   if (differences.length === 0) return null; // nothing was compared
   // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
   const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
-  const different = differences.filter((d) => bare(d.written) !== bare(d.read));
+  // A number keeps the herd's end: G123-22111 is not G1232-2111
+  const numbers = ["Individnummer", "Far", "Mor"];
+  const different = differences.filter((d) =>
+    numbers.includes(d.label)
+      ? !sameNumber(d.written, d.read) &&
+        d.written.toUpperCase() !== d.read.toUpperCase()
+      : bare(d.written) !== bare(d.read),
+  );
   return { same: different.length === 0, differences: different };
 }
 
@@ -382,22 +423,44 @@ const NUMBERS_WRITTEN = [
 
 // Fields the server can leave unconfirmed without a check: the reason is said here.
 const NO_CHECK: Partial<Record<keyof CertForm, string>> = {
-  paper_certificate: "Intygsnumret är för långt.",
-  name: "Namnet är för långt.",
-  sex: "Könet går inte att läsa.",
-  birth_date: "Födelsedatumet går inte att läsa.",
-  color: "Färgen finns inte i genbankens lista.",
-  litter_size: "Födda i kullen ska vara ett antal, minst 1.",
-  litter_size6w: "Levande efter 6 veckor ska vara ett antal, minst 1.",
+  paper_certificate: "Insändaren skrev ett intygsnummer som är för långt.",
+  name: "Insändaren skrev ett namn som är för långt.",
+  sex: "Könet som insändaren skrev går inte att läsa.",
+  birth_date: "Födelsedatumet som insändaren skrev går inte att läsa.",
+  color: "Färgen som insändaren skrev finns inte i genbankens lista.",
+  litter_size:
+    "Insändaren skrev födda i kullen, men inte ett antal på minst 1.",
+  litter_size6w:
+    "Insändaren skrev levande efter 6 veckor, men inte ett antal på minst 1.",
 };
 
 /**
- * What the sender wrote that "Fyll i avskriften" leaves empty, and what the handler should check, in the server's
+ * What the sender wrote that "Använd insändarens uppgifter" leaves empty, and what the handler should check, in the server's
  * words where it has any (#790). A transcription may be right and still lack what the server compares with.
  */
+/** Whether a litter line tells of a litter that the facts above already tell of (#808). */
+export function litterTold(line: Check, above: Check[]): boolean {
+  return (
+    line.litter !== undefined &&
+    above.some((c) => c.litters?.includes(line.litter!))
+  );
+}
+
+/** An explanation whoever said it: the sender's words and the photo's, saying the same (#808). */
+export function sameSaid(text: string): string {
+  return text
+    .replace(
+      /Insändaren skrev (\S+) också som (\w+)\./,
+      "$1 står också som $2 på intyget.",
+    )
+    .replace(/Insändaren skrev|Intyget säger|På intyget står/g, "§");
+}
+
 export function transcriptionGaps(
   { fields, checks }: Proposal,
   raw: Record<string, unknown> | null | undefined,
+  /** #809: the rows whose box has what she wrote though Stamboken has another value: the form asks about them. */
+  inBox: readonly string[] = [],
 ): {
   reasons: Check[];
   unfilled: string[];
@@ -425,28 +488,45 @@ export function transcriptionGaps(
   const numberEmpty = empty.some((e) => e.key === "paper_number");
   const reasons = checks.filter((c) =>
     c.ok === false
-      ? !settled.some(([, prefix]) => c.text.startsWith(prefix))
-      : // why the number is not tried against its litter is information, not a failure
-        c.ok === null && numberEmpty && c.text.startsWith("Individnumret"),
+      ? !settled.some(
+          ([key, prefix]) => c.field === key || c.text.startsWith(prefix),
+        )
+      : // information, not a failure: the litters listed for parents not written, and why the number is not tried
+        c.ok === null &&
+        (c.text.startsWith("Kull i Stamboken") ||
+          (numberEmpty && c.text.startsWith("Individnumret"))),
   );
   // Another number than she wrote, filled in or on the rabbit's own page: both are named.
   for (const [key, label] of NUMBERS_WRITTEN) {
     const field = fields[key];
     const theirs =
       field?.value ?? (key in GRANDPARENTS ? field?.registry : null);
-    if (field?.read && theirs != null && !sameNumber(field.read, theirs))
+    if (
+      field?.read &&
+      theirs != null &&
+      !sameNumber(field.read, theirs) &&
+      !reasons.some((c) => c.text.startsWith(`${label} skiljer sig`)) // (#808)
+    )
       reasons.push({
         ok: false,
-        text: `${label}: avsändaren skrev ${field.read}, Stamboken har ${theirs}.`,
+        text: `Insändaren skrev ${field.read} som ${label.toLowerCase()}, men Stamboken har ${theirs}.`,
       });
   }
   for (const { key, field } of empty) {
-    const text = fields[key] && NO_CHECK[key];
+    const text =
+      fields[key] &&
+      (key === "sex" && /^okänt$/i.test(field.read ?? "")
+        ? "Insändaren har valt Okänt som kön."
+        : NO_CHECK[key]);
     if (field.source !== "osäker" || !text) continue;
     // the server has already said what is wrong with the date or the counts
     if (
       key === "birth_date" &&
-      reasons.some((c) => c.ok === false && /ödelsedat|född/.test(c.text))
+      reasons.some(
+        (c) =>
+          (c.ok === false && /ödelsedat|född/.test(c.text)) ||
+          c.text.includes("födelsedatumet"),
+      )
     )
       continue;
     if (
@@ -460,18 +540,22 @@ export function transcriptionGaps(
     reasons.push(
       checks.find((c) => c.text.includes("digitalt intyg")) ?? {
         ok: null,
-        text: "Stamboken kan inte bekräfta uppgifterna.",
+        text: "Stamboken kan inte bekräfta insändarens uppgifter.",
       },
     );
   return {
     reasons,
-    unfilled: empty.map(({ label, field, read }) => {
-      const theirs =
-        field.registry === undefined
-          ? ""
-          : ` (Stamboken har ${registryText(field.registry)})`;
-      return `${label} ${read}${theirs}`;
-    }),
+    unfilled: empty
+      .filter(({ key }) => !inBox.includes(key))
+      .map(({ label, field, read }) => {
+        const theirs =
+          field.registry === undefined || sameNumber(read, field.registry)
+            ? "" // the number is hers: saying Stamboken has it too reads as nonsense
+            : ` (Stamboken har ${registryText(field.registry)})`;
+        // the paper's words alone are a phrase of their own, not a colour's name
+        const written = read.startsWith("på intyget") ? `(${read})` : read;
+        return `${label} ${written}${theirs}`;
+      }),
   };
 }
 
@@ -735,10 +819,22 @@ export const DOC_STATUS_LABEL: Record<DocStatus, string> = {
   avfardad: "Avfärdat",
 };
 
+/**
+ * #803: an undone registration the document still shows, its original erased (or a report photo): no rabbit is saved.
+ * A released document is "ny" again and saved as any other.
+ */
+export const undoneKept = (
+  d: Pick<InboxDocument, "status" | "registration_undone">,
+) =>
+  !!d.registration_undone &&
+  d.status !== "ny" &&
+  d.status !== "vantar_foralder";
+
 /** A document's status in words: one a sale request's answer made done says how the request ended (#450). */
 export function docStatusLabel(
-  d: Pick<InboxDocument, "status" | "sale_ended">,
+  d: Pick<InboxDocument, "status" | "sale_ended" | "registration_undone">,
 ): string {
+  if (undoneKept(d)) return "Registreringen ångrad";
   if (d.status === "avfardad" && d.sale_ended)
     return d.sale_ended === "godkand"
       ? "Försäljningen registrerad"
@@ -1213,8 +1309,8 @@ export const ACTION_LABEL: Record<ItemAction, string> = {
   ofullstandig: "Väntar på komplettering",
   dubblett: "Dubblett",
   skrap: "Skräp",
-  klar: "Gör ärendet klart",
-  klar_utan_forsaljning: "Klar utan försäljning",
+  klar: "Stäng ärendet",
+  klar_utan_forsaljning: "Stäng utan försäljning",
   oppna: "Öppna igen",
 };
 
@@ -1302,7 +1398,7 @@ export function itemActions(
     (count - done === 0 || always)
   )
     // #602: a bought rabbit without its sale: Klar only as the handler's own decision
-    // a request still waiting holds it first: its answer closes it, Klar utan försäljning is refused (Codex 2026-12-20)
+    // a request still waiting holds it first: its answer closes it, Stäng utan försäljning is refused (Codex 2026-12-20)
     actions.push(
       item.sale_missing && !item.sales_waiting && count - done === 0
         ? "klar_utan_forsaljning"
@@ -1314,7 +1410,7 @@ export function itemActions(
 
 type StepDoc = Pick<
   InboxDocument,
-  "status" | "doc_type" | "cert_format" | "has_copy"
+  "status" | "doc_type" | "cert_format" | "has_copy" | "registration_undone"
 > & { id?: number };
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
@@ -1332,17 +1428,19 @@ export function klarLeft(item: {
     if (d.status === "klar" || d.status === "avfardad") return [];
     // a digital certificate's bought rabbit lacking its sale: dismissing would close the item without it (Codex)
     const bought = item.sale_missing?.rabbits.find((r) => r.document === d.id);
-    const what = digital(d)
-      ? bought
-        ? `registrera köpet av ${bought.number} under Köpt kanin`
-        : "avfärda fotot av det digitala intyget"
-      : d.status === "sparad"
-        ? "lägg bilden på kaninens sida"
-        : d.status === "vantar_foralder"
-          ? "lägg in föräldern"
-          : d.doc_type === "intyg"
-            ? "spara kaninen, lägg bilden på kaninens sida"
-            : "lägg in dokumentet";
+    const what = undoneKept(d)
+      ? "avfärda dokumentet"
+      : digital(d)
+        ? bought
+          ? `registrera köpet av ${bought.number} under Köpt kanin`
+          : "avfärda fotot av det digitala intyget"
+        : d.status === "sparad"
+          ? "lägg bilden på kaninens sida"
+          : d.status === "vantar_foralder"
+            ? "lägg in föräldern"
+            : d.doc_type === "intyg"
+              ? "spara kaninen, lägg bilden på kaninens sida"
+              : "lägg in dokumentet";
     return [many ? `dokument ${i + 1}: ${what}` : what];
   });
   // the seller's answer closes the item itself (Codex 2026-12-20)
@@ -1353,7 +1451,7 @@ export function klarLeft(item: {
 export function klarSteps(item: { documents: StepDoc[] }) {
   const many = item.documents.length > 1;
   return item.documents.flatMap((d, i) => {
-    if (d.status === "avfardad") return [];
+    if (d.status === "avfardad" || undoneKept(d)) return [];
     // done without a copy (a sale registered from it), or a digital one: one step (Codex 2026-12-20)
     const steps =
       d.doc_type === "intyg" &&
@@ -1436,6 +1534,7 @@ export type CertForm = {
   birth_date: string;
   color: string;
   /** #729: optional free text, not read by the interpreter. */
+  color_note: string;
   eye_color: string;
   claw_color: string;
   belly_color: string;
@@ -1456,6 +1555,7 @@ const EMPTY_FORM: CertForm = {
   sex: "",
   birth_date: "",
   color: "",
+  color_note: "",
   eye_color: "",
   claw_color: "",
   belly_color: "",
@@ -1491,6 +1591,24 @@ export type Grandparents = Record<
 export type RowKey = keyof CertForm | keyof Grandparents;
 
 /**
+ * The number read in a field, as the registry writes it: as the proposal parsed it, else (a proposal stored before
+ * #809) as `read` stands, with the genebank's letter when it has none. Null when it is no number.
+ */
+export const numberRead = (
+  field: ProposedField | undefined,
+  letter = "",
+): string | null => {
+  if (!field) return null;
+  const read = field.read?.trim() ?? "";
+  return (
+    field.number ??
+    (field.value ? String(field.value) : null) ??
+    normalNumber(read) ??
+    normalNumber(letter + read)
+  );
+};
+
+/**
  * The grandparents as the reading has them: they have no field (#445), so this is what the table compares with the
  * registry. Nothing not read off the paper (the proposal fills an unread box from the registry itself), and nothing
  * the reading is unsure of. A number read without its letter gets the genebank's.
@@ -1498,6 +1616,8 @@ export type RowKey = keyof CertForm | keyof Grandparents;
 export function initialGrandparents(
   proposal: Proposal | null,
   letter = "",
+  /** Köpt kanin: only what stands as a number in `read`, for there is no box to correct it in (Codex 2026-12-29). */
+  asItStands = false,
 ): Grandparents {
   const value = (key: keyof Grandparents) => {
     const field = proposal?.fields[key];
@@ -1506,7 +1626,10 @@ export function initialGrandparents(
       return String(field.value);
     if (field.source === "osäker") return "";
     return (
-      normalNumber(field.read) ?? normalNumber(letter + field.read.trim()) ?? ""
+      numberRead(
+        asItStands ? { ...field, number: undefined } : field,
+        letter,
+      ) ?? ""
     );
   };
   return {
@@ -1520,6 +1643,7 @@ export function initialGrandparents(
 /** #756: the sender's grandparents, in the shape initialGrandparents reads a proposal. */
 export const writtenGrandparents = (
   raw: Record<string, unknown> | null | undefined,
+  proposal?: Proposal | null,
 ): Proposal => ({
   fields: Object.fromEntries(
     (["morfar", "mormor", "farfar", "farmor"] as const).map((key) => [
@@ -1527,10 +1651,8 @@ export const writtenGrandparents = (
       {
         value: null,
         source: "läst",
-        read: ["genbanksnr", "ar_kull_individ"]
-          .map((part) => (raw?.[key] as Record<string, string>)?.[part])
-          .filter(Boolean)
-          .join(" "),
+        read: boxText(raw?.[key]),
+        number: proposal?.fields[key]?.number,
       },
     ]),
   ),
@@ -1546,6 +1668,8 @@ export type NearRabbit = {
   sex: string | null;
 };
 export type ReconciledRow = {
+  /** A new rabbit's grandparent: Stamboken has one there whom the user may read, also a voided one, without `link` (#809). */
+  known?: boolean;
   /** The number of the rabbit the row names, when the reader may open it (#268). */
   link?: string;
   registry: string | number | null;
@@ -1623,7 +1747,7 @@ export function withLetter(letter: string, raw: string, empty = true): string {
   return after ? text.slice(1) : raw;
 }
 
-/** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise. */
+/** A date read as ÅÅÅÅ-MM-DD, ÅÅMMDD or D/M-ÅÅ(ÅÅ), as ÅÅÅÅ-MM-DD; null otherwise, or in the future (98 is 1998). */
 function isoDate(text: string): string | null {
   const t = text.trim().replace(/\.$/, "");
   const ymd =
@@ -1639,6 +1763,7 @@ function isoDate(text: string): string | null {
   const [y, m, d] = parts.map(Number);
   const day = new Date(Date.UTC(y < 100 ? 2000 + y : y, m - 1, d));
   if (day.getUTCMonth() !== m - 1 || day.getUTCDate() !== d) return null;
+  if (day.getTime() > Date.now()) return null;
   return day.toISOString().slice(0, 10);
 }
 
@@ -1685,7 +1810,12 @@ export type NumberResolution = {
 };
 
 /** #729: optional free text on a genebank certificate: a row each in the table, never required. */
-export const PAPER_TEXTS = ["eye_color", "claw_color", "belly_color"] as const;
+export const PAPER_TEXTS = [
+  "color_note",
+  "eye_color",
+  "claw_color",
+  "belly_color",
+] as const;
 
 /** The body of POST …/spara. Empty optional fields are left out. */
 export function buildSavePayload(

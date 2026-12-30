@@ -567,28 +567,36 @@ export function RegisterFromCertificate({
                 })
               )}
               {onRexChange && <CoatChoice rex={rex} onChange={onRexChange} />}
-              <Field source={sources.color}>
-                <Autocomplete
-                  options={colors}
-                  freeSolo={colors.length === 0}
-                  value={form.color || null}
-                  onChange={(_, v) => onChange("color", v ?? "")}
-                  onInputChange={
-                    colors.length === 0
-                      ? (_, v) => onChange("color", v)
-                      : undefined
-                  }
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Färg"
-                      size="small"
-                      error={!!errors.color}
-                      helperText={errors.color ?? proposalHint(proposed.color)}
-                    />
-                  )}
-                />
-              </Field>
+              {/* one cell, so that the colour note stands right under the colour at every width (#802) */}
+              <div className={styles.parent}>
+                <Field source={sources.color}>
+                  <Autocomplete
+                    options={colors}
+                    freeSolo={colors.length === 0}
+                    value={form.color || null}
+                    onChange={(_, v) => onChange("color", v ?? "")}
+                    onInputChange={
+                      colors.length === 0
+                        ? (_, v) => onChange("color", v)
+                        : undefined
+                    }
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Färg"
+                        size="small"
+                        error={!!errors.color}
+                        helperText={
+                          errors.color ?? proposalHint(proposed.color)
+                        }
+                      />
+                    )}
+                  />
+                </Field>
+                {text("color_note", "Färganteckning", {
+                  slotProps: { htmlInput: { maxLength: 60 } },
+                })}
+              </div>
               {/* #756: the paper's other colours, in its order; the queue has them in its table */}
               {(
                 [

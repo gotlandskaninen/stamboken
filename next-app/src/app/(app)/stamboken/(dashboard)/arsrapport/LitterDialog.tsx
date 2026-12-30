@@ -761,7 +761,7 @@ export function LitterDialog(props: Props) {
 }
 
 interface ConfirmProps {
-  litter: Litter | null; // a preliminary litter or one without its count born; null keeps the dialog closed
+  litter: Litter | null; // a litter with a count missing or preliminary; null keeps the dialog closed
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
   onSaved: (litters: Litter[]) => void;
   onClose: () => void;
@@ -833,8 +833,11 @@ function ConfirmBody({
           ) : (
             <>
               {litter.litter_size}{" "}
-              {wordForm(litter.litter_size, "född", "födda")}. Vi räknar just nu{" "}
-              {wordForm(litter.litter_size, "ungen", "alla")} som levande.
+              {wordForm(litter.litter_size, "född", "födda")}.{" "}
+              {litter.preliminary
+                ? `Vi räknar just nu ${wordForm(litter.litter_size, "ungen", "alla")} som levande.`
+                : litter.litter_size6w === null &&
+                  "Antalet vid 6 veckor saknas."}
             </>
           )}
         </p>

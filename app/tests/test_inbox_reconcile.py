@@ -729,6 +729,7 @@ NEW_ROWS = (
     "sex",
     "birth_date",
     "color",
+    "color_note",
     "eye_color",
     "claw_color",
     "belly_color",
@@ -787,6 +788,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
         answer = self.answer()
         expected_rows = rows_of(NEW_ROWS, **seen, father=("ingen", HIDDEN))
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        known = [key for key, row in answer["rows"].items() if row.pop("known", False)]
+        self.assertEqual(sorted(known), ["morfar", "mormor"])  # #809: nor that his parents are known
         self.assertEqual(sorted(links), ["farfar", "farmor", "morfar", "mormor", "mother"])  # none to the father
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
@@ -808,6 +811,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
         expected_rows["birth_date"]["tip"] = "Numret börjar med 23, så kaninen är född 2023."  # G9003-2311 typed
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        known = [key for key, row in answer["rows"].items() if row.pop("known", False)]
+        self.assertEqual(sorted(known), ["morfar", "mormor"])  # #809: nor that his parents are known
         self.assertNotIn(self.father.number, links.values())
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
@@ -1077,7 +1082,8 @@ class TestTheReadingsChecksFromWhatIsTyped(ReconcileTest):
     def test_the_parents_litters_when_none_was_born_that_day(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 12), [], size=3)
         line = "Kull i Stamboken: född 2025-05-12, far G9003-2311, mor G9001-2211, 3 födda."
-        self.assertIn(line, self.texts(self.answer()))  # typed born the 10th
+        # typed born the 10th: with both parents there, the litter is told of as a fact instead (#808)
+        self.assertIn("har kull 1 år 2025 i G9001, född 2025-05-12.", " ".join(self.texts(self.answer())))
         self.assertIn(line, self.texts(self.answer(father="", birth_date="")))  # the mother's litters
         self.assertNotIn(line, self.texts(self.answer(birth_date="2025-05-12")))  # that one is the litter
 
@@ -1106,7 +1112,10 @@ class TestTheStoredProposalShown(ReconcileTest):
             self.assertEqual(resp.status_code, 200, resp.get_json())
             return resp.get_json()["documents"][0]["proposal"]
 
-        self.assertEqual(shown("hjalp"), proposal)  # a worker of Gotland: as stored
+        gotland, mellerud = self.genebanks
+        both = self.user("bada", ("helper", gotland.id), ("helper", mellerud.id))
+        db.User.update(v2_prod_access=True).where(db.User.id == both.id).execute()
+        self.assertEqual(shown("bada"), proposal)  # reads every genebank: as stored
         self.assertEqual(
             shown("mhjalp"),
             {

@@ -422,6 +422,53 @@ class TestSaveEndpoint(GrantTest):
             )
         self.assertEqual(masked.status_code, 409, masked.get_json())
 
+    def test_no_other_number_is_offered_for_a_rabbit_that_exists(self):  # #826, the litter's quota free
+        item, document = self.taken(self.manager)
+        self.login("man")
+        saved = self.save(item, document, **{**NEW_RABBIT, "paper_number": "G1-2521"})
+        if saved.status_code == 409:
+            resolution = {"expected_number": saved.get_json()["stamboken_number"], "choice": "use_stamboken_number"}
+            saved = self.save(item, document, **{**NEW_RABBIT, "paper_number": "G1-2521", "resolution": resolution})
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        held = db.InboxDocument.get_by_id(document.id).individual.number
+        item, document = self.taken(self.manager)
+        spelled = held.replace("-25", "-250")
+        for paper in (held, spelled):
+            resp = self.save(item, document, **{**NEW_RABBIT, "paper_number": paper, "paper_certificate": "70001"})
+            self.assertEqual((resp.status_code, resp.get_json()["field"]), (409, "paper_number"), resp.get_json())
+            self.assertIn(f"{held} finns redan i Stamboken", resp.get_json()["detail"])
+            self.assertNotIn("stamboken_number", resp.get_json())
+        self.assertIsNone(db.Individual.get_or_none(db.Individual.certificate == "70001"))
+
+    def registered(self):
+        item, document = self.taken(self.manager)
+        self.login("man")
+        saved = self.save(item, document, **NEW_RABBIT)
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        return db.InboxDocument.get_by_id(document.id).individual.number
+
+    def test_a_rabbit_of_another_litter_with_the_papers_number_is_asked_about(self):
+        number = self.registered()
+        item, document = self.taken(self.manager)
+        body = {**NEW_RABBIT, "birth_date": "2025-09-10", "paper_number": number, "paper_certificate": "70002"}
+        first = self.save(item, document, **body)
+        self.assertEqual(first.get_json()["title"], "number_conflict", first.get_json())
+        right = first.get_json()["stamboken_number"]
+        resolution = {"expected_number": right, "choice": "use_stamboken_number"}
+        saved = self.save(item, document, **body, resolution=resolution)
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).individual.number, right)
+
+    def test_a_padded_number_of_the_same_litter_is_the_same_rabbit(self):
+        number = self.registered()
+        padded = number.replace("-25", "-250")
+        db.Individual.update(number=padded).where(db.Individual.number == number).execute()
+        item, document = self.taken(self.manager)
+        resp = self.save(item, document, **{**NEW_RABBIT, "paper_number": number, "paper_certificate": "70002"})
+        self.assertEqual((resp.status_code, resp.get_json().get("field")), (409, "paper_number"), resp.get_json())
+        self.assertIn(f"{padded} finns redan i Stamboken", resp.get_json()["detail"])
+        self.assertIsNone(db.Individual.get_or_none(db.Individual.certificate == "70002"))
+
     def test_a_litter_changed_under_the_link_is_a_conflict(self):
         item, document = self.taken(self.helper)
         self.login("hjalp")
@@ -859,14 +906,15 @@ class TestWaitingForAParent(GrantTest):
             shown = inbox.documents_json([db.InboxDocument.get_by_id(document.id)], user=self.helper)[0]
             return [c["text"] for c in shown["transcription_proposal"]["checks"]]
 
-        self.assertIn("Mor: G1-2431 finns inte i Stamboken.", reasons())
+        self.assertIn("Insändaren skrev G1-2431 som mor, men numret finns inte i Stamboken.", reasons())
         self.register("G1-2431")
-        self.assertNotIn("Mor: G1-2431 finns inte i Stamboken.", reasons())
+        self.assertNotIn("Insändaren skrev G1-2431 som mor, men numret finns inte i Stamboken.", reasons())
         self.assertNotIn("gammalt skäl", reasons())
         db.InboxDocument.update(individual=db.Individual.get(number="G1-2431")).where(
             db.InboxDocument.id == document.id
         ).execute()  # saved: what was stored stays
-        self.assertEqual(reasons(), ["gammalt skäl"])
+        shown = inbox.documents_json([db.InboxDocument.get_by_id(document.id)], user=self.admin)[0]
+        self.assertEqual([c["text"] for c in shown["transcription_proposal"]["checks"]], ["gammalt skäl"])
 
     def test_the_legacy_form_wakes_it_too(self):
         item = self.waiting("G1-1922")

@@ -26,6 +26,7 @@ import {
   type BuyerDraft,
   reasonOf,
 } from "@/components/individual/BuyerFields";
+import { addressErrors } from "@/lib/buyerAddress";
 import { NO_PROOF_REASON_FROM_YEAR } from "@/lib/noProofReason";
 import type { getGenebankHerds } from "../individ/[number]/actions";
 import { isOutsideGenebankHerd, type GenebankHerd } from "@/utils/saleRules";
@@ -59,6 +60,7 @@ interface Props {
     | "removed_buyer_dates"
     | "registered_buyer_date"
     | "kept_buyer_date"
+    | "photos"
   >;
   addressRequired: boolean;
   isPaper?: boolean;
@@ -242,8 +244,9 @@ function Body({
   const typed =
     [
       buyer.name,
+      buyer.street,
+      buyer.postal_code,
       buyer.town,
-      buyer.postal_address,
       buyer.email,
       buyer.phone,
     ].some((v) => v.trim()) || !!buyer.member;
@@ -253,10 +256,25 @@ function Body({
     (stored || date === rabbit.registered_buyer_date);
   const needsAddress = addressRequired && !correction;
   const mode = buyerMode(buyer, ar, true); // the report has no försäljningsbevis before 2027 (#273)
-  const complete = buyerComplete(buyer, needsAddress, ar, true);
+  // A correction may leave the address empty, and the stored one stays. Half an address would replace it, so an
+  // ordinary seller who types any of it gives all of it.
+  const strictAddress =
+    addressRequired &&
+    (needsAddress ||
+      mode === "epost" ||
+      !!buyer.street.trim() ||
+      !!buyer.postal_code.trim());
+  const complete = buyerComplete(buyer, strictAddress, ar, true);
   const buyerHalf = typed && !complete;
   const buyerMissing = outside && !kept && !stored && !complete;
   const buyerWanted = outside && !removed && (buyerMissing || buyerHalf);
+  const address =
+    buyerWanted && mode && mode !== "medlem"
+      ? addressErrors(buyer, {
+          strict: strictAddress,
+          needsLine: mode === "epost",
+        })
+      : {};
   // Each refusal beside its field, all at once once Spara is pressed.
   const errors = {
     // code is only ever the picker's own choice or the saved buyer, so it needs
@@ -277,16 +295,9 @@ function Body({
       buyerWanted && mode && mode !== "medlem" && !buyer.name.trim()
         ? "Skriv köparens namn."
         : null,
-    town:
-      buyerWanted && mode && mode !== "medlem" && !buyer.town.trim()
-        ? "Skriv köparens ort."
-        : null,
-    postal_address:
-      buyerWanted &&
-      (needsAddress || mode === "epost") &&
-      !buyer.postal_address.trim()
-        ? "Skriv köparens postadress."
-        : null,
+    street: address.street ?? null,
+    postal_code: address.postal_code ?? null,
+    town: address.town ?? null,
     email:
       buyerWanted && mode === "epost" && !buyer.email.trim()
         ? "Skriv köparens e-post."
@@ -408,6 +419,11 @@ function Body({
             error={shown(errors.herd)}
           />
         )}
+        {!outside && code && !!rabbit?.photos && (
+          <p className={styles.meta}>
+            {t("individual.sell.photosFollow", { count: rabbit.photos })}
+          </p>
+        )}
         {outside && !removed && (
           <>
             {kept ? (
@@ -432,13 +448,15 @@ function Body({
                 memberLookup && { genebankId, reader: memberLookup.reader }
               }
               allowUnknownReason={isPaper}
-              addressRequired={needsAddress}
+              addressRequired={strictAddress}
+              optional={!buyerWanted && !!(kept || stored)}
               onChange={setBuyer}
               errors={{
                 mode: shown(errors.mode) ?? undefined,
                 name: shown(errors.name) ?? undefined,
+                street: shown(errors.street) ?? undefined,
+                postal_code: shown(errors.postal_code) ?? undefined,
                 town: shown(errors.town) ?? undefined,
-                postal_address: shown(errors.postal_address) ?? undefined,
                 email: shown(errors.email) ?? undefined,
                 reason: shown(errors.reason) ?? undefined,
               }}

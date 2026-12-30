@@ -114,6 +114,52 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
     await page.getByLabel("Ögonfärg").fill("Brun");
     await page.getByLabel("Klofärg").fill("Mörk");
     await page.getByLabel("Färg på buken").fill("Vit");
+    // #786: sex, date and colour are chosen; a date ahead is refused at its field
+    await page.getByLabel("Kön", { exact: true }).selectOption("Hona");
+    const born = page.getByRole("group", { name: "Födelsedatum" });
+    await born.getByRole("spinbutton").first().click();
+    await page.keyboard.type("20991231");
+    await expect(
+      page.getByText("Datumet kan inte vara senare än i dag."),
+    ).toBeVisible();
+    await born.getByRole("spinbutton").first().click();
+    await page.keyboard.type(BIRTH_DATE.replaceAll("-", ""));
+    await page
+      .getByRole("combobox", { name: "Färg", exact: true })
+      .fill("svart");
+    await page
+      .getByRole("option", { name: /^11 Svart/ })
+      .first()
+      .click();
+    await page.getByLabel("Färganteckning").fill("Kolsvart");
+    // #786: a parent's number is looked up when its box is left
+    const far = page.locator('input[name="far-genbanksnr"]');
+    await far.fill("G1274-99999");
+    await far.blur();
+    await expect(
+      page.getByText("Hittades inte. Kontrollera numret."),
+    ).toBeVisible();
+    await expect(page.getByText(/Stämmer det inte: läs intyget/)).toBeVisible();
+    await far.fill(""); // made up: the handler's part below fills in the form from what was written
+    // on a desk the sex, date and colour stand in one row, whatever text a field has under it
+    const phone = page.viewportSize()!;
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const tops = await Promise.all(
+      [
+        page.getByLabel("Kön", { exact: true }),
+        born.locator(
+          "xpath=ancestor-or-self::*[contains(@class,'InputBase-root')]",
+        ),
+        page
+          .getByRole("combobox", { name: "Färg", exact: true })
+          .locator("xpath=ancestor::*[contains(@class,'InputBase-root')]"),
+      ].map(async (field) => Math.round((await field.boundingBox())!.y)),
+    );
+    expect(Math.max(...tops) - Math.min(...tops), `${tops}`).toBeLessThan(2);
+    await page.setViewportSize(phone);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(390);
     await page.getByRole("button", { name: "Skicka", exact: true }).click();
     // One upload: the API either stores the photo or answers 409 with warnings
     // and stores nothing, and then "Skicka ändå" sends the same photo again.
@@ -293,10 +339,21 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
     });
 
     await test.step("3c. Avskriften fyller formuläret med de tre färgerna (#756)", async () => {
-      await desk.getByRole("button", { name: "Fyll i avskriften" }).click();
+      await desk
+        .getByRole("button", { name: "Använd insändarens uppgifter" })
+        .click();
       await expect(desk.getByLabel("Ögonfärg")).toHaveValue("Brun");
       await expect(desk.getByLabel("Klofärg")).toHaveValue("Mörk");
       await expect(desk.getByLabel("Färg på buken")).toHaveValue("Vit");
+      await expect(desk.getByLabel("Kön", { exact: true })).toHaveValue(
+        "female",
+      );
+      await expect(desk.getByLabel("Födelsedatum")).toHaveValue(BIRTH_DATE);
+      // #802: the chosen colour is filled, and the paper's words beside it as the colour note
+      await expect(desk.getByLabel("Färg", { exact: true })).toHaveValue(
+        "Svart",
+      );
+      await expect(desk.getByLabel("Färganteckning")).toHaveValue("Kolsvart");
     });
 
     await test.step("4. Hjälparen lägger in en ny kanin från intyget", async () => {
@@ -349,7 +406,7 @@ test("Ett intyg går från uppladdning till pappersintyg på kaninen", async ({
         timeout: 30000,
       });
       // #599: the masking no longer closes the item; the handler does.
-      const finish = desk.getByRole("button", { name: "Gör ärendet klart" });
+      const finish = desk.getByRole("button", { name: "Stäng ärendet" });
       await finish.click();
       await expect(finish).toHaveCount(0);
     });

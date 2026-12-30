@@ -122,6 +122,14 @@
 .photoCheck tr[data-differs] > th {
   border-left: 4px solid var(--sb-warning);
 }
+/* a phone: the three columns fit without the page scrolling sideways */
+@media (max-width: 479px) {
+  .photoCheck th,
+  .photoCheck td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
 .badges {
   display: flex;
   flex-wrap: wrap;
@@ -199,6 +207,29 @@
   }
   .registration {
     grid-column: 3;
+  }
+}
+/* The photo stays in view beside the form, as tall as the window leaves. In a low window its card is taller than
+   that and sticks by its bottom: the tools above the photo (at least 160px) go under the top bar, never the photo. */
+@media (min-width: 1200px) and (min-height: 560px) {
+  .work[data-documents="true"] > .photoCard {
+    --top: calc(var(--shell-top) + var(--new-version-height, 0px) + 12px);
+    --height: max(
+      100dvh - var(--top) - 12px,
+      min(720px, 100dvh - var(--top) + 160px)
+    );
+    position: sticky;
+    top: min(var(--top), 100dvh - var(--height) - 12px);
+    height: var(--height);
+    min-height: min-content;
+  }
+  .work[data-documents="true"] > .photoCard > * {
+    flex-shrink: 0;
+  }
+  .work[data-documents="true"] > .photoCard > .viewport {
+    flex: 1 0 0;
+    height: auto;
+    min-height: 180px; /* with a note about the angle or the reading above or below it */
   }
 }
 .mailThread {
@@ -486,6 +517,13 @@
   font-size: 13px;
   min-height: 44px;
 }
+.toolbar input {
+  accent-color: var(--sb-skog);
+}
+/* set by eye: narrow, so that the tools take three rows beside the form and leave the height to the photo */
+.toolbar .contrast {
+  width: 72px;
+}
 .toolbar input[type="checkbox"] {
   width: 20px;
   height: 20px;
@@ -502,15 +540,30 @@
   width: 20px;
   height: 20px;
 }
+/* The whole photo shows at 100 %; enlarged it is moved by dragging, never by a scrollbar. */
 .viewport {
+  --edge: 0px;
+  container-type: size;
+  display: grid;
   height: 60vh;
   min-height: 320px;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--sb-line);
   border-radius: var(--sb-r-3);
   background: var(--sb-paper-2);
-  cursor: grab;
+  cursor: zoom-in;
   touch-action: pan-x pan-y;
+  user-select: none;
+}
+/* room for the half of a rectangle's handle that is outside the photo */
+.viewport:has(.rect) {
+  --edge: 12px;
+}
+.viewport[data-zoomed="true"] {
+  cursor: grab;
+}
+.viewport[data-zoomed="true"]:active {
+  cursor: grabbing;
 }
 @media (min-width: 1100px) {
   .viewport {
@@ -519,7 +572,22 @@
 }
 .stage {
   position: relative;
-  margin: 0 auto;
+  /* centred while it fits, from the top left corner once it does not */
+  margin: auto;
+  width: calc(
+    min(100cqw - 2 * var(--edge), (100cqh - 2 * var(--edge)) * var(--ratio)) *
+      var(--zoom)
+  );
+}
+.photoHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  color: var(--sb-ink-2);
+  font-size: 14px;
 }
 .stage canvas {
   display: block;
@@ -532,7 +600,7 @@
   border: 2px solid transparent;
   background: rgba(0, 0, 0, 0.78);
   cursor: move;
-  touch-action: none;
+  touch-action: var(--pinch, none);
 }
 .rect[aria-pressed="true"] {
   border-color: var(--sb-lera);
@@ -548,7 +616,12 @@
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35);
   pointer-events: none;
 }
-/* Only the frame's edge and corner take the pointer: inside it, a drag pans the photo as anywhere else. */
+.viewport[data-zoomed="true"] .rect.frame {
+  pointer-events: none;
+}
+/* Only the frame's edge and corner take the pointer: inside it, a drag pans the photo as anywhere else. The frame to
+   send with a message is dragged from its inside too, until the photo is enlarged. */
+.viewport[data-zoomed="true"] .rect.frame::before,
 .rect.copyFrame::before {
   content: "";
   position: absolute;
@@ -568,6 +641,7 @@
     18px 18px
   );
 }
+.rect.frame .handle,
 .rect.copyFrame .handle {
   pointer-events: auto;
 }
@@ -581,9 +655,12 @@
   background: var(--sb-lera);
   border: 2px solid #fff;
   cursor: nwse-resize;
-  touch-action: none;
+  touch-action: var(--pinch, none);
 }
 @media (pointer: coarse) {
+  .viewport:has(.rect) {
+    --edge: 22px;
+  }
   .handle {
     right: -22px;
     bottom: -22px;
@@ -681,6 +758,73 @@
 }
 .saleWith p {
   margin: 0;
+}
+/* #809: the rows where the paper and Stamboken differ, asked about one by one. */
+.differs {
+  display: grid;
+  gap: 16px;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+  background: var(--sb-card);
+  padding: 12px;
+}
+.differs h3,
+.differs p {
+  margin: 0;
+}
+.differs h3 {
+  font-size: 18px;
+}
+.differs fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--sb-line);
+  padding: 0;
+}
+.differs legend {
+  padding: 0 8px 0 0;
+  font-weight: 600;
+}
+.differs dl {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.differs dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.differs dt {
+  color: var(--sb-ink-2);
+}
+.differs dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.differs fieldset p {
+  margin-bottom: 8px;
+}
+.differs label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-block: 4px;
+}
+.differs input {
+  /* the focus never under the header */
+  scroll-margin-top: calc(var(--shell-top) + 12px);
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.differsNext {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
 }
 .plan {
   border: 1px solid var(--sb-line);

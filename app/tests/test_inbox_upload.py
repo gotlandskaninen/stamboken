@@ -6,6 +6,8 @@ isort:skip_file
 import io
 import json
 import os
+from datetime import datetime
+from types import SimpleNamespace
 from unittest import mock
 
 import utils.database as db  # noqa: E402
@@ -14,6 +16,7 @@ import utils.inbox_transcription as transcription  # noqa: E402
 from herdbook import limiter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 
+from tests.ht_helpers import ht_row  # noqa: E402
 from tests.inbox_fixtures import InboxTest, blurry, encoded, pdf, photo  # noqa: E402
 
 
@@ -355,6 +358,51 @@ class TestTranscription(InboxTest):
             [fields[key]["value"] for key in ("eye_color", "claw_color", "belly_color")], ["Brun", "Mörk", "Vit"]
         )
 
+    def test_the_chosen_colour_is_filled_and_the_note_goes_beside_it(self):
+        self.login("owner")
+        written = {"farg": "Viltgrå", "farganteckning": "Blågrå"}
+        db.Color.create(name="Viltgrå", genebank=self.genebanks[0])
+        self.upload(transcription=json.dumps({"0": written}))
+        document = db.InboxDocument.get()
+        self.assertEqual(document.transcription, written)
+        fields = document.transcription_proposal["fields"]
+        self.assertEqual((fields["color"]["value"], fields["color"]["source"]), ("Viltgrå", "läst"))
+        self.assertEqual(fields["color_note"], {"value": "Blågrå", "source": "läst", "read": "Blågrå"})
+
+    def test_the_lists_label_typed_as_text_is_the_colour(self):
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        black = db.Color.create(name="Svart", genebank=self.genebanks[0])
+        reading = {"farg": f" {black.id}  svart "}
+        colour = transcription.propose(reading, item)["fields"]["color"]
+        self.assertEqual((colour["value"], colour["source"]), ("Svart", "läst"))
+        self.assertEqual(reading["farg"], f" {black.id}  svart ")  # what she wrote is kept
+
+    def test_an_old_tabs_free_text_is_read_as_before(self):
+        old = {"kon": "hona.", "fodelsedatum": "26/9-26", "farg": "blå grå"}
+        self.assertEqual(transcription.clean(old), old)
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        fields = transcription.propose(old, item)["fields"]
+        self.assertEqual(fields["sex"]["value"], "female")
+        self.assertEqual(fields["birth_date"]["value"], "2026-09-26")
+        self.assertEqual(fields["color"]["read"], "blå grå")
+
+    def test_an_unknown_sex_is_left_for_the_handler(self):
+        item = SimpleNamespace(genebank_id=self.genebanks[0].id, herd_id=None)
+        sex = transcription.propose({"kon": "Okänt"}, item)["fields"]["sex"]
+        self.assertEqual((sex["value"], sex["read"]), (None, "Okänt"))
+
+    def test_the_image_reading_is_heard_only_while_it_stands(self):
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"namn": "Lotta"}}))
+        document = db.InboxDocument.get()
+        document.proposal = {"fields": {}, "checks": []}
+        for status, heard in (("vantar", None), ("klar", document.proposal)):
+            with self.subTest(status):
+                document.interpretation_status = status
+                with mock.patch.object(inbox.transcription, "propose", return_value={"fields": {}}) as propose:
+                    inbox.transcription_now(document)
+                self.assertEqual(propose.call_args.args[2], heard)
+
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):
         note = "Farfar står fel på intyget, det ska vara G1274-2401.\nResten stämmer."
         self.login("owner")
@@ -456,3 +504,225 @@ class TestComment(InboxTest):
         item.save()
         self.assertEqual(self.comment(item).status_code, 201)
         self.assertEqual(self.reload(item).state, "tagen")
+
+
+class TestCertificateLookup(InboxTest):
+    """#786: the parents written off a certificate, looked up before it is sent in."""
+
+    def setUp(self):
+        super().setUp()
+        gotland, mellerud = self.genebanks
+        herd = self.herds[0]
+        other = db.Herd.create(genebank=mellerud, herd="M9", herd_name="Annan genbank", is_active=True)
+
+        def rabbit(number, sex, where=herd, **more):
+            return db.Individual.create(
+                number=number, name="Hemlig", sex=sex, origin_herd=where, is_active=True, **more
+            )
+
+        def litter(father, mother):
+            return db.Breeding.create(
+                breeding_herd_id=herd.id, father=father, mother=mother, birth_date="2024-05-01", litter_size=3
+            )
+
+        farfar, farmor = rabbit("G1-2001", "male"), rabbit("G1-2002", "female")
+        far = rabbit("G1-2101", "male", breeding=litter(farfar, farmor))
+        mor = rabbit("G1-2102", "female")
+        rabbit("G1-2301", "male", breeding=litter(far, mor))
+        rabbit("M9-2001", "male", where=other)
+
+    def look(self, herd="G1", **numbers):
+        return self.client.get("/api/v2/inkorg/intygskontroll", query_string={"herd": herd, **numbers})
+
+    def test_each_box_says_only_how_it_compares(self):
+        self.login("owner")
+        # nothing to compare with: the rabbit on the certificate is not in Stamboken
+        found = self.look(far="g1 2101", mor="G1-2102", farfar="1-2001", farmor="G1-2999").get_json()
+        self.assertEqual(
+            found, {"rows": {"far": "finns", "mor": "finns", "farfar": "stammer", "farmor": "annan_foralder"}}
+        )
+        # the rabbit is, so its parents are compared too; no number or name of the register's in the answer
+        found = self.look(individ="G1-2301", far="G1-2001", mor="G1-2102").get_data(as_text=True)
+        self.assertEqual(json.loads(found), {"rows": {"far": "annan", "mor": "stammer"}})
+        self.assertNotIn("Hemlig", found)
+        self.assertNotIn("2101", found)
+
+    def test_grandparents_follow_the_rabbits_own_parents_not_the_ones_written(self):
+        self.login("owner")
+        other_farfar = db.Individual.create(number="G1-2003", sex="male", origin_herd=self.herds[0], is_active=True)
+        litter = db.Breeding.create(
+            breeding_herd_id=self.herds[0].id, father=other_farfar, birth_date="2024-06-01", litter_size=1
+        )
+        db.Individual.create(number="G1-2103", sex="male", origin_herd=self.herds[0], is_active=True, breeding=litter)
+        # the written far is another than the rabbit's: its father is not the rabbit's farfar
+        rows = self.look(individ="G1-2301", far="G1-2103", farfar="G1-2003").get_json()["rows"]
+        self.assertEqual(rows, {"far": "annan", "farfar": "annan"})
+        rows = self.look(individ="G1-2301", far="G1-2103", farfar="G1-2001").get_json()["rows"]
+        self.assertEqual(rows, {"far": "annan", "farfar": "stammer"})
+
+    def test_a_parent_of_the_other_sex_is_not_compared_through(self):
+        # a doe whose father is G1-2001, written as far: her father is not a farfar
+        litter = db.Individual.get(db.Individual.number == "G1-2101").breeding_id
+        db.Individual.create(number="G1-2104", sex="female", origin_herd=self.herds[0], is_active=True, breeding=litter)
+        self.login("owner")
+        rows = self.look(far="G1-2104", farfar="G1-2001").get_json()["rows"]
+        self.assertEqual(rows, {"far": "hona", "farfar": "finns"})
+
+    def test_a_registered_parent_that_is_not_seen_is_not_gone_round(self):
+        # the rabbit's own far and mor are voided: what is written instead never confirms a grandparent
+        rabbit = db.Individual.get(db.Individual.number == "G1-2301")
+        litter = db.Breeding.get_by_id(rabbit.breeding_id)
+        mothers = db.Breeding.create(
+            breeding_herd_id=self.herds[0].id,
+            mother=db.Individual.get(db.Individual.number == "G1-2002"),
+            birth_date="2023-05-01",
+            litter_size=1,
+        )
+        db.Individual.create(
+            number="G1-2105", sex="female", origin_herd=self.herds[0], is_active=True, breeding=mothers
+        )
+        for parent in (litter.father_id, litter.mother_id):
+            db.Individual.update(voided=datetime.now(), is_active=False).where(db.Individual.id == parent).execute()
+        other_far = db.Individual.create(
+            number="G1-2106",
+            sex="male",
+            origin_herd=self.herds[0],
+            is_active=True,
+            breeding=db.Individual.get(db.Individual.number == "G1-2101").breeding_id,
+        )
+        self.login("owner")
+        rows = self.look(individ="G1-2301", far=other_far.number, farfar="G1-2001").get_json()["rows"]
+        self.assertEqual(rows, {"far": "finns", "farfar": "finns"})
+        rows = self.look(individ="G1-2301", mor="G1-2105", mormor="G1-2002", morfar="G1-2999").get_json()["rows"]
+        self.assertEqual(rows, {"mor": "finns", "mormor": "finns", "morfar": "saknas"})
+
+    def test_an_older_number_in_two_parts(self):
+        self.login("owner")
+        db.Individual.create(number="G1-211A", sex="male", origin_herd=self.herds[0], is_active=True)
+        self.upload(
+            transcription=json.dumps(
+                {
+                    "0": {
+                        "far": {"genbanksnr": "G1", "ar_kull_individ": "211A"},
+                        "mor": {"genbanksnr": "M9", "ar_kull_individ": "211A"},
+                    }
+                }
+            )
+        )
+        self.assertNotIn("svar", db.InboxDocument.get().transcription)
+        self.assertEqual(self.look(mor="M9-211A").get_json()["rows"], {"mor": "annan_genbank"})
+        for text in ("M-9-2001", "M.9-2001"):
+            self.assertEqual(self.look(mor=text).get_json()["rows"], {"mor": "annan_genbank"}, text)
+
+    def test_the_kept_answer_is_the_one_the_account_was_given(self):
+        db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)
+        ht_row(
+            "ATTESTATION",
+            individual=db.Individual.get(db.Individual.number == "G1-2401"),
+            herd=db.Herd.get(db.Herd.herd == "M9"),
+            herd_tracking_date="2025-01-01",
+        )
+        self.login("owner")
+        self.upload(transcription=json.dumps({"0": {"far": {"genbanksnr": "G1-2401"}}}))
+        self.assertEqual(db.InboxDocument.get().transcription["svar"], {"far": "saknas"})
+
+    def test_the_answer_is_shown_only_to_who_works_the_genebank(self):
+        self.login("owner")
+        item_id = self.upload(transcription=json.dumps({"0": {"far": {"genbanksnr": "G1-2102"}}})).get_json()["item"]
+        path = f"/api/v2/inkorg/{item_id['id']}"
+        for username, expected in (("hjalp", {"far": "hona"}), ("mhjalp", None)):
+            self.login(username)
+            (document,) = self.client.get(path).get_json()["documents"]
+            self.assertEqual(document["transcription"].get("svar"), expected, username)
+            self.assertEqual(document["transcription"]["far"], {"genbanksnr": "G1-2102"})
+
+    def test_a_number_in_two_parts_is_one_number(self):
+        self.login("owner")
+        reading = {"far": {"genbanksnr": "G1", "ar_kull_individ": "2101"}}
+        self.upload(transcription=json.dumps({"0": reading}))
+        self.assertNotIn("svar", db.InboxDocument.get().transcription)
+
+    def test_a_number_that_is_not_there_or_is_of_the_other_sex(self):
+        self.login("owner")
+        rows = self.look(far="G1-2102", mor="G1-21", morfar="G1-2002").get_json()["rows"]
+        self.assertEqual(rows, {"far": "hona", "mor": "saknas", "morfar": "hona"})
+        self.assertEqual(self.look().get_json(), {"rows": {}})
+
+    def test_nothing_outside_the_herds_genebank(self):
+        self.login("owner")
+        # the other genebank's letter alone says so: there or not, the answer is the same
+        for number in ("M9-2001", "M9-9999"):
+            rows = self.look(far=number, mor="G1-9999").get_json()["rows"]
+            self.assertEqual(rows, {"far": "annan_genbank", "mor": "saknas"})
+        # an old litter with a father of the other genebank says nothing about him
+        other = db.Individual.get(db.Individual.number == "M9-2001")
+        rabbit = db.Individual.get(db.Individual.number == "G1-2301")
+        db.DB_PROXY.execute_sql("SET session_replication_role = replica")  # as data from before the trigger
+        try:
+            db.Breeding.update(father=other).where(db.Breeding.id == rabbit.breeding_id).execute()
+        finally:
+            db.DB_PROXY.execute_sql("SET session_replication_role = DEFAULT")
+        rows = self.look(individ="G1-2301", far="G1-2101").get_json()["rows"]
+        self.assertEqual(rows, {"far": "finns"})
+
+    def test_a_number_that_cannot_be_read_is_not_called_another_rabbit(self):
+        self.login("owner")
+        rows = self.look(individ="G1-2301", far="G1/2101").get_json()["rows"]
+        self.assertEqual(rows, {"far": "saknas"})
+
+    def test_a_registered_number_of_another_shape_is_still_found(self):
+        self.login("owner")
+        db.Individual.create(number="G1-211A", sex="male", origin_herd=self.herds[0], is_active=True)
+        self.assertEqual(self.look(far="G1-211A").get_json()["rows"], {"far": "finns"})
+        # and it is another than the registered father, as said of any rabbit found
+        self.assertEqual(self.look(individ="G1-2301", far="G1-211A").get_json()["rows"], {"far": "annan"})
+
+    def test_the_answers_stay_behind_when_the_item_changes_genebank(self):
+        self.login("owner")
+        item_id = self.upload(transcription=json.dumps({"0": {"mor": {"genbanksnr": "G1-2101"}}})).get_json()["item"][
+            "id"
+        ]
+        self.assertIn("svar", db.InboxDocument.get().transcription)
+        with db.DB_PROXY.atomic():
+            inbox._move(db.InboxItem.get_by_id(item_id), self.genebanks[1].id, None)  # pylint: disable=protected-access
+        self.assertEqual(db.InboxDocument.get().transcription, {"mor": {"genbanksnr": "G1-2101"}})
+
+    def test_only_who_may_send_in_for_the_herd(self):
+        self.assertEqual(self.look(far="G1-2101").status_code, 401)
+        self.login("spec")
+        self.assertEqual(self.look(far="G1-2101").status_code, 403)
+        self.login("owner")
+        self.assertEqual(self.look(herd="M9", far="M9-2001").status_code, 403)
+        self.assertEqual(self.look(herd="G9", far="G1-2101").status_code, 400)
+
+    def test_a_rabbit_the_account_may_not_read_is_not_answered_about(self):
+        # held in a genebank the owner has no part in, though born in her own
+        db.Individual.create(number="G1-2401", sex="male", origin_herd=self.herds[0], is_active=True)
+        ht_row(
+            "ATTESTATION",
+            individual=db.Individual.get(db.Individual.number == "G1-2401"),
+            herd=db.Herd.get(db.Herd.herd == "M9"),
+            herd_tracking_date="2025-01-01",
+        )
+        self.login("owner")
+        self.assertEqual(self.look(far="G1-2401").get_json(), {"rows": {"far": "saknas"}})
+
+    def test_the_handler_sees_what_did_not_match(self):
+        self.login("owner")
+        reading = {"far": {"genbanksnr": "G1-2102"}, "mor": {"genbanksnr": "G1-2102"}, "svar": {"mor": "annan"}}
+        self.upload(transcription=json.dumps({"0": reading}))
+        saved = db.InboxDocument.get().transcription
+        self.assertEqual(saved["svar"], {"far": "hona"})  # the server's own answer, never the sender's claim
+
+    def test_the_answers_stay_out_for_who_does_not_work_the_genebank(self):
+        self.login("owner")
+        reading = {"mor": {"genbanksnr": "G1-2101"}}
+        item_id = self.upload(transcription=json.dumps({"0": reading})).get_json()["item"]["id"]
+
+        def shown(user):
+            self.login(user)
+            return self.client.get(f"/api/v2/inkorg/{item_id}").get_json()["documents"][0]["transcription"]
+
+        self.assertEqual(shown("man"), {**reading, "svar": {"mor": "hane"}})
+        # works in the queue, but not in Gotland's genebank: the answers say which rabbits exist
+        self.assertEqual(shown("mhjalp"), reading)

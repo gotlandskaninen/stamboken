@@ -3,11 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderWithPickers as render } from "../withPickers";
 
 vi.mock("@/redux/api/apiSlice", () => ({
   useFetchIndividualsQuery: () => ({ isFetching: false }),
@@ -104,7 +104,10 @@ const click = () =>
     screen.getByRole("button", { name: "Skicka till genbanksansvarig" }),
   );
 const fill = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(
+    screen.getByLabelText(label, { selector: "input, select, textarea" }),
+    { target: { value } },
+  );
 // The number, and the notice's form once the dialog says the seller cannot be asked.
 async function toNotice(number = "G9002-2501") {
   fill("Kaninens nummer", number);

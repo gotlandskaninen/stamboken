@@ -1,10 +1,10 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { requireQueueWorker } from "@/lib/inkorg-server";
+import { LinkButton } from "@/components/public/LinkButton";
+import { StartLists } from "@/components/manual/StartLists";
 import { Masthead } from "@/components/shell/Masthead";
-import { ManualArticle } from "@/components/manual/ManualArticle";
+import { HANDBOK_PATH } from "@/lib/constants";
+import { guideStart } from "@/lib/manualQuestions";
 import styles from "./handbok.module.css";
-import { HANDBOK_DIR, HANDBOK_IMAGE_URL } from "./handbok";
+import { handbokSections } from "./handbok";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +12,7 @@ export const metadata = { title: "Handbok" };
 
 /** The handbook for genbanksansvarig, genbankshjälpare and administratör; 404 for everyone else. */
 export default async function HandbokPage() {
-  await requireQueueWorker();
-  const markdown = await readFile(path.join(HANDBOK_DIR, "HANDBOK.md"), "utf8");
+  const sections = await handbokSections();
 
   return (
     <>
@@ -23,12 +22,22 @@ export default async function HandbokPage() {
         meta="Inkorgen, rättelser, genetiken och adminpanelen"
       />
       <div className={styles.container}>
-        <ManualArticle
-          markdown={markdown}
-          imageDir={HANDBOK_DIR}
-          imageUrl={HANDBOK_IMAGE_URL}
-          partsLabel="Handbokens delar"
+        <StartLists
+          path={HANDBOK_PATH}
+          sections={sections}
+          start={guideStart(sections, HANDBOK_PATH)}
+          restTitle="Allt annat i handboken"
+          label="Sök i handboken"
+          example="ändra kullnummer"
+          words={["inkorg", "roll", "kullnummer"]}
         />
+        <LinkButton
+          href={`${HANDBOK_PATH}/hela-handboken`}
+          variant="outlined"
+          sx={{ mt: 10 }}
+        >
+          Hela handboken på en sida
+        </LinkButton>
       </div>
     </>
   );

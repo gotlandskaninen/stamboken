@@ -19,6 +19,7 @@ import json
 from collections import Counter
 
 import utils.arsrapport as arsrapport
+import utils.certificate_check as certificate_check
 import utils.inbox as inbox
 import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
@@ -42,6 +43,7 @@ from utils.database import (
     lock_individuals,
     not_voided,
 )
+from utils.inbox_reconcile import View
 from utils.individual_number_v2 import parse_number
 from utils.mail import enqueue_mail, user_address
 from utils.matrikel import resolve_own_membership
@@ -222,7 +224,8 @@ def report_purchase(
                 written = transcription.lenient(reading) if doc_type == "intyg" else None
                 if InboxItem.select().where(InboxItem.id == item.id).for_update().get().state == "ny":
                     mine = (InboxDocument.id == document.id) & InboxDocument.original_path.is_null(False)
-                    InboxDocument.update(transcription=written).where(mine).execute()
+                    said = certificate_check.with_answers(written, item.genebank_id, _sees(access, user))
+                    InboxDocument.update(transcription=said).where(mine).execute()
                 return item
             photo, item = _locked_photo(herd, document, photos, item)
         elif item is not None:
@@ -253,7 +256,11 @@ def report_purchase(
             # #756: what the sender wrote off the certificate, to be read: a notice has no form to propose it to
             written = transcription.lenient(reading) if doc_type == "intyg" else None
             moved = InboxDocument.update(
-                item=item.id, doc_type=doc_type, interpretation_status="av", transcription=written, **read
+                item=item.id,
+                doc_type=doc_type,
+                interpretation_status="av",
+                transcription=certificate_check.with_answers(written, item.genebank_id, _sees(access, user)),
+                **read,
             )
             moved.where(InboxDocument.id == photo_document_id).execute()
             InboxItem.delete().where(InboxItem.id == photo.id).execute()  # the photo's own item, empty now
@@ -360,7 +367,7 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
                 # written or corrected before the retry
                 for document_id, doc_type in types.items() if locked.state == "ny" else ():
                     written = dict.fromkeys(("transcription", "transcription_proposal"))  # removed: gone
-                    written |= _written(item, doc_type, readings.get(document_id))
+                    written |= _written(item, doc_type, readings.get(document_id), _sees(access, user))
                     mine = (InboxDocument.id == document_id) & (InboxDocument.item == item.id)
                     mine &= InboxDocument.original_path.is_null(False)
                     InboxDocument.update(**written).where(mine).execute()
@@ -374,12 +381,20 @@ def send_photos(herd, round_, access, user, *, number, from_herd, date, document
         return send_staged_photos(herd, access, user, types, photos, data, found=found, readings=readings)
 
 
-def _written(item, doc_type, reading):
+def _sees(access, user):
+    """The rabbits the sender was answered about (#786): the link's whole genebank, else what the account reads."""
+    return (lambda _rabbit: True) if access.code else View(user).sees
+
+
+def _written(item, doc_type, reading, sees):
     """The columns for what the sender wrote off a certificate (#756), or {} for a proof or nothing kept."""
     written = transcription.lenient(reading) if doc_type == "intyg" else None
     if not written:
         return {}
-    return {"transcription": written, "transcription_proposal": transcription.propose(written, item)}
+    return {
+        "transcription": certificate_check.with_answers(written, item.genebank_id, sees),
+        "transcription_proposal": transcription.propose(written, item),
+    }
 
 
 def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny", found=None, readings=None):
@@ -420,7 +435,7 @@ def send_staged_photos(herd, access, user, types, photos, ref_data, *, state="ny
         read = dict(cleared)
         quality = InboxDocument.select(InboxDocument.quality).where(InboxDocument.id == document_id).scalar()
         status = interpreter.initial_status(quality) if doc_type == "intyg" else "av"
-        read |= _written(item, doc_type, (readings or {}).get(document_id))
+        read |= _written(item, doc_type, (readings or {}).get(document_id), _sees(access, user))
         moved = InboxDocument.update(item=item.id, doc_type=doc_type, interpretation_status=status, attempts=0, **read)
         moved.where(InboxDocument.id == document_id).execute()
     InboxItem.delete().where(InboxItem.id.in_(held)).execute()  # the photos' own items, empty now
@@ -603,7 +618,7 @@ def report_notices(herd, round_, access):
 
 def _case_state(item, waiting, done):
     """
-    S8's state in plain words: closed; sent photos whose transfer is registered (`done`), which the queue closes; a
+    S8's state in plain words: closed; a purchase whose transfer is registered (`done`), which the queue closes; a
     photo still to be read; waiting for the manager; or someone has it.
     """
     if item.state in inbox.CLOSED_STATES:
@@ -677,7 +692,9 @@ def report_cases(herd, year):
     )
     bound = [item.ref_id for item in items if item.ref_type == "individual"]
     numbers = dict(Individual.select(Individual.id, Individual.number).where(Individual.id.in_(bound)).tuples())
-    done = registered([item for item in items if sent(item) and item.state in inbox.OPEN_STATES])
+    # a closed link's view closes no registered notice (#302), so its case says registered here
+    bought = [item for item in items if sent(item) or item.ref_type == KIND]
+    done = registered([item for item in bought if item.state in inbox.OPEN_STATES])
 
     def row(item):
         if item.ref_type == "sale_proposal":

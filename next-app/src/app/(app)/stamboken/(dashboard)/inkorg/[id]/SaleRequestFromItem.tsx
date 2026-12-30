@@ -31,7 +31,7 @@ const outcomeKey = (env: string, item: number, document: number) =>
 const told = (key: string) =>
   done?.key === key && Date.now() - done.at < 10_000 ? done.text : null;
 /** Focus `target` only when nothing else has it: the replaced button's focus fell away, never the handler's next. */
-const takeFocus = (target: HTMLElement | null) => {
+export const takeFocus = (target: HTMLElement | null) => {
   const now = document.activeElement;
   if (!target || (now && now !== document.body && !target.contains(now)))
     return false;
@@ -117,8 +117,8 @@ export function SaleRequestFromItem({
   onRefused?: () => void;
   /** #617: the table's `compared` and `registry_kept`, sent with the request. */
   extra?: Record<string, unknown>;
-  /** The rabbit the box found, so that the table beside it compares with that one. */
-  onFound?: (number: string | null) => void;
+  /** The rabbit the box shows, as it is now: the table beside it compares with that one, and a letter goes to its herd. */
+  onFound?: (found: HeldElsewhere | null) => void;
 }) {
   const env = useMode();
   const router = useRouter();
@@ -126,11 +126,10 @@ export function SaleRequestFromItem({
   const signedId = useId();
   const [query, setQuery] = useState(held?.number ?? read);
   const [found, setFound] = useState<HeldElsewhere | null>(held);
-  const foundNumber = found?.number ?? null;
   useEffect(() => {
-    onFound?.(foundNumber);
+    onFound?.(found);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [foundNumber]);
+  }, [found]);
   const [date, setDate] = useState("");
   const [signed, setSigned] = useState<boolean | null>(null); // null: not answered yet
   const asksSigned =
@@ -268,7 +267,22 @@ export function SaleRequestFromItem({
         </p>
       </section>
     );
+  // The latest lookup's answer: a refresh that changes `held` remounts the box.
+  const uncertified = found?.uncertified;
+  const noCertificate = (
+    <p className={styles.muted}>
+      Kaninen har inget intyg i Stamboken. Spara intyget på kaninen först
+      (Pappersintyg på en kanin som finns), och registrera sedan försäljningen.
+    </p>
+  );
   // The item's note says how to go on: take it, or work on.
+  if (!canAsk && uncertified)
+    return (
+      <section aria-label="Köpt kanin" className={styles.saleRequest}>
+        {where}
+        {noCertificate}
+      </section>
+    );
   if (!canAsk)
     return (
       where ?? (
@@ -294,6 +308,18 @@ export function SaleRequestFromItem({
       if (!found) return;
       setError(null);
       setStatus(null);
+      // the rows were answered for the rabbit the table compared
+      const compared = extra?.compared_rabbit;
+      if (compared != null && compared !== found.id) {
+        setError(
+          "Numret har gått till en annan kanin sedan tabellen jämfördes. Se över raderna och försök igen.",
+        );
+        onRefused?.();
+        const again = await findSaleRabbit(itemId, found.number, env);
+        setSigned(null);
+        if (again.ok) setFound(again.data);
+        return;
+      }
       const res = await createSaleRequest(
         itemId,
         documentId,
@@ -349,7 +375,13 @@ export function SaleRequestFromItem({
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
-        if (found && !blocked && !waiting && !(asksSigned && signed === null))
+        if (
+          found &&
+          !uncertified &&
+          !blocked &&
+          !waiting &&
+          !(asksSigned && signed === null)
+        )
           send();
         else search();
       }}
@@ -387,7 +419,8 @@ export function SaleRequestFromItem({
         </>
       )}
       {where}
-      {found && (
+      {found && uncertified && noCertificate}
+      {found && !uncertified && (
         <>
           {asksSigned && (
             <fieldset className={styles.noteAbout} disabled={pending}>
@@ -469,7 +502,7 @@ export function SaleRequestFromItem({
               {undated &&
                 (isOutsideGenebankHerd(found.herd)
                   ? "Genbanksansvarig skriver säljdatumet. "
-                  : `${found.herd} skriver säljdatumet. Vet säljaren det inte heller går begäran till genbanksansvarig. `)}
+                  : `${found.herd} skriver säljdatumet, och kan inte godkänna utan det. `)}
               Avsändaren får veta att begäran är skickad. Ärendet väntar på
               svaret.
             </p>

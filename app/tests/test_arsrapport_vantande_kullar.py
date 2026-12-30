@@ -2,6 +2,7 @@
 
 import io
 from datetime import date, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
 import utils.arsrapport as arsrapport
@@ -16,7 +17,7 @@ from herdbook import APP
 from peewee import IntegrityError
 from utils.individual_commands import record_sale
 
-from tests.arsrapport_fixtures import TRANSCRIPTIONS
+from tests.arsrapport_fixtures import TRANSCRIPTIONS, as_stored
 from tests.concurrency import in_thread, lock_waiter, until
 from tests.database_test import DatabaseTest, rewind_migrations
 from tests.ht_helpers import _void, ht_row
@@ -915,7 +916,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
                 extra = {} if sent is None else {"transcription": sent}
                 item = self.send_kit(pending, f"{self.h.herd}-25{index + 1:02}", **extra)
                 stored = item.documents.get()
-                self.assertEqual(stored.transcription, kept)
+                self.assertEqual(stored.transcription, as_stored(kept))
                 fields = (stored.transcription_proposal or {}).get("fields", {})
                 self.assertEqual(fields.get("eye_color", {}).get("value"), (kept or {}).get("ogonfarg"))
 
@@ -1365,6 +1366,20 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.assertEqual(self.view()["vantande_kullar"], [])
         item = db.InboxItem.get_by_id(self.item.id)
         self.assertEqual((item.ref_data, item.ref_id), (self.data, None))
+
+    def test_an_undone_registration_leaves_the_litter_waiting_for_the_same_purchase(self):  # #803
+        pending = self.pending()
+        sara = self.bind()
+        row = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((row.mother_id, row.mother_item_id), (sara.id, None))
+        original = Path(inbox.private_path(self.photo.original_path))
+        original.parent.mkdir(parents=True, exist_ok=True)
+        original.write_bytes(b"x")
+        self.addCleanup(original.unlink, missing_ok=True)
+        with db.DB_PROXY.atomic():
+            inbox.release_undone_registration(sara.id, self.manager)
+        row = db.PendingLitter.get_by_id(pending)
+        self.assertEqual((row.mother_id, row.mother_item_id), (None, self.item.id))
 
     def test_member_finishes_after_registration_and_transfer(self):
         self.finish_as("owner")
