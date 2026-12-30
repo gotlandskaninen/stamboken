@@ -6,7 +6,7 @@
 // report after that is dropped. A context from beforeAll is judged in the test that is running.
 //
 // A test that provokes an error on purpose says so: test.use({ tillatnaFel: /inget svar: .*\/api\/x$/ }); several go
-// in one with |. It is matched against the failing line without query strings. For a 500 or higher the match must
+// in one with |. It is matched against the failing line without what follows ? or #. For a 500 or higher the match must
 // name both the status and the path: /svar 503: \S+\/api\/x$/.
 // One RegExp, not a list: Playwright reads a two-item list in test.use as [value, options].
 import { test as base, type BrowserContext } from "@playwright/test";
@@ -89,7 +89,8 @@ function tag({ fel, slutade }: Vakt) {
   return fel.splice(0).filter((f) => !slutade.has(f.context));
 }
 
-const utanSok = (text: string) => text.replace(/(\/[^\s?#]*)[?#]\S*/g, "$1");
+// The ? or # stays, so that an exception ending in $ does not match an address with a query.
+const utanSok = (text: string) => text.replace(/(\/[^\s?#]*[?#])\S*/g, "$1");
 
 /** `var` is the address of a failed request, and empty for what the page itself reported. */
 function lyssna(context: BrowserContext, fel: Fel[]) {

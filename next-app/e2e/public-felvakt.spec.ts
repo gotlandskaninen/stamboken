@@ -1,4 +1,4 @@
-import { test } from "../e2e-shared/test";
+import { expect, test } from "../e2e-shared/test";
 
 // The shared test's own check (#772): each test.fail() provokes one error and must fail on it.
 
@@ -68,21 +68,21 @@ test.describe(() => {
     await trasig(page);
   });
 });
-// The first test leaves its context open with an error on the way; it must not reach the second.
+// What a context reports after its test has ended belongs to no test: it is closed with it.
 test.describe(() => {
   test.describe.configure({ mode: "serial" });
+  let forsta: import("@playwright/test").Page;
+
   test("lämnar ett context öppet", async ({ browser, baseURL }) => {
-    const page = await (await browser.newContext({ baseURL })).newPage();
-    await page.goto("/integritetspolicy");
-    await page.evaluate(() => {
-      setTimeout(() => console.error("prov: sent fel"), 1000);
-    });
+    forsta = await (await browser.newContext({ baseURL })).newPage();
+    await forsta.goto("/integritetspolicy");
   });
-  test("får inte felet från testet före", async ({ page }) => {
-    await page.goto("/integritetspolicy");
-    await page.waitForTimeout(2000);
+
+  test("får det inte med sig från testet före", () => {
+    expect(forsta.isClosed()).toBe(true);
   });
 });
+
 test.describe(() => {
   let delad: import("@playwright/test").Page;
   test.beforeAll(async ({ browser }, workerInfo) => {
@@ -106,6 +106,19 @@ test("en adress efter # släpper inte ett ofångat fel", async ({ page }) => {
   );
   await page.waitForTimeout(500);
 });
+test.describe(() => {
+  test.use({ tillatnaFel: /svar 500: \S+\/prov-500$/ });
+
+  test("ett undantag släpper inte samma adress med sökdel", async ({
+    page,
+  }) => {
+    test.fail();
+    await page.goto("/integritetspolicy");
+    await page.route("**/prov-500**", (r) => r.fulfill({ status: 500 }));
+    await page.evaluate(() => fetch("/prov-500?v=2"));
+  });
+});
+
 test.describe(() => {
   test.use({ tillatnaFel: /.*prov-500/ });
   test("ett undantag som börjar var som helst släpper inte ett 500-svar", async ({
