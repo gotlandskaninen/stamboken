@@ -1,6 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import {
+  test,
+  expect,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #787: the whole photo shows without scrollbars, stays beside the form while the page scrolls, and is enlarged where
@@ -12,7 +18,13 @@ test.skip(
   "needs the API's container",
 );
 
-function fixture(argument: { user: string } | { item: number }) {
+type Box = { x: number; y: number; w: number; h: number };
+function fixture(
+  argument:
+    | { user: string; seller?: boolean; rects?: Box[] }
+    | { item: number }
+    | { copy: number },
+) {
   const output = execFileSync(
     "docker",
     ["exec", "-i", container, "python3", "-", JSON.stringify(argument)],
@@ -358,3 +370,132 @@ test("touch: a swipe the photo has no room for scrolls the page, and a second fi
     fixture({ item });
   }
 });
+
+// #854: the copy itself, not the boxes' numbers: the fixture's photo has a red block where the seller and buyer stand.
+for (const [what, rects] of [
+  ["the frame", undefined],
+  [
+    "a black box, when the masking is redone",
+    [{ x: 0.12, y: 0.68, w: 0.76, h: 0.17 }],
+  ],
+] as const)
+  test(`straightened in the masking step, the copy hides the seller and the buyer: ${what}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const { item } = fixture({
+      user: TEST_USERS.manager.username,
+      seller: true,
+      rects: rects && [...rects],
+    });
+    try {
+      const manager = await signedIn(browser, baseURL!, "manager", 1280, 900);
+      await manager.goto(`/stamboken/inkorg/${item}`);
+      await manager.waitForLoadState("networkidle");
+      await expect(drawn(manager)).toBeVisible();
+      if (rects) {
+        expect(fixture({ copy: item })).toMatchObject({ red: 0, angle: 0 });
+        await manager
+          .getByRole("button", { name: "Gör om maskningen" })
+          .click();
+      }
+      const slider = manager.getByRole("slider", { name: "Räta upp" });
+      // past it and back, as a drag does: the boxes are counted from where they were drawn
+      for (const angle of ["12", "-8", "5"]) await slider.fill(angle);
+      await expect(manager.getByText(/följde med\. Kontrollera/)).toBeVisible();
+      if (rects) expect(fixture({ copy: item }).angle).toBe(0); // nothing saved yet
+      await manager
+        .getByRole("button", { name: "Bekräfta maskningen och nästa" })
+        .click();
+      await expect(
+        manager.getByRole("button", { name: "Gör om maskningen" }),
+      ).toBeVisible();
+      const copy = fixture({ copy: item });
+      expect(copy).toMatchObject({ red: 0, angle: 5 });
+      expect(copy.size[0]).toBeGreaterThan(1200); // the photo's width, turned
+    } finally {
+      fixture({ item });
+    }
+  });
+
+// #853. A trackpad's pinch is Chrome's own synthetic one (it comes as a wheel with ctrlKey), the fingers real touches.
+for (const by of ["trackpad", "fingers"] as const)
+  test(`a pinch on the photo enlarges it, one outside it the page, and the page can always be taken back: ${by}`, async ({
+    browser,
+    baseURL,
+  }) => {
+    test.slow(); // the gestures take their time
+    const { item } = fixture({ user: TEST_USERS.helper.username });
+    try {
+      const fingers = by === "fingers";
+      const size = fingers
+        ? { width: 375, height: 812 }
+        : { width: 1280, height: 900 };
+      const helper = await signedIn(
+        browser,
+        baseURL!,
+        "helper",
+        size.width,
+        size.height,
+        fingers,
+      );
+      await helper.goto(`/stamboken/inkorg/${item}`);
+      await helper.waitForLoadState("networkidle");
+      await expect(drawn(helper)).toBeVisible();
+      const cdp = await helper.context().newCDPSession(helper);
+      const scale = () => helper.evaluate(() => window.visualViewport!.scale);
+      /** Pinches in the middle of what shows of `on`: `by` times as large. */
+      const pinch = async (on: Locator, by: number) => {
+        await on.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const box = (await on.boundingBox())!;
+        const seen = await scale();
+        const middle = (at: number, length: number, all: number) =>
+          (Math.max(0, at) + Math.min(all / seen, at + length)) / 2;
+        const x = middle(box.x, box.width, size.width);
+        const y = middle(box.y, box.height, size.height);
+        if (!fingers)
+          return void (await cdp.send("Input.synthesizePinchGesture", {
+            x,
+            y,
+            scaleFactor: by,
+            gestureSourceType: "mouse",
+          }));
+        const far = 120 / seen;
+        const [from, to] = by > 1 ? [far / by, far] : [far, far * by];
+        const touch = (type: "touchStart" | "touchMove", half: number) =>
+          cdp.send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints: [
+              { x: x - half, y, id: 0 },
+              { x: x + half, y, id: 1 },
+            ],
+          });
+        await touch("touchStart", from);
+        for (let i = 1; i <= 20; i++)
+          await touch("touchMove", from + ((to - from) * i) / 20);
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+      };
+      const percent = async () =>
+        parseInt(await helper.locator("output").first().innerText());
+
+      await pinch(photo(helper), 2);
+      await expect.poll(percent).toBeGreaterThan(130);
+      expect(await scale()).toBe(1);
+      await pinch(photo(helper), 0.3);
+      await expect.poll(percent).toBe(100);
+
+      await pinch(helper.getByLabel("Far", { exact: true }), 2.5);
+      await expect.poll(scale).toBeGreaterThan(1.5);
+      expect(await percent()).toBe(100);
+      await expect(async () => {
+        await pinch(photo(helper), 0.2);
+        expect(await scale()).toBeLessThan(1.02);
+      }).toPass();
+      expect(await percent()).toBe(100);
+    } finally {
+      fixture({ item });
+    }
+  });
