@@ -590,6 +590,17 @@ export default function IntegritetspolicyPage() {
             </p>
           </Section>
 
+          <Section title="När vi rättar och förbättrar Stamboken">
+            <p>
+              Vi kan använda det du skriver in, skickar eller laddar upp i
+              Stamboken Online för att hitta och rätta fel, och för att
+              kontrollera och förbättra de funktioner där uppgifterna används
+              (berättigat intresse). Vi använder bara de uppgifter som behövs,
+              och vi sparar dem inte längre för den sakens skull. Vi använder
+              dem aldrig för reklam, och vi tränar inga AI-modeller på dem.
+            </p>
+          </Section>
+
           <Section title="Vilka som får dina uppgifter">
             <p>
               Vi säljer aldrig personuppgifter och lämnar inte ut dem för
