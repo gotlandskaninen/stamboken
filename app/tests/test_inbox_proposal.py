@@ -385,6 +385,8 @@ LITTERMATES = [
     (("Ekuddens Fran", "av Berga"), ("Ekuddens", "av Berga")),
     (("Stora Bergas Tora", ""), ("Stora Bergas Saga", "")),
     (("Max Ekudden", ""), ("Max", "av Berga")),
+    (("Annemarie", ""), ("Ann-Marie", "")),
+    (("Ekuddens Annemarie", ""), ("Ekuddens Ann-Marie", "")),
 ]
 # (read, the rabbit's name, its littermate's): the name read is the rabbit's own.
 CONFIRMED = [
@@ -415,6 +417,7 @@ CONFIRMED = [
     ("Max v. E.", "Max v. E.", "Stella v. E."),
     ("Stora Bergas Tora", "Stora Bergas Tora", "Stora Bergas Saga"),
     ("Fran von Ekudden", "Fran von Ekudden", "Stella von Ekudden"),
+    ("Asta av Lilla Stallet", "Asta av Lilla Stallet", "Greta av Lilla Stallet"),  # "asta" is in no word of it
     ("Annabella", "Annabella", "Bella"),  # nothing is left out of or misread in "Bella" to give it
 ]
 # The same, where the doubt stays. The first readings name both or neither; the rest are read right, and the doubt is
@@ -454,7 +457,7 @@ LETTERS = "abcdefghijklmnopqrstuvwxyzåäö"
 
 def misreadings(given, kennels):
     """The name right, cut short, one letter wrong, two swapped or no given name; with and without a kennel name."""
-    names = {given, *given.split()} | {part for i in range(1, len(given)) for part in (given[:i], given[i:])}
+    names = {given, *given.split()} | {given.replace("-", letter) for letter in ["", *LETTERS]} | {part for i in range(1, len(given)) for part in (given[:i], given[i:])}
     names |= {given[:i] + letter + given[i + 1 :] for i in range(len(given)) for letter in ["", *LETTERS]}
     names |= {given[:i] + letter + given[i:] for i in range(len(given) + 1) for letter in LETTERS}
     names |= {given[:i] + given[i + 1] + given[i] + given[i + 2 :] for i in range(len(given) - 1)}
@@ -874,6 +877,19 @@ class TestExistingRabbit(ProposalTest):
             with self.subTest(sex=sex, name=name):
                 raw = self.existing("2421", genbanksnr="G9003", kon=sex, namn=name, fodelsedatum="240601")
                 self.assertEqual(self.source(self.propose(raw), "individual")[0], source)
+
+    def test_a_sisters_name_is_hers_with_and_without_the_kennel_name(self):
+        for brother, sister, name in (
+            ("Ekuddens Stellan", "Ekuddens Stella", "Stella"),
+            ("Ekuddens Stellan", "Stella", "Ekuddens Stella"),
+            ("Stellan Ekudden", "Stella Ekudden", "Stella"),
+        ):
+            with self.subTest(brother=brother, sister=sister, name=name), db.DATABASE.atomic() as undo:
+                kits = [("G9003-2421", "male", brother), ("G9003-2423", "female", sister)]
+                self.litter("G9003", "G9001-2211", "G9003-2311", date(2024, 6, 1), kits)
+                raw = self.existing("2421", genbanksnr="G9003", kon="Hane", namn=name, fodelsedatum="240601")
+                self.assertEqual(self.source(self.propose(raw), "individual")[0], "osäker")
+                undo.rollback()
 
     def test_a_preliminary_count_alive_is_not_set_against_the_reading(self):
         db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.birth_date == date(2024, 4, 20)).execute()

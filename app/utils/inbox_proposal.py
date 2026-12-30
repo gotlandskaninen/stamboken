@@ -210,12 +210,13 @@ def _given(name):
 
 
 def _may_be_misread(words, word):
-    """`word` is one of `words`, or a part of them run together, or one letter, their order or a little from one."""
-    return word in "".join(words) or any(
+    """`word` is a part of one of `words`, or a letter, their order or a little from one, or from some run together."""
+    together = ["".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)]
+    return any(word in other for other in words) or any(
         _one_off(word, other)
         or sorted(word) == sorted(other)
         or difflib.SequenceMatcher(None, word, other).ratio() >= 0.8
-        for other in words
+        for other in together
     )
 
 
@@ -244,7 +245,7 @@ def _littermate_doubt(rabbit, name, sex):
     misread individual digit lands exactly on one. A rabbit with a littermate of its sex (or of an unknown sex)
     is therefore only told apart by its name: the doubt, unless the name read is its own and no such littermate's.
     `sex` is what the certificate says of the rabbit's; without it a littermate of either sex is as likely, and one
-    whose given name is the one read always is.
+    whose given name is the one read always is, with the kennel name before it or without.
     """
     if rabbit.breeding_id is None:
         return None
@@ -252,10 +253,13 @@ def _littermate_doubt(rabbit, name, sex):
         (Individual.breeding == rabbit.breeding_id) & (Individual.id != rabbit.id) & not_voided()
     )
     known = _sex(rabbit.sex) if sex else None
-    given = _given(name)
-    alike = [
-        m for m in mates if not (known and m.sex) or _sex(m.sex) == known or (given and _given(m.name or "") == given)
-    ]
+    given = set(_given(name))
+
+    def named(mate):
+        theirs = set(_given(mate.name or ""))
+        return bool(given and theirs) and (given <= theirs or theirs <= given)
+
+    alike = [m for m in mates if not (known and m.sex) or _sex(m.sex) == known or named(m)]
     if not alike:
         return None
     if all(_tells_apart(name, rabbit.name or "", m.name or "") for m in alike):
