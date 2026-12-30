@@ -2741,6 +2741,17 @@ def transcription_now(document):
         return document.transcription_proposal
 
 
+def _shown_copy(document, rabbit):
+    """
+    The document whose copy the rabbit's page shows instead of this one's (#859), or None. A document with no
+    done_at (reopened) is the shown one once confirmed, so it names none.
+    """
+    if document.doc_type != "intyg" or not (document.public_path and document.done_at) or rabbit.voided:
+        return None
+    shown = paper_certificate(rabbit)
+    return None if shown.id == document.id else {"item_id": shown.item_id, "document_id": shown.id}
+
+
 def documents_json(documents, report=False, user=None):
     """The documents as the API answers them; with `user`, the proposal as that user may see it (_documents_shown)."""
     rabbits = {}
@@ -2816,6 +2827,7 @@ def documents_json(documents, report=False, user=None):
             "second_herd_tracking_id": d.second_herd_tracking_id,
             "has_original": d.original_path is not None,
             "has_copy": d.public_path is not None,
+            "shown_copy": _shown_copy(d, rabbits[d.individual_id]) if d.individual_id in rabbits else None,
             "verified_at": _iso(d.verified_at),
             "paper_wrong": d.id in wrong,
             **(

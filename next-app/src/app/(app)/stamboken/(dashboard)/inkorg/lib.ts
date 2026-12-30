@@ -152,6 +152,8 @@ export interface InboxDocument {
   first_sale?: { herd: string; date: string } | null;
   has_original?: boolean;
   has_copy: boolean;
+  /** The document whose copy the rabbit's page shows instead of this one's */
+  shown_copy?: { item_id: number; document_id: number } | null;
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;

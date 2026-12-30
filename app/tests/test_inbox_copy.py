@@ -455,6 +455,55 @@ class TestCopy(CopyTest):
             self.assertFalse(os.path.exists(os.path.join(os.getenv("UPLOAD_FOLDER", "/app/uppladdningar"), relative)))
 
 
+class TestShownCopy(CopyTest):
+    """#859: the rabbit's page shows one copy, and the other documents of the rabbit say which."""
+
+    BOXES = [{"x": 0, "y": 0, "w": 0.5, "h": 1}]
+
+    def two_cases(self):
+        older, newer = self.saved_document(), self.saved_document()
+        for item, document in (older, newer):
+            self.assertEqual(self.mask(item, document, mask_rects=self.BOXES).status_code, 200)
+        return older, newer
+
+    def shown(self, item, document):
+        body = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+        return next(d["shown_copy"] for d in body["documents"] if d["id"] == document.id)
+
+    def test_the_older_case_names_the_copy_shown_before_and_after_it_is_redone_859(self):
+        older, newer = self.two_cases()
+        other = {"item_id": newer[0].id, "document_id": newer[1].id}
+        self.assertEqual(self.shown(*older), other)
+        self.assertIsNone(self.shown(*newer))
+        resp = self.mask(*older, mask_rects=[{"x": 0, "y": 0, "w": 0.25, "h": 1}])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["shown_copy"], other)
+
+    def test_a_first_masking_is_the_copy_shown_859(self):
+        item, document = self.saved_document()
+        self.assertIsNone(self.shown(item, document))
+        resp = self.mask(item, document, mask_rects=self.BOXES)
+        self.assertIsNone(resp.get_json()["document"]["shown_copy"])
+
+    def test_a_reopened_document_becomes_the_shown_one_so_it_names_no_other_859(self):
+        older, _newer = self.two_cases()
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == older[1].id).execute()
+        self.assertIsNone(self.shown(*older))
+
+    def test_the_newer_copy_taken_off_leaves_the_older_one_shown_859(self):
+        older, newer = self.two_cases()
+        self.login("man")
+        resp = self.client.delete(f"/api/v2/inkorg/{newer[0].id}/dokument/{newer[1].id}/kopia", json={})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(self.shown(*older))
+
+    def test_the_rabbit_page_serves_the_newer_copy_after_a_redo_of_the_older_859(self):
+        older, newer = self.two_cases()
+        self.assertEqual(self.mask(*older, mask_rects=self.BOXES).status_code, 200)
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        self.assertEqual(inbox.paper_certificate(rabbit).id, newer[1].id)
+
+
 class TestCopyIsFixed(CopyTest):
     """Once the copy is made, nothing but …/maskning changes what it shows, and it shows exactly the pair it got."""
 

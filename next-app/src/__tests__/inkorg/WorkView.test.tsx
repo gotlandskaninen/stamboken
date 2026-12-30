@@ -3742,3 +3742,74 @@ describe("WorkView: turned after the reading (#726)", () => {
     expect(notice).toContainElement(buttons()[0]);
   });
 });
+
+describe("WorkView: the rabbit shows another copy (#859)", () => {
+  const otherCase = { item_id: 77, document_id: 88 };
+  const done = (shown_copy: InboxDocument["shown_copy"]) =>
+    doc({ status: "klar", has_copy: true, mask_rects: [], shown_copy });
+  const redo = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+  const open = (documents: InboxDocument[]) =>
+    render(view(item({ state: "klar", assigned_to: other, documents }), boss));
+
+  it("says so with a link, both on the finished document and when redoing it", () => {
+    open([done(otherCase)]);
+    for (const step of [() => {}, redo]) {
+      step();
+      expect(screen.getByText(/har en nyare kopia/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Öppna ärende 77" }),
+      ).toHaveAttribute("href", "/stamboken/inkorg/77");
+      expect(screen.queryByText(/pappersintyget ligger på kaninen/)).toBeNull();
+      expect(screen.queryByText(/Kopian på kaninen ersätts/)).toBeNull();
+    }
+    expect(
+      screen.getByRole("button", { name: "Bekräfta maskningen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("stays on the document after the confirmation", async () => {
+    actions.confirmMask.mockResolvedValue(ok(done(otherCase)));
+    open([done(otherCase), doc({ id: 32, status: "ny", individual: null })]);
+    fireEvent.click(screen.getByRole("button", { name: /^1\. Intyg/ }));
+    redo();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Fotot visar inga/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Bekräfta maskningen" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Gör om maskningen" }),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/har en nyare kopia/)).toBeInTheDocument();
+  });
+
+  it("offers the other document of the same case", () => {
+    open(
+      [done({ item_id: 12, document_id: 32 }), done(null)].map((d, i) => ({
+        ...d,
+        id: 31 + i,
+      })),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Visa dokumentet med den nyare kopian",
+      }),
+    );
+    expect(screen.queryByText(/har en nyare kopia/)).toBeNull();
+    expect(
+      screen.getByText(/pappersintyget ligger på kaninen/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the old texts for the copy the rabbit shows", () => {
+    open([done(null)]);
+    expect(
+      screen.getByText(/pappersintyget ligger på kaninen/),
+    ).toBeInTheDocument();
+    redo();
+    expect(screen.getByText(/Kopian på kaninen ersätts/)).toBeInTheDocument();
+    expect(screen.queryByText(/har en nyare kopia/)).toBeNull();
+  });
+});
