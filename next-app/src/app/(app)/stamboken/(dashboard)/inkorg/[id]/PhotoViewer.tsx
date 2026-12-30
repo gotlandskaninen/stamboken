@@ -328,11 +328,29 @@ export function PhotoViewer({
     if (vp && stage && at) place(vp, stage, at);
   }, [zoom]);
 
+  // One finger scrolls the page along an axis where the whole photo fits, also enlarged: there is nothing to move.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    const stage = stageRef.current;
+    if (!vp || !stage) return;
+    const seen = new ResizeObserver(() => {
+      const fits = [
+        stage.offsetWidth <= vp.clientWidth && "pan-x",
+        stage.offsetHeight <= vp.clientHeight && "pan-y",
+      ].filter(Boolean);
+      vp.style.touchAction = fits.join(" ") || "none";
+    });
+    seen.observe(vp);
+    seen.observe(stage);
+    return () => seen.disconnect();
+  }, [viewer, failed]);
+
   // A drag moves the enlarged photo, by mouse, pen or one finger; a click enlarges the photo there, or shows all of it.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const vp = viewportRef.current;
     if (e.button || !e.isPrimary || e.target !== canvasRef.current || !vp)
       return;
+    if (dragging.current) return; // a rectangle's drag needs the photo still
     pan.current = {
       x: e.clientX,
       y: e.clientY,
@@ -380,7 +398,9 @@ export function PhotoViewer({
     if (!mask || !stage) return;
     e.preventDefault();
     e.stopPropagation();
-    if (dragging.current) return; // a second finger, on this rectangle or another
+    // A second finger, on this rectangle or another, or while the photo is moved: the rectangle would follow a photo
+    // that is not still, and uncover what it hides.
+    if (!e.isPrimary || dragging.current || pan.current) return;
     mask.onSelect(i);
     const { width, height } = stage.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, rect: mask.rects[i] };

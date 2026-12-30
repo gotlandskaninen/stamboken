@@ -30,10 +30,12 @@ async function signedIn(
   role: TestRole,
   width: number,
   height: number,
+  hasTouch = false,
 ) {
   const context = await browser.newContext({
     baseURL,
     viewport: { width, height },
+    hasTouch,
     storageState: { cookies: [], origins: [] },
   });
   const login = await context.request.post("/api/login", {
@@ -58,11 +60,27 @@ async function outside(page: Page) {
   );
 }
 
+/** The photo's top edge is not under the top bar, nor under a row of `row` px below it. */
+async function belowTopBar(page: Page, row = 0) {
+  const bar = (await page.getByRole("banner").first().boundingBox())!;
+  const top = (await photo(page).boundingBox())!.y;
+  expect(top).toBeGreaterThanOrEqual(bar.y + bar.height + row);
+}
+
+const newVersionRow = (page: Page, height: string | null) =>
+  page.evaluate(
+    (h) =>
+      document.documentElement.style.setProperty("--new-version-height", h),
+    height,
+  );
+
 for (const [width, height] of [
   [375, 812],
   [1280, 900],
+  [1280, 560],
   [1280, 700],
   [1366, 650],
+  [1920, 560],
   [1920, 1080],
 ]) {
   test(`the photo in the working view, at ${width} × ${height} px`, async ({
@@ -112,13 +130,19 @@ for (const [width, height] of [
         await helper.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
 
-      // a drag moves it
+      // a drag moves it, as far as there is more of it that way (in a low window it is not as wide as its box)
+      const box = (await photo(helper).boundingBox())!;
+      const room = (over: number, by: number) =>
+        Math.max(0, Math.min(by, over));
+      const right = room(large.x + large.width - box.x - box.width, 40);
+      const down = room(large.y + large.height - box.y - box.height, 30);
+      expect(down).toBe(30);
       await helper.mouse.move(at.x, at.y);
       await helper.mouse.down();
       await helper.mouse.move(at.x - 40, at.y - 30, { steps: 4 });
       await helper.mouse.up();
       const moved = (await drawn(helper).boundingBox())!;
-      expect(Math.abs(moved.x - large.x + 40)).toBeLessThan(2);
+      expect(Math.abs(moved.x - large.x + right)).toBeLessThan(2);
       expect(Math.abs(moved.y - large.y + 30)).toBeLessThan(2);
       await expect(helper.getByText("200 %", { exact: true })).toBeVisible();
       await helper.getByRole("button", { name: "Visa hela fotot" }).click();
@@ -142,24 +166,21 @@ for (const [width, height] of [
           helper.getByRole("button", { name: "Avfärda" }),
         ])
           await expect(seen).toBeInViewport({ ratio: 1 });
-        if (!low) {
+        await belowTopBar(helper);
+        if (low) {
+          // and under the row that says there is a new version
+          await newVersionRow(helper, "62px");
+          await belowTopBar(helper, 62);
+          await newVersionRow(helper, null);
+        } else {
           // under the row that says there is a new version, too
           const top = async () =>
             (await helper.getByLabel("Fotot", { exact: true }).boundingBox())!
               .y;
           const before = await top();
-          await helper.evaluate(() =>
-            document.documentElement.style.setProperty(
-              "--new-version-height",
-              "62px",
-            ),
-          );
+          await newVersionRow(helper, "62px");
           expect(await top()).toBeCloseTo(before + 62, 0);
-          await helper.evaluate(() =>
-            document.documentElement.style.removeProperty(
-              "--new-version-height",
-            ),
-          );
+          await newVersionRow(helper, null);
         }
         // an angle not saved yet puts a note under the photo: still no button outside the window
         await helper.getByRole("slider", { name: "Räta upp" }).fill("3");
@@ -169,6 +190,7 @@ for (const [width, height] of [
             ratio: 1,
           });
         await expect(photo(helper)).toBeInViewport({ ratio: 1 });
+        await belowTopBar(helper);
         // and the photo at the last button of the form
         const last = helper.getByLabel("Registrering").getByRole("button");
         await last.last().scrollIntoViewIfNeeded();
@@ -220,6 +242,118 @@ test("the frame to send with a message stays put when the enlarged photo is drag
     expect(await place()).toBe(set);
     const after = (await drawn(helper).boundingBox())!;
     expect(Math.abs(after.x - before.x + 30)).toBeLessThan(2);
+  } finally {
+    fixture({ item });
+  }
+});
+
+// Real touches, through the browser: jsdom and the mouse know nothing of touch-action or of a second finger.
+test("touch: a swipe the photo has no room for scrolls the page, and a second finger never changes the frame", async ({
+  browser,
+  baseURL,
+}) => {
+  test.slow(); // many gestures
+  const { item } = fixture({ user: TEST_USERS.helper.username });
+  try {
+    const helper = await signedIn(browser, baseURL!, "helper", 375, 812, true);
+    await helper.goto(`/stamboken/inkorg/${item}`);
+    await helper.waitForLoadState("networkidle");
+    await expect(drawn(helper)).toBeVisible();
+    const cdp = await helper.context().newCDPSession(helper);
+    const touch = (type: string, ...points: { x: number; y: number }[]) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type: type as "touchStart",
+        touchPoints: points.map((p, id) => ({ ...p, id })),
+      });
+    const middle = async () => {
+      const box = (await photo(helper).boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const swipe = async (dx: number, dy: number) => {
+      const { x, y } = await middle();
+      await touch("touchStart", { x, y });
+      for (let i = 1; i <= 8; i++)
+        await touch("touchMove", { x: x + (dx * i) / 8, y: y + (dy * i) / 8 });
+      await touch("touchEnd");
+    };
+    const centre = () =>
+      photo(helper).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const page = () => helper.evaluate(() => window.scrollY);
+    const inside = () =>
+      photo(helper).evaluate((el) => [el.scrollLeft, el.scrollTop]);
+
+    // lying at 200 % it is wider than its box, not taller
+    await helper.getByRole("button", { name: "Vrid höger" }).click();
+    await expect
+      .poll(async () => {
+        const box = (await drawn(helper).boundingBox())!;
+        return box.width > box.height;
+      })
+      .toBe(true);
+    await centre();
+    const spot = await middle();
+    await helper.touchscreen.tap(spot.x, spot.y);
+    await expect(helper.getByText("200 %", { exact: true })).toBeVisible();
+    await centre();
+    const [start, [left]] = [await page(), await inside()];
+    await swipe(0, -120);
+    await expect.poll(page).toBeGreaterThan(start + 60);
+    await centre();
+    await swipe(-80, 0);
+    await expect
+      .poll(async () => (await inside())[0])
+      .toBeGreaterThan(left + 50);
+
+    // larger both ways: the swipe moves the photo, and the page stays
+    for (let i = 0; i < 2; i++)
+      await helper.getByRole("button", { name: "Zooma in" }).click();
+    await centre();
+    const [still, [, top]] = [await page(), await inside()];
+    await swipe(0, -60);
+    await expect
+      .poll(async () => (await inside())[1])
+      .toBeGreaterThan(top + 30);
+    expect(await page()).toBe(still);
+    await helper.getByRole("button", { name: "Visa hela fotot" }).click();
+
+    // one finger on the photo and another on the frame or its handle: the frame stays
+    await helper
+      .getByRole("button", { name: "Fråga någon", exact: true })
+      .click();
+    await helper.getByText("Skicka med en del av fotot").click();
+    const frame = helper.getByRole("button", {
+      name: /^Ramen runt utsnittet\./,
+    });
+    await centre();
+    const set = await frame.getAttribute("style");
+    const box = (await frame.boundingBox())!;
+    const image = (await drawn(helper).boundingBox())!;
+    const finger = {
+      x: image.x + image.width / 2,
+      y: image.y + image.height - 8, // below the frame
+    };
+    expect(finger.y).toBeGreaterThan(box.y + box.height + 25);
+    for (const on of [
+      { x: box.x + box.width, y: box.y + box.height }, // the handle
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+    ]) {
+      await touch("touchStart", finger);
+      await touch("touchStart", finger, on);
+      for (let i = 1; i <= 4; i++)
+        await touch(
+          "touchMove",
+          { x: finger.x - 5 * i, y: finger.y },
+          { x: on.x - 12 * i, y: on.y - 12 * i },
+        );
+      await touch("touchEnd");
+      expect(await frame.getAttribute("style")).toBe(set);
+    }
+    // alone, the finger on the handle still resizes it
+    const handle = { x: box.x + box.width, y: box.y + box.height };
+    await touch("touchStart", handle);
+    await touch("touchMove", { x: handle.x - 40, y: handle.y - 40 });
+    await touch("touchEnd");
+    expect(await frame.getAttribute("style")).not.toBe(set);
   } finally {
     fixture({ item });
   }

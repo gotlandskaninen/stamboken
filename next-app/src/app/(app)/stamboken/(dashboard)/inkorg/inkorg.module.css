@@ -209,12 +209,15 @@
     grid-column: 3;
   }
 }
-/* The photo stays in view beside the form, as tall as the window leaves. In a low window its card keeps 720px and
-   sticks by its bottom: the tools above the photo go under the top bar, Typ and Format stay. */
+/* The photo stays in view beside the form, as tall as the window leaves. In a low window its card is taller than
+   that and sticks by its bottom: the tools above the photo (at least 160px) go under the top bar, never the photo. */
 @media (min-width: 1200px) and (min-height: 560px) {
   .work[data-documents="true"] > .photoCard {
     --top: calc(var(--shell-top) + var(--new-version-height, 0px) + 12px);
-    --height: max(100dvh - var(--top) - 12px, 720px);
+    --height: max(
+      100dvh - var(--top) - 12px,
+      min(720px, 100dvh - var(--top) + 160px)
+    );
     position: sticky;
     top: min(var(--top), 100dvh - var(--height) - 12px);
     height: var(--height);
@@ -558,7 +561,6 @@
 }
 .viewport[data-zoomed="true"] {
   cursor: grab;
-  touch-action: none;
 }
 .viewport[data-zoomed="true"]:active {
   cursor: grabbing;
