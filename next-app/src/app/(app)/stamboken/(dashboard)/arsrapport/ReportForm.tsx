@@ -354,6 +354,12 @@ const outdated = (v: ReportView, key: string) =>
   (shownAt.get(v) ?? Infinity) < (writes.get(key) ?? 0) ||
   (lastDraft.has(key) && lastDraft.get(key) !== (v.draft?.updated_at ?? null));
 
+// #304: a copy edited from before the server cleared the report's free text holds that text: it is never offered.
+const beforeClearing = (local: LocalCopy, { rensad }: ReportView) =>
+  !!rensad &&
+  (local.revision ?? 0) < (rensad.revision ?? Infinity) &&
+  !(local.updated_at && Date.parse(local.updated_at) >= Date.parse(rensad.at));
+
 // A copy the server never confirmed (closed tab, lost connection) wins while
 // the server is still at the version it was edited from; otherwise the
 // server's version stays and the user chooses.
@@ -366,9 +372,13 @@ const localChoice = (v: ReportView, store: Mode | "link", isPaper: boolean) => {
   const current =
     local.updated_at === (v.draft?.updated_at ?? null) &&
     local.revision === (v.report?.revision ?? null);
-  return current
-    ? { adopt: fromBody(local.data, v, isPaper ? [] : v.vantande) }
-    : { older: local.data };
+  if (current)
+    return { adopt: fromBody(local.data, v, isPaper ? [] : v.vantande) };
+  if (beforeClearing(local, v)) {
+    writeLocal(store, v.herd.herd, v.year, null);
+    return null;
+  }
+  return { older: local.data };
 };
 
 // Focus the first control on a rabbit's row that still needs input.
@@ -675,7 +685,10 @@ function ReportFormBody({
   const [failTick, setFailTick] = React.useState(0);
   const [receipt, setReceipt] = React.useState<ReceiptData | null>(null);
   // the view the receipt came on: a newer one is the refresh after Skicka
-  const [withdrawn, setWithdrawn] = React.useState<string | null>(null);
+  const [withdrawn, setWithdrawn] = React.useState<{
+    date: string;
+    saved: boolean; // false once the round has closed: no draft is made (#304)
+  } | null>(null);
   const [withdrawing, setWithdrawing] = React.useState(false);
   // The report revision this page's own Skicka of a change, or Dra tillbaka, just replaced. Until router.refresh
   // brings a view past it, view.report is stale: Ändra, Dra tillbaka and Skicka wait instead of sending its revision.
@@ -1872,7 +1885,7 @@ function ReportFormBody({
         updatedAt.current = d.updated_at;
       }
       lastDraft.set(key, d ? d.updated_at : null);
-      setWithdrawn(fmtDate(new Date().toISOString()));
+      setWithdrawn({ date: fmtDate(new Date().toISOString()), saved: !!d });
       setReceipt(null);
       setMode("form");
       setVersion(0); // so that "Dragen tillbaka" shows until the next edit
@@ -1948,7 +1961,7 @@ function ReportFormBody({
                 : saveState === "closed"
                   ? { kind: "closed" }
                   : withdrawn && version === 0
-                    ? { kind: "withdrawn", date: withdrawn }
+                    ? { kind: "withdrawn", ...withdrawn }
                     : saveState === "saving"
                       ? { kind: "saving" }
                       : { kind: "saved", at: savedAt, changing: !!view.report };

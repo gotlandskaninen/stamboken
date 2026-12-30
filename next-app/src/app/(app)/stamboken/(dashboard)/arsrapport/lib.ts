@@ -490,6 +490,8 @@ export interface ReportView {
     account_end: string | null;
   };
   member_details?: MemberDetailsView;
+  // #304: when the server last cleared the report's free text, and the report's revision after it; missing if never
+  rensad?: { at: string; revision: number | null };
 }
 
 export interface MyReport {

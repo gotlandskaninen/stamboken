@@ -4073,6 +4073,107 @@ describe("ReportForm", () => {
     ).not.toHaveLength(0);
   });
 
+  it("promises no saved answers when a manager withdraws after the round has closed", async () => {
+    const a = actions();
+    a.withdrawReport.mockImplementation(() => ok({ draft: null }));
+    const closed = view({ report: submittedReport(), access: "manager" });
+    closed.round = { ...closed.round, open: false };
+    render(<ReportForm env="demo" view={closed} actions={a} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
+    expect(screen.getByText(/^Rapporten dras tillbaka\./)).toBeTruthy();
+    expect(screen.queryByText(/Det du fyllt i/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("Varför dras rapporten tillbaka?"), {
+      target: { value: "Fel besättning" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dra tillbaka rapporten" }),
+    );
+    expect(
+      await screen.findAllByText(/Dragen tillbaka .* Inte inskickad/),
+    ).not.toHaveLength(0);
+    expect(screen.queryByText(/Det du fyllt i/)).toBeNull();
+  });
+
+  // #304: the server cleared the text; this browser still holds a copy of it
+  describe("redacted report discards local copy with old text", () => {
+    const KEY = "arsrapport:demo:G9001:2026";
+    const old = "2027-01-04T10:00:00.000000+00:00";
+    const cleared = "2027-01-05T10:00:00.000000+00:00";
+    const copyAt = (updated_at: string | null, revision: number | null) => {
+      const state = fromBody({ rabbits: {} } as never);
+      const data = toDraft({
+        ...state,
+        message: "Vaktpost",
+        reason: "Vaktpost",
+      });
+      window.localStorage.setItem(
+        KEY,
+        JSON.stringify({ data, updated_at, revision }),
+      );
+    };
+    const drafted = (updated_at: string) => ({
+      data: toDraft(fromBody({ rabbits: {} } as never)),
+      updated_at,
+      submission_key: null,
+      own: true,
+    });
+
+    it.each([
+      ["a draft without a report", old, null, null],
+      ["a first save that never came through", null, null, null],
+      ["a change of a report", old, 4, 5],
+      ["a report without a draft", null, 4, 5],
+      ["a copy without stamps", undefined, undefined, 5],
+    ])("drops %s and never saves it again", async (_, at, rev, now) => {
+      vi.useFakeTimers();
+      const a = actions();
+      copyAt(at as string | null, rev as number | null);
+      const report =
+        now === null ? null : { ...submittedReport(), revision: now };
+      render(
+        <ReportForm
+          env="demo"
+          view={view({
+            report: report as never,
+            draft: drafted(cleared),
+            rensad: { at: cleared, revision: now },
+          })}
+          actions={a}
+        />,
+      );
+      const change = screen.queryByRole("button", { name: "Fortsätt ändra" });
+      if (change) fireEvent.click(change);
+      expect(
+        screen.queryByText("Osparade ändringar på den här enheten"),
+      ).toBeNull();
+      expect(screen.queryByDisplayValue("Vaktpost")).toBeNull();
+      expect(window.localStorage.getItem(KEY)).toBeNull();
+      choose(1, "Finns kvar");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2100);
+      });
+      expect(a.saveDraft).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(a.saveDraft.mock.calls)).not.toContain("Vaktpost");
+    });
+
+    it("still offers a copy edited after the clearing", () => {
+      copyAt(cleared, 5);
+      render(
+        <ReportForm
+          env="demo"
+          view={view({
+            draft: drafted("2027-01-06T10:00:00.000000+00:00"),
+            rensad: { at: cleared, revision: null },
+          })}
+          actions={actions()}
+        />,
+      );
+      expect(
+        screen.getByRole("button", { name: "Använd den lokala kopian" }),
+      ).toBeTruthy();
+    });
+  });
+
   it("waits for the refreshed view after its own Skicka and Dra tillbaka, so neither sends a stale revision", async () => {
     const a = actions();
     a.withdrawReport.mockImplementation(() =>

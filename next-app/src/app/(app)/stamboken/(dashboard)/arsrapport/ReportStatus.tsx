@@ -16,7 +16,7 @@ export type StatusKind =
   | { kind: "sending" }
   | { kind: "syncing" }
   | { kind: "timeout" }
-  | { kind: "withdrawn"; date: string }
+  | { kind: "withdrawn"; date: string; saved: boolean }
   | { kind: "closed"; opens?: string }
   | { kind: "readonly"; submitted: boolean } // the personal link after the round closed
   | { kind: "unsent"; submitted: boolean } // what the member did last met the closed round
@@ -81,7 +81,10 @@ function text(s: StatusKind): React.ReactNode {
     case "timeout":
       return TIMEOUT_TEXT;
     case "withdrawn":
-      return `Dragen tillbaka ${s.date}. Inte inskickad. Det du fyllt i är sparat.`;
+      return (
+        `Dragen tillbaka ${s.date}. Inte inskickad.` +
+        (s.saved ? " Det du fyllt i är sparat." : "")
+      );
     case "closed":
       if (s.opens) return `Rundan öppnar ${s.opens}.`;
       return "Rundan är stängd. Kontakta genbanksansvarig om något behöver ändras.";
