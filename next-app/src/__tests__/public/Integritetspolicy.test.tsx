@@ -40,17 +40,19 @@ describe("Integritetspolicy and the ads (#60)", () => {
     expect(page).toContain("Annonsen visas i 90 dagar");
     // corrected to what the code does (PR 824)
     expect(page).toContain("och för genbanksansvariga och administratörer");
-    expect(page).toContain("även om du inte har kryssat för");
+    expect(page).toContain(
+      "föräldrarnas namn. Saknar en förälder namn trycks numret",
+    );
     expect(page).toContain("30 dagar efter sitt slutdatum");
     expect(page).toContain("inom två dygn");
-    expect(page).toContain("tills anmälan är utredd");
-    expect(page).toContain("namn, färg och en bild på kaninens mor och far");
+    expect(page).toContain("senast 90 dagar efter att anmälan är avgjord");
+    expect(page).toContain("visas bilden bara om den har krysset");
     expect(page).toContain("medlemmar, genbanksansvariga och administratörer");
     expect(page).toContain("kan sluta visas tidigare");
     expect(page).toContain("en kaka (svar_kod) i tio minuter");
     expect(page).toContain("sparar vi också vilket konto och medlemskap");
     expect(page).toContain("ingår i medlemskapet (avtal)");
-    expect(page).toContain("Har kaninen eller kullen en annons kan alla se");
+    expect(page).toContain("väljer du vilka bilder som ska vara med");
     expect(page).toContain(
       "Meddelanden och anmälningar raderas efter 30 dagar.",
     );
