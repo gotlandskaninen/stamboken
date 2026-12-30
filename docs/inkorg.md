@@ -1525,7 +1525,7 @@ fadern som `avviker` utan `registry`, och formuläret fyller i numret så att ra
 `registry_kept` och `paper_wrong` går med i `…/spara` och `…/provspara` också här, med samma 409 för en rad utan
 svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen, och 400 om `compared` säger något annat.
 En förälder i kullen som användaren inte får se svarar som en som inte finns.
-En kropp utan `compared` sparas som förut, men `paper_wrong` utan `compared` är 400. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
+En kropp utan `compared` sparas som förut, men `paper_wrong` utan `compared`, eller med en rad som är tom där, är 400. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
 
 **En ny kanin väntar på ett rättat intyg (#832).** Skiljer en rad i `paper_wrong` fortfarande svarar `…/spara` med
 `ny_kanin` 409 (`Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in. …`), och
@@ -1536,13 +1536,15 @@ Av intyget citerar mejlet bara numret, som är det handläggaren har svarat för
 svar om något annat (#758), men inte när mejlet om just det här intyget är skickat.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
-ändå numret som lästes (`read`), så att handläggaren svarar på om fotot lästes fel eller intyget är fel. Går det inte att
-läsa som ett nummer utan att gissa en bokstav eller siffra jämförs `value`. För en kanin som finns gäller `value`.
+ändå numret som lästes, så att handläggaren svarar på om fotot lästes fel eller intyget är fel. En far- eller morförälder
+har det i `number`, som förslaget tolkade det ("G9012 20 15" är G9012-2015). Går det inte att läsa som ett nummer utan att
+gissa en bokstav eller siffra saknas `number`, och `value` jämförs. Töms fältet skiljer raden fortfarande. För en kanin
+som finns gäller `value`.
 
 Mejlet skickas med `new_paper_for`, dokumentets id, som sparas på händelsen `fraga`. Dokumentet har sedan
 `new_paper_asked`, händelsens id (annars `null`). En ny kanin sparas ur dokumentet bara med samma id i
 `seen_new_paper_asked`, i `…/spara` och `…/provspara`; annars 409. En flik från före mejlet kan alltså inte spara med ett
-äldre svar, men handläggaren som har laddat om kan ändra sig till att fotot lästes fel.
+äldre svar. Formuläret glömmer svaret att fotot lästes fel när `new_paper_asked` ändras, så handläggaren svarar igen.
 
 Mejlen, frågan, planen och sparandet läser samma rad: värdet, namnet och varifrån det kommer. Ett öppet mejl följer
 raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts ut, och det går inte att skicka innan dess.

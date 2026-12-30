@@ -326,6 +326,22 @@ class TestNearestMatch(ProposalTest):
                 self.assertEqual(self.source(proposal, "father"), ("härlett", "G9003-2311"))
                 self.assertEqual(proposal["fields"]["father"]["read"], f"{herd} {individual}")
 
+    def test_a_grandparent_one_character_off_says_which_number_was_read(self):  # #832, Codex 2026-12-30
+        for herd, individual, number in (
+            ("G9013", "2011", "G9013-2011"),
+            ("G9013", "20 11", "G9013-2011"),
+            ("9013", "20.11", "G9013-2011"),
+            ("G9OO3", "2011", None),  # a letter read as a digit is a guess
+        ):
+            with self.subTest(f"{herd} {individual}"):
+                proposal = self.propose(reading(farfar=ancestor(herd, individual, "Gustav")))
+                self.assertEqual(self.source(proposal, "farfar"), ("härlett", "G9003-2011"))
+                self.assertEqual(proposal["fields"]["farfar"].get("number"), number)
+        for changes in ({}, {"farfar": ancestor("9003", "20 11")}, {"far": ancestor("G9013", "2311", "Max")}):
+            with self.subTest(changes):  # the registry's own number, and a parent, which has a box of its own
+                fields = self.propose(reading(**changes))["fields"]
+                self.assertFalse([key for key in ("father", "farfar") if "number" in fields[key]])
+
     def test_several_or_no_near_numbers_are_unsure(self):
         # G9000 is one digit from both G9002 and G9003; G7777 is a herd nobody has.
         for herd, why in (

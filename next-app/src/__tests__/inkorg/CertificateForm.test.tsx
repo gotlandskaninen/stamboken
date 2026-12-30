@@ -4515,12 +4515,12 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
   });
 
   // Codex 2026-12-30: the proposal takes a number one character off for the registry's
-  const nearly = (read: string): Proposal => ({
+  const nearly = (read: string, number?: string): Proposal => ({
     ...READ,
     fields: {
       ...READ.fields,
       father: { value: "G9002-2311", source: "läst", read: "G9002 2311" },
-      farfar: { value: "G9002-2015", source: "härlett", read },
+      farfar: { value: "G9002-2015", source: "härlett", read, number },
     },
   });
 
@@ -4544,6 +4544,17 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
       compared: expect.objectContaining({ farfar: "G9012-2015" }),
       registry_kept: { farfar: "G9002-2015 Gustav" },
+    });
+  });
+
+  it("asks about it also where the number was read with spaces in it", async () => {
+    await open(nearly("G9012 20 15", "G9012-2015")); // as handwritten, and as the proposal parsed it
+    await fillNew();
+    // quoted as it stands, since it has another shape
+    expect(values("Farfar")[0]).toBe("Tolkningen av fotot läste: G9012 20 15");
+    expect(spara()).toBeDisabled();
+    expect(vi.mocked(reconcileDocument).mock.lastCall?.[2]).toMatchObject({
+      farfar: "G9012-2015",
     });
   });
 
@@ -4601,6 +4612,30 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     });
     fireEvent.click(spara());
     await wait(0);
+    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+      seen_new_paper_asked: 7,
+    });
+  });
+
+  it("asks again whether the photo was misread once the breeder is asked to correct the paper", async () => {
+    // Codex 2026-12-30: a refused save reloads the page, and the next click saved with the old answer
+    const { rerender } = await open();
+    await fillNew();
+    pick(MISREAD, "Farfar");
+    await wait(250);
+    vi.mocked(saveCertificate).mockClear();
+    fireEvent.click(spara());
+    await wait(0);
+    rerender(shownForm({ asked: 7 }));
+    await wait(250);
+    expect(vi.mocked(saveCertificate)).toHaveBeenCalledTimes(1);
+    expect(spara()).toBeDisabled();
+    expect(radio(MISREAD)).not.toBeChecked();
+    pick(MISREAD, "Farfar"); // said about the paper as it is now
+    await wait(250);
+    fireEvent.click(spara());
+    await wait(0);
+    expect(vi.mocked(saveCertificate)).toHaveBeenCalledTimes(2);
     expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
       seen_new_paper_asked: 7,
     });

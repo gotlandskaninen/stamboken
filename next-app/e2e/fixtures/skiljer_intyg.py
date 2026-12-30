@@ -5,8 +5,8 @@ a saved one.
 
 With {"new": true} the certificate is a new rabbit's: its father is in Stamboken, but has another farfar there than
 the paper. With {"new": true, "sender": true} the sender has also written the number, with another herd ("sender_herd")
-than the reading's, and the farfar was read with a space in its number. With {"new": true, "farfar": "2111"} the
-farfar was read as that number instead: one character from Stamboken's, 2011.
+than the reading's, and the farfar was read with a space in its number. With {"new": true, "near": true} the
+farfar was read as Stamboken's, but with one digit of its herd wrong and a space in the number ("read" in the answer).
 
 With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
 photo read as that certificate. The mail's own way in is tested in test_inbox_gmail.py."""
@@ -127,8 +127,9 @@ def main(arg):
             reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
             reading |= {"mor": box("2212"), "morfar": box("2011"), "mormor": box("2012")}
-        if arg.get("farfar"):
-            reading["farfar"] = {"genbanksnr": code, "ar_kull_individ": arg["farfar"], "namn": ""}
+        near = f"{code[:-1]}{(int(code[-1]) + 1) % 10}"
+        if arg.get("near"):
+            reading["farfar"] = {"genbanksnr": near, "ar_kull_individ": "20 11", "namn": ""}
         if arg.get("sender"):
             sender = {"genbanksnr": new_herd("insandare")[0], "ar_kull_individ": "2511"}
             reading["farfar"] |= {"ar_kull_individ": "19 11"}
@@ -158,6 +159,7 @@ def main(arg):
             "herd": code,
             "sender_herd": sender.get("genbanksnr"),
             "reading": reading,
+            "read": f"{near}-2011",
         }
 
 

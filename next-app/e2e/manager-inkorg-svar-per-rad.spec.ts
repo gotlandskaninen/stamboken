@@ -17,6 +17,7 @@ type Made = {
   herd: string;
   sender_herd: string;
   reading: Record<string, unknown>;
+  read: string;
 };
 
 function fixture(user: string, variant = {}): Made {
@@ -294,9 +295,9 @@ for (const width of [375, 1280]) {
     page,
     baseURL,
   }) => {
-    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
+    const { item, rabbit, herd, read } = fixture(TEST_USERS.manager.username, {
       new: true,
-      farfar: "2111",
+      near: true,
     });
     await page.setViewportSize({ width, height: 900 });
     await loginInline(page, page.context(), TEST_USERS.manager);
@@ -305,7 +306,9 @@ for (const width of [375, 1280]) {
       .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
     const open = async (tab: Page) => {
       await tab.goto(`/stamboken/inkorg/${item}`);
-      await expect(row(tab, "Farfar")).toContainText(`${herd}-2111`);
+      await expect(row(tab, "Farfar")).toContainText(
+        read.replace("-2011", " 20 11"),
+      );
       await expect(row(tab, "Farfar")).toContainText(`${herd}-2011 Gustav`);
       await field(tab, "Individnummer på pappret").fill(rabbit);
       await field(tab, "Färg").selectOption({ index: 1 });
@@ -326,6 +329,11 @@ for (const width of [375, 1280]) {
         name: "Skriv till uppfödaren att pappret behöver rättas",
       })
       .click();
+    await expect(
+      page.getByRole("textbox", { name: /^Din fråga|Svaret hamnar/ }),
+    ).toHaveValue(
+      new RegExp(`Farfar: på intyget ${read}, i Stamboken ${herd}-2011 Gustav`),
+    );
     await page.getByRole("button", { name: "Skicka mejlet" }).click();
     await expect(
       page.getByText(`Väntar på svar från ${herd}`).first(),
@@ -337,6 +345,11 @@ for (const width of [375, 1280]) {
     await expect(
       older.getByText(/Uppfödaren är ombedd att rätta intyget/).first(),
     ).toBeVisible();
+    // the refusal has reloaded the case: the old answer is asked for again, and Spara is locked until it is given
+    await expect(
+      row(older, "Farfar").getByRole("radio", { name: MISREAD }),
+    ).not.toBeChecked();
+    await expect(save(older)).toBeDisabled();
     expect(
       (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
     ).toBe(404);

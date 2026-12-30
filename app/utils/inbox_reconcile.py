@@ -35,6 +35,7 @@ from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
+    DERIVED,
     DEVIATES,
     MAX_LISTED,
     READ,
@@ -448,7 +449,7 @@ def reconcile(item, document, body, user):
         # kanin has no box to type it in.
         if not typed[gp] and not body.get("buying"):
             stated = stated or (document.proposal, transcription_now(document))  # as the page has them
-            if _known_to_differ(stated, gp, grand[gp], item.genebank_id):
+            if _known_to_differ(stated, gp, grand[gp], item.genebank_id, not existing):
                 rows[gp].update(status=DIFFERS, note=UNTYPED)
         if not existing:
             rows[gp]["known"] = True
@@ -537,19 +538,21 @@ def reconcile(item, document, body, user):
     return answer
 
 
-def _known_to_differ(proposals, gp, registered, genebank):
+def _known_to_differ(proposals, gp, registered, genebank, new):
     """
     Whether the photo's or the sender's proposal says the paper has another grandparent than `registered`. The whole
-    branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not.
+    branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not. For a
+    `new` rabbit a number one character off (härlett) differs too: its paper may be what is wrong (#832).
     """
+    theirs = {DEVIATES: "registry", **({DERIVED: "value"} if new else {})}
     for proposal in proposals:
         fields = proposal.get("fields") if isinstance(proposal, dict) else None
         field = fields.get(gp) if isinstance(fields, dict) else None
         if (
             isinstance(field, dict)
-            and field.get("source") == DEVIATES
+            and field.get("source") in theirs
             and field.get("read")
-            and field.get("registry") == registered.number
+            and field.get(theirs[field["source"]]) == registered.number
             and number_key(field.get("number") or field["read"], genebank) != number_key(registered.number, genebank)
         ):
             return True
@@ -582,7 +585,8 @@ def paper_wrong(compared, wrong, kept, body_kept):
     rows = body_kept if isinstance(body_kept, dict) else {}
     if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
         raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
-    if empty := [k for k in kept if k in wrong and not str((compared or {}).get(k, "")).strip()]:
+    # also one that no longer differs: emptied or left out, no one can tell whether it does (#832)
+    if empty := [k for k in DATA_ROWS if k in wrong and not str((compared or {}).get(k, "")).strip()]:
         raise InboxError(400, f"Skriv vad som står på intyget för {_names(empty)}, eller välj ett annat svar.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
