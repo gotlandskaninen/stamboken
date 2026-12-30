@@ -324,10 +324,20 @@ export default async function IntegritetspolicyPage() {
               sparas det också. Uppgifter som telefonen har lagt in i bilden,
               till exempel var den är tagen, tas bort. Den som får se kaninens
               sida ser också bilderna.{" "}
-              {ads &&
-                "Har kaninen eller kullen en annons kan alla se bilderna (berättigat intresse). Det gäller även om du inte har kryssat för att föreningen får använda dem, och även om du har sålt kaninen och den nya ägaren annonserar. På hemsidan visas fotografens namn bara för inloggade medlemmar, genbanksansvariga och administratörer. Är bilden med i Koharen står namnet också i tidningen, så att alla som läser den ser det. "}
               {ads && (
-                <>Vill du inte att en bild visas kan du mejla {contactLink}. </>
+                <>
+                  När du annonserar en kanin eller en kull väljer du vilka
+                  bilder som ska vara med, och alla kan se dem i annonsen. Har
+                  du sålt en kanin till en annan besättning i föreningen kan den
+                  nya ägaren också välja bilder som du har laddat upp, även om
+                  du inte har kryssat för att föreningen får använda dem
+                  (berättigat intresse). Vill du inte det kan du mejla{" "}
+                  {contactLink}, så tar vi bort bilden. På hemsidan visas
+                  fotografens namn bara för inloggade medlemmar,
+                  genbanksansvariga och administratörer. Är bilden med i Koharen
+                  står namnet också i tidningen, så att alla som läser den ser
+                  det.{" "}
+                </>
               )}
               Profilbilden kan ses av alla som har bildens webbadress.
             </p>
@@ -458,14 +468,16 @@ export default async function IntegritetspolicyPage() {
                   Kryssar du för <strong>Koharen</strong> får vi trycka annonsen
                   i medlemstidningen (samtycke). Då trycks också ditt namn och
                   de kontaktuppgifter du har valt att visa. Säljer du en kanin
-                  trycks dessutom ditt besättningsnummer och kaninens nummer,
-                  födelsedatum och föräldrarnas nummer, även om du inte har
-                  kryssat för att andra ska se numret. Säljer du en kull trycks
-                  ditt besättningsnummer, mor och far, när ungarna är födda, hur
+                  trycks dessutom ditt besättningsnummer och kaninens nummer och
+                  födelsedatum, även om du inte har kryssat för att andra ska se
+                  numret, och föräldrarnas namn. Saknar en förälder namn trycks
+                  numret i stället. Säljer du en kull trycks ditt
+                  besättningsnummer, mor och far, när ungarna är födda, hur
                   många de var och ungarnas namn eller märkning, kön och färg.
                   Genbanksansvariga och administratörer laddar ned annonserna
-                  till tidningen, och varje nedladdning loggas. Du kan ta bort
-                  krysset när du vill, men det som redan är tryckt finns kvar.
+                  till tidningen, och varje nedladdning loggas. Filerna raderas
+                  när tidningen är tryckt. Du kan ta bort krysset när du vill,
+                  men det som redan är tryckt finns kvar.
                 </li>
                 <li>
                   Annonsen visas i 90 dagar, om du inte förlänger den eller tar
@@ -499,19 +511,20 @@ export default async function IntegritetspolicyPage() {
               <p>
                 Meddelanden och anmälningar raderas efter 30 dagar. Då flyttar
                 vi också vår kopia av mejlet till papperskorgen. Mejlet som
-                annonsören har fått finns kvar hos annonsören. Mejlet om en
-                anmälan ligger kvar hos genbanksansvariga tills anmälan är
-                utredd och de inte längre behöver det för att svara på frågor om
-                den.
+                annonsören har fått finns kvar hos annonsören. Genbanksansvariga
+                raderar mejlet om en anmälan senast 90 dagar efter att anmälan
+                är avgjord.
               </p>
               <p>
-                Annonsen visar också namn, färg och en bild på kaninens mor och
-                far, även om de står i en annan besättning. Inloggade medlemmar
-                ser deras nummer, som visar vilken besättning de kommer från. Vi
-                gör det för att köparen ska kunna se kaninens härstamning
-                (berättigat intresse). Är det din kanin kan du ta bort bilden på
-                kaninens sida. Du kan också mejla {contactLink} om du inte vill
-                att uppgifterna visas.
+                Annonsen visar också namn och färg på kaninens mor och far. Står
+                föräldern i din besättning visas även en bild. Står föräldern
+                någon annanstans visas bilden bara om den har krysset Föreningen
+                får använda bilderna (samtycke). Inloggade medlemmar,
+                genbanksansvariga och administratörer ser också föräldrarnas
+                nummer, som visar vilken besättning de kommer från. Vi gör det
+                för att köparen ska kunna se kaninens härstamning (berättigat
+                intresse). Vill du inte att uppgifter om din kanin visas kan du
+                mejla {contactLink}.
               </p>
             </Section>
           )}
