@@ -2744,7 +2744,7 @@ Tolkningen säger inte vilka värden som är överstrukna eller rättade på int
 dem prövades och togs bort 2026-11-15: modellen fyllde den med upprepningar tills svaret klipptes.
 Modellen ombeds läsa det som gäller, och kontrollerna mot registret avgör. Finns kaninen redan i
 Stamboken prövas den på samma sätt: föräldrarna mot registret, kön och namn, och namnet enligt punkt 3
-när kaninen har ett kullsyskon av samma kön, eller av vilket kön som helst när könet på intyget inte är läst. Ett annat födelsedatum än kullens gör den `avviker`, utan värde.
+när kaninen har ett kullsyskon av samma kön, eller av vilket kön som helst när könet på intyget inte är entydigt läst ("Hane?"). Är ett syskons förnamn exakt det lästa blir det alltid tvekan. Ett annat födelsedatum än kullens gör den `avviker`, utan värde.
 Har den digitalt intyg och går allt igenom blir förslaget bara "finns redan med digitalt intyg". Ger tolkningen inte två
 bekräftade föräldrar hjälper registret: en förälder som hittats, eller uppladdarens besättning när
 ingen förälder gick att läsa, ger sina kullar. En bekräftad förälder går före en som bara hittats. En enda kull född det lästa datumet fyller i mor och

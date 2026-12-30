@@ -302,7 +302,7 @@ class TestPedigree(ProposalTest):
                 if source == "osäker":
                     self.assertNotIn(self.source(proposal, "farfar"), [("läst", "G9003-2011")])
         proposal = self.propose(reading(far=ancestor("G9003", "2311")))
-        self.assertIn("Far: G9003-2311 har ett kullsyskon av samma kön", " ".join(self.texts(proposal, False)))
+        self.assertIn("Far: G9003-2311 har ett kullsyskon, och namnet", " ".join(self.texts(proposal, False)))
 
     def test_a_kennel_name_shared_by_the_litter_does_not_doubt_the_parent(self):
         for number, name in (("G9003-2311", "Max von Ekudden"), ("G9003-2312", "Mats von Ekudden")):
@@ -378,6 +378,13 @@ LITTERMATES = [
     (("Liam", ""), ("Lima", "")),
     (("A", "v. Ekudden"), ("Annie", "v. Ekudden")),
     (("Stella A", ""), ("Stella Anna", "")),
+    (("Frans", ""), ("Ekuddens Fran", "")),
+    (("Frans", "av Berga"), ("Ekuddens Fran", "av Berga")),
+    (("Vi", ""), ("Ekuddens V", "")),
+    (("Ekuddens Fran", "av Berga"), ("Stella", "av Berga")),
+    (("Ekuddens Fran", "av Berga"), ("Ekuddens", "av Berga")),
+    (("Stora Bergas Tora", ""), ("Stora Bergas Saga", "")),
+    (("Max Ekudden", ""), ("Max", "av Berga")),
 ]
 # (read, the rabbit's name, its littermate's): the name read is the rabbit's own.
 CONFIRMED = [
@@ -406,6 +413,9 @@ CONFIRMED = [
     ("Max fr. Berga", "Max från Berga", "Mats fr. Berga"),
     ("Max", "Max", "Stella A"),
     ("Max v. E.", "Max v. E.", "Stella v. E."),
+    ("Stora Bergas Tora", "Stora Bergas Tora", "Stora Bergas Saga"),
+    ("Fran von Ekudden", "Fran von Ekudden", "Stella von Ekudden"),
+    ("Annabella", "Annabella", "Bella"),  # nothing is left out of or misread in "Bella" to give it
 ]
 # The same, where the doubt stays. The first readings name both or neither; the rest are read right, and the doubt is
 # the price of never confirming the littermate.
@@ -417,13 +427,18 @@ IN_DOUBT = [
     ("von Ekudden", "von Ekudden", "Mats"),  # the kennel name alone, also when the register has no more
     ("Max Mats", "Max", "Mats"),
     ("Max v. Ekudden, Mats v. Ekudden", "Max von Ekudden", "Mats von Ekudden"),
+    ("Max v. Ekudden Mats", "Max von Ekudden", "Mats von Ekudden"),
     ("Maxx", "Max", "Stella"),
     ("Ekuddens", "Ekuddens Max", "Mats"),
+    ("Ekuddens", "Ekuddens V", "Vi"),
+    ("Ekuddens av Berga", "Ekuddens Fran av Berga", "Stella"),
     ("Bo av Stora Boda", "Bo av Stora Boda", "Max av Stora Boda"),  # a short name in the kennel name
     ("Bella av Berga", "Bella av Berga", "Bellan av Berga"),  # the littermate's, one letter short
     ("Vega", "Vega", "Vera"),  # the littermate's with one letter wrong
     ("Ekuddens Vega", "Ekuddens Vega", "Ekuddens Vera"),
-    ("Fran", "Fran", "Stella"),  # as likely the start of a kennel name
+    ("Jon von Ekudden", "Jon von Ekudden", "Max von Ekudden"),  # "von" with one letter wrong
+    ("V. Max", "V. Max", "Stella"),  # as likely a kennel name alone
+    ("Kristina", "Kristina", "Christina"),  # one name spelled two ways
     ("Annalisa", "Anna-Lisa", "Stella"),  # not word for word
     ("Soren", "Søren", "Stella"),
     ("Ekuddens", "Ekuddens Max", "Ekuddens Stella"),
@@ -444,7 +459,7 @@ def misreadings(given, kennels):
     names |= {given[:i] + letter + given[i:] for i in range(len(given) + 1) for letter in LETTERS}
     names |= {given[:i] + given[i + 1] + given[i] + given[i + 2 :] for i in range(len(given) - 1)}
     first, _, rest = given.partition(" ")  # a kennel name may come first: "Ekuddens Max"
-    names |= {f"{first} {name}" for name in misreadings(rest, ())} if rest else set()
+    names |= {name for r in misreadings(rest, ()) for name in (r, f"{first} {r}")} if rest else set()
     alone = {part[:i] for k in kennels for part in (k, k.partition(" ")[2]) for i in range(1, len(part) + 1)}
     return names | {f"{name} {kennel}" for name in names for kennel in kennels} | alone
 
@@ -838,6 +853,7 @@ class TestExistingRabbit(ProposalTest):
         for sex, name, source in (
             ("Hane", "Milo", "läst"),
             ("Hon", "Milo", "osäker"),
+            ("Hane?", "Milo", "osäker"),
             ("", "Milo", "osäker"),
             ("Hona", "Milo", "osäker"),  # against the register's
             ("", "Max", "läst"),
@@ -845,6 +861,18 @@ class TestExistingRabbit(ProposalTest):
             with self.subTest(sex=sex, name=name):
                 number = {"Milo": "2421", "Max": "2422"}[name]
                 raw = self.existing(number, genbanksnr="G9003", kon=sex, namn=name, fodelsedatum="240601")
+                self.assertEqual(self.source(self.propose(raw), "individual")[0], source)
+
+    def test_a_sisters_name_read_exactly_is_in_doubt_whatever_the_sex(self):
+        kits = [("2421", "male", "Milo von Ekudden"), ("2423", "female", "Mila von Ekudden")]
+        self.litter("G9003", "G9001-2211", "G9003-2311", date(2024, 6, 1), [(f"G9003-{n}", *kit) for n, *kit in kits])
+        for sex, name, source in (
+            ("Hane", "Milo von Ekudden", "läst"),
+            ("Hane", "Mila von Ekudden", "osäker"),
+            ("Hane?", "Mila von Ekudden", "osäker"),
+        ):
+            with self.subTest(sex=sex, name=name):
+                raw = self.existing("2421", genbanksnr="G9003", kon=sex, namn=name, fodelsedatum="240601")
                 self.assertEqual(self.source(self.propose(raw), "individual")[0], source)
 
     def test_a_preliminary_count_alive_is_not_set_against_the_reading(self):
