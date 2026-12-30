@@ -102,6 +102,7 @@ class TestPhotos(ApiTest):
                     "large": False,
                     "may_tick": user == self.owner,
                     "may_untick": may_edit,
+                    "in_ad_from_start": True,
                 }
                 self.assertEqual(body["photos"], [expected])
                 self.assert_no_store(client.get(self.url(photo, "liten")))

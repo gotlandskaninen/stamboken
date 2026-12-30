@@ -20,6 +20,7 @@ from flask import current_app
 from peewee import JOIN, SQL, Case, IntegrityError, OperationalError, fn
 
 import utils.inbox as inbox
+import utils.rabbit_photo as rabbit_photo
 import utils.report_code as report_code
 from utils import settings
 from utils.arsrapport_statistik import SEXES, Kanin, innehav, statistik
@@ -1675,6 +1676,8 @@ def report_view(herd, round_, access, user):
         rabbits[rabbit]["removed_buyer_dates"] = sorted(day.isoformat() for day in dates)
     for rabbit in removed:
         rabbits[rabbit]["buyer_removed"] = True
+    for rabbit, count in rabbit_photo.counts(rabbits).items():
+        rabbits[rabbit]["photos"] = count
     moved = {  # a sale after 31 December keeps the rabbit on the list, counted by its move (via_flytt)
         rabbit for rabbit, row in rabbits.items() if row["state"] == "via_flytt" and row["later"]["kind"] == "TRANSFER"
     }

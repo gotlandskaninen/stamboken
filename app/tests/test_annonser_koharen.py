@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 from zoneinfo import ZoneInfo
 
+import utils.annonser as annonser
 import utils.database as db
 import utils.rabbit_photo as rp
 import utils.settings as settings
@@ -115,12 +116,18 @@ class FileTest(SokTest):
             self.assertEqual(client.get(FILE).status_code, 403)
         self.assertEqual(client.get(FILE).status_code, 200)
 
+    def choose(self, *photos):
+        """In self.listing, as the seller's form does for one uploaded there."""
+        ad = db.Ad.get_by_id(self.listing.id)
+        annonser.update(self.owner, ad, {"photos": {str(p.id): True for p in photos}}, ad.updated_at)
+
     def test_the_file(self):
         rabbit = self.sale()
         small = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), True, "Anna Test")
         large = rp.add(rabbit, self.admin, Image.new("RGB", (2000, 10)), uuid.uuid4(), True, None)
         lost = rp.add(rabbit, self.admin, Image.new("RGB", (8, 8)), uuid.uuid4(), True, None)
         os.remove(rp.path(lost, "stor"))
+        self.choose(small, large, lost)
         db.Member.update(phone="070-000 00 01").where(db.Member.id == self.buyer_member.id).execute()  # not ticked
         wanted = self.wanted(koharen=True, show_email=True)
         unticked = self.wanted(title="Inte med")
@@ -144,7 +151,7 @@ class FileTest(SokTest):
             files["annonser.txt"].decode("utf-8-sig"),
             f"""SÄLJES: gotlandskanin
 Greta, {rabbit.number}. Hona, viltgrå, född 2024-05-01.
-Mor: Rosa G9001-2401.
+Mor: Rosa.
 Lugn hona.
 Finns i Visby, Gotland. Pris: 600 kr. Säljs till genbanksbesättningar.
 Kontakt: Test Huvudmedlem, G1. Telefon: 070-000 00 00.
@@ -190,9 +197,16 @@ Annonsen gäller till {until(wanted["id"])}.
 
     def test_only_photos_the_association_may_use(self):
         rabbit = self.sale()
-        rp.add(rabbit, self.owner, Image.new("RGB", (8, 8)), uuid.uuid4(), False, "Eva Test")
+        unticked = rp.add(rabbit, self.owner, Image.new("RGB", (8, 8)), uuid.uuid4(), False, "Eva Test")
         taken_back = rp.add(rabbit, self.owner, Image.new("RGB", (8, 8)), uuid.uuid4(), True, "Ulf Test")
+        self.choose(unticked, taken_back)
         self.assertEqual(len(self.unzip(self.download())), 2)
+        self.listing = db.Ad.get_by_id(self.listing.id)
+        chosen = {str(taken_back.id): False}
+        annonser.update(self.owner, self.listing, {"photos": chosen}, self.listing.updated_at)
+        self.assertEqual(list(self.unzip(self.download())), ["annonser.txt"])  # ticked, but not in the ad
+        self.listing = db.Ad.get_by_id(self.listing.id)
+        annonser.update(self.owner, self.listing, {"photos": {str(taken_back.id): True}}, self.listing.updated_at)
         rp.change(taken_back, self.owner, allowed=False)
         files = self.unzip(self.download())
         self.assertEqual(list(files), ["annonser.txt"])
@@ -222,8 +236,9 @@ Annonsen gäller till {until(wanted["id"])}.
         exif = Image.Exif()
         exif[0x010E] = "hemlig"
         Image.new("RGB", (8, 8)).save(public, "JPEG", exif=exif)
-        db.RabbitPhoto.create(
+        old = db.RabbitPhoto.create(
             id=uuid.uuid4(), individual=rabbit, herd=self.herds[0], stored=False, allowed_at=datetime.now(timezone.utc)
         )
+        db.AdPhoto.create(ad=self.listing, photo=old)  # added behind the form's back
         picture = self.unzip(self.download())[f"annons-{self.listing.id}-1.jpg"]
         self.assertNotIn(b"hemlig", picture)

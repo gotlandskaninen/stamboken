@@ -1567,16 +1567,18 @@ def sender_works_queue(item):
 def from_colleague(item):
     """
     The ids of the item's documents a colleague sent (#701): all of them when the item is theirs, except those someone
-    else added by replying. Nothing on them is assumed bought.
+    else added by replying. Nothing on them is assumed bought. The breeder's new photo of one of them, asked for as it
+    was wrong (#832), is as the one it replaces.
     """
     if not sender_works_queue(item):
         return set()
-    replied = {
-        document
-        for event in item.events.where(InboxEvent.kind == "svar")
-        if (event.detail or {}).get("colleague") is False
-        for document in event.detail.get("documents", [])
-    }
+    replied, asked = set(), {}
+    for event in item.events.where(InboxEvent.kind.in_(("fraga", "svar"))).order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if event.kind == "fraga":
+            asked[event.id] = detail.get("new_paper_for")
+        elif detail.get("colleague") is False and asked.get(detail.get("question")) in {None, *replied}:
+            replied.update(detail.get("documents", []))
     return {document.id for document in item.documents} - replied
 
 

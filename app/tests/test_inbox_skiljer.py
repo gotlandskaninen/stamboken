@@ -12,7 +12,7 @@ import utils.inbox_reconcile as inbox_reconcile
 from utils.inbox_proposal import build_proposal
 
 from tests.ht_helpers import ht_row
-from tests.test_inbox_proposal import ancestor
+from tests.test_inbox_proposal import ancestor, reading
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
 
 PAPER = {
@@ -206,6 +206,49 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(resp.status_code, 409)
         self.assertIsNone(self.born())
 
+    def test_an_answer_without_what_it_was_compared_with_is_refused(self):  # #832, Codex 2026-12-30
+        answer = {"registry_kept": KEPT, "paper_wrong": ["farfar"]}
+        for extra in ({}, {"compared": None}):
+            with self.subTest(extra):
+                trial = self.post(f"{self.path}/provspara", **self.body, **answer, **extra)
+                self.assertIn("paper_wrong kräver compared.", str(trial.get_json()))
+                resp = self.post(f"{self.path}/spara", **self.body, **answer, **extra)
+                self.assertEqual(resp.status_code, 400, resp.get_json())
+                self.assertIsNone(self.born())
+        # an older page sends neither
+        self.assertEqual(self.post(f"{self.path}/spara", **self.body).status_code, 201)
+
+    def test_a_farfar_one_digit_off_and_emptied_still_needs_an_answer(self):  # #832, Codex 2026-12-30
+        raw = reading(farfar=ancestor("G9013", "20 11"))
+        proposal = build_proposal(raw, self.genebanks[0].id)
+        self.assertEqual(proposal["fields"]["farfar"]["source"], "härlett")
+        self.document.proposal = proposal
+        self.document.save()
+        emptied = {**self.compared, "farfar": ""}
+        for compared in (emptied, {}):
+            for answer, status, text in (
+                ({"registry_kept": {}}, 409, "Raden Farfar skiljer från Stamboken."),
+                ({"registry_kept": KEPT, "paper_wrong": ["farfar"]}, 400, "Skriv vad som står på intyget för Farfar"),
+            ):
+                with self.subTest(compared=compared, answer=answer):
+                    resp = self.post(f"{self.path}/spara", **self.body, compared=compared, **answer)
+                    self.assertEqual(resp.status_code, status, resp.get_json())
+                    self.assertIn(text, resp.get_json()["detail"])
+                    self.assertIsNone(self.born())
+        # the photo was misread: as before
+        resp = self.post(f"{self.path}/spara", **self.body, compared=emptied, registry_kept=KEPT)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+
+    def test_a_row_said_to_be_wrong_needs_what_the_paper_says(self):  # #832, Codex 2026-12-30
+        # nothing was read that differs, so only the answer says that the paper is wrong
+        for compared in ({}, {**self.compared, "farfar": " "}):
+            with self.subTest(compared):
+                answer = {"registry_kept": KEPT, "paper_wrong": ["farfar"]}
+                resp = self.post(f"{self.path}/spara", **self.body, compared=compared, **answer)
+                self.assertEqual(resp.status_code, 400, resp.get_json())
+                self.assertIn("Skriv vad som står på intyget för Farfar", resp.get_json()["detail"])
+                self.assertIsNone(self.born())
+
     def test_the_parents_are_those_the_rabbit_is_registered_with(self):
         # Codex 2026-12-29: `compared` may leave them out, but then the grandparents were held against no one
         part = {**WRONG}
@@ -262,15 +305,41 @@ class TestNewRabbit(ReconcileTest):
                 compared = same({"mother": typed}, {"mother": number}, self.queue_item.genebank_id, self.manager)
                 self.assertEqual(compared["mother"], number)
 
-    def test_the_paper_is_marked_wrong_and_the_rabbit_registered(self):
+    def test_a_wrong_paper_registers_no_rabbit(self):  # #832
         answers = {"compared": self.compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}
-        plan = self.post(f"{self.path}/provspara", **self.body, **answers).get_json()["plan"]
-        self.assertIn("Farfar markeras som fel på intyget: där står G9004-2011. Stamboken ändras inte.", plan)
+        why = "Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in."
+        trial = self.post(f"{self.path}/provspara", **self.body, **answers).get_json()
+        self.assertEqual((trial["plan"], trial["refused"]), ([], True))
+        self.assertIn(why, trial["problem"]["detail"])
         resp = self.post(f"{self.path}/spara", **self.body, **answers)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn(why, resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+        self.assertFalse(db.InboxEvent.select().where(db.InboxEvent.kind == "sparad").exists())
+
+    def test_each_wrong_grandparent_stops_a_new_rabbit(self):  # #832
+        for row in ("farfar", "farmor", "morfar", "mormor"):
+            with self.subTest(row=row):
+                compared = {**self.compared, "farfar": TYPED["farfar"], row: "G9002-2011"}
+                answers = {"compared": compared, "registry_kept": {row: TYPED[row]}, "paper_wrong": [row]}
+                resp = self.post(f"{self.path}/spara", **self.body, **answers)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertIn("ett rättat intyg och ett nytt foto", resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+
+    def test_a_misread_photo_registers_the_rabbit(self):
+        resp = self.post(f"{self.path}/spara", **self.body, compared=self.compared, registry_kept=KEPT)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.assertEqual(self.born().breeding.father.breeding.father.number, "G9003-2011")
         event = db.InboxEvent.get(db.InboxEvent.kind == "sparad", db.InboxEvent.item == self.queue_item.id).detail
-        self.assertEqual((event["registry_kept"], event["paper_wrong"]), (["farfar"], WRONG))
+        self.assertEqual(event["registry_kept"], ["farfar"])
+        self.assertNotIn("paper_wrong", event)
+
+    def test_an_answer_that_no_longer_differs_stops_nothing(self):  # #832: Stamboken was corrected since
+        compared = {**self.compared, "farfar": TYPED["farfar"]}
+        answers = {"compared": compared, "registry_kept": KEPT, "paper_wrong": ["farfar"]}
+        resp = self.post(f"{self.path}/spara", **self.body, **answers)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
 
     def read_as(self, farfar, into="proposal"):
         """The document's proposal, from a photo with the certificate TYPED but for its farfar."""

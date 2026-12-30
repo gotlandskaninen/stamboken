@@ -57,6 +57,7 @@ export function AskBreeder({
   blocked = false,
   about,
   held = null,
+  newPaperFor = null,
   onOwn,
   onClose,
 }: {
@@ -77,6 +78,8 @@ export function AskBreeder({
   about?: "ask" | "tell";
   /** The letter is to whoever has this rabbit, `breederHerd`; `onRefused` says why it was not sent. */
   held?: { rabbit: number; onRefused: (why: string) => void } | null;
+  /** The certificate the letter asks the breeder to correct (#832). */
+  newPaperFor?: number | null;
   onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
@@ -281,6 +284,7 @@ export function AskBreeder({
             to,
             to === "innehavaren" ? chosen : null,
             asHolder?.rabbit ?? null,
+            to === "innehavaren" ? newPaperFor : null,
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));

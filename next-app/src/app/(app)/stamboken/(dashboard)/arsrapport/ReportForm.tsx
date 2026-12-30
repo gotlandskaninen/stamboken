@@ -3742,7 +3742,9 @@ function LitterAction({
   );
   if (!("state" in litter)) {
     // the server writes a count only on a litter with a mother
-    return (litter.preliminary || litter.litter_size === null) &&
+    return (litter.preliminary ||
+      litter.litter_size === null ||
+      litter.litter_size6w === null) &&
       litter.mother &&
       canLitter
       ? button("Bekräfta antalet", () => onConfirm(litter))

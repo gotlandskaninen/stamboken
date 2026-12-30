@@ -1001,3 +1001,89 @@ for (const width of WIDTHS) {
     }
   });
 }
+
+// #841: the seller chooses which photos the ad shows
+test(`säljaren väljer annonsens bilder, och en bortvald går inte att hämta`, async ({
+  browser,
+}) => {
+  const rabbit = RABBIT.edited;
+  await reset(browser, rabbit);
+  try {
+    const seller = await as(browser, "member", PHONE);
+    await addPhoto(seller, rabbit.number);
+    await addPhoto(seller, rabbit.number);
+    const id = await publish(seller, rabbit.number);
+    const outsider = await as(browser, null, PHONE);
+    const pictures = async () => {
+      const ad = await outsider.request.get(`/api/v2/marknad/${id}`);
+      return (await ad.json()).rabbits[0].photos.map(
+        (p: { id: string }) => p.id,
+      ) as string[];
+    };
+    const [first, second] = await pictures();
+
+    await seller.goto(`/stamboken/annonser/${id}`);
+    const box = seller.getByRole("checkbox", { name: "Bild 2" });
+    await expect(box).toBeChecked({ timeout: 60_000 });
+    await hydrated(box);
+    await box.uncheck();
+    await check(seller);
+    await seller.getByRole("button", { name: "Förhandsgranska" }).click();
+    await expect(heading(seller, "Så här ser annonsen ut")).toBeVisible();
+    await seller.getByRole("button", { name: "Spara ändringarna" }).click();
+    await expect.poll(pictures, { timeout: 60_000 }).toEqual([first]);
+    const picture = (photo: string) =>
+      outsider.request.get(`/api/v2/marknad/${id}/bild/${photo}`);
+    expect((await picture(first)).status()).toBe(200);
+    expect((await picture(second)).status()).toBe(404);
+
+    // one added on the rabbit's page does not come by itself
+    await addPhoto(seller, rabbit.number);
+    await seller.goto(`/stamboken/annonser/${id}`);
+    await expect(
+      seller.getByRole("checkbox", { name: "Bild 3" }),
+    ).not.toBeChecked({ timeout: 60_000 });
+    expect(await pictures()).toEqual([first]);
+  } finally {
+    await reset(browser, rabbit, null);
+  }
+});
+
+test(`en bild som laddas upp i en annan flik medan annonsen skrivs publiceras inte av sig själv`, async ({
+  browser,
+}) => {
+  const rabbit = RABBIT.edited;
+  await reset(browser, rabbit);
+  try {
+    const seller = await as(browser, "member", PHONE);
+    await addPhoto(seller, rabbit.number);
+    await seller.goto(`/stamboken/individ/${rabbit.number}`);
+    await seller
+      .getByRole("link", { name: `Annonsera ${rabbit.name}` })
+      .click();
+    await expect(seller.getByRole("checkbox", { name: "Bild 1" })).toBeChecked({
+      timeout: 60_000,
+    });
+    const town = seller.getByRole("combobox", { name: "Ort" });
+    await hydrated(town);
+    await town.fill("Visby");
+    await seller.getByRole("option", { name: "Visby, Gotland" }).click();
+
+    // the other tab
+    await addPhoto(await seller.context().newPage(), rabbit.number);
+
+    await seller.getByRole("button", { name: "Förhandsgranska" }).click();
+    await expect(heading(seller, "Så här ser annonsen ut")).toBeVisible();
+    await seller.getByRole("button", { name: "Publicera" }).click();
+    await expect(seller.getByText("Det här är din annons.")).toBeVisible({
+      timeout: 60_000,
+    });
+    const id = Number(new URL(seller.url()).pathname.split("/").at(-1));
+    const ad = await (
+      await as(browser, null)
+    ).request.get(`/api/v2/marknad/${id}`);
+    expect((await ad.json()).rabbits[0].photos).toHaveLength(1);
+  } finally {
+    await reset(browser, rabbit, null);
+  }
+});

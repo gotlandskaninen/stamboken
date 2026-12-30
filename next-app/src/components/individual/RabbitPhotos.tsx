@@ -53,6 +53,7 @@ export function RabbitPhotos({
   version,
   onRead,
   title,
+  choice,
 }: {
   /** A rabbit's number and id, or a litter's id: no certificate then, and the photos stay with the litter. */
   number?: string;
@@ -72,6 +73,13 @@ export function RabbitPhotos({
   onRead?: (hasPhotos: boolean) => void;
   /** In place of the count, where several rabbits' photos share a page */
   title?: string;
+  /** In the ad's form (#841): which of the photos the ad shows */
+  choice?: {
+    chosen: (photo: Photo) => boolean;
+    onChoose: (ids: string[], chosen: boolean) => void;
+    /** So that what is ticked here is what is saved */
+    onListed: (photos: Photo[]) => void;
+  };
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -125,6 +133,10 @@ export function RabbitPhotos({
   useEffect(() => {
     void load();
   }, [load, version]);
+
+  useEffect(() => {
+    if (data) choice?.onListed(data.photos);
+  }, [data, choice]);
 
   const hasPhotos = !!data?.photos.length;
   useEffect(() => {
@@ -399,6 +411,23 @@ export function RabbitPhotos({
           <p className={styles.small}>{t("photos.tapHint")}</p>
         </div>
       )}
+      {choice && photos.length > 0 && (
+        <fieldset className={styles.choice}>
+          <legend>{t("photos.inAd")}</legend>
+          {photos.map((photo, i) => (
+            <label key={photo.id}>
+              <input
+                type="checkbox"
+                checked={choice.chosen(photo)}
+                onChange={(e) => choice.onChoose([photo.id], e.target.checked)}
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+              <img src={src(photo, "liten")} alt="" />
+              <span>{t("photos.inAdPhoto", { n: i + 1 })}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {/* hidden while the list is fetched: keeps its place, so the page below does not jump */}
       {(edit || (waiting && !hasPhoto && expects)) &&
         (photos.length < (data?.max ?? 1) ? (
@@ -480,6 +509,7 @@ export function RabbitPhotos({
           individualId={individualId}
           litterId={litterId}
           files={adding.files}
+          onAdded={(id) => choice?.onChoose([id], true)}
           leftOut={adding.leftOut}
           onLate={(arrived, error) => {
             setLateError(error);

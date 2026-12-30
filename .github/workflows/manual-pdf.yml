@@ -1,0 +1,32 @@
+name: Manual PDF
+
+# Tries the PDF of the manual on a PR that changes how it is made, and by hand.
+# The one members download is made in build-and-publish.yml at every release.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/actions/manual-pdf/**
+      - .github/workflows/manual-pdf.yml
+      - next-app/scripts/manual-pdf.mjs
+      - next-app/public/stamboken/manual/**
+      - next-app/src/components/manual/ManualArticle.tsx
+      - next-app/src/components/public/PageHeader.tsx
+      - next-app/src/app/(app)/(public)/stamboken-online/manual/hela-manualen/**
+
+permissions:
+  contents: read
+
+jobs:
+  pdf:
+    name: Manual PDF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/manual-pdf
+      - uses: actions/upload-artifact@v7
+        with:
+          name: stamboken-manual
+          path: next-app/public/stamboken/manual/stamboken-manual.pdf
+          retention-days: 14

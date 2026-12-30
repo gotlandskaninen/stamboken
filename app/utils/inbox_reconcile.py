@@ -35,6 +35,7 @@ from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
+    DERIVED,
     DEVIATES,
     MAX_LISTED,
     READ,
@@ -48,6 +49,7 @@ from utils.inbox_proposal import (
     _Registry,
     _sex,
     add_litter_facts,
+    as_registered,
     litter_facts,
     number_key,
 )
@@ -448,7 +450,7 @@ def reconcile(item, document, body, user):
         # kanin has no box to type it in.
         if not typed[gp] and not body.get("buying"):
             stated = stated or (document.proposal, transcription_now(document))  # as the page has them
-            if _known_to_differ(stated, gp, grand[gp], item.genebank_id):
+            if _known_to_differ(stated, gp, grand[gp], item.genebank_id, not existing):
                 rows[gp].update(status=DIFFERS, note=UNTYPED)
         if not existing:
             rows[gp]["known"] = True
@@ -537,19 +539,21 @@ def reconcile(item, document, body, user):
     return answer
 
 
-def _known_to_differ(proposals, gp, registered, genebank):
+def _known_to_differ(proposals, gp, registered, genebank, new):
     """
     Whether the photo's or the sender's proposal says the paper has another grandparent than `registered`. The whole
-    branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not.
+    branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not. For a
+    `new` rabbit a number one character off (härlett) differs too: its paper may be what is wrong (#832).
     """
+    theirs = {DEVIATES: "registry", **({DERIVED: "value"} if new else {})}
     for proposal in proposals:
         fields = proposal.get("fields") if isinstance(proposal, dict) else None
         field = fields.get(gp) if isinstance(fields, dict) else None
         if (
             isinstance(field, dict)
-            and field.get("source") == DEVIATES
+            and field.get("source") in theirs
             and field.get("read")
-            and field.get("registry") == registered.number
+            and field.get(theirs[field["source"]]) == registered.number
             and number_key(field.get("number") or field["read"], genebank) != number_key(registered.number, genebank)
         ):
             return True
@@ -577,12 +581,23 @@ def paper_wrong(compared, wrong, kept, body_kept):
     """
     if wrong is None:
         return {}
+    if wrong and compared is None:  # an older body has neither: an answer is never dropped unheard (#832)
+        raise InboxError(400, "paper_wrong kräver compared.")
     rows = body_kept if isinstance(body_kept, dict) else {}
     if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
         raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")
-    if empty := [k for k in kept if k in wrong and not str((compared or {}).get(k, "")).strip()]:
+    # also one that no longer differs: emptied or left out, no one can tell whether it does (#832)
+    if empty := [k for k in DATA_ROWS if k in wrong and not str((compared or {}).get(k, "")).strip()]:
         raise InboxError(400, f"Skriv vad som står på intyget för {_names(empty)}, eller välj ett annat svar.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
+
+
+def awaits_paper(wrong):
+    """#832: why a new rabbit is not saved from a paper with these rows wrong, and what to do."""
+    return (
+        f"Intyget är fel för {_names(wrong)}. En ny kanin sparas först när ett rättat intyg har kommit in. "
+        "Fråga uppfödaren om ett rättat intyg och ett nytt foto."
+    )
 
 
 def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user):
@@ -592,16 +607,18 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if paper is None:
         checks.append(_check(False, PAPER_NUMBER_REQUIRED))
         return {"registry": None, "status": NOTHING}
-    herd, year, litter_number, position = parse_number(paper)
-    own = f"{herd}-{year}{litter_number}{position}"  # as registration writes it (G1-25012 is G1-2512)
+    own = as_registered(paper)
+    held = registry.holder(paper)  # in any spelling, as the proposal and the save look it up
     exact = registry.rabbit(paper)
-    taken = exact or registry.rabbit(own)
+    taken = exact or (registry.rabbit(held[0]) if held else None)
+    if held and taken is None:  # one they may not see: no number is offered for it either
+        return {"registry": None, "status": DIFFERS, "note": TAKEN}
     if taken is not None:
         if exact is not None:
             checks.append(_check(False, f"{paper} finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."))
         else:  # saving a paper certificate takes the number only as written: no switch to offer
             checks.append(
-                _check(False, f"{own} finns redan i Stamboken, men pappret skriver {paper}. Jämför med fotot.")
+                _check(False, f"{taken.number} finns redan i Stamboken, men pappret skriver {paper}. Jämför med fotot.")
             )
         row = {"registry": f"finns redan: {view.named(taken)}", "status": DIFFERS, "note": TAKEN}
         if exact is not None and view.sees(exact):  # saving a paper certificate takes only the number as written
@@ -611,9 +628,14 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
         return {"registry": None, "status": NOTHING}
     scratch = {}
-    _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
+    alive = _count(typed["litter_size6w"]) if typed["litter_size6w"] else None
+    full = _number_against_litter(
+        registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user, alive
+    )
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
+    if full:
+        return {"registry": None, "status": DIFFERS, "note": "kvoten är fylld"}
     if field["source"] == DEVIATES and _voided_here(registry, paper, own):
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
         theirs = f"Stamboken ger {given}" if given and given != own else USED

@@ -67,6 +67,14 @@ def litter_photos(breeding_id):
     return sorted(rows, key=lambda row: row != first)
 
 
+def counts(individual_ids):
+    """{rabbit id: how many photos}, only for those with any: what a sale dialog says follows the rabbit (#841)."""
+    query = RabbitPhoto.select(RabbitPhoto.individual, fn.COUNT(RabbitPhoto.id)).where(
+        RabbitPhoto.individual.in_(list(individual_ids))
+    )
+    return dict(query.group_by(RabbitPhoto.individual).tuples())
+
+
 def may_change_litter(user, litter):
     """Only the litter's herd: admins and the genebank's managers read."""
     return user.owns_herd_of(litter.breeding_herd_id)

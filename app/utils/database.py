@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 87
+CURRENT_SCHEMA_VERSION = 88
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -3198,6 +3198,18 @@ class AdKit(BaseModel):
         indexes = ((("ad", "bunny"), True),)
 
 
+class AdPhoto(BaseModel):
+    """A photo the seller chose for the ad (#841): of its rabbits or its litter, never of a parent."""
+
+    id = AutoField()
+    ad = ForeignKeyField(Ad, on_delete="CASCADE", backref="+")
+    photo = ForeignKeyField(RabbitPhoto, on_delete="CASCADE", backref="+")
+
+    class Meta:
+        table_name = "ad_photo"
+        indexes = ((("ad", "photo"), True),)
+
+
 class AdMessage(BaseModel):
     """A reply to an ad, or a report of it."""
 
@@ -3363,6 +3375,7 @@ MODELS = [
     Ad,
     AdRabbit,
     AdKit,
+    AdPhoto,
     AdMessage,
 ]
 
@@ -6542,6 +6555,25 @@ def migrate_86_to_87():
         ).execute()
 
 
+def migrate_87_to_88():
+    """
+    The seller chooses an ad's photos (#841): ad_photo. A published ad keeps all of its rabbits' or litter's, a draft
+    starts as a new one does (the herd's own and the ticked).
+    """
+    with DATABASE.atomic():
+        if "ad_photo" not in DATABASE.get_tables():  # filled only once: a replay must not choose removed photos again
+            DATABASE.create_tables([AdPhoto])
+            DATABASE.execute_sql(
+                "INSERT INTO ad_photo (ad_id, photo_id) "
+                "SELECT ad.id, p.id FROM ad JOIN rabbit_photo p ON p.breeding_id = ad.breeding_id "
+                "OR p.individual_id IN (SELECT individual_id FROM ad_rabbit WHERE ad_id = ad.id) "
+                "WHERE ad.published_at IS NOT NULL OR p.herd_id = ad.herd_id OR p.allowed_at IS NOT NULL"
+            )
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=88, comment="ad_photo", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -7100,6 +7132,7 @@ MIGRATIONS = {
     (84, 85): migrate_84_to_85,  # ad.breeding_id, ad_kit, rabbit_photo.breeding_id
     (85, 86): migrate_85_to_86,  # sale_request.sale_date nullable
     (86, 87): migrate_86_to_87,  # inbox_item.follow_up_on
+    (87, 88): migrate_87_to_88,  # ad_photo
 }
 
 
