@@ -527,6 +527,20 @@ export default function IntegritetspolicyPage() {
               exempel uppfödaren, kan vi mejla en del av fotot dit.
             </p>
             <p>
+              En bildmodell på Stambokens egen server läser av fotot och
+              föreslår uppgifterna. Någon som arbetar i inkorgen kontrollerar
+              dem alltid innan de sparas.
+            </p>
+            <p>
+              Vi kan också använda fotona för att pröva och förbättra
+              bildmodellens avläsning (berättigat intresse). Då täcker vi först
+              säljarens och köparens uppgifter. Provet görs på den
+              systemansvarigas krypterade dator, aldrig hos en extern tjänst.
+              Kopian för provet raderas senast tre månader efter att den
+              gjordes, och aldrig senare än fotot i inkorgen. Vill du inte att
+              ditt foto används kan du mejla {contactLink}.
+            </p>
+            <p>
               Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
               räknas från det som hände sist: att fotot kom in, att någon
               svarade i ärendet eller att vi noterade att något saknas. Hör
@@ -671,7 +685,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 28 december 2026.
+            ändrades senast den 30 december 2026.
           </p>
         </Box>
       </Box>
