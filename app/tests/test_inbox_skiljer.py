@@ -56,6 +56,14 @@ class TestSave(ReconcileTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.sparad()["registry_kept"], ["farfar"])
 
+    def test_a_voided_grandparent_with_the_papers_number_stops_nothing(self):
+        # #829: the form has nothing to ask, so nothing is kept
+        db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
+        self.assertEqual(self.save(compared=WRONG, registry_kept={}).status_code, 409)
+        resp = self.save(compared=RIGHT, registry_kept={})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertNotIn("registry_kept", self.sparad())
+
     def test_an_answer_for_another_rabbit_is_refused(self):
         # Codex 2026-12-29: the number has passed to a rabbit with the same farfar since the table was compared
         for seen in (self.father.id, None, str(self.rabbit_id())):
