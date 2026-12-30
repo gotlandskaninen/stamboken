@@ -223,7 +223,8 @@ class TestASpellingOfARabbitThatExists(LitterTest):
     def test_with_the_herd_one_character_off(self):
         proposal = self.proposed(genbanksnr="G901", ar_kull_individ="25011")
         self.assertNotIn("Stamboken ger", self.said(proposal))
-        self.assertIn("G9001-2511 finns redan i Stamboken", self.said(proposal))
+        text = "G9001-2511 finns redan i Stamboken, men pappret skriver G901-25011. Jämför med fotot."
+        self.assertIn(text, self.texts(proposal))
 
     def test_one_the_viewer_may_not_read_is_not_named(self):
         ht_row(

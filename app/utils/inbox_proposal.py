@@ -1211,13 +1211,14 @@ def _proposal(registry, raw, struck, herd_id, registered):
     # Another spelling of a rabbit that exists (#826): no number is tried against a litter, so none is suggested
     if paper and (held := registry.holder(paper)):
         spelled, readable = held
+        wrote = _as_written(own_text, number)  # as on the paper, not with the herd this code corrected
         if not readable:
-            said = registry.say(f"{spelled} finns redan", f"Insändaren skrev {paper}. {spelled} finns redan")
+            said = registry.say(f"{spelled} finns redan", f"Insändaren skrev {wrote}. {spelled} finns redan")
             checks.append(_check(False, f"{said} i Stamboken, men går inte att visa här."))
         else:
             said = registry.say(
-                f"{spelled} finns redan i Stamboken, men pappret skriver {paper}.",
-                f"Insändaren skrev {paper}, men {spelled} finns redan i Stamboken.",
+                f"{spelled} finns redan i Stamboken, men pappret skriver {wrote}.",
+                f"Insändaren skrev {wrote}, men {spelled} finns redan i Stamboken.",
             )
             checks.append(_check(False, f"{said} Jämför med fotot."))
         paper = None

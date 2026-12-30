@@ -41,8 +41,8 @@ for (const width of [375, 1280]) {
     };
     await as(TEST_USERS.admin);
     await page.goto("/stamboken/registrera");
-    await page.getByRole("combobox", { name: "Besättning" }).fill("G1274");
-    await page.getByRole("option", { name: "G1274" }).first().click();
+    await page.getByRole("combobox", { name: "Besättning" }).fill("G1398");
+    await page.getByRole("option", { name: "G1398" }).first().click();
     await page.getByTestId("inskick-files").setInputFiles({
       name: "intyg.png",
       mimeType: "image/png",
@@ -67,34 +67,23 @@ for (const width of [375, 1280]) {
     // one of two kits alive at six weeks: the first certificate fills the litter's quota
     const paper = {
       action: "ny_kanin",
-      mother: "G1274-2050",
-      father: "G1274-2353",
+      mother: "G1398-2012",
+      father: "G1398-2011",
+      // a pair in G1398, where no other spec saves a litter: specs run side by side
       birth_date: width === 375 ? "2025-06-02" : "2025-09-15",
       litter_size: 2,
       litter_size6w: 1,
       sex: "female",
       color: "Viltgrå",
       paper_certificate: `682${width}`,
-      paper_number: width === 375 ? "G1274-2521" : "G1274-2531",
+      paper_number: "G1398-2511",
     };
-    const compare = async (number: string) => {
-      const answer = await post(`${base}/avstamning`, {
-        ...paper,
-        mode: "ny_kanin",
-        paper_certificate: "",
-        paper_number: number,
-      });
-      return answer.rows.paper_number as { registry: string; note: string };
-    };
-    // Stamboken names the number the litter gives, the paper's own when it fits
-    const given = (await compare(paper.paper_number)).registry.replace(
-      "Stamboken ger ",
-      "",
-    );
-    const saved = await post(`${base}/spara`, {
-      ...paper,
-      paper_number: given,
-    });
+    // the litter's number depends on what the herd has that year: Stamboken names it when the paper's differs
+    const first = await page.request.post(`${base}/spara`, { data: paper });
+    const given = /Stamboken ger (G1398-\d+)/.exec(await first.text())?.[1];
+    const saved = first.ok()
+      ? await first.json()
+      : await post(`${base}/spara`, { ...paper, paper_number: given });
     const number = saved.individual.number as string;
     const next = number.slice(0, -1) + (number.endsWith("1") ? "2" : "1");
     // the same number with a nought before the litter number, as registration reads it
@@ -102,8 +91,8 @@ for (const width of [375, 1280]) {
 
     await as(TEST_USERS.admin);
     await page.goto("/stamboken/registrera");
-    await page.getByRole("combobox", { name: "Besättning" }).fill("G1274");
-    await page.getByRole("option", { name: "G1274" }).first().click();
+    await page.getByRole("combobox", { name: "Besättning" }).fill("G1398");
+    await page.getByRole("option", { name: "G1398" }).first().click();
     await page.getByTestId("inskick-files").setInputFiles({
       name: "intyg2.png",
       mimeType: "image/png",
@@ -166,6 +155,12 @@ for (const width of [375, 1280]) {
       (await page.request.get(`/api/v2/inkorg/${second}`)).status(),
     ).toBeGreaterThanOrEqual(403);
 
+    // the litter is left empty, so that the spec runs again on the same database
+    await as(TEST_USERS.manager);
+    await post(`/api/v2/individual/${saved.individual.id}/undo-registration`, {
+      number,
+      reason: "Testdata",
+    });
     await as(TEST_USERS.admin);
     for (const id of [item, second]) {
       await post(`/api/v2/inkorg/${id}/ta-over`, {});

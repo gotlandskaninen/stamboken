@@ -920,6 +920,13 @@ class TestCountsFromTheForm(CopyTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
 
+    def test_a_count_below_the_littermates_saves_neither_count_nor_certificate(self):
+        self.certify_a_littermate()
+        resp, litter = self.save(litter_size=2, litter_size6w=1)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, "Kullen har 2 registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."))
+        self.assertIsNone(litter.litter_size6w)
+        self.assertIsNone(db.Individual.get(db.Individual.number == "G1-2112").certificate)
+
     def test_a_certified_litter_without_a_born_count_says_what_is_missing(self):
         self.certify_a_littermate(litter_size=None)
         resp, litter = self.save(litter_size=2, litter_size6w=2)
