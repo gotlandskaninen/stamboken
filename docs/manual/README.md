@@ -5,6 +5,12 @@ ligger i samma katalog. Hemsidan visar den på `/stamboken-online/manual`: sidan
 filen vid varje anrop, så en ändrad manual syns efter nästa release utan något extra
 steg. Länkar inom manualen skrivs som GitHubs rubrikankare (`#logga-in`).
 
+Varje avsnitt har också en egen sida, `/stamboken-online/manual/<ankare>`, som går att
+skriva ut för sig (issue #817). `src/lib/manualSections.ts` delar filen: en sida per
+`###`-rubrik med sina `####`, men under "Skärmarna" en sida per `####`. Ett nytt avsnitt
+får sin sida av sig självt. En rubrik får bara finnas en gång i manualen, annars får den
+ett annat ankare på sin sida än på GitHub; `manualSections.test.ts` stoppar det.
+
 Texten är delad i två filer (issue #491). Manualen är publik och har Del 0 Komma
 igång, Del 1 Uppfödare och bilagorna. Handboken för genbanksansvariga,
 genbankshjälpare och administratörer, `next-app/content/handbok/HANDBOK.md`, har
@@ -116,6 +122,7 @@ Så förs bilderna in:
    ```
 
    Lägg bilderna i en PR.
+
 3. Läs om avsnitten som visar de ändrade bilderna.
 
 Bilderna visar seedens påhittade besättningar (Visby Kaninuppfödning, G1274) och

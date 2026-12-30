@@ -57,6 +57,87 @@ test("every link into the manual lands on a heading", async ({ page }) => {
   expect(missing).toEqual([]);
 });
 
+const SECTION = "/stamboken-online/manual/logga-in";
+
+for (const [width, height] of [
+  [375, 812],
+  [768, 1024],
+  [1280, 900],
+]) {
+  test(`a section has its own page, ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(SECTION);
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Logga in");
+    await expect(page).toHaveTitle(/^Logga in – Manual för Stamboken/);
+    const shot = page.getByRole("img", { name: "Inloggningssidan" });
+    await shot.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+
+    // A link to another section leads to that section's page …
+    await page
+      .getByRole("article")
+      .getByRole("link", { name: "Lägg till en familjemedlem eller skötare" })
+      .first()
+      .click();
+    await expect(title).toHaveText("Lägg till en familjemedlem eller skötare");
+
+    // … and the way back is in reach from the bottom of it.
+    await page.getByText("Fick du inte svar?").scrollIntoViewIfNeeded();
+    const back = page
+      .getByRole("navigation", { name: "Tillbaka till manualen" })
+      .getByRole("link");
+    await expect(back).toBeInViewport();
+    await back.click();
+    await expect(
+      page.locator("h3#lägg-till-en-familjemedlem-eller-skötare"),
+    ).toBeInViewport();
+  });
+
+  test(`a link into a section shows its heading below the bar, ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(`${SECTION}#logga-in-med-kod`);
+    const heading = page.locator("h2#logga-in-med-kod");
+    await expect(heading).toBeInViewport();
+    const bar = page.getByRole("navigation", {
+      name: "Tillbaka till manualen",
+    });
+    await expect
+      .poll(async () => {
+        const [h, b] = [await heading.boundingBox(), await bar.boundingBox()];
+        return h!.y - (b!.y + b!.height);
+      })
+      .toBeGreaterThanOrEqual(0);
+  });
+}
+
+test("a printed section is only the section", async ({ page }) => {
+  await page.goto(SECTION);
+  await page.evaluate(() => {
+    window.print = () => document.body.setAttribute("data-printed", "");
+  });
+  await page.getByRole("button", { name: "Skriv ut avsnittet" }).click();
+  await expect(page.locator("body[data-printed]")).toBeAttached();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("article")).toBeVisible();
+  for (const role of ["banner", "contentinfo", "navigation", "button"] as const)
+    await expect(page.getByRole(role)).toHaveCount(0);
+  await expect(page.getByText("Fick du inte svar?")).toBeHidden();
+});
+
+test("a section that does not exist is a 404", async ({ page }) => {
+  const response = await page.goto("/stamboken-online/manual/finns-inte");
+  expect(response?.status()).toBe(404);
+});
+
 test("getting started lists the steps and links to the manual", async ({
   page,
 }) => {

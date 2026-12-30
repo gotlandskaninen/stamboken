@@ -67,6 +67,7 @@ function components(
   imageUrl: string,
   imageSizes: Map<string, Size>,
   films: Films,
+  linkTo: (href: string) => string,
 ): Components {
   const slug = headingSlugger();
   const heading =
@@ -116,7 +117,12 @@ function components(
     // The manual links to the site with its full address so the link also
     // works on GitHub; here it stays on whichever host serves the page.
     a: ({ href, children }) => (
-      <a href={href?.replace(/^https:\/\/gotlandskaninen\.se(?=\/)/, "")}>
+      <a
+        href={
+          href &&
+          linkTo(href.replace(/^https:\/\/gotlandskaninen\.se(?=\/)/, ""))
+        }
+      >
         {children}
       </a>
     ),
@@ -135,29 +141,46 @@ function components(
   };
 }
 
-const LINK = {
+export const LINK = {
   color: "ink.main",
   textDecorationColor: "var(--sb-line-strong)",
   textUnderlineOffset: "3px",
   "&:hover": { textDecorationColor: "var(--sb-lera)" },
 } as const;
 
-export async function ManualArticle({
-  markdown,
-  imageDir,
-  imageUrl,
-  partsLabel,
-  films = {},
-}: {
+// A heading inside a section: h3 in the whole guide, h2 where the section is a page of its own.
+const SUBHEADING = {
+  mt: { xs: 9, md: 11 },
+  mb: 3,
+  fontFamily: "var(--sb-display)",
+  fontSize: { xs: "23px", md: "26px" },
+  fontWeight: 500,
+  lineHeight: 1.2,
+} as const;
+
+type TextProps = {
   markdown: string;
   /** Directory on disk the screenshots are read from (for their sizes). */
   imageDir: string;
   /** URL prefix the screenshots are served under. */
   imageUrl: string;
-  /** Heading of the side menu, e.g. "Manualens delar". */
-  partsLabel: string;
   /** The films the guide can show, from the media library. */
   films?: Films;
+};
+
+/** The text of a guide, or of one section of it. */
+export async function ManualText({
+  markdown,
+  imageDir,
+  imageUrl,
+  films = {},
+  section = false,
+  linkTo = (href) => href,
+}: TextProps & {
+  /** The text is one section, under the page's own title. */
+  section?: boolean;
+  /** Where a link in the text leads, when not to the address it is written with. */
+  linkTo?: (href: string) => string;
 }) {
   const names = [...markdown.matchAll(/!\[[^\]]*\]\(([^)]+\.png)\)/g)].map(
     (m) => m[1],
@@ -170,7 +193,124 @@ export async function ManualArticle({
       ),
     ),
   );
-  const toc = parts(markdown);
+
+  return (
+    <Box
+      component="article"
+      sx={{
+        minWidth: 0,
+        maxWidth: "44rem",
+        lineHeight: 1.7,
+        fontSize: { xs: "1rem", md: "1.0625rem" },
+        textWrap: "pretty",
+        overflowWrap: "anywhere",
+        "& > :first-child": { mt: 0 },
+        "& h2, & h3, & h4, & [id^='film-']": {
+          // clear of the site's menu, and on a section's page of its bar too
+          scrollMarginTop: section ? "160px" : "96px",
+        },
+        "& h2, & h3, & h4": { textWrap: "balance" },
+        "& h2": section
+          ? SUBHEADING
+          : {
+              mt: { xs: 12, md: 16 },
+              mb: 5,
+              pt: { xs: 8, md: 10 },
+              borderTop: "1px solid var(--sb-line)",
+              fontFamily: "var(--sb-display)",
+              fontSize: { xs: "30px", md: "38px" },
+              fontWeight: 400,
+              lineHeight: 1.1,
+              letterSpacing: "-0.015em",
+            },
+        "& h3": SUBHEADING,
+        "& h4": {
+          mt: 8,
+          mb: 2,
+          fontSize: "18px",
+          fontWeight: 600,
+          lineHeight: 1.3,
+        },
+        "& p, & ul, & ol": { my: 3 },
+        // lines of at most 80 characters; pictures and tables keep the full width
+        ...(section && { "& > p, & > ul, & > ol": { maxWidth: "37rem" } }),
+        "& li": { my: 1 },
+        "& li > ul, & li > ol": { my: 1 },
+        "& ul, & ol": { pl: 6 },
+        "& strong": { fontWeight: 600 },
+        "& a": LINK,
+        "& img": {
+          display: "block",
+          maxWidth: "100%",
+          height: "auto",
+          my: 6,
+          border: "1px solid var(--sb-line)",
+          borderRadius: "6px",
+          bgcolor: "paper.2",
+        },
+        "& blockquote": {
+          m: 0,
+          mb: 6,
+          px: 5,
+          py: 1,
+          bgcolor: "paper.2",
+          border: "1px solid var(--sb-line)",
+          borderRadius: "6px",
+          fontSize: "0.95em",
+          color: "ink.2",
+        },
+        "& .table-scroll": {
+          overflowX: "auto",
+          my: 5,
+          border: "1px solid var(--sb-line)",
+          borderRadius: "6px",
+        },
+        "& table": {
+          width: "100%",
+          borderCollapse: "collapse",
+          fontSize: "0.92em",
+          lineHeight: 1.5,
+          overflowWrap: "normal",
+        },
+        "& th": { bgcolor: "paper.2", fontWeight: 600 },
+        "& th, & td": {
+          textAlign: "left",
+          verticalAlign: "top",
+          px: 3,
+          py: 2.5,
+          minWidth: "9rem",
+          borderBottom: "1px solid var(--sb-line)",
+        },
+        "& tr:last-child td": { borderBottom: 0 },
+        "& code": {
+          fontFamily: "var(--sb-mono)",
+          fontSize: "0.88em",
+          px: 1,
+          bgcolor: "paper.2",
+          borderRadius: "3px",
+        },
+      }}
+    >
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={components(imageUrl, imageSizes, films, linkTo)}
+        // Route markers for the coverage gate are HTML comments.
+        skipHtml
+      >
+        {markdown}
+      </ReactMarkdown>
+    </Box>
+  );
+}
+
+export async function ManualArticle({
+  partsLabel,
+  ...text
+}: TextProps & {
+  /** Heading of the side menu, e.g. "Manualens delar". */
+  partsLabel: string;
+}) {
+  const toc = parts(text.markdown);
 
   return (
     <Box
@@ -182,111 +322,7 @@ export async function ManualArticle({
         alignItems: "start",
       }}
     >
-      <Box
-        component="article"
-        sx={{
-          minWidth: 0,
-          maxWidth: "44rem",
-          lineHeight: 1.7,
-          fontSize: { xs: "1rem", md: "1.0625rem" },
-          textWrap: "pretty",
-          overflowWrap: "anywhere",
-          "& > :first-child": { mt: 0 },
-          "& h2, & h3, & h4, & [id^='film-']": { scrollMarginTop: "96px" },
-          "& h2, & h3, & h4": { textWrap: "balance" },
-          "& h2": {
-            mt: { xs: 12, md: 16 },
-            mb: 5,
-            pt: { xs: 8, md: 10 },
-            borderTop: "1px solid var(--sb-line)",
-            fontFamily: "var(--sb-display)",
-            fontSize: { xs: "30px", md: "38px" },
-            fontWeight: 400,
-            lineHeight: 1.1,
-            letterSpacing: "-0.015em",
-          },
-          "& h3": {
-            mt: { xs: 9, md: 11 },
-            mb: 3,
-            fontFamily: "var(--sb-display)",
-            fontSize: { xs: "23px", md: "26px" },
-            fontWeight: 500,
-            lineHeight: 1.2,
-          },
-          "& h4": {
-            mt: 8,
-            mb: 2,
-            fontSize: "18px",
-            fontWeight: 600,
-            lineHeight: 1.3,
-          },
-          "& p, & ul, & ol": { my: 3 },
-          "& li": { my: 1 },
-          "& li > ul, & li > ol": { my: 1 },
-          "& ul, & ol": { pl: 6 },
-          "& strong": { fontWeight: 600 },
-          "& a": LINK,
-          "& img": {
-            display: "block",
-            maxWidth: "100%",
-            height: "auto",
-            my: 6,
-            border: "1px solid var(--sb-line)",
-            borderRadius: "6px",
-            bgcolor: "paper.2",
-          },
-          "& blockquote": {
-            m: 0,
-            mb: 6,
-            px: 5,
-            py: 1,
-            bgcolor: "paper.2",
-            border: "1px solid var(--sb-line)",
-            borderRadius: "6px",
-            fontSize: "0.95em",
-            color: "ink.2",
-          },
-          "& .table-scroll": {
-            overflowX: "auto",
-            my: 5,
-            border: "1px solid var(--sb-line)",
-            borderRadius: "6px",
-          },
-          "& table": {
-            width: "100%",
-            borderCollapse: "collapse",
-            fontSize: "0.92em",
-            lineHeight: 1.5,
-            overflowWrap: "normal",
-          },
-          "& th": { bgcolor: "paper.2", fontWeight: 600 },
-          "& th, & td": {
-            textAlign: "left",
-            verticalAlign: "top",
-            px: 3,
-            py: 2.5,
-            minWidth: "9rem",
-            borderBottom: "1px solid var(--sb-line)",
-          },
-          "& tr:last-child td": { borderBottom: 0 },
-          "& code": {
-            fontFamily: "var(--sb-mono)",
-            fontSize: "0.88em",
-            px: 1,
-            bgcolor: "paper.2",
-            borderRadius: "3px",
-          },
-        }}
-      >
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          components={components(imageUrl, imageSizes, films)}
-          // Route markers for the coverage gate are HTML comments.
-          skipHtml
-        >
-          {markdown}
-        </ReactMarkdown>
-      </Box>
+      {await ManualText(text)}
       <Box
         component="nav"
         aria-labelledby="manual-parts"
