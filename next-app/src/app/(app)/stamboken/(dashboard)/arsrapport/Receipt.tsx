@@ -157,19 +157,7 @@ export function Receipt({
           );
           // a link to its list below, once the view has this submission
           return n > 0 && showDetails ? (
-            <a
-              key={label}
-              href={`#${id}`}
-              className={styles.statLink}
-              onClick={(e) => {
-                // on /rapport a hash is a report link: LinkGate would open it and refuse
-                if (location.pathname !== "/rapport") return;
-                e.preventDefault();
-                const list = document.getElementById(id);
-                list?.focus({ preventScroll: true });
-                list?.scrollIntoView?.();
-              }}
-            >
+            <a key={label} href={`#${id}`} className={styles.statLink}>
               {stat}
             </a>
           ) : (

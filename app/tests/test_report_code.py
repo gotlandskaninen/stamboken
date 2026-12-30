@@ -88,6 +88,86 @@ class ReportCodeTest(ArsrapportTest):
         report_code.revoke(code, now=NOW)
         self.assertEqual(report_code.refusal(code, self.herd, today=TODAY), "aterkallad")
 
+    def activated(self, year, start, genebank=None):
+        """A later round of `year` that starts on `start` (None: no dates), activated by `genebank`, else by nobody."""
+        dates = {"start_date": start, "deadline": start, "end_date": start and start + timedelta(days=60)}
+        round_ = db.YearlyReportRound.create(report_year=year, created_by=self.admin, **dates)
+        if genebank is not None:
+            db.YearlyReportRoundGenebank.create(
+                round=round_, genebank=genebank, activated_by=self.admin, activated_at=NOW, send_at=start or TODAY
+            )
+        return round_
+
+    def test_closed_code_reads_until_next_round_in_same_genebank(self):
+        code = self.issue()
+        end = self.round_.end_date
+        after, opens = end + timedelta(days=1), date(2026, 12, 31)
+
+        def read(day):
+            return report_code.refusal(code, self.herd, today=day, for_read=True)
+
+        self.assertIsNone(read(end))
+        self.assertIsNone(read(after))
+        self.assertEqual(report_code.refusal(code, self.herd, today=after), "utgangen")  # never to write
+        self.assertIsNone(read(date(2028, 1, 1)))  # no later round
+        self.activated(2027, date(2027, 1, 2))  # nobody has activated it
+        self.assertIsNone(read(date(2027, 6, 1)))
+        self.activated(2024, date(2024, 12, 31), self.gotland)  # an earlier year is no successor
+        self.assertIsNone(read(after))
+        later = self.activated(2026, opens, self.mellerud)  # another genebank's round
+        self.assertIsNone(read(opens))
+        db.YearlyReportRoundGenebank.create(
+            round=later, genebank=self.gotland, activated_by=self.admin, activated_at=NOW, send_at=opens
+        )
+        self.assertIsNone(read(opens - timedelta(days=1)))  # scheduled, not begun
+        self.assertEqual(read(opens), "utgangen")
+        db.YearlyReportRound.update(start_date=None).where(db.YearlyReportRound.id == later.id).execute()
+        self.assertIsNone(read(opens))  # a round without a start has not begun
+
+    def test_a_round_without_an_end_date_has_not_closed(self):
+        self.issue()
+        db.YearlyReportRound.update(end_date=None).where(db.YearlyReportRound.id == self.round_.id).execute()
+        code = db.ReportAccessCode.get()
+        self.assertEqual(report_code.refusal(code, self.herd, today=TODAY, for_read=True), "utgangen")
+
+    def test_closed_code_reads_inactive_herd_but_not_revoked_or_reassigned(self):
+        code = self.issue()
+        after = self.round_.end_date + timedelta(days=1)
+        herd = db.Herd.get_by_id(self.herd.id)
+        herd.is_active = False
+
+        def read(day=after):
+            return report_code.refusal(code, herd, today=day, for_read=True)
+
+        self.assertIsNone(read())
+        self.assertEqual(read(TODAY), "inaktiv")  # the round is still open: as before
+        db.Member.update(end_date=date(2026, 1, 1)).where(db.Member.id == self.member.id).execute()
+        self.assertEqual(read(), "ingen_mottagare")
+        self.main_member(self.herd, "ny@example.invalid")
+        herd.membership = self.herd.membership
+        self.assertEqual(read(), "ny_huvudmedlem")
+        report_code.revoke(code, now=NOW)
+        self.assertEqual(read(), "aterkallad")
+
+    def test_extending_round_cannot_revive_after_successor(self):
+        """#264: once the next round runs, the old one cannot be opened again, so its codes stay dead."""
+        code = self.issue()
+        self.activated(2026, date(2026, 5, 1), self.gotland)  # to the end of June
+        day = date(2026, 5, 10)
+        self.at(day)
+        later = {"start_date": date(2026, 7, 5), "deadline": date(2026, 7, 6), "end_date": date(2026, 7, 7)}
+        for dates, status, text in (
+            ({"end_date": day}, 400, "skulle överlappa rundan 2026"),
+            (later, 409, "Rundan 2026 är aktiverad för genbanken"),
+        ):
+            with self.assertRaises(arsrapport.ArsrapportError) as refused:
+                arsrapport.save_round(2025, self.admin, **dates)
+            self.assertEqual(refused.exception.status, status)
+            self.assertIn(text, refused.exception.detail)
+        code = db.ReportAccessCode.get_by_id(code.id)
+        for for_read in (False, True):
+            self.assertEqual(report_code.refusal(code, self.herd, today=day, for_read=for_read), "utgangen")
+
     def test_ended_membership_invalidates_code(self):
         code = self.issue()
         for status in ("inactive", "pending", "friexemplar"):

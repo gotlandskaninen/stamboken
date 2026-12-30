@@ -2195,7 +2195,7 @@ den är godkänd."
 om rapporten eller dina kaniner, klicka **Få hjälp**, skriv frågan och klicka **Skicka**. Frågan
 blir ett ärende hos genbanksansvarig, som svarar dig via mejl. Du får ett kvitto med ärendets
 nummer. Svara på kvittot om du vill lägga till något. Du kan skicka högst fem frågor för samma
-rapport. Via länken i inbjudan går det så länge länken fungerar, till och med rundans slutdatum,
+rapport. Via länken i inbjudan går det till och med rundans slutdatum,
 och där pekar sidans felmeddelanden på **Få hjälp** i stället för **Tyck till**. Är du inloggad
 går det också efter slutdatumet.
 

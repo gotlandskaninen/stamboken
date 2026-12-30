@@ -497,6 +497,17 @@ test("10. Har något ändrats? The link asks, and the receipt mail confirms in a
   const page = await context.newPage();
   await page.goto(links["M9201"]);
   await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
+  // a total opened in a new tab is the page's own anchor, not a report link (#820)
+  const tab = await context.newPage();
+  await tab.goto(
+    await page
+      .locator('a[href="#rapport-kvar"]')
+      .evaluate((a) => (a as HTMLAnchorElement).href),
+  );
+  await expect(tab.locator("#rapport-kvar")).toBeInViewport();
+  await expect(tab.getByText("Besättning M9201")).toBeAttached();
+  expect(new URL(tab.url()).hash).toBe("#rapport-kvar");
+  await tab.close();
   await changeReport(page);
   await expect(page.getByText("Har något ändrats?")).toBeVisible();
   await expect(

@@ -83,6 +83,14 @@ def queue_refused(exc):
     return problem(exc.status, exc.title, exc.detail)
 
 
+@arsrapport_bp.after_request
+def report_not_stored(response):
+    """The report view is a member's own, also through the link: neither it nor its refusal is cached (#302)."""
+    if request.endpoint == "arsrapport.report_view":
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 def _dates(*keys):
     """The body's dates among `keys`, from "YYYY-MM-DD"; a missing or null key is left out."""
     body = request.get_json(silent=True) or {}
@@ -184,12 +192,13 @@ def report_actor_required(f):
     return decorated
 
 
-def _report_target(code, year):
+def _report_target(code, year, *, for_read=False):
     """
     The herd, the year's round, the caller's access and the actor, for every route under besattning/<herd>/<year>.
     `?post=` is the taken paper item that report_access reads (Task 9). A login with a right to the herd goes
     first, the session's valid code for the herd second; a login without either is a 403, a code session for other
-    herds a 404, and a code session that timed out a 401 `session_ute`.
+    herds a 404, and a code session that timed out a 401 `session_ute`. A link whose round has closed is a 409
+    `rundan_stangd` on every route but the report view, which alone passes `for_read` (#302).
     """
     herd = Herd.get_or_none(Herd.herd == code)
     if herd is None or herd.herd in OUTSIDE_GENEBANK_HERDS:
@@ -204,7 +213,7 @@ def _report_target(code, year):
     round_ = arsrapport.get_round(year)
     if access is None and post is None and round_ is not None:
         ids = session_codes(arsrapport.now())
-        access = arsrapport.code_access(herd, round_, ids) if ids else None
+        access = arsrapport.code_access(herd, round_, ids, for_read=for_read) if ids else None
         if access is not None:
             touch(arsrapport.now())
     if access is None:
@@ -236,7 +245,7 @@ def my_reports():
 @arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>", methods=["GET"])
 @report_actor_required
 def report_view(herd, year):
-    herd, round_, access = _report_target(herd, year)
+    herd, round_, access = _report_target(herd, year, for_read=True)
     return jsonify(arsrapport.report_view(herd, round_, access, _actor(access)))
 
 
@@ -895,8 +904,11 @@ def upload_photo(herd, year):
     # a link has no account: the item names its code, as an account would be named
     sender, named = (None, {"access_code_id": access.code.id}) if access.code else (_actor(access), {})
 
-    def recheck():  # the round row under its lock: a round closed while the photo was read is seen here
-        arsrapport.require_round_open(herd, arsrapport._lock_round(round_), access)  # pylint: disable=protected-access
+    def recheck():  # under the report's locks: a round closed or a link revoked while the photo was read is seen here
+        locked = arsrapport._lock_round(round_)  # pylint: disable=protected-access
+        arsrapport.lock_report(locked, herd)
+        arsrapport.require_round_open(herd, locked, access)
+        arsrapport._recheck_access(access, _actor(access), herd)  # pylint: disable=protected-access
 
     try:
         item, documents = hold_photo(

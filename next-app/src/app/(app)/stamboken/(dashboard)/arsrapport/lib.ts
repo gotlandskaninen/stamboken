@@ -410,6 +410,7 @@ export interface ReportView {
   };
   access: "owner" | "caretaker" | "manager" | "admin" | "helper" | "code";
   source: "login" | "link" | "paper";
+  read_only: boolean; // the personal link after the round closed (#302): the receipt alone
   can_sell: boolean;
   other_active_herd: boolean;
   rabbits: RabbitView[];

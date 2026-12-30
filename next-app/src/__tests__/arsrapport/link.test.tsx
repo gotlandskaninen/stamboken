@@ -30,7 +30,7 @@ import type {
   ReportView,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import "@/i18n"; // BuyerFields' labels
-import { view } from "./fixtures";
+import { submittedReport, view } from "./fixtures";
 
 // The page behind the personal link (/rapport): the same form in link mode.
 const receipt: Receipt = {
@@ -191,6 +191,35 @@ describe("ReportForm in link mode", () => {
       "arsrapport:link:G9001:2026",
     ]);
   });
+
+  it.each([null, submittedReport()])(
+    "a closed link offers nothing of the browser's own draft (%#)",
+    (report) => {
+      render(linkForm(actions()));
+      choose(1, "Finns kvar");
+      expect(window.localStorage).toHaveLength(1);
+      cleanup();
+      const closed = {
+        access: "code",
+        source: "link",
+        read_only: true,
+        report,
+      } as const;
+      render(
+        <ReportForm
+          link
+          env="prod"
+          view={view(closed)}
+          actions={actions()}
+          stickyTop={0}
+        />,
+      );
+      expect(
+        screen.queryByText("Osparade ändringar på den här enheten"),
+      ).toBeNull();
+      expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    },
+  );
 
   it("link mode shows no profile link and no stored value", () => {
     const { container } = render(

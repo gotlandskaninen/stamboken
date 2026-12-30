@@ -354,6 +354,7 @@ const outdated = (v: ReportView, key: string) =>
 const localChoice = (v: ReportView, store: Mode | "link", isPaper: boolean) => {
   // behind the member-draft gate nothing is adopted: the choice comes first
   if (gateOf(v, isPaper) === "draft") return null;
+  if (v.read_only) return null; // the round has closed: nothing here can be saved
   const local = readLocal(store, v.herd.herd, v.year);
   if (!local) return null;
   const current =
