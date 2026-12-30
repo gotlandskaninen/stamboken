@@ -2725,8 +2725,9 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    intyget är dess eget. Förnamnet (orden före "von", "v.", "av", "af" eller "från") ska då vara läst
    ord för ord, och inget av orden får likna ett ord i syskonets namn eller i kennelnamnet. En likhet
    ger alltid tvekan, aldrig en bekräftelse. Därför är "Max v. Ekudden" bekräftad när brodern heter
-   Mats von Ekudden, men inte Vega när systern heter Vera, och inte heller "Ekuddens Max", där inget
-   säger vilket ord som är kennelnamnet. Far- och morföräldrar föreslås bara under en bekräftad förälder. Står något
+   Mats von Ekudden, men inte Vega när systern heter Vera. Börjar båda namnen med samma ord
+   ("Ekuddens Max" och "Ekuddens Stella") ska det också vara läst, men bara orden efter det jämförs.
+   "Max Ekudden" och "Stella Ekudden" ger tvekan: inget säger att det sista ordet är kennelnamnet. Far- och morföräldrar föreslås bara under en bekräftad förälder. Står något
    annat på intyget markeras hela grenen, eftersom det lika gärna kan vara föräldern som är fel
    läst. Är en far- eller morförälder inläst med förälderns eget nummer (mormor som mor) har
    modellen läst fel ruta: ingen kanin är sin egen förälder. Då blir grenen osäker i stället för

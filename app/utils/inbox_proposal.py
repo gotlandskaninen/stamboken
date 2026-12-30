@@ -22,6 +22,7 @@ import re
 import unicodedata
 from datetime import date, timedelta
 from itertools import takewhile
+from os.path import commonprefix
 from types import SimpleNamespace
 
 from utils.database import (
@@ -211,15 +212,18 @@ def _any_alike(words, others):
 def _tells_apart(read, own, other):
     """
     The name read is `own` and cannot be its littermate's `other` misread: the given name is read word for word, and
-    no word of it is like any word of the littermate's name or of the kennel name (#453). Likeness only ever gives
-    doubt, so a new reading that confirms the wrong rabbit is a new row in LITTERMATES (test_inbox_proposal.py) first.
+    no word of it is like any word of the littermate's name or of the kennel name (#453). Words the two begin with
+    alike ("Ekuddens Max" and "Ekuddens Stella") are read too but not compared, never the last word of either. Likeness
+    only ever gives doubt, so a new reading that confirms the wrong rabbit is a new row in LITTERMATES
+    (test_inbox_proposal.py) first.
     """
-    given = _given(own)
+    given, others = _given(own), _given(other)
+    shared = len(commonprefix([given[:-1], others[:-1]]))
     return (
         bool(given)
         and _given(read) == given
-        and not _any_alike(given, _words(own)[len(given) :] + _words(other))
-        and not _any_alike(_given(other), _words(read))
+        and not _any_alike(given[shared:], _words(own)[len(given) :] + _words(other))
+        and not _any_alike(others[shared:], _words(read))
     )
 
 

@@ -355,6 +355,17 @@ LITTERMATES = [
     (("Ekuddens Max", ""), ("Ekuddens Mats", "")),
     (("Ekuddens Max", ""), ("Mats", "")),
     (("Ekuddens Lo", ""), ("Lo", "")),
+    (("Ekuddens Max", ""), ("Ekuddens Stella", "")),
+    (("Ekuddens Vega", ""), ("Ekuddens Vera", "")),
+    (("Ekuddens Lo", ""), ("Ekuddens Loke", "")),
+    (("Ekuddens Lo", ""), ("Loke", "")),
+    (("Ekuddens Bella", ""), ("Ekuddens Lilla Bella", "")),
+    (("Ekuddens Lilla My", ""), ("Ekuddens Lilla Bo", "")),
+    (("Ekuddens Max", ""), ("Ekudens Stella", "")),
+    (("Ekuddens Max", ""), ("Ekuddens", "")),
+    (("Ekuddens Max", ""), ("Ekuddens Max", "")),
+    (("Max Ekudden", ""), ("Max", "")),
+    (("Ekuddens Max", "av Berga"), ("Ekuddens Stella", "av Berga")),
     (("Lilla My", ""), ("My", "")),
     (("Max", ""), ("von Ekudden", "")),
 ]
@@ -374,6 +385,12 @@ CONFIRMED = [
     ("Yvonne von Ekudden", "Yvonne von Ekudden", "Max von Ekudden"),
     ("Bella", "Bella von Ekudden", "Stella"),
     ("Åke från Berga", "Åke från Berga", "Nils från Berga"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Stella", "Ekuddens Stella", "Ekuddens Max"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Mats"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Lilla Stella"),
+    ("Ekuddens Max", "Ekuddens Max", "Stella"),
+    ("Ekuddens Lilla My", "Ekuddens Lilla My", "Ekuddens Lilla Bo"),
 ]
 # The same, where the doubt stays. The first readings name both or neither; the rest are read right, and the doubt is
 # the price of never confirming the littermate.
@@ -388,9 +405,13 @@ IN_DOUBT = [
     ("Bo av Stora Boda", "Bo av Stora Boda", "Max av Stora Boda"),  # a short name in the kennel name
     ("Bella av Berga", "Bella av Berga", "Bellan av Berga"),  # the littermate's, one letter short
     ("Vega", "Vega", "Vera"),  # the littermate's with one letter wrong
-    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Mats"),  # nothing says which word is the kennel's
-    ("Max Ekudden", "Max Ekudden", "Mats Ekudden"),
-    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Vega", "Ekuddens Vega", "Ekuddens Vera"),
+    ("Ekuddens", "Ekuddens Max", "Ekuddens Stella"),
+    ("Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Maxx", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekudens Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekuddens Max Stella", "Ekuddens Max", "Ekuddens Stella"),
+    ("Max Ekudden", "Max Ekudden", "Stella Ekudden"),  # nothing says the last word is the kennel's
     ("Ekudden Max", "Max", "Stella"),  # the register without the kennel name
 ]
 LETTERS = "abcdefghijklmnopqrstuvwxyzåäö"
@@ -401,6 +422,8 @@ def misreadings(given, kennels):
     names = {given, *given.split()} | {part for i in range(1, len(given)) for part in (given[:i], given[i:])}
     names |= {given[:i] + letter + given[i + 1 :] for i in range(len(given)) for letter in ["", *LETTERS]}
     names |= {given[:i] + letter + given[i:] for i in range(len(given) + 1) for letter in LETTERS}
+    first, _, rest = given.partition(" ")  # a kennel name may come first: "Ekuddens Max"
+    names |= {f"{first} {name}" for name in misreadings(rest, ())} if rest else set()
     alone = {part[:i] for k in kennels for part in (k, k.partition(" ")[2]) for i in range(1, len(part) + 1)}
     return names | {f"{name} {kennel}" for name in names for kennel in kennels} | alone
 
