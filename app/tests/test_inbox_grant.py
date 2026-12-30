@@ -422,6 +422,24 @@ class TestSaveEndpoint(GrantTest):
             )
         self.assertEqual(masked.status_code, 409, masked.get_json())
 
+    def test_no_other_number_is_offered_for_a_rabbit_that_exists(self):  # #826, the litter's quota free
+        item, document = self.taken(self.manager)
+        self.login("man")
+        saved = self.save(item, document, **{**NEW_RABBIT, "paper_number": "G1-2521"})
+        if saved.status_code == 409:
+            resolution = {"expected_number": saved.get_json()["stamboken_number"], "choice": "use_stamboken_number"}
+            saved = self.save(item, document, **{**NEW_RABBIT, "paper_number": "G1-2521", "resolution": resolution})
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        held = db.InboxDocument.get_by_id(document.id).individual.number
+        item, document = self.taken(self.manager)
+        spelled = held.replace("-25", "-250")
+        for paper in (held, spelled):
+            resp = self.save(item, document, **{**NEW_RABBIT, "paper_number": paper, "paper_certificate": "70001"})
+            self.assertEqual((resp.status_code, resp.get_json()["field"]), (409, "paper_number"), resp.get_json())
+            self.assertIn(f"{held} finns redan i Stamboken", resp.get_json()["detail"])
+            self.assertNotIn("stamboken_number", resp.get_json())
+        self.assertIsNone(db.Individual.get_or_none(db.Individual.certificate == "70001"))
+
     def test_a_litter_changed_under_the_link_is_a_conflict(self):
         item, document = self.taken(self.helper)
         self.login("hjalp")

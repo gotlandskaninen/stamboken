@@ -399,15 +399,15 @@ def suggest_individual_number(herd_identifier: str, breeding: Breeding, released
     }
 
 
-def certificate_quota_full(breeding: Breeding) -> bool:
+def certificate_quota_full(breeding: Breeding, alive: int | None) -> bool:
     """
-    Whether the litter's next first certificate is certificate_quota_exceeded: past 6w and certified >=
-    litter_size6w. Asked without a number too, of a litter that its next certificate will number (#825).
+    certificate_quota_exceeded, for `alive` at six weeks: past 6w and that many rabbits certified. Asked without a
+    number too, of a litter that its next certificate will number (#825).
     """
-    if breeding.litter_size6w is None or breeding.birth_date is None or date.today() < breeding.birth_date + SIX_WEEKS:
+    if alive is None or breeding.birth_date is None or date.today() < breeding.birth_date + SIX_WEEKS:
         return False
     counts, _ = _litter_counts(breeding.breeding_herd_id.herd, breeding)
-    return counts["certified_count"] >= breeding.litter_size6w
+    return counts["certified_count"] >= alive
 
 
 def validate_certificate_allowed(herd_identifier: str, breeding: Breeding) -> None:
@@ -422,7 +422,7 @@ def validate_certificate_allowed(herd_identifier: str, breeding: Breeding) -> No
         return  # Before 6w, no certificate cap
     if breeding.litter_size6w is None:
         raise ValueError("litter_size6w_required")
-    if certificate_quota_full(breeding):
+    if certificate_quota_full(breeding, breeding.litter_size6w):
         raise ValueError("certificate_quota_exceeded")
 
 

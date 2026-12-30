@@ -111,7 +111,7 @@ for (const width of [375, 1280]) {
     await post(`/api/v2/inkorg/${second}/ta-over`, {});
     await page.goto(`/stamboken/inkorg/${second}`);
     const type = async (
-      role: "textbox" | "combobox",
+      role: "textbox" | "combobox" | "spinbutton",
       name: string,
       value: string,
     ) => {
@@ -146,6 +146,26 @@ for (const width of [375, 1280]) {
     ).toBeLessThanOrEqual(width);
     await page.screenshot({
       path: `test-results/stavning-${width}.png`,
+      fullPage: true,
+    });
+
+    // saving it is refused, and no other number is offered
+    await type("textbox", "Intygsnummer", `683${width}`);
+    await page
+      .getByRole("combobox", { name: "Kön", exact: true })
+      .selectOption("female");
+    await page
+      .getByRole("combobox", { name: "Färg", exact: true })
+      .selectOption("Viltgrå");
+    await type("spinbutton", "Antal födda", "2");
+    await type("spinbutton", "Levande efter 6 veckor", "1");
+    await page.getByRole("button", { name: "Spara och nästa" }).click();
+    await expect(
+      page.getByText(/finns redan i Stamboken, men pappret skriver/).first(),
+    ).toBeVisible();
+    await expect(page.getByText(/Stamboken ger/)).toHaveCount(0);
+    await page.screenshot({
+      path: `test-results/nekad-${width}.png`,
       fullPage: true,
     });
 

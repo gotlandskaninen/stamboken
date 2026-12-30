@@ -1436,6 +1436,7 @@ ALIVE_BELOW_KITS = (
     "Kullen har {kits} registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."
 )
 CERTIFIED_LITTER = "Kontakta genbanksansvarig för att ändra en kull med intyg."
+BORN_MISSING = "Kullen saknar antal födda. Fyll i det tillsammans med antalet vid 6 veckor."
 CERTIFIED_LITTER_MISSING = (
     "Kullen har intyg och saknar {missing}. Genbanksansvarig fyller i det under Kullar och parningar i besättningen."
 )
@@ -1846,7 +1847,9 @@ class ConfirmLitterSize(PolicyCommand):
         if self.litter_size is not None and self.litter_size < (kits := kits_in_litter(litter.id)):
             raise IndividualRefused(BORN_BELOW_KITS.format(kits=kits))
         born = self.litter_size if self.litter_size is not None else litter.litter_size
-        if born is None or born < 1 or (self.litter_size6w is not None and not 0 <= self.litter_size6w <= born):
+        if born is None:
+            raise IndividualRefused(BORN_MISSING)
+        if born < 1 or (self.litter_size6w is not None and not 0 <= self.litter_size6w <= born):
             raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
         if self.litter_size6w is not None and self.litter_size6w < (kits := kits_alive_at_6_weeks(litter)):
             raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))

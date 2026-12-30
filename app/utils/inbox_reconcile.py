@@ -53,12 +53,7 @@ from utils.inbox_proposal import (
     number_key,
 )
 from utils.individual_commands import roles_for, state_for
-from utils.individual_number_v2 import (
-    PAPER_NUMBER_REQUIRED,
-    certificate_quota_full,
-    digital_holder,
-    parse_number,
-)
+from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
 from utils.individual_policy import allowed
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
@@ -616,10 +611,13 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         checks.append(_check(None, "Individnumret går inte att pröva mot kullen utan mor, far och födelsedatum."))
         return {"registry": None, "status": NOTHING}
     scratch = {}
-    _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
+    alive = _count(typed["litter_size6w"]) if typed["litter_size6w"] else None
+    full = _number_against_litter(
+        registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user, alive
+    )
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
-    if litter is not None and certificate_quota_full(litter):
+    if full:
         return {"registry": None, "status": DIFFERS, "note": "kvoten är fylld"}
     if field["source"] == DEVIATES and _voided_here(registry, paper, own):
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.

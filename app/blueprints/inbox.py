@@ -68,7 +68,7 @@ from utils.herd_tracking import (
     reads_matrikel,
     set_no_proof_reason,
 )
-from utils.inbox_proposal import number_key
+from utils.inbox_proposal import as_registered, number_key
 from utils.individual_commands import (
     AssignPaperCertificate,
     EditDescription,
@@ -1273,6 +1273,22 @@ def _as_on_paper(body, individual):
         raise inbox.InboxError(400, f"Kullen har {litter.litter_size6w} levande efter 6 veckor i Stamboken.")
 
 
+def _require_no_holder(paper_number):
+    """
+    #826: a rabbit in Stamboken has the paper's number, as written or as registration writes it: nothing is saved and
+    no other number is offered.
+    """
+    number = paper_number.strip().upper() if isinstance(paper_number, str) else ""
+    if not parse_number(number):
+        return  # the registration asks for a number
+    spellings = [number, as_registered(number)]
+    holder = Individual.get_or_none(Individual.number.in_(spellings) & not_voided())
+    if holder is not None:
+        wrote = f", men pappret skriver {number}" if holder.number != number else ""
+        text = f"{holder.number} finns redan i Stamboken{wrote}. Jämför med fotot."
+        raise _Refused(problem(409, "Conflict", text, field="paper_number"))
+
+
 def _register_new(body, user, grant, item):
     """A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate."""
     if refused := inbox_reconcile.not_a_certificate(body.get("paper_certificate")):
@@ -1282,6 +1298,7 @@ def _register_new(body, user, grant, item):
     form = {key: body[key] for key in REGISTRATION_FIELDS if key in body}
     form.update(inbox_reconcile.paper_texts(form))  # #762: stored and listed without the spaces typed around them
     form["certificate_type"] = "paper"
+    _require_no_holder(body.get("paper_number"))
     try:
         inbox.check_kit_litter(item, form)
         registered = register_rabbit(
@@ -1307,6 +1324,19 @@ def _same_number(paper_number, individual):
     return re.sub(r"\s", "", paper_number).upper() == individual.number.upper()
 
 
+def _require_kept_count(individual, seen):
+    """The count at six weeks the handler let stand is still the litter's, read under its lock."""
+    try:
+        lock_individual_for_edit(individual.id)
+    except HerdTrackingError as exc:  # its litter changed since it was read
+        raise _Refused(_command_problem(exc)) from None
+    litter = (
+        Breeding.select().join(Individual, on=Individual.breeding == Breeding.id).where(Individual.id == individual.id)
+    ).first()
+    if litter is None or litter.litter_size6w_preliminary or str(litter.litter_size6w) != str(seen):
+        raise inbox.InboxError(409, "Stamboken har ändrats för Levande efter 6 veckor sedan du valde. Ladda om sidan.")
+
+
 def _confirm_counts(body, individual, user, grant):
     """
     #516: the counts the form shows for a rabbit whose litter lacks them (none, or a preliminary one) are the
@@ -1314,6 +1344,9 @@ def _confirm_counts(body, individual, user, grant):
     (ConfirmLitterSize). A litter that has them keeps them: there the form only compares.
     """
     alive, born = body.get("litter_size6w"), body.get("litter_size")
+    if (seen := (body.get("registry_kept") or {}).get("litter_size6w")) is not None:
+        _require_kept_count(individual, seen)  # the paper's count was rejected: never confirmed
+        return None
     litter = Breeding.get_or_none(Breeding.id == individual.breeding_id) if individual.breeding_id else None
     if litter is None or litter.mother_id is None or not _is_count(alive):
         return None

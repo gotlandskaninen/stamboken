@@ -779,10 +779,13 @@ def _seen(viewer, herd):
     return herd is not None and herd.genebank_id in viewer.accessible_genebanks
 
 
-def _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks, viewer=None):
+def _number_against_litter(
+    registry, paper, swapped, own_text, litter, parents, birth, fields, checks, viewer=None, alive=None
+):
     """
     The rabbit's number against its litter: the paper-number conflict rule of registration (rule 5). The rabbits
-    and litters it names are those `viewer` may see (the genebank's by default).
+    and litters it names are those `viewer` may see (the genebank's by default). `alive`: the paper's count at six
+    weeks, which saving confirms on a litter without a confirmed one. True when the litter's quota is full.
     """
     mother, father = parents["mother"], parents["father"]
     viewer = viewer or registry.viewer or _viewer(registry.genebank_id)
@@ -796,9 +799,12 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
     else:
         check = {"status": "uncomputable", "conflicts": []}
     kinds = {conflict["kind"] for conflict in check["conflicts"]}
-    if litter is not None and certificate_quota_full(litter):  # registration would refuse any number (#825)
+    if litter is not None and not (litter.litter_size6w is None or litter.litter_size6w_preliminary):
+        alive = litter.litter_size6w
+    full = litter is not None and certificate_quota_full(litter, alive)  # registration would refuse any number (#825)
+    if full:
         fields["paper_number"] = _field(UNSURE, read=own_text)
-        checks.append(_check(False, QUOTA_FULL.format(alive=litter.litter_size6w)))
+        checks.append({**_check(False, QUOTA_FULL.format(alive=alive)), "explains": True})
     elif kinds & _NUMBER_CONFLICTS:
         theirs = check.get("stamboken_number")
         fields["paper_number"] = _field(DEVIATES, read=own_text, registry=theirs)
@@ -818,6 +824,7 @@ def _number_against_litter(registry, paper, swapped, own_text, litter, parents, 
             checks.append(_check(None, f"{held or 'En kanin'} i kullen saknar intyg. Är det samma kanin?"))
         elif conflict["kind"] == "duplicate_litter":
             checks.append(_check(None, f"Modern har en annan kull, född {conflict['stamboken']}."))
+    return full
 
 
 def _litter_counts(registry, raw, struck, litter, fields, checks):
@@ -1209,20 +1216,20 @@ def _proposal(registry, raw, struck, herd_id, registered):
             else _check(False, f"Individnumret {reason}.")
         )
     # Another spelling of a rabbit that exists (#826): no number is tried against a litter, so none is suggested
-    if paper and (held := registry.holder(paper)):
+    held = registry.holder(paper) if paper else None
+    if held:
         spelled, readable = held
         wrote = _as_written(own_text, number)  # as on the paper, not with the herd this code corrected
         if not readable:
             said = registry.say(f"{spelled} finns redan", f"Insändaren skrev {wrote}. {spelled} finns redan")
-            checks.append(_check(False, f"{said} i Stamboken, men går inte att visa här."))
+            checks.append({**_check(False, f"{said} i Stamboken, men går inte att visa här."), "explains": True})
         else:
             said = registry.say(
                 f"{spelled} finns redan i Stamboken, men pappret skriver {wrote}.",
                 f"Insändaren skrev {wrote}, men {spelled} finns redan i Stamboken.",
             )
-            checks.append(_check(False, f"{said} Jämför med fotot."))
-        paper = None
-    if own_text and paper is None:
+            checks.append({**_check(False, f"{said} Jämför med fotot."), "explains": True})
+    if own_text and (paper is None or held):
         fields["paper_number"] = _field(UNSURE, read=own_text)
 
     birth_text = _text(raw.get("fodelsedatum"))
@@ -1238,6 +1245,8 @@ def _proposal(registry, raw, struck, herd_id, registered):
         off_year, paper, birth = birth, None, None
     elif birth:
         fields["birth_date"] = _field(READ, birth.isoformat(), read=birth_text)
+    if held:  # no number is tried against a litter, so none is suggested
+        paper = None
 
     parents, found = {}, {}
     explained = set()  # the parents whose doubt is a grandparent already named
@@ -1280,7 +1289,10 @@ def _proposal(registry, raw, struck, herd_id, registered):
                     fields["paper_number"] = _field(UNSURE, read=own_text)
                 paper = None
         if paper:
-            _number_against_litter(registry, paper, swapped, own_text, litter, parents, birth, fields, checks)
+            text = "" if "levande_efter_6_veckor" in struck else _text(raw.get("levande_efter_6_veckor"))
+            _number_against_litter(
+                registry, paper, swapped, own_text, litter, parents, birth, fields, checks, alive=_count(text)
+            )
     if paper and "paper_number" not in fields:
         fields["paper_number"] = _field(UNSURE, read=own_text)
         which = registry.say("Individnumret", "Individnumret som insändaren skrev")

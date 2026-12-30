@@ -1326,7 +1326,8 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
   kanin som redan finns. Ger kullen inget nummer (en full kull, eller ett kullnummer som inte går)
   är `registry` `null`. Är kullens intygskvot fylld (lika många har intyg som levde efter 6 veckor,
-  samma räkning som `certificate_quota_exceeded`) är raden `skiljer` med `"kvoten är fylld"`
+  samma räkning som `certificate_quota_exceeded`, mot kullens bekräftade antal och annars papprets) är raden
+  `skiljer` med `"kvoten är fylld"`
   och `registry` `null`, och en kontroll säger det. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
   kontrollerna. `"finns redan i registret"`: numret har redan en kanin, också när pappret skriver
   kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet
@@ -2736,7 +2737,8 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    som pappersnumret vid registreringen), och intygsnumret ska vara ledigt. Ett nummer slås upp
    först som skrivet och sedan som registreringen skriver det (G1-25011 är G1-2511): finns en kanin
    med någon av stavningarna föreslås inget annat nummer. Inget nummer föreslås heller när kullens
-   intygskvot är fylld, och en kontroll säger det.
+   intygskvot är fylld, och en kontroll säger det. Sparandet av en ny kanin nekas (409, `paper_number`)
+   när en kanin har numret i någon av stavningarna, utan att erbjuda ett annat.
 6. Där intyget och registret skiljer sig blir fältet `avviker`, med båda värdena. Förslaget
    väljer aldrig.
 
