@@ -77,8 +77,8 @@ async function open(
     .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
   await page.goto(`/stamboken/inkorg/${made.item}`);
   await page.waitForLoadState("networkidle"); // typed before the page is hydrated is lost
-  await field(page, "Individnummer i Stamboken").fill(made.rabbit);
-  await field(page, "Individnummer på pappret").fill(made.rabbit);
+  await (await writable(page, "Individnummer i Stamboken")).fill(made.rabbit);
+  await (await writable(page, "Individnummer på pappret")).fill(made.rabbit);
   await expect(await opened(page, "Namn")).toContainText("Fårö Runa");
   await expect(await opened(page, "Födelsedatum")).toContainText("2020-01-01");
   return made;
@@ -450,8 +450,8 @@ for (const width of [375, 1280])
       }
       await page.goto(`/stamboken/inkorg/${item}`);
       await page.waitForLoadState("networkidle");
-      await field(page, "Individnummer i Stamboken").fill(rabbit);
-      await field(page, "Individnummer på pappret").fill(rabbit);
+      await (await writable(page, "Individnummer i Stamboken")).fill(rabbit);
+      await (await writable(page, "Individnummer på pappret")).fill(rabbit);
       await expect(await opened(page, "Namn")).toContainText("Fårö Runa");
       await (await writable(page, "Namn")).fill("Runa Ändrad");
       await expect(rowOf(page, "Namn")).toContainText("Runa Ändrad");
