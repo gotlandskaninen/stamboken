@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../e2e-shared/test";
 
 // The CI stack runs with the ads on (#60); the off state is covered by vitest.
 for (const [width, height] of [
