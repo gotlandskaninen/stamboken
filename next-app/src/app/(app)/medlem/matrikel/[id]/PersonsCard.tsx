@@ -671,6 +671,7 @@ export function PersonsCard({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setPersonOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -754,6 +755,7 @@ export function PersonsCard({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setGrantPersonId(null)}
+            disabled={pending}
           >
             Avbryt
           </button>

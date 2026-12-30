@@ -269,7 +269,9 @@ export default function AuditTimeline({
           </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirmDialog(null)}>Avbryt</Button>
+          <Button onClick={() => setConfirmDialog(null)} disabled={isPending}>
+            Avbryt
+          </Button>
           <Button
             onClick={handleConfirm}
             variant="contained"

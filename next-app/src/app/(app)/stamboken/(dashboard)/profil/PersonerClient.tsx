@@ -390,6 +390,7 @@ export function PersonerClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setAddOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -458,6 +459,7 @@ export function PersonerClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setGrantPersonId(null)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -494,6 +496,7 @@ export function PersonerClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setPersonToRemove(null)}
+            disabled={pending}
           >
             Avbryt
           </button>

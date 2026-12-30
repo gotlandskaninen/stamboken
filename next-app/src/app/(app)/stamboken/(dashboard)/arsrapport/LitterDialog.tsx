@@ -526,6 +526,7 @@ function Body({
         <IconButton
           aria-label="Stäng"
           onClick={onClose}
+          disabled={!!busy}
           sx={{ position: "absolute", right: 8, top: 8 }}
         >
           <CloseIcon />
@@ -726,6 +727,7 @@ function Body({
             type="button"
             className={`sb-btn ${styles.btn}`}
             onClick={onClose}
+            disabled={!!busy}
           >
             Klart
           </button>
@@ -735,6 +737,7 @@ function Body({
               type="button"
               className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
               onClick={onClose}
+              disabled={!!busy}
             >
               Avbryt
             </button>
@@ -753,6 +756,7 @@ function Body({
               type="button"
               className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
               onClick={onClose}
+              disabled={!!busy}
             >
               Avbryt
             </button>
@@ -903,6 +907,7 @@ function ConfirmBody({
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
           onClick={() => onClose()}
+          disabled={busy}
         >
           Avbryt
         </button>

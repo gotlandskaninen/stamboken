@@ -153,6 +153,7 @@ export function ApplicationDetailClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setApproveOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -190,6 +191,7 @@ export function ApplicationDetailClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setRejectOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>

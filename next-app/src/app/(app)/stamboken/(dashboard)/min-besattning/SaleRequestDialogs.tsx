@@ -149,7 +149,9 @@ export function RequestRabbitDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{sent ? "Stäng" : "Avbryt"}</Button>
+        <Button onClick={onClose} disabled={pending}>
+          {sent ? "Stäng" : "Avbryt"}
+        </Button>
         {!sent &&
           (found ? (
             <Button
@@ -278,7 +280,9 @@ export function AnswerSaleDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Avbryt</Button>
+        <Button onClick={onClose} disabled={pending}>
+          Avbryt
+        </Button>
         {rejecting ? (
           <Button
             color="error"

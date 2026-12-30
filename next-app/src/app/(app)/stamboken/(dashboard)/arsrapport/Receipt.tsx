@@ -363,6 +363,7 @@ export function Receipt({
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
             onClick={() => setAsking(false)}
+            disabled={busy}
           >
             Avbryt
           </button>

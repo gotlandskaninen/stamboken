@@ -379,6 +379,7 @@ function Body({
           <IconButton
             aria-label="Stäng"
             onClick={close}
+            disabled={busy}
             sx={{ position: "absolute", right: 8, top: 8 }}
           >
             <CloseIcon />
@@ -622,6 +623,7 @@ function Body({
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
           onClick={asking ? () => setAsking(false) : close}
+          disabled={busy}
         >
           {asking ? "Fortsätt" : "Avbryt"}
         </button>

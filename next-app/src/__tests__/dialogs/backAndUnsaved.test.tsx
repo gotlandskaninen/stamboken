@@ -60,6 +60,8 @@ it("a sale answer on its way keeps its dialog open", async () => {
   });
   back();
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  // its own Avbryt too: a late answer then has no newer opening to close
+  fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
   expect(onClose).not.toHaveBeenCalled();
 });
 
