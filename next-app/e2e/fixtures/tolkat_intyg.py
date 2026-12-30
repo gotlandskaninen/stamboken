@@ -1,7 +1,8 @@
 """Fixture for manager-inkorg-tolka.spec.ts, run inside the Playwright API: a queue item whose certificate photo has
 been read (no model runs in CI), held by {user}; or takes it away again ({item}). With {seller} the photo has a red
-block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects} or {frame}: has
-a copy made with them), tilted {tilt} degrees; {copy: item} says how much red is left in the copy, its size and its angle."""
+block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects} or
+{frame}: has a copy made with them), tilted {tilt} degrees; {copy: item} says how much red is left in the copy, its
+size and its angle."""
 
 import json
 import os
