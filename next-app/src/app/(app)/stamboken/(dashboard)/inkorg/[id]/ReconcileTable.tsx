@@ -930,9 +930,9 @@ export function ReconcileTable({
     const said = [
       ["Du har skrivit", own],
       ...(hers && hers === its
-        ? [["Insändaren och bildtolkningen", hers]]
+        ? [["insändaren och bildtolkningen", hers]]
         : [
-            ["Insändaren", hers],
+            ["insändaren", hers],
             ["bildtolkningen", its],
           ]),
       [
@@ -955,8 +955,8 @@ export function ReconcileTable({
           {said.length
             ? said.map(([who, text], i) => (
                 <span key={who}>
-                  {i > 0 && ", "}
-                  {who} <b>{text}</b>
+                  {i > 0 ? `, ${who}` : who[0].toUpperCase() + who.slice(1)}{" "}
+                  <b>{text}</b>
                 </span>
               ))
             : (answer?.rows[key]?.note ?? "Att avgöra")}

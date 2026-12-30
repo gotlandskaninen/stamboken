@@ -7136,4 +7136,16 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     await settle();
     expect(vi.mocked(saveCertificate).mock.calls).toHaveLength(before);
   });
+
+  it("begins a closed row with a capital, also when only the photo has it", async () => {
+    answers(kin("G9003-2011", "skiljer"));
+    const d = two("990074", "Elsa"); // Namn is open first
+    d.proposal!.fields.farfar = { ...f("G9003-2017"), source: "avviker" };
+    show(d);
+    await settle();
+    expect(rowOf("Namn").tagName).not.toBe(rowOf("Farfar").tagName);
+    expect(rowOf("Farfar")).toHaveTextContent(
+      /^FarfarBildtolkningen G9003-2017, Stamboken G9003-2011/,
+    );
+  });
 });
