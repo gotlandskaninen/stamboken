@@ -10,13 +10,17 @@ import {
   toApiFrame,
   moveRect,
   paperFrame,
+  placedAt,
   resizeRect,
   rotateRect,
+  straightenBox,
+  straightenFrame,
   toApiRects,
   turn,
   turnedSize,
   UPPER_TWO_THIRDS,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
+import type { Rect } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 const r = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
 const close = (a: object, b: object) =>
@@ -87,23 +91,41 @@ describe("toApiRects", () => {
 
 describe("initialRects", () => {
   it("starts from the saved black boxes, or none", () => {
-    expect(initialRects({ mask_rects: [r] })).toEqual([r]);
-    expect(initialRects({ mask_rects: [] })).toEqual([]);
-    expect(initialRects({ mask_rects: null })).toEqual([]);
+    const at = { rotation: 90, straighten: 2 };
+    expect(initialRects({ mask_rects: [r], ...at })).toEqual([
+      { rect: r, ...at },
+    ]);
+    expect(initialRects({ mask_rects: [], ...at })).toEqual([]);
+    expect(initialRects({ mask_rects: null, ...at })).toEqual([]);
   });
 });
 
 describe("initialFrame", () => {
   it("prefers the saved frame, then the API's, then the upper two thirds of a photo never masked", () => {
-    const none = { copy_frame: null, frame_suggestion: null, mask_rects: null };
-    expect(initialFrame({ ...none, copy_frame: r })).toEqual(r);
+    const at = { rotation: 90, straighten: 2 };
+    const none = {
+      copy_frame: null,
+      frame_suggestion: null,
+      mask_rects: null,
+      ...at,
+    };
+    // the saved one is of the photo at its saved angle, another is shown at the angle there is
+    expect(initialFrame({ ...none, copy_frame: r }, 5)).toEqual({
+      rect: r,
+      ...at,
+    });
+    expect(initialFrame(none, 5)).toEqual({
+      rect: UPPER_TWO_THIRDS,
+      rotation: 90,
+      straighten: 5,
+    });
     expect(
       initialFrame({
         ...none,
         frame_suggestion: { ...UPPER_TWO_THIRDS, h: 0.5 },
       }),
-    ).toEqual({ ...UPPER_TWO_THIRDS, h: 0.5 });
-    expect(initialFrame(none)).toEqual(UPPER_TWO_THIRDS);
+    ).toEqual({ rect: { ...UPPER_TWO_THIRDS, h: 0.5 }, ...at });
+    expect(initialFrame(none)).toEqual({ rect: UPPER_TWO_THIRDS, ...at });
     // A copy made with boxes only, or with nothing to hide, is redone as it was made: without a frame.
     expect(initialFrame({ ...none, mask_rects: [r] })).toBe(null);
     expect(initialFrame({ ...none, mask_rects: [] })).toBe(null);
@@ -215,5 +237,116 @@ describe("paperFrame", () => {
     const frame = paperFrame(padded, tight);
     expect(frame).toMatchObject({ x: 0.185, y: 0.135, w: 0.63 });
     expect(frame.y + frame.h).toBeCloseTo(0.15 + 0.72 * 0.6667, 9);
+  });
+});
+
+describe("straightening with the masking drawn (#854)", () => {
+  // The same photo point in both turns, in px from the middle: nothing hidden before may show after.
+  const PHOTOS = [
+    { width: 3000, height: 4000 },
+    { width: 4000, height: 3000 },
+    { width: 400, height: 900 },
+  ];
+  const RECTS = [
+    UPPER_TWO_THIRDS,
+    { x: 0.1, y: 0.6, w: 0.8, h: 0.25 },
+    { x: 0, y: 0.7, w: 0.5, h: 0.3 },
+    { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+  ];
+  const cases = PHOTOS.flatMap((photo) =>
+    RECTS.flatMap((r) =>
+      [
+        [0, 5],
+        [0, -0.1],
+        [3, -12],
+        [90, 104.5],
+        [-15, 15],
+      ].map(([from, to]) => ({ photo, r, from, to })),
+    ),
+  );
+  /** Every point of the photo (every 2 %) as fractions of F at both angles. */
+  const points = ({ photo, from, to }: (typeof cases)[number]) => {
+    const at = (angle: number) => {
+      const size = turnedSize(photo.width, photo.height, angle);
+      const a = (angle * Math.PI) / 180;
+      return (x: number, y: number) => ({
+        x: (x * Math.cos(a) - y * Math.sin(a)) / size.width + 0.5,
+        y: (x * Math.sin(a) + y * Math.cos(a)) / size.height + 0.5,
+      });
+    };
+    const [before, after] = [at(from), at(to)];
+    return Array.from({ length: 51 * 51 }, (_, i) => {
+      const x = ((i % 51) / 50 - 0.5) * photo.width;
+      const y = (Math.floor(i / 51) / 50 - 0.5) * photo.height;
+      return { before: before(x, y), after: after(x, y) };
+    });
+  };
+  const inside = (r: Rect, p: { x: number; y: number }) =>
+    p.x >= r.x - 1e-9 &&
+    p.x <= r.x + r.w + 1e-9 &&
+    p.y >= r.y - 1e-9 &&
+    p.y <= r.y + r.h + 1e-9;
+  const sizes = ({ photo, from, to }: (typeof cases)[number]) =>
+    [
+      turnedSize(photo.width, photo.height, from),
+      turnedSize(photo.width, photo.height, to),
+      to - from,
+    ] as const;
+
+  it("a black box covers all it did, as the API gets it", () => {
+    for (const c of cases) {
+      const next = straightenBox(c.r, ...sizes(c));
+      const [box] = next ? toApiRects([next]) : [];
+      for (const { before, after } of points(c))
+        if (inside(c.r, before)) expect(box && inside(box, after)).toBe(true);
+    }
+  });
+
+  it("a black box in the white corner beside the photo is none there, not one the API refuses", () => {
+    const photo = { width: 1200, height: 1600 };
+    const to = turnedSize(photo.width, photo.height, 5);
+    const corner = { x: 0.98, y: 0, w: 0.02, h: 0.02 };
+    expect(straightenBox(corner, to, photo, -5)).toBe(null);
+    // one that reaches the photo by a hair is kept, and has a size as it is sent
+    for (let w = 0.02; w < 0.3; w += 0.001) {
+      const next = straightenBox({ ...corner, x: 1 - w, w }, to, photo, -5);
+      if (!next) continue;
+      const [sent] = toApiRects([next]);
+      expect(Math.min(sent.w, sent.h)).toBeGreaterThan(0);
+    }
+  });
+
+  it("is counted from how it was drawn, whatever came between, and turned with the photo", () => {
+    const photo = { width: 3000, height: 4000 };
+    const drawn = { rect: r, rotation: 90, straighten: 2 };
+    const at = (rotation: number, straighten: number) =>
+      placedAt(drawn, photo, { rotation, straighten }, straightenBox)!;
+    close(at(90, 2), r);
+    close(at(0, 2), rotateRect(r, -1));
+    close(at(180, 7), rotateRect(at(90, 7), 1));
+    // the size decides where it goes: without it there is no place
+    const now = { rotation: 90, straighten: 3 };
+    expect(placedAt(drawn, null, now, straightenBox)).toBe(null);
+  });
+
+  it("the frame lets nothing in that it left out, or is given up", () => {
+    let kept = 0;
+    for (const c of cases) {
+      const frame = straightenFrame(c.r, ...sizes(c));
+      if (!frame) continue;
+      kept++;
+      const sent = toApiFrame(frame);
+      for (const { before, after } of points(c))
+        if (inside(sent, after)) expect(inside(c.r, before)).toBe(true);
+    }
+    expect(kept).toBeGreaterThan(cases.length / 2);
+  });
+
+  it("the usual frame keeps the photo's width and nearly all its height", () => {
+    const photo = { width: 3000, height: 4000 };
+    const to = turnedSize(photo.width, photo.height, 3);
+    const frame = straightenFrame(UPPER_TWO_THIRDS, photo, to, 3)!;
+    expect(frame.w * to.width).toBeGreaterThan(photo.width);
+    expect(frame.h * to.height).toBeGreaterThan(0.95 * 2667);
   });
 });

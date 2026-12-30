@@ -600,7 +600,7 @@
   border: 2px solid transparent;
   background: rgba(0, 0, 0, 0.78);
   cursor: move;
-  touch-action: none;
+  touch-action: var(--pinch, none);
 }
 .rect[aria-pressed="true"] {
   border-color: var(--sb-lera);
@@ -655,7 +655,7 @@
   background: var(--sb-lera);
   border: 2px solid #fff;
   cursor: nwse-resize;
-  touch-action: none;
+  touch-action: var(--pinch, none);
 }
 @media (pointer: coarse) {
   .viewport:has(.rect) {

@@ -10,7 +10,9 @@ import PHRASES from "./manualSearchPhrases.json";
 
 const MANUAL = readFileSync("public/stamboken/manual/USER_MANUAL.md", "utf8");
 const searchIn = (ads: boolean) =>
-  manualSearch(manualSearchPages(manualSections(adSections(MANUAL, ads)), {}));
+  manualSearch({
+    pages: manualSearchPages(manualSections(adSections(MANUAL, ads)), {}),
+  });
 const search = searchIn(true);
 const found = (q: string) =>
   search(q).map((h) => h.href.split("#")[0].split("/").at(-1)!);
@@ -23,6 +25,7 @@ describe("the search in the manual (#817)", () => {
     ["familjemedelm", "lägg-till-en-familjemedlem-eller-skötare"], // two changed places
     ["års rapport", "årsrapport"], // written apart
     ["glömt lösenord", "logga-in"],
+    ["säga upp mitt medlemskap", "årsrapport-för-en-besättning"],
     // å, ä and ö are letters of their own, and may be left out
     ["kaninen är slaktad", "rapportera-en-kanin-som-död"],
     ["byta far", "registrera-en-kull"],

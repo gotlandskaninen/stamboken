@@ -163,7 +163,10 @@ const SUBHEADING = {
   lineHeight: 1.2,
 } as const;
 
-type TextProps = {
+/** Clear of the menu, and of the bar on a section's page. */
+export const BELOW_BARS = "calc(var(--shell-top, 73px) + 87px)";
+
+export type TextProps = {
   markdown: string;
   /** Directory on disk the screenshots are read from (for their sizes). */
   imageDir: string;
@@ -171,6 +174,8 @@ type TextProps = {
   imageUrl: string;
   /** The films the guide can show, from the media library. */
   films?: Films;
+  /** On phones a table of three columns becomes blocks without its head: for tables that read well without it. */
+  stackTables?: boolean;
 };
 
 /** The text of a guide, or of one section of it. */
@@ -180,6 +185,7 @@ export async function ManualText({
   imageUrl,
   films = {},
   section = false,
+  stackTables = false,
   linkTo = (href) => href,
 }: TextProps & {
   /** The text is one section, under the page's own title. */
@@ -212,7 +218,7 @@ export async function ManualText({
         "& > :first-child": { mt: 0 },
         "& h2, & h3, & h4, & p[id], & [id^='film-']": {
           // clear of the site's menu, and on a section's page of its bar too
-          scrollMarginTop: section ? "160px" : "96px",
+          scrollMarginTop: section ? BELOW_BARS : "96px",
         },
         "& h2, & h3, & h4": { textWrap: "balance", breakAfter: "avoid" },
         "& h2": section
@@ -289,7 +295,15 @@ export async function ManualText({
         "& tr:last-child td": { borderBottom: 0 },
         // Three columns do not fit a phone, and the last one holds the answer:
         // each row becomes a block, with its first cell as the heading.
-        ...(section && {
+        // The others keep their head and get as narrow as they need to.
+        ...(section &&
+          !stackTables && {
+            "@media (max-width: 639px)": {
+              "& table": { fontSize: "0.85em", hyphens: "auto" },
+              "& th, & td": { minWidth: 0, px: 2 },
+            },
+          }),
+        ...(stackTables && {
           "@media (max-width: 639px)": {
             "& table:has(td:nth-of-type(3))": {
               "& thead": { display: "none" },

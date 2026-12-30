@@ -27,6 +27,12 @@ På hemsidan har manualen tre slags sidor (issue #817):
 Länkar till `/stamboken-online/manual#<ankare>`, i Stamboken, mejl och filmer, leder
 vidare till avsnittets sida. Skriv nya länkar på samma sätt.
 
+Handboken och guiden för matrikeln har samma tre slags sidor, under `/stamboken/handbok`
+och `/medlem/guide`. Där är startsidans länkar avsnittens egna rubriker, så skriv rubriken
+som det läsaren vill göra. Texten under en `##`-rubrik blir en egen sida. Sökningens extra
+ord står i `HANDBOK_WORDS` och `GUIDE_WORDS`, och texten läses bara genom `readHandbok` och
+`readGuide`, som svarar 404 för den som inte får läsa den.
+
 Texten är delad i två filer (issue #491). Manualen är publik och har Del 0 Komma
 igång, Del 1 Uppfödare och bilagorna. Handboken för genbanksansvariga,
 genbankshjälpare och administratörer, `next-app/content/handbok/HANDBOK.md`, har

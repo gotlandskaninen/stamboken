@@ -52,8 +52,13 @@ rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
 Samma knappar som uppfödaren har: du kan klicka **Rapportera död** och
 **Sälj eller flytta** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
 kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen säljer den till
-en annan. När du säljer till GX1/MX1 är **Postadress** frivillig, till exempel för
-gamla papper utan adress.
+en annan. När du säljer till GX1/MX1 räcker **Köparens namn** och **Postort**, till exempel
+för gamla papper utan adress. Ett postnummer du skriver måste ha fem siffror.
+
+**Köpare utomlands:** en uppfödare kan inte själv registrera en utländsk adress.
+Uppfödaren hör av sig till dig, och du registrerar försäljningen: skriv gata, utländskt
+postnummer och land i **Gatuadress**, lämna **Postnummer** tomt och skriv orten i
+**Postort**.
 
 ### Registrera en kanin i en annan besättning
 
@@ -232,7 +237,7 @@ När en flytt registrerats fel eller saknas rättar du historiken på kaninens s
    dialogen det vid fältet. Bekräftelsen "Historiken är rättad." visas.
    Klick utanför dialogen stänger den inte; **Esc** frågar först om du vill slänga ändringarna.
    En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
-   som när du säljer (**Köparens namn**, **Ort**, **Postadress** och de två rutorna).
+   som när du säljer (**Köparens namn**, **Gatuadress**, **Postnummer**, **Postort** och de två rutorna).
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
    frågar dialogen inte.
 
@@ -493,8 +498,9 @@ sina egna kaniner blir du alltså avsändare.
    Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Hela fotot syns
    från början. Klicka på det där du vill förstora, och dra i fotot för att flytta det. Klicka
    en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
-   och **−**, med musens rullhjul där pekaren står och med två fingrar på en pekskärm. På en
-   bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
+   och **−**, med musens rullhjul där pekaren står och genom att nypa på fotot, på styrplattan
+   eller en pekskärm. Nyper du utanför fotot förstoras hela sidan. Då är nyp på fotot också
+   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret. Överst, under **Det här skiljer sig**, står raderna du behöver avgöra, en öppen i taget
@@ -746,8 +752,12 @@ sina egna kaniner blir du alltså avsändare.
    tar bort den). Inne i ramen förstorar och flyttar du fotot som vanligt. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
    en svart ruta: **Lägg till ruta**, och flytta den på samma sätt. **Ta bort vald ruta** tar bort den. Klicka **Bekräfta
    maskningen och nästa**. Ramen, rutorna och fotots vridning och vinkel skickas tillsammans, så
-   kopian görs som du ser fotot. Vinkeln går inte att ändra här. **Hitta pappret** lägger
-   ramen runt pappret utom dess nedre tredjedel, med fotot vridet som du ser det. Visar intyget ingen säljare eller köpare tar du bort ramen och
+   kopian görs som du ser fotot. Är fotot snett kan du räta upp det här också. Ramen och
+   rutorna följer med: rutorna täcker minst det de täckte, och ramen släpper inte in något som
+   låg utanför. Den kan därför bli lite för liten. Kontrollera den mot fotot och dra ut den om
+   det behövs. Får ramen inte plats vid vinkeln står det under fotot, och du kan inte bekräfta
+   förrän du har ändrat vinkeln eller lagt till en ny ram. **Hitta pappret** rätar upp fotot och lägger ramen runt pappret utom dess nedre
+   tredjedel. Inget sparas förrän du bekräftar. Visar intyget ingen säljare eller köpare tar du bort ramen och
    rutorna, kryssar i **Fotot visar inga säljar- eller köparuppgifter** och klickar
    **Bekräfta maskningen och nästa**. Har du
    jämfört intyget med registret och de stämmer, kryssa i **Jag har jämfört intyget med

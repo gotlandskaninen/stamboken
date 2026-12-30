@@ -7,6 +7,12 @@ import { loginAndSaveState } from "../e2e-shared/auth";
 // public/); visitors who are not logged in are sent to sign in.
 
 const PICTURE = "/stamboken/handbok/bild/admin-desktop.png";
+const TEXTS = [
+  "/stamboken/handbok",
+  "/stamboken/handbok/arbeta-i-inkorgen",
+  "/stamboken/handbok/hela-handboken",
+  "/stamboken/handbok/sokindex",
+];
 
 test("an admin reads the handbook from Administrera, with pictures and working anchors", async ({
   page,
@@ -18,6 +24,10 @@ test("an admin reads the handbook from Administrera, with pictures and working a
   await expect(page).toHaveURL(/\/stamboken\/handbok$/);
   await expect(
     page.getByRole("heading", { level: 1, name: "Handbok" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Hela handboken på en sida" }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Hela handboken" }),
   ).toBeVisible();
   // The coverage gate's route markers stay out of the page.
   await expect(page.getByText("route: /")).toHaveCount(0);
@@ -42,17 +52,75 @@ test("an admin reads the handbook from Administrera, with pictures and working a
   expect(intoManual).toBeGreaterThan(0);
 });
 
-test("the handbook is not horizontally scrollable at 375 px", async ({
+for (const width of [375, 768, 1280]) {
+  test(`an old link leads to the section's page, and back to its part, ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/stamboken/handbok#feltatuerad-kanin");
+    await expect(page).toHaveURL(
+      `/stamboken/handbok/${encodeURIComponent("rätta-en-kanins-nummer")}#feltatuerad-kanin`,
+    );
+    const heading = page.getByRole("heading", { name: "Feltatuerad kanin" });
+    await expect(heading).toBeInViewport();
+    // below the menu and the bar with the way back
+    const back = page.getByRole("link", { name: "← Till handboken" }).first();
+    await expect
+      .poll(async () => {
+        const bar = (await back.boundingBox())!;
+        return (await heading.boundingBox())!.y - bar.y - bar.height;
+      })
+      .toBeGreaterThan(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+
+    await back.click();
+    await expect(
+      page.getByRole("link", { name: "Rätta en kanins nummer" }),
+    ).toBeVisible();
+  });
+}
+
+test("a section opens at its title when the first page was scrolled a little", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/stamboken/handbok#inkorg");
+  await page.goto("/stamboken/handbok");
+  const link = page.getByRole("link", {
+    name: "Genbanksansvarig",
+    exact: true,
+  });
+  await link.waitFor();
+  await page.evaluate(() => window.scrollTo(0, 60));
+  await link.evaluate((a: HTMLElement) => a.click()); // a real click would scroll to it
+  const title = page.getByRole("heading", {
+    level: 1,
+    name: "Genbanksansvarig",
+  });
+  await expect(title).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  // and the page of a part leads on to what is in it
   await expect(
-    page.getByRole("heading", { level: 1, name: "Handbok" }),
+    page.getByRole("link", { name: "Rätta en kanins nummer" }),
   ).toBeVisible();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(375);
+});
+
+test("the handbook's search answers in its readers' words", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/stamboken/handbok");
+  await page
+    .getByRole("searchbox", { name: "Sök i handboken" })
+    .fill("spärra konto");
+  await page
+    .getByRole("link", { name: "Inaktivera eller aktivera ett konto" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Inaktivera eller aktivera ett konto",
+  );
 });
 
 for (const role of ["helper", "manager"] as const) {
@@ -90,8 +158,10 @@ test.describe("a breeder", () => {
     page,
     request,
   }) => {
-    const res = await page.goto("/stamboken/handbok");
-    expect(res?.status()).toBe(404);
+    for (const text of TEXTS) {
+      const res = await page.goto(text);
+      expect(res?.status(), text).toBe(404);
+    }
     expect((await page.request.get(PICTURE)).status()).toBe(404);
     expect((await request.get(PICTURE)).status()).toBe(404);
   });
@@ -104,8 +174,10 @@ test.describe("someone not logged in", () => {
     page,
     request,
   }) => {
-    await page.goto("/stamboken/handbok");
-    await expect(page).toHaveURL(/\/auth\/sign-in/);
+    for (const text of TEXTS) {
+      await page.goto(text);
+      await expect(page, text).toHaveURL(/\/auth\/sign-in/);
+    }
     expect((await request.get(PICTURE)).status()).toBe(404);
   });
 });

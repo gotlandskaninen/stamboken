@@ -1174,7 +1174,7 @@ Kroppen är `{"rotation": 90}` eller `{"rotation": 90, "straighten": 2.5}` (som 
 `rotation` är vridningen som vyn visar. Är den inte dokumentets sparade svarar API:t 409, så att
 pappret aldrig hamnar i en annan kvartsvridning än den handläggaren ser. Med `straighten` letas
 ingen lutning: `angle` är den vinkeln och pappret letas i fotot vridet med den. Det gör arbetsvyn i
-maskningssteget, där vinkeln är låst.
+maskningssteget, när fotot inte har någon tydlig lutning och handläggaren har satt en vinkel.
 
 **Svar 200:** `{"angle": 4.0, "paper": {"x": 0.18, "y": 0.14, "w": 0.64, "h": 0.72}, "paper_tight": {"x": 0.195, "y": 0.155, "w": 0.61, "h": 0.69}}`.
 
