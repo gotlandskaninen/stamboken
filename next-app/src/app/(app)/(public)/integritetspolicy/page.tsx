@@ -529,16 +529,9 @@ export default function IntegritetspolicyPage() {
             <p>
               En bildmodell på Stambokens egen server läser av fotot och
               föreslår uppgifterna. Någon som arbetar i inkorgen kontrollerar
-              dem alltid innan de sparas.
-            </p>
-            <p>
-              Vi kan också använda fotona för att pröva och förbättra
-              bildmodellens avläsning (berättigat intresse). Då täcker vi först
-              säljarens och köparens uppgifter. Provet görs på den
-              systemansvarigas krypterade dator, aldrig hos en extern tjänst.
-              Kopian för provet raderas senast tre månader efter att den
-              gjordes, och aldrig senare än fotot i inkorgen. Vill du inte att
-              ditt foto används kan du mejla {contactLink}.
+              dem alltid innan de sparas. Vi använder också fotona för att
+              kontrollera och förbättra avläsningen (berättigat intresse). Det
+              görs på samma server, och ingen modell tränas på fotona.
             </p>
             <p>
               Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
