@@ -1,0 +1,80 @@
+.search label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 37rem;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--sb-ink-3);
+  border-radius: 6px;
+  background: var(--sb-card);
+  color: var(--sb-ink);
+  font: inherit;
+  font-size: 18px;
+}
+
+.search input::placeholder {
+  color: var(--sb-ink-3);
+}
+
+.search input:focus-visible {
+  outline: 3px solid var(--sb-skog);
+  outline-offset: 1px;
+}
+
+.status {
+  max-width: 37rem;
+  min-height: 1.5em;
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere; /* a long word that was typed */
+  color: var(--sb-ink-2);
+}
+
+.answers {
+  max-width: 44rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answers li {
+  border-top: 1px solid var(--sb-line);
+}
+
+.answers a {
+  display: block;
+  padding: 14px 0;
+  color: var(--sb-ink);
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.answers strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--sb-line-strong);
+  text-underline-offset: 3px;
+}
+
+.answers a:hover strong {
+  text-decoration-color: var(--sb-lera);
+}
+
+.answers mark {
+  background: var(--sb-warning-soft);
+  color: inherit;
+}
+
+/* on a phone the Tyck till tab may lie over the edge, where the field is cleared */
+@media (max-width: 639px) {
+  .search input {
+    width: calc(100% - 28px);
+  }
+}

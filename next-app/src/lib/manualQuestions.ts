@@ -1,6 +1,7 @@
 import { ADS_CLOSED } from "./adSections";
-import type { Films } from "./films";
+import { filmInHref, type Films } from "./films";
 import { headingSlugger } from "./headingSlug";
+import { searchBlocks, type SearchPage } from "./manualSearch";
 import { manualHref, type ManualSection } from "./manualSections";
 
 /**
@@ -172,4 +173,33 @@ export function manualStart(sections: ManualSection[], films: Films) {
     .filter((s) => !homes.has(s.id))
     .map((s) => ({ text: s.title, href: manualHref(sections, s.id) }));
   return { groups, homes, rest };
+}
+
+/**
+ * What the search looks through: the sections with an answer, and the first
+ * page's questions that lead to them. Left out is what manualStart leaves out.
+ */
+export function manualSearchPages(
+  sections: ManualSection[],
+  films: Films,
+): SearchPage[] {
+  const texts = new Map<string, string>();
+  for (const { questions } of manualStart(sections, films).groups)
+    for (const { text, section } of questions)
+      texts.set(section, `${texts.get(section) ?? ""} ${text}`);
+  const withoutLostFilms = (markdown: string) =>
+    markdown.replace(/^\[.*\]\((.*)\)$/gm, (link, href) => {
+      const film = filmInHref(href);
+      return film && !films[film] ? "" : link;
+    });
+  return sections
+    .filter((s) => s.markdown.trim() !== ADS_CLOSED)
+    .map((s) => ({
+      title: s.title,
+      href: manualHref(sections, s.id),
+      questions: texts.get(s.id) ?? "",
+      weight:
+        s.id === "om-manualen" ? 0.4 : s.screen || /^felm/.test(s.id) ? 0.8 : 1,
+      blocks: searchBlocks(withoutLostFilms(s.markdown)),
+    }));
 }

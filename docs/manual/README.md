@@ -12,6 +12,10 @@ På hemsidan har manualen tre slags sidor (issue #817):
   fråga hamnar under "Allt annat i manualen". Skriv en fråga när ett nytt avsnitt svarar
   på något som en medlem undrar, med medlemmens egna ord. Byter en rubrik namn faller
   `manualQuestions.test.ts` tills frågan pekar rätt.
+  Överst finns ett sökfält. Sökningen (`src/lib/manualSearch.ts`) sker i läsarens
+  webbläsare, och det man skriver skickas aldrig någonstans. Den klarar böjningar, stavfel
+  och medlemmarnas egna ord, som står i `SYNONYMS`. Hittar en sökning inte rätt: skriv en
+  fråga eller lägg till ordet där.
 - **En sida per avsnitt**, `/stamboken-online/manual/<ankare>`, som går att skriva ut för
   sig. `src/lib/manualSections.ts` delar filen: en sida per `###`-rubrik med sina `####`,
   men under "Skärmarna" en sida per `####`. En rubrik får bara finnas en gång i manualen,

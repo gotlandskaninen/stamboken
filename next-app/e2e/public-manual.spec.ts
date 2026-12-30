@@ -145,6 +145,103 @@ test("a question leads to the tab that answers, and Tab goes on from there", asy
   ).toBe(true);
 });
 
+for (const width of [375, 1280]) {
+  test(`the search answers in the member's own words, ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 812 });
+    const sent: string[] = [];
+    page.on("request", (r) => sent.push(decodeURIComponent(r.url())));
+    await page.goto("/stamboken-online/manual");
+    const field = page.getByRole("searchbox", { name: "Sök i manualen" });
+    await field.fill("kaninen är avliden");
+    const answers = page.getByRole("main").getByRole("listitem");
+    const answer = answers.filter({ hasText: "Rapportera en kanin som död" });
+    await expect(answer).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText(/^\d svar$/);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    // nothing that was typed leaves the browser
+    expect(sent.filter((url) => url.includes("avliden"))).toEqual([]);
+
+    // Enter goes to the first answer; back finds the same search again.
+    await field.press("Enter");
+    await expect(answers.first().getByRole("link")).toBeFocused();
+    await answer.getByRole("link").click();
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Rapportera en kanin som död");
+    await page.goBack();
+    await expect(field).toHaveValue("kaninen är avliden");
+    await expect(answer).toBeVisible();
+
+    // An emptied field does not come back: the page reads this when it opens.
+    await field.fill("");
+    expect(
+      await page.evaluate(() => window.history.state?.manualSearch),
+    ).toBeFalsy();
+
+    // No answer, or an empty field: the questions are there.
+    await field.fill("xyzzy".repeat(20));
+    await expect(page.getByRole("status")).toContainText("Inget svar på");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    const questions = page.locator("#fragor-logga-in");
+    await expect(questions).toBeVisible();
+    await field.fill("");
+    await expect(page.getByRole("status")).toBeEmpty();
+    await expect(questions).toBeVisible();
+  });
+}
+
+test("an answer opens at its paragraph, far down the page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/stamboken-online/manual");
+  await page.getByRole("searchbox").fill("slippa mejl med notiser");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Uppdatera din profil" })
+    .click();
+  await expect(
+    page.getByRole("listitem").filter({
+      hasText: "Skicka notiser per e-post en gång om dagen",
+    }),
+  ).toBeInViewport();
+});
+
+test("what is typed before the page is ready is searched for", async ({
+  page,
+}) => {
+  let ready = () => {};
+  const typed = new Promise<void>((resolve) => (ready = resolve));
+  await page.route("**/*.js*", async (route) => {
+    await typed;
+    await route.continue();
+  });
+  await page.goto("/stamboken-online/manual", { waitUntil: "commit" });
+  await page.getByRole("searchbox").fill("avliden");
+  await page.getByRole("searchbox").press("Enter");
+  ready();
+  await expect(
+    page.getByRole("link", { name: "Rapportera en kanin som död" }),
+  ).toBeVisible();
+});
+
+test("without its text the search says so and the questions stay", async ({
+  page,
+}) => {
+  await page.route("**/manual/sokindex", (route) => route.abort());
+  await page.goto("/stamboken-online/manual");
+  await page.getByRole("searchbox").fill("död");
+  await expect(page.getByRole("status")).toContainText(
+    "Sökningen fungerar inte just nu.",
+  );
+  await expect(page.locator("#fragor-logga-in")).toBeVisible();
+});
+
 test("an old link to a section leads to its page", async ({ page }) => {
   const title = page.getByRole("heading", { level: 1 });
   await page.goto("/stamboken-online/manual#rapportera-en-kanin-som-död");
