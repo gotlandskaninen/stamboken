@@ -325,7 +325,7 @@ export default async function IntegritetspolicyPage() {
               till exempel var den är tagen, tas bort. Den som får se kaninens
               sida ser också bilderna.{" "}
               {ads &&
-                "Har kaninen eller kullen en annons kan alla se bilderna (berättigat intresse). Det gäller även om du inte har kryssat för att föreningen får använda dem, och även om du har sålt kaninen och den nya ägaren annonserar. Fotografens namn ser bara inloggade medlemmar, genbanksansvariga och administratörer, men det trycks om bilden är med i Koharen. "}
+                "Har kaninen eller kullen en annons kan alla se bilderna (berättigat intresse). Det gäller även om du inte har kryssat för att föreningen får använda dem, och även om du har sålt kaninen och den nya ägaren annonserar. På hemsidan visas fotografens namn bara för inloggade medlemmar, genbanksansvariga och administratörer. Är bilden med i Koharen står namnet också i tidningen, så att alla som läser den ser det. "}
               {ads && (
                 <>Vill du inte att en bild visas kan du mejla {contactLink}. </>
               )}
