@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { manualSearch, type SearchPage } from "@/lib/manualSearch";
+import { manualSearch, type SearchSource } from "@/lib/manualSearch";
 import styles from "./ManualSearch.module.css";
 
 type Search = ReturnType<typeof manualSearch>;
@@ -13,10 +13,18 @@ type Search = ReturnType<typeof manualSearch>;
  */
 export function ManualSearch({
   source,
+  label,
+  example,
+  words,
   children,
 }: {
   /** The address the text is fetched from. */
   source: string;
+  label: string;
+  /** Shown in the empty field. */
+  example: string;
+  /** Words that have an answer, for whoever got none. */
+  words: [string, string, string];
   children: ReactNode;
 }) {
   const [query, setQuery] = useState("");
@@ -32,7 +40,7 @@ export function ManualSearch({
     try {
       const response = await fetch(source);
       if (!response.ok) throw new Error(String(response.status));
-      const found = manualSearch((await response.json()) as SearchPage[]);
+      const found = manualSearch((await response.json()) as SearchSource);
       setSearch(() => found);
       setFailed(false);
     } catch {
@@ -61,14 +69,14 @@ export function ManualSearch({
     <>
       {/* no form: Enter would reload the page, and empty the field, before the page is ready */}
       <div role="search" className={styles.search}>
-        <label htmlFor="manual-search">Sök i manualen</label>
+        <label htmlFor="manual-search">{label}</label>
         <input
           ref={field}
           id="manual-search"
           type="search"
           autoComplete="off"
           enterKeyHint="search"
-          placeholder="Till exempel: sålt en kanin"
+          placeholder={`Till exempel: ${example}`}
           value={query}
           onFocus={() => void load()}
           onKeyDown={(e) => {
@@ -85,14 +93,14 @@ export function ManualSearch({
       <p role="status" className={styles.status}>
         {asked &&
           failed &&
-          "Sökningen fungerar inte just nu. Välj en fråga i stället."}
+          "Sökningen fungerar inte just nu. Välj i listan i stället."}
         {asked && !failed && !hits && "Söker …"}
         {hits && hits.length > 0 && `${hits.length} svar`}
         {hits && !hits.length && (
           <>
             Inget svar på ”{query.trim()}”. Prova ett annat ord, till exempel{" "}
-            <em>sålt</em>, <em>kull</em> eller <em>lösenord</em>. Du kan också
-            välja en fråga här nedanför.
+            <em>{words[0]}</em>, <em>{words[1]}</em> eller <em>{words[2]}</em>.
+            Du kan också välja i listan här nedanför.
           </>
         )}
       </p>

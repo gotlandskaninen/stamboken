@@ -1,18 +1,18 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { notFound } from "next/navigation";
-import { getUser } from "@/lib/auth";
+import { LinkButton } from "@/components/public/LinkButton";
+import { StartLists } from "@/components/manual/StartLists";
 import { Masthead } from "@/components/shell/Masthead";
-import { ManualArticle } from "@/components/manual/ManualArticle";
+import { GUIDE_PATH } from "@/lib/constants";
+import { guideStart } from "@/lib/manualQuestions";
 import styles from "../medlem.module.css";
-import { GUIDE_DIR, GUIDE_IMAGE_URL, canReadGuide } from "./guide";
+import { guideSections } from "./guide";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Guide för matrikeln" };
+
+/** The guide for those who keep the member register; 404 for everyone else. */
 export default async function MatrikelGuidePage() {
-  // Not a 403: everyone else should not learn the page exists.
-  if (!canReadGuide(await getUser())) notFound();
-  const markdown = await readFile(path.join(GUIDE_DIR, "GUIDE.md"), "utf8");
+  const sections = await guideSections();
 
   return (
     <>
@@ -22,12 +22,22 @@ export default async function MatrikelGuidePage() {
         meta="Ansökningar, medlemskap, adresser, avgifter och export"
       />
       <div className={styles.container}>
-        <ManualArticle
-          markdown={markdown}
-          imageDir={GUIDE_DIR}
-          imageUrl={GUIDE_IMAGE_URL}
-          partsLabel="Guidens delar"
+        <StartLists
+          path={GUIDE_PATH}
+          sections={sections}
+          start={guideStart(sections, GUIDE_PATH)}
+          restTitle="Allt annat i guiden"
+          label="Sök i guiden"
+          example="betalat avgiften"
+          words={["adress", "avgift", "avsluta"]}
         />
+        <LinkButton
+          href={`${GUIDE_PATH}/hela-guiden`}
+          variant="outlined"
+          sx={{ mt: 10 }}
+        >
+          Hela guiden på en sida
+        </LinkButton>
       </div>
     </>
   );

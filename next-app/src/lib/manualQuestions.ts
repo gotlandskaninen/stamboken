@@ -1,4 +1,5 @@
 import { ADS_CLOSED } from "./adSections";
+import { MANUAL_PATH } from "./constants";
 import { filmInHref, type Films } from "./films";
 import { headingSlugger } from "./headingSlug";
 import { searchBlocks, type SearchPage } from "./manualSearch";
@@ -176,15 +177,55 @@ export function manualStart(sections: ManualSection[], films: Films) {
 }
 
 /**
- * What the search looks through: the sections with an answer, and the first
- * page's questions that lead to them. Left out is what manualStart leaves out.
+ * The first page of the handbook and the matrikel guide: the sections under
+ * their own headings, which say what to do, and last the ones about a page.
  */
-export function manualSearchPages(
+export function guideStart(sections: ManualSection[], path: string) {
+  const open = sections.filter((s) => s.markdown.trim() !== ADS_CLOSED);
+  const link = (s: ManualSection) => ({
+    text: s.title,
+    section: s.id,
+    href: manualHref(sections, s.id, path),
+  });
+  const tasks = open.filter((s) => !s.screen);
+  // prefixed: the part's own anchor leads to its page
+  const groupId = (part: string) => `fragor-${headingSlugger()(part)}`;
+  const groups: QuestionGroup[] = [...new Set(tasks.map((s) => s.part))].map(
+    (part) => ({
+      id: groupId(part),
+      title: part,
+      questions: tasks.filter((s) => s.part === part).map(link),
+    }),
+  );
+  // a part's own page and its screens lead on to what there is to do in the part
+  const homes = new Map(
+    open
+      .filter((s) => groups.some((g) => g.title === s.part))
+      .map((s) => [s.id, groupId(s.part)]),
+  );
+  return { groups, homes, rest: open.filter((s) => s.screen).map(link) };
+}
+
+/** The page of each anchor, for the addresses from before every section had a page. */
+export const anchorPages = (sections: ManualSection[], path?: string) =>
+  Object.fromEntries(
+    sections.flatMap((s) =>
+      s.anchors.map((a) => [a, manualHref(sections, a, path)]),
+    ),
+  );
+
+/**
+ * What the search looks through: the sections with an answer, and the first
+ * page's questions that lead to them.
+ */
+export function searchPages(
   sections: ManualSection[],
-  films: Films,
+  groups: QuestionGroup[],
+  path: string,
+  films: Films = {},
 ): SearchPage[] {
   const texts = new Map<string, string>();
-  for (const { questions } of manualStart(sections, films).groups)
+  for (const { questions } of groups)
     for (const { text, section } of questions)
       texts.set(section, `${texts.get(section) ?? ""} ${text}`);
   const withoutLostFilms = (markdown: string) =>
@@ -196,10 +237,19 @@ export function manualSearchPages(
     .filter((s) => s.markdown.trim() !== ADS_CLOSED)
     .map((s) => ({
       title: s.title,
-      href: manualHref(sections, s.id),
+      href: manualHref(sections, s.id, path),
       questions: texts.get(s.id) ?? "",
       weight:
         s.id === "om-manualen" ? 0.4 : s.screen || /^felm/.test(s.id) ? 0.8 : 1,
       blocks: searchBlocks(withoutLostFilms(s.markdown)),
     }));
 }
+
+/** The manual's own; left out is what manualStart leaves out. */
+export const manualSearchPages = (sections: ManualSection[], films: Films) =>
+  searchPages(
+    sections,
+    manualStart(sections, films).groups,
+    MANUAL_PATH,
+    films,
+  );

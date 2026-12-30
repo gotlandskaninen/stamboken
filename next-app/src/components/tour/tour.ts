@@ -1,5 +1,5 @@
 import type { UserContext } from "@/lib/user-context";
-import { HANDBOK_PATH, MANUAL_PATH } from "@/lib/constants";
+import { GUIDE_PATH, HANDBOK_PATH, MANUAL_PATH } from "@/lib/constants";
 import { isMemberAdmin } from "@/app/(app)/stamboken/(dashboard)/admin/_components/navConfig";
 
 export interface TourStep {
@@ -26,8 +26,6 @@ export interface ShownStep {
   href: string | null;
   textKey: string;
 }
-
-const GUIDE_PATH = "/medlem/guide";
 
 // Same test as the matrikel page's canEdit and the guide's canReadGuide
 // (guide.ts reads the disk, so it cannot be imported here).

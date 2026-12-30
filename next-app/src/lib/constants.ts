@@ -8,6 +8,7 @@ export const MANUAL_WHOLE_PATH = `${MANUAL_PATH}/hela-manualen`;
 // Handboken för genbanksansvariga, genbankshjälpare och administratörer
 // (next-app/content/handbok/HANDBOK.md), bakom inloggning.
 export const HANDBOK_PATH = "/stamboken/handbok";
+export const GUIDE_PATH = "/medlem/guide";
 
 // Satt när användaren själv byter till testmiljön; bockar av steget i Kom igång-listan.
 export const TRIED_DEMO_KEY = "sb-onboarding-tried-demo";
