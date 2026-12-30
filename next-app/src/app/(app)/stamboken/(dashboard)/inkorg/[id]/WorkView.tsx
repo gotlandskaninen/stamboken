@@ -140,7 +140,7 @@ const EVENT_LABEL: Record<string, string> = {
   registrering_angrad: "Registreringen ångrad",
   dokument: "Dokument ändrat",
   sparad: "Sparat",
-  kopia: "Kopia lagd på kaninen",
+  kopia: "Kopian gjord",
   original_visat: "Originalet visat",
   foralder_inlagd: "Förälder inlagd",
   fraga: "Fråga till uppfödaren",
@@ -482,15 +482,16 @@ export function WorkView({
     redo && !other && " Kopian på kaninen ersätts när du bekräftar.";
   const shownElsewhere = other && (
     <p className={styles.note}>
-      {doc.individual} har en nyare kopia, och det är den som visas på kaninens
-      sida, också när den här görs om.{" "}
+      {other.replaced_on_confirm
+        ? `${doc.individual} visar nu en annan kopia på kaninens sida. Bekräftar du maskningen visas den här i stället.`
+        : `${doc.individual} har en nyare kopia, och det är den som visas på kaninens sida, också när den här görs om.`}{" "}
       {other.item_id === item.id ? (
         <button
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
           onClick={() => setSelectedId(other.document_id)}
         >
-          Visa dokumentet med den nyare kopian
+          Visa dokumentet med den kopian
         </button>
       ) : (
         <Link
@@ -1806,6 +1807,7 @@ export function WorkView({
             </p>
           )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
+          {shownElsewhere}
           {!doc || purchase ? null : undoneKept(doc) ? (
             <div className={styles.card}>
               <OutcomeHeading
@@ -1953,7 +1955,6 @@ export function WorkView({
                     " Allt är gjort. Stäng ärendet med knappen under Klart när."}
                 </p>
               )}
-              {shownElsewhere}
               {saving && (
                 <OneMoreRabbit
                   key={doc.id}
@@ -2012,7 +2013,6 @@ export function WorkView({
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
                 {sold}
-                {shownElsewhere}
                 {digital ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
@@ -2020,8 +2020,8 @@ export function WorkView({
                     {!doc.has_copy
                       ? " Avfärda fotot."
                       : mayRemoveCopy
-                        ? " Ta bort kopian som redan ligger på kaninen."
-                        : " Be genbanksansvarig ta bort kopian som redan ligger på kaninen."}
+                        ? ` Ta bort kopian${other ? "" : " som redan ligger på kaninen"}.`
+                        : ` Be genbanksansvarig ta bort kopian${other ? "" : " som redan ligger på kaninen"}.`}
                   </p>
                 ) : unmasked ? (
                   <p className={styles.muted}>
@@ -2239,7 +2239,9 @@ export function WorkView({
                                       setRemoving(false);
                                       setRedo(false);
                                       setNotice(
-                                        `Kopian är borttagen från ${doc.individual}.`,
+                                        other
+                                          ? "Kopian är borttagen."
+                                          : `Kopian är borttagen från ${doc.individual}.`,
                                       );
                                     },
                                   )
@@ -2305,7 +2307,7 @@ export function WorkView({
                             )
                           }
                         >
-                          {`Bekräfta ${unmasked ? "kopian" : "maskningen"}${doc.shown_copy ? "" : " och nästa"}`}
+                          {`Bekräfta ${unmasked ? "kopian" : "maskningen"}${doc.shown_copy && !doc.shown_copy.replaced_on_confirm ? "" : " och nästa"}`}
                         </button>
                       )}
                       {redo && (

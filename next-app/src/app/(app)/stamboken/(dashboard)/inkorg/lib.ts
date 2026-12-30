@@ -153,7 +153,12 @@ export interface InboxDocument {
   has_original?: boolean;
   has_copy: boolean;
   /** The document whose copy the rabbit's page shows instead of this one's */
-  shown_copy?: { item_id: number; document_id: number } | null;
+  shown_copy?: {
+    item_id: number;
+    document_id: number;
+    /** A reopened document: confirming it makes its copy the shown one */
+    replaced_on_confirm?: boolean;
+  } | null;
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;

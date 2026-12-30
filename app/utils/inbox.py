@@ -2743,13 +2743,15 @@ def transcription_now(document):
 
 def _shown_copy(document, rabbit):
     """
-    The document whose copy the rabbit's page shows instead of this one's (#859), or None. A document with no
-    done_at (reopened) is the shown one once confirmed, so it names none.
+    The document whose copy the rabbit's page shows instead of this one's (#859), or None. replaced_on_confirm:
+    this one has no done_at (reopened), so confirming it makes its copy the shown one.
     """
-    if document.doc_type != "intyg" or not (document.public_path and document.done_at) or rabbit.voided:
+    if document.doc_type != "intyg" or not document.public_path or rabbit.voided:
         return None
     shown = paper_certificate(rabbit)
-    return None if shown.id == document.id else {"item_id": shown.item_id, "document_id": shown.id}
+    if shown.id == document.id:
+        return None
+    return {"item_id": shown.item_id, "document_id": shown.id, "replaced_on_confirm": document.done_at is None}
 
 
 def documents_json(documents, report=False, user=None):

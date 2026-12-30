@@ -472,7 +472,7 @@ class TestShownCopy(CopyTest):
 
     def test_the_older_case_names_the_copy_shown_before_and_after_it_is_redone_859(self):
         older, newer = self.two_cases()
-        other = {"item_id": newer[0].id, "document_id": newer[1].id}
+        other = {"item_id": newer[0].id, "document_id": newer[1].id, "replaced_on_confirm": False}
         self.assertEqual(self.shown(*older), other)
         self.assertIsNone(self.shown(*newer))
         resp = self.mask(*older, mask_rects=[{"x": 0, "y": 0, "w": 0.25, "h": 1}])
@@ -485,10 +485,14 @@ class TestShownCopy(CopyTest):
         resp = self.mask(item, document, mask_rects=self.BOXES)
         self.assertIsNone(resp.get_json()["document"]["shown_copy"])
 
-    def test_a_reopened_document_becomes_the_shown_one_so_it_names_no_other_859(self):
-        older, _newer = self.two_cases()
+    def test_a_reopened_document_names_the_shown_copy_until_it_is_confirmed_859(self):
+        older, newer = self.two_cases()
         db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == older[1].id).execute()
-        self.assertIsNone(self.shown(*older))
+        self.assertEqual(
+            self.shown(*older), {"item_id": newer[0].id, "document_id": newer[1].id, "replaced_on_confirm": True}
+        )
+        resp = self.mask(*older, mask_rects=self.BOXES)
+        self.assertIsNone(resp.get_json()["document"]["shown_copy"])
 
     def test_the_newer_copy_taken_off_leaves_the_older_one_shown_859(self):
         older, newer = self.two_cases()
