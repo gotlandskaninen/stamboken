@@ -2235,7 +2235,8 @@ def make_copy(document):
 
 def mask_version(document):
     """Which masking is stored: another for every copy made (its file's name is new), and when the boxes are dropped."""
-    stored = [document.public_path, document.mask_rects, document.copy_frame]
+    # reopened or not: a view loaded before "Öppna igen" says another copy stays the shown one (#859)
+    stored = [document.public_path, document.mask_rects, document.copy_frame, document.done_at is None]
     return hashlib.sha256(json.dumps(stored, sort_keys=True).encode()).hexdigest()[:16]
 
 

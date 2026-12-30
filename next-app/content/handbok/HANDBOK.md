@@ -757,10 +757,11 @@ sina egna kaniner blir du alltså avsändare.
    fel klickar du **Gör om maskningen** på det klara dokumentet: handläggaren kan det medan
    ärendet är öppet, genbanksansvarig för kaninens genbank och administratör när som helst.
    Kopian i ärendet ersätts. Har kaninen en nyare kopia, till exempel av ett rättat intyg från
-  ett annat ärende, är det den som visas på kaninens sida. Då säger inkorgen det och länkar
-  dit, både före och efter att du bekräftar. På ett foto som öppnats igen säger den i stället att
-  din kopia visas när du har bekräftat. Knappen heter då **Bekräfta
-  maskningen** eller **Bekräfta kopian**, utan "och nästa", och du blir kvar på dokumentet. Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
+   ett annat ärende, är det den som visas på kaninens sida. Då säger inkorgen det och länkar
+   dit, både före och efter att du bekräftar. Knappen heter då **Bekräfta maskningen** eller
+   **Bekräfta kopian**, utan "och nästa", och du blir kvar på dokumentet. Har ett foto från
+   årsrapporten öppnats igen säger inkorgen i stället att din kopia visas när du har bekräftat.
+   Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
    till genbanksansvarig. Har kaninen fått ett annat intygsnummer sedan fotot sparades kan du
    inte kryssa i att intyget stämmer. Har du sagt att intyget är fel och att Stamboken stämmer finns rutan inte alls, för ett sådant
    intyg kan inte märkas som kontrollerat.

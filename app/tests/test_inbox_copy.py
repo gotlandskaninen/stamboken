@@ -494,6 +494,15 @@ class TestShownCopy(CopyTest):
         resp = self.mask(*older, mask_rects=self.BOXES)
         self.assertIsNone(resp.get_json()["document"]["shown_copy"])
 
+    def test_a_view_from_before_the_reopening_does_not_change_the_shown_copy_859(self):
+        older, newer = self.two_cases()
+        seen = inbox.mask_version(db.InboxDocument.get_by_id(older[1].id))
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == older[1].id).execute()
+        resp = self.mask(*older, mask_rects=self.BOXES, seen_mask_version=seen)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        self.assertEqual(inbox.paper_certificate(rabbit).id, newer[1].id)
+
     def test_the_newer_copy_taken_off_leaves_the_older_one_shown_859(self):
         older, newer = self.two_cases()
         self.login("man")
