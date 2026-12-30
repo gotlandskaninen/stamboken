@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, {
   useState,
   useEffect,
@@ -2332,7 +2333,7 @@ function NewRegistrationDialog({
                 success.id,
                 { number: success.number, reason },
                 mode,
-              );
+              ).catch(netFailed);
               if (!result.success)
                 setError(
                   result.error === "unexpected_error"

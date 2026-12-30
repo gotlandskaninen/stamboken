@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 
@@ -110,7 +111,7 @@ export function KopplaKontoDialog({
         selected.id,
         env,
         conveys ? conveys.map((h) => h.id) : undefined,
-      );
+      ).catch(netFailed);
       if (result.ok) {
         showSnackbar("Konto kopplat", "success");
         addNotification({

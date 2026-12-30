@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, {
   useState,
   useEffect,
@@ -248,7 +249,7 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
   ) => {
     setAddError(null);
     startTransition(async () => {
-      const result = await addBunnies(breeding.id, env, count);
+      const result = await addBunnies(breeding.id, env, count).catch(netFailed);
       if (!result.success) {
         setAddError(
           result.errorTitle === "litter_full"
@@ -390,7 +391,9 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
       if (bunny.color_note) fields.color_note = bunny.color_note;
       if (bunny.notes) fields.notes = bunny.notes;
 
-      const res = await addBunnies(breeding.id, env, 1, fields);
+      const res = await addBunnies(breeding.id, env, 1, fields).catch(
+        netFailed,
+      );
       const created = res.success ? (res.data?.[0] ?? null) : null;
       if (!created) {
         setAddError(
@@ -404,7 +407,9 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
         return;
       }
       if (bunny.fate !== "undecided") {
-        await patchBunny(created.id, { fate: bunny.fate }, env);
+        await patchBunny(created.id, { fate: bunny.fate }, env).catch(
+          netFailed,
+        );
       }
       // Put the recreated kit back at its original position; the kit is back
       // either way, so a failed placement is said and the list read again
@@ -459,7 +464,9 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
     startTransition(async () => {
       const done: number[] = [];
       for (const id of deadChoice) {
-        const res = await patchBunny(id, { fate: "died" }, env);
+        const res = await patchBunny(id, { fate: "died" }, env).catch(
+          netFailed,
+        );
         if (!res.success) {
           setAddError(t("litterRoster.errorFate"));
           break;

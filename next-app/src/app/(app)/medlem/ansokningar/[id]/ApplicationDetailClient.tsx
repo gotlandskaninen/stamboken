@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
@@ -81,7 +82,9 @@ export function ApplicationDetailClient({
 
   const handleApprove = () => {
     startTransition(async () => {
-      const result = await approveApplication(applicationId, env);
+      const result = await approveApplication(applicationId, env).catch(
+        netFailed,
+      );
       if (result.ok) {
         if (result.duplicateContactEmail) {
           setApproveOpen(false);
@@ -104,7 +107,9 @@ export function ApplicationDetailClient({
       return;
     }
     startTransition(async () => {
-      const result = await rejectApplication(applicationId, reason, env);
+      const result = await rejectApplication(applicationId, reason, env).catch(
+        netFailed,
+      );
       if (result.ok) {
         showSnackbar("Ansökan avslagen", "success");
         afterBackStep(() => router.push("/medlem/ansokningar"));

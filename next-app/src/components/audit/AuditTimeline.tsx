@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, { useState, useTransition } from "react";
 import {
   Box,
@@ -109,10 +110,11 @@ export default function AuditTimeline({
     if (!confirmDialog) return;
     const { type, entry } = confirmDialog;
     startTransition(async () => {
-      const result =
+      const result = await (
         type === "revert"
-          ? await revertAuditEntry(entry.id, env, undefined, revalidate)
-          : await restoreRecord(tableName, recordId, entry.id, env, revalidate);
+          ? revertAuditEntry(entry.id, env, undefined, revalidate)
+          : restoreRecord(tableName, recordId, entry.id, env, revalidate)
+      ).catch(netFailed);
       if (result.success) {
         showSnackbar(result.message, "success");
       } else {

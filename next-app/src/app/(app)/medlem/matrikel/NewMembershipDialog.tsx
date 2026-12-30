@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useMode } from "@/lib/mode-context";
@@ -150,7 +151,7 @@ export function NewMembershipDialog({
           allocate: form.allocate,
         },
         env,
-      );
+      ).catch(netFailed);
       if (!result.ok) {
         showSnackbar(result.error, "error");
         addNotification({

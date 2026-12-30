@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, { useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -402,7 +403,10 @@ export default function OversiktTab({
                     onClick={() =>
                       startRetract(async () => {
                         setRetractError(null);
-                        const result = await retractSaleRequest(r.id, env);
+                        const result = await retractSaleRequest(
+                          r.id,
+                          env,
+                        ).catch(netFailed);
                         if (result.success) router.refresh();
                         else setRetractError(result.error);
                       })

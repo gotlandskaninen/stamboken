@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import {
@@ -301,7 +302,7 @@ export function GamlaKaninerList({
         chosen.map((r) => ({ id: r.id, number: r.number })),
         choice,
         env,
-      );
+      ).catch(netFailed);
       if (!res.success) {
         setFailure(res.error);
         return;
