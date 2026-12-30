@@ -1,7 +1,7 @@
 """Fixture for manager-inkorg-tolka.spec.ts, run inside the Playwright API: a queue item whose certificate photo has
 been read (no model runs in CI), held by {user}; or takes it away again ({item}). With {seller} the photo has a red
-block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects}: has a
-copy with those black boxes); {copy: item} says how much red is left in the copy, its size and its angle."""
+block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects} or {frame}: has
+a copy made with them), tilted {tilt} degrees; {copy: item} says how much red is left in the copy, its size and its angle."""
 
 import json
 import os
@@ -43,6 +43,8 @@ def main(arg):
             draw.rectangle([100, y, 1100 - (y % 400), y + 20], fill=(20, 20, 30))
         if arg.get("seller"):
             draw.rectangle([150, 1100, 1050, 1350], fill=(220, 0, 0))
+        if arg.get("tilt"):
+            image = image.rotate(-arg["tilt"], resample=Image.Resampling.BICUBIC, fillcolor=(235, 240, 225))
         image.save(inbox.private_path(relative), "JPEG")
         now = datetime.now(timezone.utc)
         herd = Herd.get(Herd.herd == "G1274")
@@ -68,8 +70,9 @@ def main(arg):
         )
         if arg.get("seller"):
             document.individual = Individual.select().where(Individual.origin_herd == herd, not_voided()).first()
-            if arg.get("rects"):
-                document.mask_rects, document.done_at = arg["rects"], now
+            if arg.get("rects") or arg.get("frame"):
+                document.mask_rects, document.copy_frame = arg.get("rects", []), arg.get("frame")
+                document.done_at = now
                 inbox.make_copy(document)
             document.save()
         return {"item": item.id}

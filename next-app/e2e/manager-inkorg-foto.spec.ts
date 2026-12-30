@@ -21,7 +21,13 @@ test.skip(
 type Box = { x: number; y: number; w: number; h: number };
 function fixture(
   argument:
-    | { user: string; seller?: boolean; rects?: Box[] }
+    | {
+        user: string;
+        seller?: boolean;
+        rects?: Box[];
+        frame?: Box;
+        tilt?: number;
+      }
     | { item: number }
     | { copy: number },
 ) {
@@ -417,6 +423,123 @@ for (const [what, rects] of [
       fixture({ item });
     }
   });
+
+/** The masking of `made`, redone: `during` moves the angle and the boxes, and what is confirmed hides all the red. */
+async function redone(
+  browser: Browser,
+  baseURL: string,
+  made: { rects?: Box[]; frame?: Box; tilt?: number },
+  during: (page: Page, confirm: Locator) => Promise<void>,
+) {
+  const user = TEST_USERS.manager.username;
+  const { item } = fixture({ user, seller: true, ...made });
+  try {
+    const page = await signedIn(browser, baseURL, "manager", 1280, 900);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await page.waitForLoadState("networkidle");
+    await expect(drawn(page)).toBeVisible();
+    await page.getByRole("button", { name: "Gör om maskningen" }).click();
+    const confirm = page.getByRole("button", { name: /^Bekräfta maskningen/ });
+    await during(page, confirm);
+    await confirm.click();
+    await expect(
+      page.getByRole("button", { name: "Gör om maskningen" }),
+    ).toBeVisible();
+    return fixture({ copy: item });
+  } finally {
+    fixture({ item });
+  }
+}
+const straighten = (page: Page, angle: string) =>
+  page.getByRole("slider", { name: "Räta upp" }).fill(angle);
+
+test("a frame hidden by the format goes with the angle, in the copy too (#854)", async ({
+  browser,
+  baseURL,
+}) => {
+  const frame = { x: 0, y: 0, w: 1, h: 0.6667 };
+  const copy = await redone(browser, baseURL!, { frame }, async (page) => {
+    const format = page.getByRole("combobox", { name: "Format" }).last();
+    await format.selectOption("intyg_b");
+    await straighten(page, "10");
+    await format.selectOption("handskrivet");
+    await expect(page.getByText(/^Ramen följde med/)).toBeVisible();
+  });
+  expect(copy).toMatchObject({ red: 0, angle: 10 });
+});
+
+test("where the frame has no place nothing is confirmed, and it is back at an angle where it has (#854)", async ({
+  browser,
+  baseURL,
+}) => {
+  const frame = { x: 0.1, y: 0.35, w: 0.8, h: 0.25 };
+  const copy = await redone(
+    browser,
+    baseURL!,
+    { frame },
+    async (page, confirm) => {
+      for (const angle of ["14", "15"]) {
+        await straighten(page, angle);
+        await expect(page.getByText(/^Ramen får inte plats/)).toBeVisible();
+        await expect(confirm).toBeDisabled();
+      }
+      await straighten(page, "12");
+    },
+  );
+  expect(copy).toMatchObject({ red: 0, angle: 12 });
+});
+
+test("a late answer of 'Hitta pappret' leaves the box drawn meanwhile (#854)", async ({
+  browser,
+  baseURL,
+}) => {
+  const rects = [{ x: 0.1, y: 0.02, w: 0.1, h: 0.03 }]; // hides nothing of the red
+  const copy = await redone(
+    browser,
+    baseURL!,
+    { rects, tilt: 4 },
+    async (page) => {
+      const waiting: (() => void)[] = [];
+      let held = true;
+      await page.route("**/stamboken/inkorg/*", async (route) => {
+        if (route.request().method() === "POST" && held)
+          await new Promise<void>((go) => waiting.push(go));
+        await route.continue();
+      });
+      await page.getByRole("button", { name: "Hitta pappret" }).click();
+      await expect.poll(() => waiting.length).toBe(1);
+      await page.getByRole("button", { name: "Lägg till ruta" }).click();
+      const box = page.getByRole("button", { name: /^Svart ruta 2 av 2/ });
+      await photo(page).evaluate((el) =>
+        el.scrollIntoView({ block: "center" }),
+      );
+      const canvas = (await drawn(page).boundingBox())!;
+      const drag = async (corner: number, x: number, y: number) => {
+        const at = (await box.boundingBox())!;
+        await page.mouse.move(
+          at.x + at.width * corner,
+          at.y + at.height * corner,
+        );
+        await page.mouse.down();
+        await page.mouse.move(
+          canvas.x + x * canvas.width,
+          canvas.y + y * canvas.height,
+          { steps: 5 },
+        );
+        await page.mouse.up();
+      };
+      await drag(0.5, 0.2, 0.68); // its middle, then its lower right corner
+      await drag(1, 0.95, 0.9);
+      held = false;
+      waiting.forEach((go) => go());
+      await expect(
+        page.getByRole("button", { name: "Hitta pappret" }),
+      ).toBeEnabled();
+      await expect(box).toBeVisible();
+    },
+  );
+  expect(copy.red).toBe(0);
+});
 
 // #853. A trackpad's pinch is Chrome's own synthetic one (it comes as a wheel with ctrlKey), the fingers real touches.
 for (const by of ["trackpad", "fingers"] as const)

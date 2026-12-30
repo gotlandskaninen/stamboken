@@ -31,7 +31,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // can turn and straighten, and a button per rectangle on the photo that selects
 // it (Delete removes it).
 // photo.drawn: what the viewer reports once it has fetched the original (onReady)
-const photo = vi.hoisted(() => ({ drawn: true }));
+const photo = vi.hoisted(() => ({
+  drawn: true,
+  /** "h" on a rectangle begins a drag; this is its next move, whatever is shown by then. */
+  drag: () => {},
+}));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer",
   async () => {
@@ -75,6 +79,12 @@ vi.mock(
             <button disabled={straightenLocked} onClick={() => onStraighten(0)}>
               Nollställ
             </button>
+            <input
+              aria-label="Vinkel"
+              type="number"
+              disabled={straightenLocked}
+              onChange={(e) => onStraighten(Number(e.target.value))}
+            />
             {onFindPaper && (
               <button onClick={onFindPaper}>Hitta pappret</button>
             )}
@@ -83,11 +93,11 @@ vi.mock(
                 key={i}
                 aria-pressed={mask.selected === i}
                 onClick={() => mask.onSelect(i)}
-                onKeyDown={(e) =>
-                  e.key === "Delete"
-                    ? mask.onRemove(i)
-                    : e.key === "m" && mask.onChange(i, MOVED)
-                }
+                onKeyDown={(e) => {
+                  if (e.key === "h") photo.drag = () => mask.onChange(i, MOVED);
+                  else if (e.key === "Delete") mask.onRemove(i);
+                  else if (e.key === "m") mask.onChange(i, MOVED);
+                }}
               >
                 {i === mask.frameAt ? "Ramen" : `Ruta ${i}`}
               </button>
@@ -147,13 +157,20 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
 import { WorkView } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/WorkView";
 import { getReceiptRegistration } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import type { MaskLayer } from "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer";
-import { UPPER_TWO_THIRDS } from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
+import {
+  placedAt,
+  straightenBox,
+  straightenFrame,
+  toApiRects,
+  UPPER_TWO_THIRDS,
+} from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
 import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
 import { ModeProvider } from "@/lib/mode-context";
 import type {
   InboxDetail,
   InboxDocument,
   QueueUser,
+  Rect,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 const helper: QueueUser = { id: 3, is_admin: false, is_manager: null };
@@ -1658,6 +1675,130 @@ describe("WorkView: straightening the photo", () => {
       }
     });
 
+    const angle = (value: number) =>
+      fireEvent.change(screen.getByLabelText("Vinkel"), { target: { value } });
+    const confirm = () =>
+      screen.getByRole("button", { name: "Bekräfta maskningen och nästa" });
+    /** Sent as it would be with the rectangle drawn at `from` and nothing done since but `to`. */
+    const straight = (rect: Rect, from: number, to: number, frame = false) => {
+      const now = { rotation: 0, straighten: to };
+      const drawn = { rect, rotation: 0, straighten: from };
+      return placedAt(
+        drawn,
+        { width: 3000, height: 4000 },
+        now,
+        frame ? straightenFrame : straightenBox,
+      );
+    };
+
+    it("confirms nothing where the frame has no place, and has it back at an angle where it has", () => {
+      const low = { x: 0.1, y: 0.3, w: 0.8, h: 0.2 };
+      const saved = doc({ mask_rects: [], copy_frame: low });
+      render(view(item({ documents: [saved] })));
+      for (const steep of [14, 15]) {
+        angle(steep);
+        expect(screen.getByText(/^Ramen får inte plats/)).toBeInTheDocument();
+        expect(screen.queryByText(/följde med/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ramen" })).toBeNull();
+        expect(
+          screen.queryByLabelText(/^Fotot visar inga säljar/),
+        ).not.toBeInTheDocument();
+        expect(confirm()).toBeDisabled();
+      }
+      angle(2);
+      expect(screen.queryByText(/^Ramen får inte plats/)).toBeNull();
+      expect(sent().frame).toEqual(straight(low, 0, 2, true));
+    });
+
+    it("lets a new frame take the place of one that has none", () => {
+      const low = { x: 0.1, y: 0.3, w: 0.8, h: 0.2 };
+      const saved = doc({ mask_rects: [], copy_frame: low });
+      render(view(item({ documents: [saved] })));
+      angle(15);
+      click("Lägg till ram");
+      expect(screen.queryByText(/^Ramen får inte plats/)).toBeNull();
+      expect(sent()).toMatchObject({ angle: 15, frame: UPPER_TWO_THIRDS });
+    });
+
+    it("counts a frame added again from the angle it was added at", () => {
+      render(view(item({ documents: [doc()] })));
+      for (const a of [7, 0, 10]) angle(a);
+      click("Ta bort ramen");
+      click("Lägg till ram");
+      angle(0);
+      expect(sent().frame).toEqual(straight(UPPER_TWO_THIRDS, 10, 0, true));
+    });
+
+    it("takes the frame with it also while the format hides it", () => {
+      const saved = doc({ mask_rects: [], copy_frame: MOVED });
+      render(view(item({ documents: [saved] })));
+      const format = (value: string) =>
+        fireEvent.change(
+          screen
+            .getAllByLabelText("Format")
+            .find((el) => !(el as HTMLSelectElement).disabled)!,
+          { target: { value } },
+        );
+      format("intyg_b");
+      angle(8);
+      expect(screen.queryByText(/^Ramen/)).toBeNull();
+      format("handskrivet");
+      expect(screen.getByText(/^Ramen följde med/)).toBeInTheDocument();
+      expect(sent()).toMatchObject({
+        angle: 8,
+        frame: straight(MOVED, 0, 8, true),
+      });
+    });
+
+    it("sends no box that is beside the photo, and has it back with the angle", () => {
+      const corner = { x: 0.98, y: 0, w: 0.02, h: 0.02 };
+      const saved = doc({ straighten: 5, mask_rects: [BOX, corner] });
+      render(view(item({ documents: [saved] })));
+      angle(0);
+      expect(sent().rects).toHaveLength(1);
+      cleanup();
+      render(view(item({ documents: [saved] })));
+      angle(0);
+      angle(5);
+      expect(sent().rects).toEqual([BOX, corner]);
+    });
+
+    it.each(["added", "moved"])(
+      "drops the answer of 'Hitta pappret' when a box was %s meanwhile",
+      async (what) => {
+        let answer!: (found: unknown) => void;
+        actions.findPaper.mockReturnValue(new Promise((ok) => (answer = ok)));
+        render(view(item({ documents: [doc()] })));
+        click("Lägg till ruta");
+        click("Hitta pappret");
+        if (what === "added") click("Lägg till ruta");
+        else
+          fireEvent.keyDown(screen.getByRole("button", { name: "Ruta 1" }), {
+            key: "m",
+          });
+        await act(async () =>
+          answer({ ok: true, data: { angle: 4, paper, paper_tight } }),
+        );
+        await waitFor(() => expect(confirm()).toBeEnabled());
+        expect(sent()).toEqual({
+          angle: 0,
+          rects: what === "added" ? [BOX, BOX] : [MOVED],
+          frame: UPPER_TWO_THIRDS,
+        });
+      },
+    );
+
+    it("counts a drag from the angle it began at, when the angle changes under it", () => {
+      render(view(item({ documents: [doc()] })));
+      click("Lägg till ruta");
+      fireEvent.keyDown(screen.getByRole("button", { name: "Ruta 1" }), {
+        key: "h",
+      });
+      angle(6);
+      act(() => photo.drag());
+      expect(sent().rects).toEqual(toApiRects([straight(MOVED, 0, 6)!]));
+    });
+
     it("sets the angle 'Hitta pappret' finds, with the boxes", async () => {
       actions.findPaper.mockResolvedValue({
         ok: true,
@@ -2274,6 +2415,19 @@ describe("ReportPhotoCheck's buttons", () => {
     };
     render(view(unticked));
     expect(screen.queryByText(/Medlemmen har kryssat/)).toBeNull();
+  });
+
+  it("the black boxes go with the photo while it is checked again (#854)", () => {
+    const checked = photoItem();
+    checked.documents[0] = {
+      ...checked.documents[0],
+      checked: "stammer",
+      mask_rects: [MOVED],
+    };
+    render(view(checked));
+    fireEvent.click(screen.getByRole("button", { name: "Kontrollera igen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Räta" }));
+    expect(screen.getByText(/^Rutorna följde med/)).toBeInTheDocument();
   });
 
   it("Kontrollera igen in the masking brings the comparison back for a new outcome", async () => {

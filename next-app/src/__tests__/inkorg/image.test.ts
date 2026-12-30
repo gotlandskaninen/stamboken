@@ -10,6 +10,7 @@ import {
   toApiFrame,
   moveRect,
   paperFrame,
+  placedAt,
   resizeRect,
   rotateRect,
   straightenBox,
@@ -90,23 +91,41 @@ describe("toApiRects", () => {
 
 describe("initialRects", () => {
   it("starts from the saved black boxes, or none", () => {
-    expect(initialRects({ mask_rects: [r] })).toEqual([r]);
-    expect(initialRects({ mask_rects: [] })).toEqual([]);
-    expect(initialRects({ mask_rects: null })).toEqual([]);
+    const at = { rotation: 90, straighten: 2 };
+    expect(initialRects({ mask_rects: [r], ...at })).toEqual([
+      { rect: r, ...at },
+    ]);
+    expect(initialRects({ mask_rects: [], ...at })).toEqual([]);
+    expect(initialRects({ mask_rects: null, ...at })).toEqual([]);
   });
 });
 
 describe("initialFrame", () => {
   it("prefers the saved frame, then the API's, then the upper two thirds of a photo never masked", () => {
-    const none = { copy_frame: null, frame_suggestion: null, mask_rects: null };
-    expect(initialFrame({ ...none, copy_frame: r })).toEqual(r);
+    const at = { rotation: 90, straighten: 2 };
+    const none = {
+      copy_frame: null,
+      frame_suggestion: null,
+      mask_rects: null,
+      ...at,
+    };
+    // the saved one is of the photo at its saved angle, another is shown at the angle there is
+    expect(initialFrame({ ...none, copy_frame: r }, 5)).toEqual({
+      rect: r,
+      ...at,
+    });
+    expect(initialFrame(none, 5)).toEqual({
+      rect: UPPER_TWO_THIRDS,
+      rotation: 90,
+      straighten: 5,
+    });
     expect(
       initialFrame({
         ...none,
         frame_suggestion: { ...UPPER_TWO_THIRDS, h: 0.5 },
       }),
-    ).toEqual({ ...UPPER_TWO_THIRDS, h: 0.5 });
-    expect(initialFrame(none)).toEqual(UPPER_TWO_THIRDS);
+    ).toEqual({ rect: { ...UPPER_TWO_THIRDS, h: 0.5 }, ...at });
+    expect(initialFrame(none)).toEqual({ rect: UPPER_TWO_THIRDS, ...at });
     // A copy made with boxes only, or with nothing to hide, is redone as it was made: without a frame.
     expect(initialFrame({ ...none, mask_rects: [r] })).toBe(null);
     expect(initialFrame({ ...none, mask_rects: [] })).toBe(null);
@@ -276,10 +295,38 @@ describe("straightening with the masking drawn (#854)", () => {
 
   it("a black box covers all it did, as the API gets it", () => {
     for (const c of cases) {
-      const [box] = toApiRects([straightenBox(c.r, ...sizes(c))]);
+      const next = straightenBox(c.r, ...sizes(c));
+      const [box] = next ? toApiRects([next]) : [];
       for (const { before, after } of points(c))
-        if (inside(c.r, before)) expect(inside(box, after)).toBe(true);
+        if (inside(c.r, before)) expect(box && inside(box, after)).toBe(true);
     }
+  });
+
+  it("a black box in the white corner beside the photo is none there, not one the API refuses", () => {
+    const photo = { width: 1200, height: 1600 };
+    const to = turnedSize(photo.width, photo.height, 5);
+    const corner = { x: 0.98, y: 0, w: 0.02, h: 0.02 };
+    expect(straightenBox(corner, to, photo, -5)).toBe(null);
+    // one that reaches the photo by a hair is kept, and has a size as it is sent
+    for (let w = 0.02; w < 0.3; w += 0.001) {
+      const next = straightenBox({ ...corner, x: 1 - w, w }, to, photo, -5);
+      if (!next) continue;
+      const [sent] = toApiRects([next]);
+      expect(Math.min(sent.w, sent.h)).toBeGreaterThan(0);
+    }
+  });
+
+  it("is counted from how it was drawn, whatever came between, and turned with the photo", () => {
+    const photo = { width: 3000, height: 4000 };
+    const drawn = { rect: r, rotation: 90, straighten: 2 };
+    const at = (rotation: number, straighten: number) =>
+      placedAt(drawn, photo, { rotation, straighten }, straightenBox)!;
+    close(at(90, 2), r);
+    close(at(0, 2), rotateRect(r, -1));
+    close(at(180, 7), rotateRect(at(90, 7), 1));
+    // the size decides where it goes: without it there is no place
+    const now = { rotation: 90, straighten: 3 };
+    expect(placedAt(drawn, null, now, straightenBox)).toBe(null);
   });
 
   it("the frame lets nothing in that it left out, or is given up", () => {

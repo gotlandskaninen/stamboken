@@ -96,7 +96,9 @@ export const paperFrame = (paper: Rect, tight: Rect): Rect => ({
 });
 
 export type Size = { width: number; height: number };
-const SPARE = 2; // px: what the API's resampling may smear, and the rounding to four decimals
+/** px: what the API's resampling may smear, and the rounding to four decimals, which is more on a long photo. */
+const spare = ({ width, height }: Size) =>
+  Math.max(2, Math.max(width, height) / 2000);
 
 /** The corners of `r` on a photo turned `by` degrees more, in px from the photo's middle. */
 const turnedCorners = (r: Rect, from: Size, by: number) => {
@@ -131,28 +133,32 @@ const within = (
   };
 };
 
+/** Around the turned `r`: left, top, right and bottom, px from the middle. */
+const around = (r: Rect, from: Size, by: number) => {
+  const corners = turnedCorners(r, from, by);
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
 /**
  * A black box after the photo (`from` its size) is straightened `by` degrees more (`to` its size then): the upright
- * box round the turned one, so it covers all it did, and a little more.
+ * box round the turned one, so it covers all it did, and a little more. Null when it covers nothing of the photo:
+ * it lay in the white corner beside it.
  */
 export const straightenBox = (
   r: Rect,
   from: Size,
   to: Size,
   by: number,
-): Rect => {
-  const corners = turnedCorners(r, from, by);
-  const xs = corners.map(([x]) => x);
-  const ys = corners.map(([, y]) => y);
-  return within(
-    [
-      Math.min(...xs) - SPARE,
-      Math.min(...ys) - SPARE,
-      Math.max(...xs) + SPARE,
-      Math.max(...ys) + SPARE,
-    ],
-    to,
-  );
+): Rect | null => {
+  const box = around(r, from, by);
+  const px = spare(to);
+  const grown = (by: number) =>
+    within([box[0] - by, box[1] - by, box[2] + by, box[3] + by], to);
+  const near = grown(px);
+  // grown once more, so that one that only just reaches the photo has a size as the API gets it
+  return near.w > 0 && near.h > 0 ? grown(2 * px) : null;
 };
 
 /**
@@ -167,11 +173,13 @@ export const straightenFrame = (
 ): Rect | null => {
   const a = (by * Math.PI) / 180;
   const [sin, cos] = [Math.sin(a), Math.cos(a)];
-  const around = straightenBox(r, from, to, by);
-  const left = (around.x - 0.5) * to.width;
-  const top = (around.y - 0.5) * to.height;
-  const right = left + around.w * to.width;
-  const bottom = top + around.h * to.height;
+  const px = spare(to);
+  const [x, y] = [to.width / 2, to.height / 2];
+  const box = around(r, from, by);
+  const left = Math.max(-x, box[0] - px);
+  const top = Math.max(-y, box[1] - px);
+  const right = Math.min(x, box[2] + px);
+  const bottom = Math.min(y, box[3] + px);
   // Where the old side's line is furthest in, along the new frame.
   const slopeX = Math.max(top * sin, bottom * sin);
   const slopeXMin = Math.min(top * sin, bottom * sin);
@@ -184,18 +192,44 @@ export const straightenFrame = (
   const y1 = (r.y + r.h - 0.5) * from.height;
   const next = within(
     [
-      r.x <= EDGE ? left : Math.max(left, (x0 - slopeXMin) / cos + SPARE),
-      r.y <= EDGE ? top : Math.max(top, (y0 - slopeYMin) / cos + SPARE),
-      r.x + r.w >= 1 - EDGE
-        ? right
-        : Math.min(right, (x1 - slopeX) / cos - SPARE),
+      r.x <= EDGE ? left : Math.max(left, (x0 - slopeXMin) / cos + px),
+      r.y <= EDGE ? top : Math.max(top, (y0 - slopeYMin) / cos + px),
+      r.x + r.w >= 1 - EDGE ? right : Math.min(right, (x1 - slopeX) / cos - px),
       r.y + r.h >= 1 - EDGE
         ? bottom
-        : Math.min(bottom, (y1 - slopeY) / cos - SPARE),
+        : Math.min(bottom, (y1 - slopeY) / cos - px),
     ],
     to,
   );
   return Math.min(next.w, next.h) < MIN_FRAME ? null : next;
+};
+
+/** A masking rectangle as it was drawn: on the photo turned `rotation` and straightened `straighten` degrees. */
+export type Placed = { rect: Rect; rotation: number; straighten: number };
+
+/**
+ * Where it is on the photo (`photo` its size, not turned) as it is turned now. Always counted from how it was drawn,
+ * so it is the same whatever angles came between (#854). Null when it has no place there, or the size is not known.
+ */
+export const placedAt = (
+  { rect, rotation, straighten }: Placed,
+  photo: Size | null,
+  now: { rotation: number; straighten: number },
+  by: typeof straightenBox,
+): Rect | null => {
+  let there: Rect | null = rect;
+  if (now.straighten !== straighten) {
+    if (!photo) return null;
+    const at = (angle: number) =>
+      turnedSize(photo.width, photo.height, rotation + angle);
+    there = by(
+      rect,
+      at(straighten),
+      at(now.straighten),
+      now.straighten - straighten,
+    );
+  }
+  return there && rotateRect(there, (now.rotation - rotation) / 90);
 };
 
 /** "4,5°", "−2,0°": the straighten as the handler reads it. */
@@ -218,19 +252,32 @@ export const toApiRects = (rects: Rect[]): Rect[] =>
   });
 
 /** The black boxes the masking step starts from: the saved ones, or none. */
-export const initialRects = (doc: Pick<InboxDocument, "mask_rects">): Rect[] =>
-  doc.mask_rects ?? [];
+export const initialRects = ({
+  mask_rects,
+  rotation,
+  straighten,
+}: Pick<InboxDocument, "mask_rects" | "rotation" | "straighten">): Placed[] =>
+  (mask_rects ?? []).map((rect) => ({ rect, rotation, straighten }));
 
 /**
  * The frame around the copy the masking step starts from: the saved one, the
  * API's for a handwritten certificate, the upper two thirds for a photo never
- * masked, or none for a copy made with black boxes only.
+ * masked, or none for a copy made with black boxes only. A saved one is of the
+ * photo at its saved angle, the others at the angle `shown`.
  */
 export const initialFrame = (
-  doc: Pick<InboxDocument, "copy_frame" | "frame_suggestion" | "mask_rects">,
-): Rect | null =>
-  doc.copy_frame ??
-  (doc.mask_rects ? null : (doc.frame_suggestion ?? UPPER_TWO_THIRDS));
+  doc: Pick<
+    InboxDocument,
+    "copy_frame" | "frame_suggestion" | "mask_rects" | "rotation" | "straighten"
+  >,
+  shown = doc.straighten,
+): Placed | null => {
+  const { rotation, straighten } = doc;
+  if (doc.copy_frame) return { rect: doc.copy_frame, rotation, straighten };
+  if (doc.mask_rects) return null;
+  const rect = doc.frame_suggestion ?? UPPER_TWO_THIRDS;
+  return { rect, rotation, straighten: shown };
+};
 
 const up = (v: number) => Math.ceil(v * 1e4 - 1e-6) / 1e4;
 const down = (v: number) => Math.floor(v * 1e4 + 1e-6) / 1e4;
