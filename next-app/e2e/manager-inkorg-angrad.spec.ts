@@ -67,18 +67,20 @@ for (const width of [375, 1280]) {
     const paper = {
       action: "ny_kanin",
       mother: "G1274-2050",
-      father: "G1274-2353",
-      birth_date: "2025-12-10",
+      father: "G1274-2055",
+      birth_date: "2022-12-10", // no other spec adds a litter that year: a later one would leave no number
       litter_size: 4,
       litter_size6w: 4,
       sex: "female",
       color: "Viltgrå",
       paper_certificate: `68030${width % 100}`,
-      paper_number: "G1274-2511",
+      paper_number: "G1274-2281",
     };
     // the litter's number depends on what the herd has that year: Stamboken names it when the paper's differs
     const first = await page.request.post(`${base}/spara`, { data: paper });
-    const given = /Stamboken ger (G1274-\d+)/.exec(await first.text())?.[1];
+    const refused = await first.text();
+    const given = (/"stamboken_number": ?"(G1274-\d+)"/.exec(refused) ??
+      /Stamboken ger (G1274-\d+)/.exec(refused))?.[1];
     const saved = first.ok()
       ? await first.json()
       : await post(`${base}/spara`, { ...paper, paper_number: given });
