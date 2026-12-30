@@ -577,6 +577,8 @@ def paper_wrong(compared, wrong, kept, body_kept):
     """
     if wrong is None:
         return {}
+    if wrong and compared is None:  # an older body has neither: an answer is never dropped unheard (#832)
+        raise InboxError(400, "paper_wrong kräver compared.")
     rows = body_kept if isinstance(body_kept, dict) else {}
     if not isinstance(wrong, list) or not all(isinstance(k, str) and k in rows for k in wrong):
         raise InboxError(400, "paper_wrong ska vara rader som står i registry_kept.")

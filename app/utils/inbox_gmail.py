@@ -1077,6 +1077,7 @@ def ask_breeder(
     to="innehavaren",
     herd=None,
     held_rabbit=None,
+    new_paper_for=None,
 ):
     """
     "Fråga uppfödaren" (POST …/fraga-besattning), "Svara avsändaren" (POST …/svara) and "Fråga genbanksansvarig" (POST
@@ -1087,6 +1088,7 @@ def ask_breeder(
     answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     `held_rabbit` is the id of the rabbit the letter is about, when it is to the herd that has it (#813).
+    `new_paper_for` is the id of the certificate the letter asks the breeder to correct and photograph anew (#832).
     """
     sex = item.ref_type == inbox.SEX_CHANGE
     if sex:  # never taken (not_a_sex_request): whoever decides it asks its sender, and it stays as it is (#682)
@@ -1145,6 +1147,10 @@ def ask_breeder(
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
         recipients, herd_id = [("member", holder.id)], chosen.id
+        if new_paper_for is not None:
+            if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
+                raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
+            detail["new_paper_for"] = inbox.document_of(item, new_paper_for).id
         detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:

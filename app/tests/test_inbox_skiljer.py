@@ -206,6 +206,18 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(resp.status_code, 409)
         self.assertIsNone(self.born())
 
+    def test_an_answer_without_what_it_was_compared_with_is_refused(self):  # #832, Codex 2026-12-30
+        answer = {"registry_kept": KEPT, "paper_wrong": ["farfar"]}
+        for extra in ({}, {"compared": None}):
+            with self.subTest(extra):
+                trial = self.post(f"{self.path}/provspara", **self.body, **answer, **extra)
+                self.assertIn("paper_wrong kräver compared.", str(trial.get_json()))
+                resp = self.post(f"{self.path}/spara", **self.body, **answer, **extra)
+                self.assertEqual(resp.status_code, 400, resp.get_json())
+                self.assertIsNone(self.born())
+        # an older page sends neither
+        self.assertEqual(self.post(f"{self.path}/spara", **self.body).status_code, 201)
+
     def test_the_parents_are_those_the_rabbit_is_registered_with(self):
         # Codex 2026-12-29: `compared` may leave them out, but then the grandparents were held against no one
         part = {**WRONG}

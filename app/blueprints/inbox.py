@@ -1515,6 +1515,8 @@ def _save(item_id, document_id, body, user):
     if document.doc_type != "intyg" or document.individual_id is not None:
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     inbox.require_current_undo(item, document, body.get("seen_undo"))
+    if action == "ny_kanin":
+        inbox.require_seen_letter(item, document, body.get("seen_new_paper_asked"))
     grant = inbox.InboxGrant(item, user, document)
     number = body.get("individual" if action == "pappersintyg" else "paper_number")
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
