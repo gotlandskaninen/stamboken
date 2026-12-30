@@ -1655,6 +1655,46 @@ class TestAskBreeder(GmailTest):
         with Image.open(io.BytesIO(attachment.get_content())) as part:
             self.assertEqual((part.format, part.size), ("JPEG", (800, 300)))  # the turned photo is 1600 x 1200
 
+    def test_a_letter_about_a_rabbit_goes_only_to_the_herd_that_has_it(self):
+        """The letter that the paper needs correcting: the rabbit may have moved since the page compared it."""
+
+        def born(number):
+            return db.Individual.create(origin_herd=self.herds[0], number=number, name="Kanel", sex="female")
+
+        gx1 = db.Herd.get_or_none(db.Herd.herd == "GX1") or db.Herd.create(
+            herd="GX1", genebank=self.herds[0].genebank_id
+        )
+        here, hidden = "Kaninen står nu i besättning G2.", "Kaninen står inte längre i besättning G1."
+        for number, to, says in (
+            ("G1-2602", self.herds[1], here),
+            ("G1-2603", self.herds[2], hidden),  # of a genebank the handler does not work in
+            ("G1-2604", gx1, "Kaninen är såld utanför genbanken."),
+        ):
+            with self.subTest(to.herd):
+                moved = born(number)
+                db.HerdTracking.create(
+                    kind="TRANSFER",
+                    individual=moved,
+                    from_herd=self.herds[0],
+                    herd=to,
+                    herd_tracking_date=date(2026, 6, 1),
+                    operation_id=uuid.uuid4(),
+                )
+                resp = self.ask(text="Rätta pappret", held_rabbit=moved.id)
+                self.assertEqual(resp.status_code, 409, resp.get_json())
+                self.assertEqual(resp.get_json()["detail"], f"Mejlet är inte skickat. {says}")
+                self.assertEqual(self.questions(), [])
+                self.assertFalse(db.InboxEvent.select().where(db.InboxEvent.kind == "fraga").exists())
+                self.assertEqual(db.InboxItem.get_by_id(self.item_id).state, "tagen")
+        rabbit = born("G1-2601")
+        gone = self.ask(text="Rätta pappret", held_rabbit=rabbit.id + 1000)
+        self.assertEqual((gone.status_code, gone.get_json()["detail"]), (409, f"Mejlet är inte skickat. {hidden}"))
+        for bad in ("1", True, 1.5):
+            self.assertEqual(self.ask(text="Rätta pappret", held_rabbit=bad).status_code, 400)
+        self.assertEqual(self.ask(text="Rätta pappret", held_rabbit=rabbit.id).status_code, 200)
+        # an older page does not say which rabbit it is about, and a question to the breeder is about none held
+        self.assertEqual(self.ask(text="Rätta pappret", herd="G1").status_code, 200)
+
     def test_the_part_of_the_photo_is_cut_from_the_photo_straightened_as_it_was_when_asked(self):
         db.InboxDocument.update(straighten=5).where(db.InboxDocument.id == self.document.id).execute()
         crop = {"x": 0, "y": 0, "w": 0.5, "h": 0.25}

@@ -71,7 +71,8 @@ class TestRename(ReconcileTest):
         refused = self.save(compared=compared)  # the other row is not decided by the name's choice
         self.assertEqual(refused.status_code, 409, refused.get_json())
         self.untouched()
-        saved = self.save(compared=compared, registry_kept={"farfar": "G9003-2011"})
+        kept = {"registry_kept": {"farfar": "G9003-2011"}, "compared_rabbit": self.rabbit().id}
+        saved = self.save(compared=compared, **kept)
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(self.rabbit().name, NEW)
 

@@ -250,11 +250,16 @@ class TestPedigree(ProposalTest):
         self.assertEqual(self.source(proposal, "mother"), ("osäker", None))
         self.assertNotIn("far- och morföräldrarna på intyget", " ".join(self.texts(proposal)))
         # Farmor copies the father, but farfar, read on its own, is not G9002-2311's father: still a disagreement.
-        proposal = self.propose(reading(far=ancestor("G9002", "2311", "Max"), farmor=ancestor("G9002", "2311")))
+        named = ancestor("G9003", "2011", "Farfar på pappret")
+        read = reading(far=ancestor("G9002", "2311", "Max"), farfar=named, farmor=ancestor("G9002", "2311"))
+        proposal = self.propose(read)
         self.assertEqual(self.source(proposal, "father"), ("avviker", None))
+        self.assertEqual(proposal["fields"]["farfar"]["name"], "Farfar på pappret")  # #809
+        self.assertNotIn("name", proposal["fields"]["father"])
         self.assertEqual(proposal["fields"]["farfar"]["registry"], "G9002-2011")
         self.assertIn(
-            "Farfar skiljer sig. På intyget står G9003-2011. I Stamboken har far G9002-2311 Max fadern G9002-2011.",
+            "Farfar skiljer sig. På intyget står G9003-2011 Farfar på pappret."
+            " I Stamboken har far G9002-2311 Max fadern G9002-2011.",
             self.texts(proposal, False),
         )
 

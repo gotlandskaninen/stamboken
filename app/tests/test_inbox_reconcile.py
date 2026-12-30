@@ -788,6 +788,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
         answer = self.answer()
         expected_rows = rows_of(NEW_ROWS, **seen, father=("ingen", HIDDEN))
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        known = [key for key, row in answer["rows"].items() if row.pop("known", False)]
+        self.assertEqual(sorted(known), ["morfar", "mormor"])  # #809: nor that his parents are known
         self.assertEqual(sorted(links), ["farfar", "farmor", "morfar", "mormor", "mother"])  # none to the father
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
@@ -809,6 +811,8 @@ class TestWhatTheUserMayRead(ReconcileTest):
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
         expected_rows["birth_date"]["tip"] = "Numret börjar med 23, så kaninen är född 2023."  # G9003-2311 typed
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
+        known = [key for key, row in answer["rows"].items() if row.pop("known", False)]
+        self.assertEqual(sorted(known), ["morfar", "mormor"])  # #809: nor that his parents are known
         self.assertNotIn(self.father.number, links.values())
         self.assertEqual(answer["rows"], expected_rows)
         self.assertEqual(
