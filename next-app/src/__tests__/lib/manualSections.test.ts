@@ -54,7 +54,7 @@ describe("manualSections (#817)", () => {
     ["kull", "/stamboken-online/manual/kull"],
     ["första-kullen", "/stamboken-online/manual/kull#första-kullen"],
     ["film-sa", "/stamboken-online/manual/årsrapport#film-sa"],
-    ["del-1", "/stamboken-online/manual#del-1"],
+    ["del-1", "/stamboken-online/manual"],
   ])("leads #%s to %s", (anchor, href) => {
     expect(manualHref(manualSections(md), anchor)).toBe(href);
   });
@@ -69,6 +69,12 @@ describe("manualSections (#817)", () => {
         ([text, id]) => id !== headingSlugger()(text.replace(/[*`]/g, "")),
       );
     expect(numbered).toEqual([]);
+  });
+
+  it("no anchor leads to two places", () => {
+    const anchors = manualSections(MANUAL).flatMap((s) => s.anchors);
+    expect(anchors.filter((a, i) => anchors.indexOf(a) !== i)).toEqual([]);
+    expect(anchors).toContain("kullar-och-parningar");
   });
 
   it("the ads' text follows their switch into the sections", () => {

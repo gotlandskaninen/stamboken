@@ -1,16 +1,24 @@
 import { Box } from "@mui/material";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { LINK, ManualText } from "@/components/manual/ManualArticle";
+import { ManualLinks } from "@/components/manual/ManualLinks";
+import { ManualText } from "@/components/manual/ManualArticle";
+import { NoAnswer } from "@/components/manual/NoAnswer";
 import print from "@/components/print/print.module.css";
 import { SkrivUt } from "@/components/print/SkrivUt.client";
 import { LinkButton } from "@/components/public/LinkButton";
 import { MANUAL_PATH } from "@/lib/constants";
 import { getFilms } from "@/lib/films-server";
+import { headingSlugger } from "@/lib/headingSlug";
 import { MANUAL_DIR, MANUAL_IMAGE_URL, readManual } from "@/lib/manual-server";
-import { manualHref, manualSections } from "@/lib/manualSections";
+import { manualStart } from "@/lib/manualQuestions";
+import { BOLD_LINE, manualHref, manualSections } from "@/lib/manualSections";
 
-type Props = { params: Promise<{ avsnitt: string }> };
+type Props = {
+  params: Promise<{ avsnitt: string }>;
+  /** The group of questions the reader came from. */
+  searchParams: Promise<{ fran?: string }>;
+};
 
 async function readSection({ params }: Props) {
   const id = decodeURIComponent((await params).avsnitt);
@@ -30,11 +38,28 @@ export default async function ManualSectionPage(props: Props) {
   ]);
   if (!section) notFound();
 
+  const { groups, homes } = manualStart(sections, films);
+  const { fran } = await props.searchParams;
+  const group =
+    groups.find((g) => g.id === fran) ??
+    groups.find((g) => g.id === homes.get(section.id));
+  const more = group?.questions.filter((q) => q.section !== section.id);
   const back = (
-    <LinkButton href={`${MANUAL_PATH}#${section.id}`} variant="outlined">
-      ← Hela manualen
+    <LinkButton
+      href={group ? `${MANUAL_PATH}#${group.id}` : MANUAL_PATH}
+      variant="outlined"
+    >
+      ← Alla frågor
     </LinkButton>
   );
+  const slug = headingSlugger();
+  const onPage = section.markdown.split("\n").flatMap((line) => {
+    const heading = /^## (.+)$/.exec(line) ?? BOLD_LINE.exec(line);
+    if (!heading) return [];
+    const text = heading[1].replace(/[*`]/g, "");
+    return { text, href: `#${slug(text)}` };
+  });
+
   return (
     <>
       <Box
@@ -72,6 +97,24 @@ export default async function ManualSectionPage(props: Props) {
         >
           {section.title}
         </Box>
+        {onPage.length > 2 && (
+          <Box
+            component="nav"
+            aria-labelledby="pa-sidan"
+            className={print.screenOnly}
+            sx={{
+              maxWidth: "37rem",
+              mb: 8,
+              px: 5,
+              py: 3,
+              border: "1px solid var(--sb-line)",
+              borderRadius: "6px",
+            }}
+          >
+            <strong id="pa-sidan">På den här sidan</strong>
+            <ManualLinks links={onPage} />
+          </Box>
+        )}
         <ManualText
           section
           markdown={section.markdown}
@@ -85,27 +128,26 @@ export default async function ManualSectionPage(props: Props) {
               : href;
           }}
         />
-        <Box
-          className={print.screenOnly}
-          sx={{
-            maxWidth: "44rem",
-            mt: 10,
-            "& p": { mt: 0, mb: 4 },
-            "& p a": LINK,
-          }}
-        >
+        <Box className={print.screenOnly} sx={{ maxWidth: "44rem", mt: 10 }}>
           <SkrivUt label="Skriv ut avsnittet" />
-          <Box sx={{ mt: 8, p: 5, bgcolor: "paper.2", borderRadius: "6px" }}>
-            <p>
-              <strong>Fick du inte svar?</strong> Fråga din genbanksansvarig,
-              eller mejla{" "}
-              <a href="mailto:stamboken@gotlandskaninen.se">
-                stamboken@gotlandskaninen.se
-              </a>
-              .
-            </p>
-            {back}
-          </Box>
+          {group && !!more?.length && (
+            <Box component="nav" aria-labelledby="fler-fragor" sx={{ mt: 10 }}>
+              <Box
+                component="h2"
+                id="fler-fragor"
+                sx={{
+                  m: 0,
+                  fontFamily: "var(--sb-display)",
+                  fontSize: "21px",
+                  fontWeight: 600,
+                }}
+              >
+                Fler frågor: {group.title}
+              </Box>
+              <ManualLinks links={more} />
+            </Box>
+          )}
+          <NoAnswer>{back}</NoAnswer>
         </Box>
       </Box>
     </>

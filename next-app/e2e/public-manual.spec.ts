@@ -3,14 +3,14 @@ import { test, expect } from "@playwright/test";
 // The manual and the getting-started page are public: someone who cannot log
 // in yet is exactly who needs them.
 
-test("the manual renders with working anchors and screenshots", async ({
+test("the whole manual renders with working anchors and screenshots", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/stamboken-online/manual#logga-in");
+  await page.goto("/stamboken-online/manual/hela-manualen#logga-in");
 
   await expect(
-    page.getByRole("heading", { level: 1, name: "Manual för Stamboken" }),
+    page.getByRole("heading", { level: 1, name: "Hela manualen" }),
   ).toBeVisible();
   await expect(page.locator("h3#logga-in")).toBeInViewport();
   // The coverage gate's route markers stay out of the page.
@@ -33,28 +33,163 @@ test("the manual renders with working anchors and screenshots", async ({
   expect(scrollWidth).toBeLessThanOrEqual(375);
 });
 
-// Vitest does not run in Actions, so the manual's links are checked here on
-// the rendered page: every in-page link and every link Kom igång makes into
-// the manual must land on a heading.
-test("every link into the manual lands on a heading", async ({ page }) => {
-  await page.goto("/stamboken-online/kom-igang");
-  const fromGuide = await page
-    .locator('a[href^="/stamboken-online/manual#"]')
-    .evaluateAll((links) =>
-      links.map((a) => (a as HTMLAnchorElement).hash.slice(1)),
-    );
-  expect(fromGuide.length).toBeGreaterThan(0);
+// The first page asks what the reader wants to do (#817).
+for (const [width, height] of [
+  [375, 812],
+  [768, 1024],
+  [1280, 900],
+]) {
+  test(`the questions lead to the answer and back, ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/stamboken-online/manual");
+    const question = page.getByRole("link", { name: "Kaninen har dött" });
+    const heading = page.getByRole("button", { name: "En av mina kaniner" });
+    if (width < 640) {
+      // the first headings are in sight, and their questions a tap away
+      await expect(
+        page.getByRole("button", { name: "Parning, kull och ungar" }),
+      ).toBeInViewport();
+      await expect(question).toBeHidden();
+      await heading.click();
+      await expect(heading).toHaveAttribute("aria-expanded", "true");
+    } else await expect(heading).toBeHidden();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
 
+    await question.click();
+    const title = page.getByRole("heading", { level: 1 });
+    await expect(title).toHaveText("Rapportera en kanin som död");
+    // its neighbours are at the end of the page
+    await expect(
+      page
+        .getByRole("navigation", { name: "Fler frågor: En av mina kaniner" })
+        .getByRole("link"),
+    ).toHaveCount(4);
+
+    // Both ways back find the same questions open.
+    await page
+      .getByRole("navigation", { name: "Tillbaka till manualen" })
+      .getByRole("link", { name: "Alla frågor" })
+      .click();
+    await expect(title).toHaveText("Manual för Stamboken");
+    await expect(question).toBeInViewport();
+    await question.click();
+    await expect(title).toHaveText("Rapportera en kanin som död");
+    await page.goBack();
+    await expect(title).toHaveText("Manual för Stamboken");
+    await expect(question).toBeInViewport();
+  });
+}
+
+test("both ways back open the heading the question was under", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/stamboken-online/manual");
-  const missing = await page.evaluate((extra) => {
-    const inPage = [
-      ...document.querySelectorAll<HTMLAnchorElement>('article a[href^="#"]'),
-    ].map((a) => a.hash.slice(1));
-    return [...inPage, ...extra].filter(
-      (hash) => !document.getElementById(decodeURIComponent(hash)),
-    );
-  }, fromGuide);
-  expect(missing).toEqual([]);
+  const heading = (name: string) => page.getByRole("button", { name });
+  // "Köpa och sälja" leads to the same section, and another heading is opened last
+  await heading("Intyg").click();
+  await heading("Mina uppgifter").click();
+  const question = page.getByRole("link", {
+    name: "Skicka in intyg för en kanin som saknas",
+  });
+  await question.click();
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("Ladda upp intyg");
+  await expect(
+    page.getByRole("navigation", { name: "Fler frågor: Intyg" }),
+  ).toBeAttached();
+  await page.goBack();
+  await expect(heading("Intyg")).toHaveAttribute("aria-expanded", "true");
+  await question.click();
+  await expect(title).toHaveText("Ladda upp intyg");
+  await page
+    .getByRole("navigation", { name: "Tillbaka till manualen" })
+    .getByRole("link")
+    .click();
+  await expect(heading("Intyg")).toHaveAttribute("aria-expanded", "true");
+  await expect(heading("Köpa och sälja")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+test("a question leads to the tab that answers, and Tab goes on from there", async ({
+  page,
+}) => {
+  await page.goto("/stamboken-online/manual");
+  await page
+    .getByRole("link", { name: "Hitta en kull som redan är registrerad" })
+    .click();
+  const tab = page.locator("p#kullar-och-parningar");
+  await expect(tab).toBeInViewport();
+  // the list at the top moves the keyboard along, not only the view
+  await page
+    .getByRole("navigation", { name: "På den här sidan" })
+    .getByRole("link", { name: "Släktträd" })
+    .press("Enter");
+  await expect(page.locator("p#släktträd")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() =>
+      Boolean(
+        document
+          .getElementById("släktträd")!
+          .compareDocumentPosition(document.activeElement!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ),
+  ).toBe(true);
+});
+
+test("an old link to a section leads to its page", async ({ page }) => {
+  const title = page.getByRole("heading", { level: 1 });
+  await page.goto("/stamboken-online/manual#rapportera-en-kanin-som-död");
+  await expect(title).toHaveText("Rapportera en kanin som död");
+  // a sub-heading, percent-encoded as in a mail
+  await page.goto("/stamboken-online/manual#logga-in-med-kod");
+  await expect(title).toHaveText("Logga in");
+  await expect(page.locator("h2#logga-in-med-kod")).toBeInViewport();
+  await page.goto(
+    `/stamboken-online/manual#${encodeURIComponent("årsrapport")}`,
+  );
+  await expect(title).toHaveText("Årsrapport");
+  // a film
+  await page.goto("/stamboken-online/manual#film-forbered-arsrapporten");
+  await expect(title).toHaveText("Årsrapport för en besättning");
+  // a part of the manual, or nonsense, stays on the first page
+  for (const hash of ["del-1--uppfödare", "finns-inte", "%E0%A4%A"]) {
+    await page.goto("about:blank");
+    await page.goto(`/stamboken-online/manual#${hash}`);
+    await expect(title).toHaveText("Manual för Stamboken");
+  }
+});
+
+test("getting started links to sections of the manual", async ({ page }) => {
+  const title = page.getByRole("heading", { level: 1 });
+  for (const [link, section] of [
+    ["Logga in steg för steg", "Logga in"],
+    ["Om testmiljön", "Testmiljön och riktiga stamboken"],
+    ["Registrera en kull steg för steg", "Registrera en kull"],
+  ]) {
+    await page.goto("/stamboken-online/kom-igang");
+    await page.getByRole("link", { name: link }).click();
+    await expect(title).toHaveText(section);
+  }
+});
+
+test("the answers in the table of error messages fit a phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/stamboken-online/manual/felmeddelanden-och-vad-de-betyder");
+  const answer = page.getByRole("article").locator("td:nth-of-type(3)").first();
+  await answer.scrollIntoViewIfNeeded();
+  const box = (await answer.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
 });
 
 const SECTION = "/stamboken-online/manual/logga-in";
@@ -94,8 +229,9 @@ for (const [width, height] of [
       .getByRole("link");
     await expect(back).toBeInViewport();
     await back.click();
+    await expect(title).toHaveText("Manual för Stamboken");
     await expect(
-      page.locator("h3#lägg-till-en-familjemedlem-eller-skötare"),
+      page.getByRole("link", { name: "Låta någon annan sköta kaninerna" }),
     ).toBeInViewport();
   });
 
@@ -138,9 +274,7 @@ test("a section that does not exist is a 404", async ({ page }) => {
   expect(response?.status()).toBe(404);
 });
 
-test("getting started lists the steps and links to the manual", async ({
-  page,
-}) => {
+test("getting started lists the steps", async ({ page }) => {
   await page.goto("/stamboken-online/kom-igang");
 
   await expect(
@@ -154,10 +288,6 @@ test("getting started lists the steps and links to the manual", async ({
     "href",
     "https://github.com/orgs/gotlandskaninen/projects/1/views/3",
   );
-
-  await page.getByRole("link", { name: "Logga in steg för steg →" }).click();
-  await expect(page).toHaveURL(/\/stamboken-online\/manual#logga-in$/);
-  await expect(page.locator("h3#logga-in")).toBeInViewport();
 });
 
 test("the sign-in page points new users to getting started", async ({

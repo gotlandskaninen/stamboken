@@ -2,13 +2,16 @@ import { MANUAL_PATH } from "./constants";
 import { filmInHref } from "./films";
 import { headingSlugger } from "./headingSlug";
 
+/** A line that is only bold text stands as a heading: the tabs of Min besättning. */
+export const BOLD_LINE = /^\*\*([^*]+)\*\*$/;
+
 /** One page of the manual: a section with its sub-headings, which stand as h2 under the page's title. */
 export type ManualSection = {
   /** The section's heading anchor, which is also its address. */
   id: string;
   title: string;
   markdown: string;
-  /** Every anchor that leads into the section: its headings and its films. */
+  /** Every anchor that leads into the section: its headings, bold lines and films. */
   anchors: string[];
 };
 
@@ -30,6 +33,8 @@ export function manualSections(markdown: string): ManualSection[] {
       section.markdown += `${line}\n`;
       const film = filmInHref(/^\[.+\]\((.+)\)$/.exec(line)?.[1]);
       if (film) section.anchors.push(`film-${film}`);
+      const bold = BOLD_LINE.exec(line)?.[1];
+      if (bold) section.anchors.push(headingSlugger()(bold));
       continue;
     }
     const level = heading[1].length;
@@ -50,9 +55,9 @@ export function manualSections(markdown: string): ManualSection[] {
   return sections;
 }
 
-/** Where a link to an anchor in the manual leads: the page with the section, or the manual's first page. */
+/** Where a link to an anchor in the manual leads: the page with the section, or, for a part or the contents, the manual's first page. */
 export function manualHref(sections: ManualSection[], anchor: string): string {
   const home = sections.find((s) => s.anchors.includes(anchor));
-  if (!home) return `${MANUAL_PATH}#${anchor}`;
+  if (!home) return MANUAL_PATH;
   return `${MANUAL_PATH}/${home.id}${anchor === home.id ? "" : `#${anchor}`}`;
 }
