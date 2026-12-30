@@ -761,6 +761,55 @@ def tilted_paper():
     return paper.rotate(5, expand=True, resample=Image.Resampling.BICUBIC, fillcolor="white")
 
 
+class TestStaleMasking(CopyTest):
+    """A masking starts from the one stored then, and replaces no newer one (#854)."""
+
+    TOP, BOTTOM = {"x": 0, "y": 0, "w": 1, "h": 0.4}, {"x": 0, "y": 0.5, "w": 1, "h": 0.5}
+    patch, served = TestNewAndOldFormats.patch, TestNewAndOldFormats.served
+
+    def version(self, item):
+        return self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"][0]["mask_version"]
+
+    def test_a_tab_that_started_from_another_masking_replaces_nothing(self):
+        item, document = self.saved_document()
+        never = self.version(item)
+        resp = self.mask(item, document, mask_rects=[self.TOP], seen_mask_version=never)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        first = resp.get_json()["document"]["mask_version"]
+        self.assertEqual(first, self.version(item))  # as the page has it when it is loaded again
+        # Two tabs redo it from there; the one that is sent last does not know of the other's box over the bottom.
+        both = [self.TOP, self.BOTTOM]
+        self.assertEqual(self.mask(item, document, mask_rects=both, seen_mask_version=first).status_code, 200)
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+        self.login("hjalp")
+        for stale in (first, never):
+            resp = self.mask(item, document, mask_rects=[self.TOP], seen_mask_version=stale)
+            self.assertEqual(resp.status_code, 409, resp.get_json())
+            self.assertIn("Ladda om sidan", resp.get_json()["detail"])
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+        self.login("hjalp")
+        resp = self.mask(item, document, mask_rects=[self.TOP], seen_mask_version=self.version(item))
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_boxes_left_from_a_copy_taken_off_go_when_the_photo_is_turned(self):
+        """They were drawn on the photo as it was turned: on it turned otherwise they would hide something else."""
+        for change in ({"rotation": 90}, {"straighten": 8}):
+            item, document = self.saved_document()
+            self.assertEqual(self.mask(item, document, mask_rects=[self.BOTTOM], copy_frame=None).status_code, 200)
+            self.login("man")
+            url = f"/api/v2/inkorg/{item.id}/dokument/{document.id}/kopia"
+            self.assertEqual(self.client.delete(url).status_code, 200)
+            self.login("hjalp")
+            self.assertEqual(self.patch(item, document, rotation=0, straighten=0).status_code, 200)  # as it was
+            self.assertEqual(db.InboxDocument.get_by_id(document.id).mask_rects, [self.BOTTOM])
+            before = self.version(item)
+            resp = self.patch(item, document, **change)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            stored = db.InboxDocument.get_by_id(document.id)
+            self.assertEqual((stored.mask_rects, stored.copy_frame), (None, None))
+            self.assertNotEqual(resp.get_json()["document"]["mask_version"], before)
+
+
 class TestStraighten(CopyTest):
     """The photo straightened a few degrees after its quarter turns: F, the frame the copy, reading and cut-out use."""
 

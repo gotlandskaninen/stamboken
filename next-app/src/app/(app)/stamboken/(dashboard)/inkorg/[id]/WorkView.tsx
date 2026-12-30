@@ -27,9 +27,16 @@ import {
   initialRects,
   MAX_RECTS,
   paperFrame,
+  type Placed,
+  placedAt,
   rotateRect,
+  straightenBox,
+  straightenFrame,
   toApiRects,
+  toMaskFrame,
+  toMaskRects,
   turn,
+  turnedSize,
   UPPER_TWO_THIRDS,
 } from "../image";
 import {
@@ -496,13 +503,16 @@ export function WorkView({
   const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
   const [shownStep, setShownStep] = useState(step);
   const [rotation, setRotation] = useState(doc?.rotation ?? 0);
-  const [rects, setRects] = useState<Rect[]>(() =>
+  // The masking's black boxes and the frame the copy is cropped to, each as it was drawn: where they are on the photo
+  // at the turn and angle it has now is counted when they are shown and sent (#854).
+  const [drawnRects, setDrawnRects] = useState<Placed[]>(() =>
     doc ? initialRects(doc) : [],
   );
-  // The frame the copy is cropped to, first in the photo's layer before the black boxes.
-  const [copyFrame, setCopyFrame] = useState<Rect | null>(() =>
+  const [drawnFrame, setDrawnFrame] = useState<Placed | null>(() =>
     doc ? initialFrame(doc) : null,
   );
+  // The stored masking they started from: the API replaces no other (another tab may have saved one since)
+  const [seenMask, setSeenMask] = useState(doc?.mask_version);
   const [selectedRect, setSelectedRect] = useState<number | null>(null);
   // "Skicka med en del av fotot": the frame on the photo, in the view's rotation.
   const [crop, setCrop] = useState<Rect | null>(null);
@@ -514,7 +524,8 @@ export function WorkView({
   const [angleNote, setAngleNote] = useState<string | null>(null);
   const angleKey = `${doc?.id}:${item.assigned_to?.id ?? ""}`;
   const [shownAngleKey, setShownAngleKey] = useState(angleKey);
-  if (angleKey !== shownAngleKey) {
+  const newAngle = angleKey !== shownAngleKey;
+  if (newAngle) {
     setShownAngleKey(angleKey);
     setStraighten(doc?.straighten ?? 0);
     setAngleNote(null);
@@ -522,8 +533,13 @@ export function WorkView({
   const unsavedAngle = !!doc && straighten !== doc.straighten;
   // "Kontrollera igen": the document whose check the handler is redoing from the masking step
   const [recheck, setRecheck] = useState<number | null>(null);
-  // The document whose original the viewer has drawn: the masking is confirmed only on a photo the handler sees
-  const [drawn, setDrawn] = useState<number | null>(null);
+  // The document whose original the viewer has drawn, and its size: the masking is confirmed only on a photo the
+  // handler sees, and straightened only then
+  const [drawn, setDrawn] = useState<{
+    id: number;
+    width: number;
+    height: number;
+  } | null>(null);
   // A registered report photo is compared with its rabbit first; once checked it is masked like any certificate.
   const toCompare =
     doc?.doc_type === "intyg" && (doc.checked == null || recheck === doc.id)
@@ -553,11 +569,46 @@ export function WorkView({
   const unmasked = UNMASKED_FORMATS.includes(format ?? "");
   // A digital certificate's photo is never a copy (the API refuses it): it is dismissed
   const digital = DIGITAL_FORMATS.includes(format ?? "");
-  const frame = unmasked || digital ? null : copyFrame;
+  const turned = { rotation, straighten };
+  const photo = drawn && drawn.id === doc?.id ? drawn : null;
+  /** Drawn, moved or resized on the photo as it is turned now. */
+  const place = (rect: Rect): Placed => ({ rect, ...turned });
+  const boxes = drawnRects.flatMap((p, at) => {
+    const rect = placedAt(p, photo, turned, straightenBox);
+    return rect ? [{ at, rect }] : []; // none: it is beside the photo at this angle, and hides nothing
+  });
+  const rects = boxes.map((b) => b.rect);
+  const mayFrame = !unmasked && !digital;
+  /** The photo's size as it is turned now: what is sent of the masking is counted on it. */
+  const size =
+    photo && turnedSize(photo.width, photo.height, rotation + straighten);
+  const framed =
+    mayFrame && drawnFrame
+      ? placedAt(drawnFrame, photo, turned, straightenFrame)
+      : null;
+  const sentFrame = framed && size && toMaskFrame(framed, size);
+  const frame = size ? sentFrame && framed : framed;
+  // No frame at this angle leaves out all that the drawn one did: nothing is confirmed until another is drawn
+  const frameLost = mayFrame && !!drawnFrame && !!photo && !frame;
+  const frameWaits = frameLost || (!!frame && !!drawnFrame?.undrawn);
+  // Is something hidden? A frame round the whole photo hides nothing, also when an angle has moved its sides in.
+  const covers =
+    rects.length > 0 ||
+    (crops(sentFrame) && crops(drawnFrame && drawnFrame.rect));
   const shift = frame ? 1 : 0;
+  const shownBox = boxes.findIndex((b) => b.at === selectedRect);
+  // What is where it was counted to be, not where it was drawn
+  const off = (p: Placed | null) => p?.straighten !== straighten;
+  const boxesMoved = boxes.some(({ at }) => off(drawnRects[at]));
+  const moved =
+    frame && off(drawnFrame)
+      ? boxesMoved
+        ? "Ramen och rutorna"
+        : "Ramen"
+      : boxesMoved && "Rutorna";
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
-  // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
-  const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify(copyFrame)}`;
+  // A frame or box added, moved, resized or removed meanwhile is the handler's: the answer is dropped too.
+  const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify([drawnFrame, drawnRects])}`;
   const shownPaperFor = useRef(paperFor);
   useEffect(() => {
     shownPaperFor.current = paperFor;
@@ -567,8 +618,11 @@ export function WorkView({
     setCorrection(null);
     setUndoing(undefined);
     setRotation(doc?.rotation ?? 0);
-    setRects(doc ? initialRects(doc) : []);
-    setCopyFrame(doc ? initialFrame(doc) : null);
+    setDrawnRects(doc ? initialRects(doc) : []);
+    setDrawnFrame(
+      doc ? initialFrame(doc, newAngle ? undefined : straighten) : null,
+    );
+    setSeenMask(doc?.mask_version);
     setSelectedRect(null);
     setCrop(null);
     setRedo(false);
@@ -576,6 +630,7 @@ export function WorkView({
     setMatchedCorrection(undefined);
     setFormatChoice(undefined);
     setRemoving(false);
+    setAngleNote(null);
   }
 
   const run = <T,>(
@@ -605,10 +660,6 @@ export function WorkView({
 
   const turnView = (quarterTurns: number) => {
     setRotation((r) => turn(r, quarterTurns));
-    if (masking) {
-      setRects((rs) => rs.map((r) => rotateRect(r, quarterTurns)));
-      setCopyFrame((f) => f && rotateRect(f, quarterTurns));
-    }
     setCrop((c) => c && rotateRect(c, quarterTurns));
   };
 
@@ -623,7 +674,8 @@ export function WorkView({
     if (!doc) return;
     run(
       () => updateDocument(item.id, doc.id, { straighten }, mode),
-      () =>
+      ({ document }) => {
+        setSeenMask(document.mask_version);
         setAngleNote(
           doc.doc_type === "intyg" &&
             // once read, the notice by the photo says it (#726)
@@ -632,13 +684,13 @@ export function WorkView({
             !purchase
             ? "Vinkeln är sparad. Klicka Tolka igen om fotot ska läsas om med den."
             : "Vinkeln är sparad.",
-        ),
+        );
+      },
     );
   };
 
-  // "Hitta pappret": the angle. In the masking step the angle is fixed: the paper is looked for at it, and the
-  // frame goes round its upper two thirds. An answer that comes after another document, step, turn, angle or
-  // frame is shown is dropped.
+  // "Hitta pappret": the angle, and in the masking step also the paper at it: the frame goes round its upper two
+  // thirds. An answer that comes after another document, step, turn, angle, frame or box is shown is dropped.
   const findPaperOnPhoto = () => {
     if (!doc) return;
     const asked = paperFor;
@@ -646,16 +698,32 @@ export function WorkView({
     // The paper is in the turn the view shows: the API refuses any other.
     if (maskStep)
       return run(
-        () => findPaper(item.id, doc.id, rotation, mode, straighten),
-        ({ paper, paper_tight }) => {
+        async () => {
+          const found = await findPaper(item.id, doc.id, rotation, mode);
+          // no clear tilt: the angle the handler has stays, and the paper is looked for at it
+          return found.ok && !found.data.angle && straighten
+            ? findPaper(item.id, doc.id, rotation, mode, straighten)
+            : found;
+        },
+        ({ angle, paper, paper_tight }) => {
           if (stale()) return;
-          if (paper && paper_tight)
-            setCopyFrame(paperFrame(paper, paper_tight));
-          setAngleNote(
-            paper && paper_tight
-              ? "Ramen ligger runt pappret utom dess nedre tredjedel."
-              : "Pappret hittades inte, så ramen är kvar.",
-          );
+          straightenView(angle);
+          if (unmasked) return setAngleNote(`Vinkeln är ${degrees(angle)}.`);
+          if (paper && paper_tight) {
+            setDrawnFrame({
+              rect: paperFrame(paper, paper_tight),
+              rotation,
+              straighten: angle,
+            });
+            setAngleNote(
+              "Ramen ligger runt pappret utom dess nedre tredjedel.",
+            );
+          } else if (angle === straighten)
+            setAngleNote(
+              frame
+                ? "Pappret hittades inte, så ramen är kvar."
+                : "Pappret hittades inte.",
+            );
         },
       );
     run(
@@ -689,7 +757,7 @@ export function WorkView({
             },
             mode,
           ),
-        undefined,
+        ({ document }) => setSeenMask(document.mask_version),
         () => turnView(-quarterTurns),
       );
   };
@@ -1342,13 +1410,13 @@ export function WorkView({
                 onRotate={rotate}
                 straighten={straighten}
                 onStraighten={straightenView}
-                straightenLocked={maskStep}
+                straightenLocked={maskStep && (digital || !photo)}
                 onFindPaper={
-                  editable && !(maskStep && (unmasked || digital))
+                  editable && !(maskStep && digital)
                     ? findPaperOnPhoto
                     : undefined
                 }
-                busy={pending}
+                busy={pending || (maskStep && !photo)}
                 note={
                   turnedNotice && (
                     <p role="status" className={styles.note}>
@@ -1361,30 +1429,39 @@ export function WorkView({
                     </p>
                   )
                 }
-                onReady={(shown) => setDrawn(shown ? doc.id : null)}
+                onReady={(photo) => setDrawn(photo && { id: doc.id, ...photo })}
                 mask={
                   masking && mayMask && !digital
                     ? {
                         rects: frame ? [frame, ...rects] : rects,
                         frameAt: frame ? 0 : undefined,
                         // selectedRect counts the black boxes only: the frame is never "Ta bort vald ruta"'s
-                        selected:
-                          selectedRect === null ? null : selectedRect + shift,
+                        selected: shownBox < 0 ? null : shownBox + shift,
                         onSelect: (i) =>
-                          setSelectedRect(i < shift ? null : i - shift),
+                          setSelectedRect(
+                            i < shift ? null : boxes[i - shift].at,
+                          ),
+                        // a drag keeps the turn and angle it began at, also when an answer changes them meanwhile
                         onChange: (i, r) =>
                           i < shift
-                            ? setCopyFrame(r)
-                            : setRects((rs) =>
-                                rs.map((x, j) => (j === i - shift ? r : x)),
+                            ? setDrawnFrame(place(r))
+                            : setDrawnRects((rs) =>
+                                rs.map((x, j) =>
+                                  j === boxes[i - shift].at ? place(r) : x,
+                                ),
                               ),
                         onRemove: (i) => {
-                          if (i < shift) setCopyFrame(null);
+                          if (i < shift) setDrawnFrame(null);
                           else
-                            setRects((rs) =>
-                              rs.filter((_, j) => j !== i - shift),
+                            setDrawnRects((rs) =>
+                              rs.filter((_, j) => j !== boxes[i - shift].at),
                             );
                           setSelectedRect(null);
+                        },
+                        // as it was drawn, not as it is counted to be: this is of the moment the drag began
+                        onUndo: () => {
+                          setDrawnFrame(drawnFrame);
+                          setDrawnRects(drawnRects);
                         },
                       }
                     : crop
@@ -1395,6 +1472,7 @@ export function WorkView({
                           onSelect: () => undefined,
                           onChange: (_, r) => setCrop(r),
                           onRemove: () => setCrop(null),
+                          onUndo: () => setCrop(crop),
                         }
                       : undefined
                 }
@@ -1426,6 +1504,18 @@ export function WorkView({
               {angleNote && (
                 <p role="status" className={styles.muted}>
                   {angleNote}
+                </p>
+              )}
+              {masking && mayMask && !digital && (frameWaits || moved) && (
+                <p
+                  role="status"
+                  className={frameWaits ? styles.note : styles.muted}
+                >
+                  {frameLost
+                    ? "Ramen får inte plats vid den här vinkeln. Ändra vinkeln, eller klicka på Lägg till ram och dra den så att säljare och köpare hamnar utanför. Först då går det att bekräfta."
+                    : frameWaits
+                      ? "Dra ramen så att säljare och köpare hamnar utanför. Först då går det att bekräfta."
+                      : `${moved} följde med. Kontrollera att intyget syns och att säljare och köpare är dolda.`}
                 </p>
               )}
               {(doc.warnings.length > 0 || doc.duplicates.length > 0) && (
@@ -1856,13 +1946,15 @@ export function WorkView({
                       // From the stored pair, not from a turn made for reading.
                       setRotation(doc.rotation);
                       setStraighten(doc.straighten);
-                      setRects(initialRects(doc));
-                      setCopyFrame(initialFrame(doc));
+                      setDrawnRects(initialRects(doc));
+                      setDrawnFrame(initialFrame(doc));
+                      setSeenMask(doc.mask_version);
                       setSelectedRect(null);
                       setMatchedCorrection(undefined);
                       setNoPersonalData(false);
                       setFormatChoice(undefined);
                       setRemoving(false);
+                      setAngleNote(null);
                       setRedo(true);
                     }}
                   >
@@ -1944,11 +2036,11 @@ export function WorkView({
                           // A whole copy kept no frame: an old certificate starts from the usual one
                           if (
                             !UNMASKED_FORMATS.includes(next ?? "") &&
-                            !copyFrame &&
-                            rects.length === 0
+                            !drawnFrame &&
+                            drawnRects.length === 0
                           )
-                            setCopyFrame(
-                              doc.frame_suggestion ?? UPPER_TWO_THIRDS,
+                            setDrawnFrame(
+                              place(doc.frame_suggestion ?? UPPER_TWO_THIRDS),
                             );
                         }}
                       >
@@ -1963,11 +2055,11 @@ export function WorkView({
                     {!digital && (
                       <>
                         <div className={styles.row}>
-                          {unmasked ? null : copyFrame ? (
+                          {unmasked ? null : frame ? (
                             <button
                               type="button"
                               className="sb-btn sb-btn-secondary sb-btn-sm"
-                              onClick={() => setCopyFrame(null)}
+                              onClick={() => setDrawnFrame(null)}
                             >
                               Ta bort ramen
                             </button>
@@ -1975,7 +2067,12 @@ export function WorkView({
                             <button
                               type="button"
                               className="sb-btn sb-btn-secondary sb-btn-sm"
-                              onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
+                              onClick={() =>
+                                setDrawnFrame({
+                                  ...place(UPPER_TWO_THIRDS),
+                                  undrawn: frameLost,
+                                })
+                              }
                             >
                               Lägg till ram
                             </button>
@@ -1983,13 +2080,13 @@ export function WorkView({
                           <button
                             type="button"
                             className="sb-btn sb-btn-secondary sb-btn-sm"
-                            disabled={rects.length >= MAX_RECTS}
+                            disabled={drawnRects.length >= MAX_RECTS}
                             onClick={() => {
-                              setRects((rs) => [
+                              setDrawnRects((rs) => [
                                 ...rs,
-                                { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+                                place({ x: 0.35, y: 0.45, w: 0.3, h: 0.1 }),
                               ]);
-                              setSelectedRect(rects.length);
+                              setSelectedRect(drawnRects.length);
                             }}
                           >
                             Lägg till ruta
@@ -1997,9 +2094,9 @@ export function WorkView({
                           <button
                             type="button"
                             className="sb-btn sb-btn-secondary sb-btn-sm"
-                            disabled={selectedRect === null}
+                            disabled={shownBox < 0}
                             onClick={() => {
-                              setRects((rs) =>
+                              setDrawnRects((rs) =>
                                 rs.filter((_, j) => j !== selectedRect),
                               );
                               setSelectedRect(null);
@@ -2008,20 +2105,18 @@ export function WorkView({
                             Ta bort vald ruta
                           </button>
                         </div>
-                        {!unmasked &&
-                          rects.length === 0 &&
-                          !crops(copyFrame) && (
-                            <label className={styles.row}>
-                              <input
-                                type="checkbox"
-                                checked={noPersonalData}
-                                onChange={(e) =>
-                                  setNoPersonalData(e.target.checked)
-                                }
-                              />
-                              Fotot visar inga säljar- eller köparuppgifter
-                            </label>
-                          )}
+                        {!unmasked && !frameWaits && !covers && (
+                          <label className={styles.row}>
+                            <input
+                              type="checkbox"
+                              checked={noPersonalData}
+                              onChange={(e) =>
+                                setNoPersonalData(e.target.checked)
+                              }
+                            />
+                            Fotot visar inga säljar- eller köparuppgifter
+                          </label>
+                        )}
                         {doc.paper_wrong ? (
                           <p className={styles.muted}>
                             Intyget är markerat som fel, så det kan inte märkas
@@ -2141,13 +2236,12 @@ export function WorkView({
                           className="sb-btn"
                           disabled={
                             pending ||
-                            drawn !== doc.id ||
-                            (!unmasked &&
-                              rects.length === 0 &&
-                              !crops(copyFrame) &&
-                              !noPersonalData)
+                            !size ||
+                            frameWaits ||
+                            (!unmasked && !covers && !noPersonalData)
                           }
                           onClick={() =>
+                            size &&
                             run(
                               () =>
                                 confirmMask(
@@ -2155,8 +2249,8 @@ export function WorkView({
                                   doc.id,
                                   rotation,
                                   straighten,
-                                  toApiRects(rects),
-                                  frame,
+                                  toMaskRects(rects, size),
+                                  sentFrame,
                                   mode,
                                   !unmasked && noPersonalData,
                                   matches,
@@ -2165,6 +2259,7 @@ export function WorkView({
                                     seenCorrection: doc.seen_correction,
                                     seenIndividualId: doc.individual_id,
                                     chosen: formatChoice,
+                                    seenMask,
                                   },
                                 ),
                               (d) => {
@@ -2183,7 +2278,13 @@ export function WorkView({
                         <button
                           type="button"
                           className="sb-btn sb-btn-ghost"
-                          onClick={() => setRedo(false)}
+                          onClick={() => {
+                            // the copy is as it was, and so is the photo
+                            setRedo(false);
+                            setRotation(doc.rotation);
+                            setStraighten(doc.straighten);
+                            setAngleNote(null);
+                          }}
                         >
                           Avbryt
                         </button>

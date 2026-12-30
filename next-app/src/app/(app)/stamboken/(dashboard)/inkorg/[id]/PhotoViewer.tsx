@@ -14,7 +14,7 @@ import { useMode } from "@/lib/mode-context";
 import {
   degrees,
   enhancePencil,
-  MIN_FRAME,
+  minFrame,
   moveRect,
   resizeRect,
   turnedSize,
@@ -72,6 +72,8 @@ export type MaskLayer = {
   onSelect: (i: number) => void;
   onChange: (i: number, r: Rect) => void;
   onRemove: (i: number) => void;
+  /** The drag that began with this layer never was one: all as before it. */
+  onUndo: () => void;
 };
 
 /** "Svart ruta 2 av 3", counting the black boxes only, not the frame around the copy. */
@@ -107,14 +109,14 @@ export function PhotoViewer({
   onRotate?: (quarterTurns: number) => void;
   /** "Räta upp": the angle in degrees, -15 to 15. */
   onStraighten?: (degrees: number) => void;
-  /** The angle cannot change (the masking step). */
+  /** The angle cannot change. */
   straightenLocked?: boolean;
   /** "Hitta pappret", for the item's handler. */
   onFindPaper?: () => void;
   busy?: boolean;
   mask?: MaskLayer;
-  /** The original is drawn (true) or could not be fetched (false): a masking is confirmed on a drawn photo only. */
-  onReady?: (drawn: boolean) => void;
+  /** The original is drawn (its size, not turned) or could not be fetched (null): a masking is confirmed on a drawn photo only. */
+  onReady?: (photo: { width: number; height: number } | null) => void;
   /** Said between the controls and the photo (#726). */
   note?: React.ReactNode;
 }) {
@@ -165,19 +167,25 @@ export function PhotoViewer({
   };
   const wheelTo = useEffectEvent(zoomTo);
 
-  const ready = useEffectEvent((drawn: boolean) => onReady?.(drawn));
+  const ready = useEffectEvent(
+    (photo: Parameters<NonNullable<typeof onReady>>[0]) => onReady?.(photo),
+  );
   // One fetch per document: every fetch of an original is logged by the API.
   useEffect(() => {
     const img = new Image();
     img.onload = () => {
       setImage(img);
-      ready(true);
+      ready({ width: img.naturalWidth, height: img.naturalHeight });
     };
     img.onerror = () => {
       setFailed(true);
-      ready(false);
+      ready(null);
     };
     img.src = src;
+    // An answer that comes when another photo is shown is not that one's.
+    return () => {
+      img.onload = img.onerror = null;
+    };
   }, [src]);
 
   // F's size, from the original's: the overlays are fractions of it.
@@ -424,7 +432,8 @@ export function PhotoViewer({
   };
 
   // The frame around the copy keeps a tenth each way (the API refuses less); boxes the default minimum.
-  const smallest = (i: number) => (i === mask?.frameAt ? MIN_FRAME : undefined);
+  const smallest = (i: number) =>
+    size && i === mask?.frameAt ? minFrame(size) : undefined;
 
   const drag = (e: React.PointerEvent, i: number, kind: "move" | "resize") => {
     const stage = stageRef.current;
@@ -468,12 +477,12 @@ export function PhotoViewer({
     const undo = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       stop();
-      mask.onChange(i, start.rect);
+      mask.onUndo();
     };
     const second = (ev: PointerEvent) => {
       if (ev.pointerType !== "touch" || e.pointerType !== "touch") return;
       stop();
-      mask.onChange(i, start.rect);
+      mask.onUndo();
     };
     dragging.current = stop;
     target.addEventListener("pointermove", move);

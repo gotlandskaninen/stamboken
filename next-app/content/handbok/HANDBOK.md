@@ -741,8 +741,12 @@ sina egna kaniner blir du alltså avsändare.
    tar bort den). Inne i ramen förstorar och flyttar du fotot som vanligt. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
    en svart ruta: **Lägg till ruta**, och flytta den på samma sätt. **Ta bort vald ruta** tar bort den. Klicka **Bekräfta
    maskningen och nästa**. Ramen, rutorna och fotots vridning och vinkel skickas tillsammans, så
-   kopian görs som du ser fotot. Vinkeln går inte att ändra här. **Hitta pappret** lägger
-   ramen runt pappret utom dess nedre tredjedel, med fotot vridet som du ser det. Visar intyget ingen säljare eller köpare tar du bort ramen och
+   kopian görs som du ser fotot. Är fotot snett kan du räta upp det här också. Ramen och
+   rutorna följer med: rutorna täcker minst det de täckte, och ramen släpper inte in något som
+   låg utanför. Den kan därför bli lite för liten. Kontrollera den mot fotot och dra ut den om
+   det behövs. Får ramen inte plats vid vinkeln står det under fotot, och du kan inte bekräfta
+   förrän du har ändrat vinkeln eller lagt till en ny ram och dragit den rätt. **Hitta pappret** rätar upp fotot och lägger ramen runt pappret utom dess nedre
+   tredjedel. Inget sparas förrän du bekräftar. Visar intyget ingen säljare eller köpare tar du bort ramen och
    rutorna, kryssar i **Fotot visar inga säljar- eller köparuppgifter** och klickar
    **Bekräfta maskningen och nästa**. Har du
    jämfört intyget med registret och de stämmer, kryssa i **Jag har jämfört intyget med

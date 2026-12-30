@@ -497,6 +497,7 @@ dokumentet. Andra poster har inte nyckeln.
 - `has_original`: originalet finns. `false` när det är gallrat eller raderat på begäran (se
   [Gallring](#gallring)); `…/original` svarar då 404.
 - `has_copy`: kopian finns.
+- `mask_version`: vilken maskning som är sparad. Ny för varje kopia; skickas tillbaka som `seen_mask_version`.
 - `paper_wrong`: den senaste sparningen (#763), eller en försäljningsbegäran efter den (#813), sa att intyget är fel och Stamboken stämmer.
   En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
@@ -1129,6 +1130,8 @@ När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `d
 med `…/maskning`. Detsamma gäller `cert_format` som byter mellan det nya intyget och ett annat format,
 eftersom kopian då ska maskas eller inte: formatet byts med `…/maskning`, som gör om kopian. `doc_type` nekas också när något har sparats från dokumentet (en kanin, en
 försäljning eller en inmatad årsrapport). Blir det sista dokumentet avfärdat blir posten `klar`.
+Rutor och ram som finns kvar från en borttagen kopia tas bort när `rotation` eller `straighten` ändras: de ritades på
+fotot som det låg då.
 
 **Svar 200:** `{"item": <post i listform>, "document": <dokument>}`.
 
@@ -1174,7 +1177,7 @@ Kroppen är `{"rotation": 90}` eller `{"rotation": 90, "straighten": 2.5}` (som 
 `rotation` är vridningen som vyn visar. Är den inte dokumentets sparade svarar API:t 409, så att
 pappret aldrig hamnar i en annan kvartsvridning än den handläggaren ser. Med `straighten` letas
 ingen lutning: `angle` är den vinkeln och pappret letas i fotot vridet med den. Det gör arbetsvyn i
-maskningssteget, där vinkeln är låst.
+maskningssteget, när fotot inte har någon tydlig lutning och handläggaren har satt en vinkel.
 
 **Svar 200:** `{"angle": 4.0, "paper": {"x": 0.18, "y": 0.14, "w": 0.64, "h": 0.72}, "paper_tight": {"x": 0.195, "y": 0.155, "w": 0.61, "h": 0.69}}`.
 
@@ -1947,6 +1950,7 @@ maskas men inte märkas kontrollerat.
 | `no_personal_data` | `true` krävs när `mask_rects` är en tom lista och `copy_frame` saknas eller täcker hela fotot (minst 99 %), utom för det nya intyget (`intyg_b`): intyget visar ingen säljare eller köpare |
 | `cert_format` | valfritt: intygets format, som sparas tillsammans med kopian. Utelämnat: formatet som står på dokumentet. Det är formatet som avgör om kopian får vara hela fotot utan `no_personal_data`. Ett digitalt format (`digitalt_v2`, `v1_pdf`), angivet eller sparat, ger 409 och ingen kopia; en kopia som redan finns står kvar |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och ingen kopia görs, så att en flik som laddades före en rättelse inte ersätter den rättade kopian |
+| `seen_mask_version` | valfritt: dokumentets `mask_version` när handläggaren började maska. Har en annan maskning sparats sedan dess svarar anropet 409 och kopian står kvar: ladda om sidan och börja från den nyare |
 | `matches_registry` | `true` när handläggaren har jämfört intyget med registret och de stämmer. Ger kaninen märkningen "Intyget kontrollerat" (se nedan). Handläggaren kryssar i det själv varje gång, också när kopian görs om. Gränssnittet visar "Förslag: stämmer" när tolkningen läste kaninens eget nummer och intygsnumret (båda `läst`) och ingen kontroll gick emot, men handläggaren avgör (Jonas 2026-11-26). Utelämnat eller `false`: ingen märkning. Kaninen måste ha kvar det intygsnummer och individnummer som fotot sparades med (`saved_certificate`, `saved_number`), annars 409: kontrollen gäller det intyg handläggaren jämförde. 409 också när dokumentets senaste `sparad` har `paper_wrong` (#775) |
 
 Vridningen, vinkeln, rektanglarna och ramen sparas på dokumentet i samma transaktion som kopian görs, också
@@ -1975,7 +1979,7 @@ Varje anrop loggas som händelsen `kopia`, med `stammer` (`true` eller `false`) 
 
 **Fel:** 400 när `rotation` eller `mask_rects` saknas eller är ogiltiga, när `straighten` är ogiltig eller saknas på ett upprätat foto, när `copy_frame` inte ligger
 inom bilden eller är smalare eller lägre än 0,1, när `cert_format` är ogiltigt, eller när `mask_rects` är
-tom utan `copy_frame` och utan `"no_personal_data": true` på något annat än det nya intyget; 409 när `seen_cert_format` inte är det sparade formatet, när dokumentet inte är ett sparat intyg, anroparen inte får göra
+tom utan `copy_frame` och utan `"no_personal_data": true` på något annat än det nya intyget; 409 när `seen_cert_format` inte är det sparade formatet, när `seen_mask_version` inte är den sparade maskningen, när dokumentet inte är ett sparat intyg, anroparen inte får göra
 kopian eller originalet är raderat.
 
 ## Bilderna

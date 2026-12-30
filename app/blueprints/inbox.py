@@ -2273,6 +2273,7 @@ def confirm_mask(item_id, document_id):
                 body.get("seen_cert_format", ...),
                 body.get("seen_correction"),
                 body.get("seen_individual_id"),
+                body.get("seen_mask_version"),
             )
         ]
         return jsonify(

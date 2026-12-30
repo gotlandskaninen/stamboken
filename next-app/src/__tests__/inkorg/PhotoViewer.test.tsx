@@ -224,13 +224,14 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
       loadedPhoto(400, 300);
       const onChange = vi.fn();
       const noop = () => {};
-      const rect = { x: 0.1, y: 0.1, w: 0.2, h: 0.2 };
+      const onUndo = vi.fn();
       setup({
-        rects: [rect],
+        rects: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
         selected: null,
         onSelect: noop,
         onChange,
         onRemove: noop,
+        onUndo,
       });
       const box = await screen.findByRole("button", {
         name: /^Svart ruta 1 av 1\./,
@@ -261,14 +262,15 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
         send(box, "pointermove", 1, 95);
         send(screen.getByRole("img"), "pointerdown", 2, 300);
         expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onUndo).not.toHaveBeenCalled();
         return;
       }
       if (how === "a second finger")
         send(screen.getByRole("img"), "pointerdown", 2, 300);
       else send(box, "pointercancel", 1, 90);
-      expect(onChange).toHaveBeenLastCalledWith(0, rect);
+      expect(onUndo).toHaveBeenCalledTimes(1);
       send(box, "pointermove", 1, 200);
-      expect(onChange).toHaveBeenCalledTimes(2);
+      expect(onChange).toHaveBeenCalledTimes(1);
     },
   );
 
@@ -440,6 +442,7 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
       onSelect: noop,
       onChange: noop,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -597,6 +600,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       onSelect: noop,
       onChange,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -647,6 +651,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       onSelect: noop,
       onChange,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -692,6 +697,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       onSelect: noop,
       onChange,
       onRemove: noop,
+      onUndo: noop,
     });
     await screen.findByRole("button", { name: /^Ramen runt kopian\./ });
     const box = document.querySelectorAll<HTMLElement>("button[style]")[at];
@@ -754,6 +760,7 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       onSelect: noop,
       onChange: noop,
       onRemove: noop,
+      onUndo: noop,
     });
     const box = await screen.findByRole("button", {
       name: /^Svart ruta 1 av 1\./,
@@ -812,6 +819,7 @@ describe("PhotoViewer: the frame around the copy", () => {
           onSelect: noop,
           onChange: noop,
           onRemove: noop,
+          onUndo: noop,
         }}
       />,
     );
@@ -849,6 +857,45 @@ function loadedPhoto(width: number, height: number) {
   );
   return ctx;
 }
+
+describe("PhotoViewer: a photo that comes late", () => {
+  it.each(["comes", "fails"])(
+    "says nothing of the photo shown before when that one %s last (#854)",
+    async (how) => {
+      loadedPhoto(400, 300);
+      const waiting: { onload: () => void; onerror: () => void }[] = [];
+      vi.stubGlobal(
+        "Image",
+        class {
+          naturalWidth = 400;
+          naturalHeight = 300;
+          onload = () => {};
+          onerror = () => {};
+          constructor() {
+            waiting.push(this);
+          }
+        },
+      );
+      const onReady = vi.fn();
+      const viewer = (id: number) => (
+        <PhotoViewer
+          key={id}
+          src={`/${id}.jpg`}
+          rotation={0}
+          onRotate={() => {}}
+          onReady={(photo) => onReady(id, photo)}
+        />
+      );
+      const { rerender } = render(viewer(1));
+      rerender(viewer(2));
+      act(() => waiting[1].onload());
+      act(() =>
+        how === "comes" ? waiting[0].onload?.() : waiting[0].onerror?.(),
+      );
+      expect(onReady.mock.calls).toEqual([[2, { width: 400, height: 300 }]]);
+    },
+  );
+});
 
 describe("PhotoViewer: straightening", () => {
   it("draws the photo turned by its rotation and angle on a canvas the size of the turned photo", async () => {
