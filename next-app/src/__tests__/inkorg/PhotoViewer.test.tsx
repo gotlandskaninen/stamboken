@@ -395,10 +395,10 @@ describe("PhotoViewer: moved without scrollbars (#787)", () => {
   it("enlarges the photo where it is clicked, and a second click shows all of it", () => {
     const region = setup();
     press({ x: 100, y: 50 }, { x: 102, y: 51 }); // a hand is not still
-    expect(screen.getByText("250 %")).toBeInTheDocument();
-    // The point 102 px in is now 255 px in.
-    expect(region.scrollLeft).toBeCloseTo(153);
-    expect(region.scrollTop).toBeCloseTo(76.5);
+    expect(screen.getByText("200 %")).toBeInTheDocument();
+    // The point 102 px in is now 204 px in.
+    expect(region.scrollLeft).toBeCloseTo(102);
+    expect(region.scrollTop).toBeCloseTo(51);
     press({ x: 10, y: 10 });
     expect(screen.getByText("100 %")).toBeInTheDocument();
   });
@@ -407,16 +407,16 @@ describe("PhotoViewer: moved without scrollbars (#787)", () => {
     setup();
     press({ x: 100, y: 50 });
     press({ x: 100, y: 50 }, undefined, {}, 150);
-    expect(screen.getByText("250 %")).toBeInTheDocument();
+    expect(screen.getByText("200 %")).toBeInTheDocument();
   });
 
   it("follows a drag when enlarged, which is no click", () => {
     const region = setup();
     press({ x: 200, y: 150 });
-    expect([region.scrollLeft, region.scrollTop]).toEqual([300, 225]);
+    expect([region.scrollLeft, region.scrollTop]).toEqual([200, 150]);
     press({ x: 200, y: 150 }, { x: 150, y: 170 });
-    expect([region.scrollLeft, region.scrollTop]).toEqual([350, 205]);
-    expect(screen.getByText("250 %")).toBeInTheDocument();
+    expect([region.scrollLeft, region.scrollTop]).toEqual([250, 130]);
+    expect(screen.getByText("200 %")).toBeInTheDocument();
   });
 
   it("takes neither a drag on the whole photo, the right button nor a second finger for a click", () => {

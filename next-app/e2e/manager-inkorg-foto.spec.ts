@@ -98,9 +98,9 @@ for (const [width, height] of [
         y: image.y + image.height / 3,
       };
       await helper.mouse.click(at.x, at.y);
-      await expect(helper.getByText("250 %", { exact: true })).toBeVisible();
+      await expect(helper.getByText("200 %", { exact: true })).toBeVisible();
       const large = (await drawn(helper).boundingBox())!;
-      expect(large.width).toBeCloseTo(image.width * 2.5, -1);
+      expect(large.width).toBeCloseTo(image.width * 2, -1);
       expect(Math.abs(large.x + large.width / 2 - at.x)).toBeLessThan(3);
       expect(Math.abs(large.y + large.height / 3 - at.y)).toBeLessThan(3);
       const bars = await photo(helper).evaluate((el: HTMLElement) => [
@@ -120,7 +120,7 @@ for (const [width, height] of [
       const moved = (await drawn(helper).boundingBox())!;
       expect(Math.abs(moved.x - large.x + 40)).toBeLessThan(2);
       expect(Math.abs(moved.y - large.y + 30)).toBeLessThan(2);
-      await expect(helper.getByText("250 %", { exact: true })).toBeVisible();
+      await expect(helper.getByText("200 %", { exact: true })).toBeVisible();
       await helper.getByRole("button", { name: "Visa hela fotot" }).click();
       expect(await outside(helper)).toBeLessThanOrEqual(1);
 
