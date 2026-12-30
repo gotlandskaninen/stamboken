@@ -520,7 +520,13 @@ function NewCertificateForm({
   // values it was given for (the row's id), and a change also only for the rabbit with that database id. The latest
   // one is last.
   const [answers, setAnswers] = useState<
-    { id: string; answer: Answer; rabbit?: number }[]
+    {
+      id: string;
+      answer: Answer;
+      rabbit?: number;
+      /** The letter asking for a corrected certificate that had been sent when it was given (#832). */
+      letter?: number | null;
+    }[]
   >([]);
   // Köpt kanin fills in nothing the reading is unsure of, but an answer given in another view says what the paper has:
   // that row goes along, for the same rabbit, and is sent with the sale (#813).
@@ -908,6 +914,13 @@ function NewCertificateForm({
       return writes && row?.may_change && given.rabbit === row.rabbit
         ? "change"
         : null;
+    // #832: given before the breeder was asked to correct this very paper, "the photo was misread" is asked again
+    if (
+      isNew &&
+      given?.answer === "misread" &&
+      (given.letter ?? null) !== (doc.new_paper_asked ?? null)
+    )
+      return null;
     return given?.answer ?? null;
   };
   const rowsWith = (...wanted: (Answer | null)[]) =>
@@ -1435,7 +1448,12 @@ function NewCertificateForm({
     onAnswer: (r: Question, given: Answer) => {
       setAnswers((all) => [
         ...all.filter((a) => a.id !== r.id),
-        { id: r.id, answer: given, rabbit: last?.rows[r.key]?.rabbit },
+        {
+          id: r.id,
+          answer: given,
+          rabbit: last?.rows[r.key]?.rabbit,
+          letter: doc.new_paper_asked,
+        },
       ]);
       setLetterGone(false);
       setNotSent(null);

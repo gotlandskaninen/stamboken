@@ -1095,7 +1095,8 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
     det intyget visar") and the grandparents': farfar, farmor, morfar, mormor. One of those that is avviker has the
     paper's `name` beside the number. A number read but not confirmed (value None) has `number`, as the registry
     writes it, when it can be parsed with no letter or digit guessed: the form compares that one, whatever the spaces
-    in `read` (#809). A report
+    in `read` (#809). So has a grandparent that is härlett with another number than the one read: a new rabbit's paper
+    may be what is wrong (#832). A report
     photo's rabbit, once registered from it (`registered`), is what every field is set beside. The seller and buyer
     are a part of their own (sale_part).
     With `typed`, `raw` is the sender's own transcription (_Registry.not_ours) and `photo` the model's proposal for the
@@ -1116,8 +1117,10 @@ def build_proposal(raw, genebank_id, herd_id=None, registered=None, typed=False,
         if label == key and name and field.get("source") == DEVIATES:
             field["name"] = name[:50]
         parsed = None if (key or "genbanksnr") in struck else registry.parse(entry)
-        if field.get("read") and field["value"] is None and parsed and not parsed[2]:
-            field["number"] = f"{registry.letter}{parsed[0]}-{parsed[1]}"
+        if field.get("read") and parsed and not parsed[2]:
+            number = f"{registry.letter}{parsed[0]}-{parsed[1]}"
+            if field["value"] is None or (label == key and key not in _ROLE and number != field["value"]):
+                field["number"] = number
         if registry.not_ours(entry):
             why = "numret hör till en annan genbank"
             proposal["checks"].append(registry.hers(key, label, _number_text(entry), why))
