@@ -7,7 +7,7 @@
 //
 // A test that provokes an error on purpose says so: test.use({ tillatnaFel: /inget svar: .*\/api\/x$/ }); several go
 // in one with |. It is matched against the failing line without query strings. For a 500 or higher the match must
-// name the status and the path: /svar 503: \S+\/api\/x$/.
+// name both the status and the path: /svar 503: \S+\/api\/x$/.
 // One RegExp, not a list: Playwright reads a two-item list in test.use as [value, options].
 import { test as base, type BrowserContext } from "@playwright/test";
 
@@ -32,7 +32,8 @@ const ALLTID_TILLATNA: RegExp[] = [
 ];
 
 type Fel = {
-  rad: string;
+  rad: string; // what the error message shows
+  nyckel: string; // the same without query strings and fragments: what an exception matches
   var: string;
   context: BrowserContext;
   femhundra?: boolean;
@@ -88,34 +89,47 @@ function tag({ fel, slutade }: Vakt) {
   return fel.splice(0).filter((f) => !slutade.has(f.context));
 }
 
+const utanSok = (text: string) => text.replace(/(\/[^\s?#]*)[?#]\S*/g, "$1");
+
 /** `var` is the address of a failed request, and empty for what the page itself reported. */
 function lyssna(context: BrowserContext, fel: Fel[]) {
+  const lagg = (
+    skriv: (u: (text: string) => string) => string,
+    mer: { var: string; femhundra?: boolean },
+  ) =>
+    fel.push({
+      rad: skriv((text) => text),
+      nyckel: skriv(utanSok),
+      context,
+      ...mer,
+    });
   context.on("console", (m) => {
     if (m.type() !== "error") return;
     // Chromium's own line for a failed request: a 4xx is part of what the tests try, and the rest is
     // reported from the request itself.
     if (m.text().startsWith("Failed to load resource:")) return;
-    const rad = `konsol: ${m.text()} (${m.location().url})`;
-    fel.push({ rad, var: "", context });
+    lagg((u) => `konsol: ${u(m.text())} (${u(m.location().url)})`, { var: "" });
   });
   context.on("weberror", (e) =>
-    fel.push({
-      rad: `ofångat fel: ${e.error().message} (${e.page()?.url()})`,
-      var: "",
-      context,
-    }),
+    lagg(
+      (u) =>
+        `ofångat fel: ${u(e.error().message)} (${u(`${e.page()?.url()}`)})`,
+      {
+        var: "",
+      },
+    ),
   );
   context.on("response", (r) => {
     if (r.status() >= 500) {
-      const rad = `svar ${r.status()}: ${r.url()}`;
-      fel.push({ rad, var: r.url(), context, femhundra: true });
+      lagg((u) => `svar ${r.status()}: ${u(r.url())}`, {
+        var: r.url(),
+        femhundra: true,
+      });
     }
   });
   context.on("requestfailed", (r) =>
-    fel.push({
-      rad: `inget svar: ${r.failure()?.errorText} ${r.url()}`,
+    lagg((u) => `inget svar: ${r.failure()?.errorText} ${u(r.url())}`, {
       var: r.url(),
-      context,
     }),
   );
 }
@@ -128,16 +142,19 @@ function egna(fel: Fel[], baseURL: string | undefined) {
 
 function kasta(fel: Fel[], tillatna: RegExp | null) {
   const otillatna = fel
-    .filter((f) => {
-      // Query strings are not part of what an exception matches.
-      const rad = f.rad.replace(/\?[^\s)"']*/g, "");
-      const traff = tillatna?.exec(rad);
-      if (f.femhundra) {
-        // The match must run from the status into the path.
-        const namnger = /^svar \d{3}: https?:\/\/[^/]+\/./;
-        return !(traff?.index === 0 && namnger.test(traff[0]));
+    .filter(({ nyckel, var: url, femhundra }) => {
+      if (!femhundra) {
+        return (
+          !tillatna?.test(nyckel) &&
+          !ALLTID_TILLATNA.some((t) => t.test(nyckel))
+        );
       }
-      return !traff && !ALLTID_TILLATNA.some((t) => t.test(rad));
+      // It must name both: the same line with another status, or without the path, may not match.
+      return !(
+        tillatna?.test(nyckel) &&
+        !tillatna.test(nyckel.replace(/\d{3}/, "000")) &&
+        !tillatna.test(nyckel.replace(new URL(url).pathname, "/"))
+      );
     })
     .map((f) => f.rad);
   if (otillatna.length) {

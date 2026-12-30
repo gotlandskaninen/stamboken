@@ -40,7 +40,7 @@ test("ofångat fel i ett eget context fäller", async ({ browser, baseURL }) => 
 });
 test("en adress i sökdelen släpper inte ett ofångat fel", async ({ page }) => {
   test.fail();
-  await page.goto("/integritetspolicy?q=https://accounts.google.com/");
+  await page.goto("/integritetspolicy?q=)https://accounts.google.com/");
   await page.evaluate(() =>
     setTimeout(() => {
       throw new Error("prov: ofångat");
@@ -55,7 +55,7 @@ test("en adress i sökdelen släpper inte ett uteblivet svar", async ({
   await page.goto("/integritetspolicy");
   await page.route("**/prov-bruten**", (r) => r.abort("connectionreset"));
   await page.evaluate(() =>
-    fetch("/prov-bruten?q=https://accounts.google.com/").catch(() => {}),
+    fetch("/prov-bruten?q=)https://accounts.google.com/").catch(() => {}),
   );
 });
 test.describe(() => {
@@ -94,6 +94,26 @@ test.describe(() => {
     test.fail();
     await delad.goto("/integritetspolicy");
     await logga(delad);
+  });
+});
+test("en adress efter # släpper inte ett ofångat fel", async ({ page }) => {
+  test.fail();
+  await page.goto("/integritetspolicy#https://accounts.google.com/");
+  await page.evaluate(() =>
+    setTimeout(() => {
+      throw new Error("prov: ofångat");
+    }),
+  );
+  await page.waitForTimeout(500);
+});
+test.describe(() => {
+  test.use({ tillatnaFel: /.*prov-500/ });
+  test("ett undantag som börjar var som helst släpper inte ett 500-svar", async ({
+    page,
+  }) => {
+    test.fail();
+    await page.goto("/integritetspolicy");
+    await trasig(page);
   });
 });
 test("404 fäller inte", async ({ page }) => {
