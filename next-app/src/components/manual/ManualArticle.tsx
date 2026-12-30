@@ -209,7 +209,7 @@ export async function ManualText({
           // clear of the site's menu, and on a section's page of its bar too
           scrollMarginTop: section ? "160px" : "96px",
         },
-        "& h2, & h3, & h4": { textWrap: "balance" },
+        "& h2, & h3, & h4": { textWrap: "balance", breakAfter: "avoid" },
         "& h2": section
           ? SUBHEADING
           : {
