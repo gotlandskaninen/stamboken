@@ -595,9 +595,11 @@ export default function IntegritetspolicyPage() {
               Vi kan använda det du skriver in, skickar eller laddar upp i
               Stamboken Online för att hitta och rätta fel, och för att
               kontrollera och förbättra de funktioner där uppgifterna används
-              (berättigat intresse). Vi använder bara de uppgifter som behövs,
-              och vi sparar dem inte längre för den sakens skull. Vi använder
-              dem aldrig för reklam, och vi tränar inga AI-modeller på dem.
+              (berättigat intresse). Vi använder bara de uppgifter som behövs.
+              Kopior som vi gör för arbetet sparar vi så länge de behövs för
+              det, och minst en gång om året går vi igenom vilka som kan tas
+              bort. Vi använder dem aldrig för reklam, och vi tränar inga
+              AI-modeller på dem.
             </p>
           </Section>
 
