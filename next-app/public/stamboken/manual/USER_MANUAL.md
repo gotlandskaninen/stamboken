@@ -2158,7 +2158,9 @@ Under listan:
   "säljdatum okänt" räknas inte till något år förrän säljaren eller genbanksansvarig har skrivit datumet.
 - **Ärenden hos genbanksansvarig** – det som ligger i inkorgen för besättningen.
 - **Kullar under** året – kullarna med **Kull**, **Född**, **Mor**, **Far**, **Födda** och
-  **Levande vid 6 veckor**. **Lägg till kull** lägger till en kull. Finns redan en kull efter
+  **Levande vid 6 veckor**. Ovanför tabellen står kullarna sammanräknade. Saknas ett antal för
+  någon kull räknas det inte som 0: det står för hur många kullar antalet saknas, och hur många
+  kullar summan gäller. **Lägg till kull** lägger till en kull. Finns redan en kull efter
   honan nära det datumet frågar dialogen "Är det samma kull?". En registrerad kull
   utan antal vid sex veckor står som "(preliminärt)" med knappen **Bekräfta
   antalet**. Knappen finns också när antalet födda saknas. Minst en kull krävs för stödet.

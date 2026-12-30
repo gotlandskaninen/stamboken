@@ -3823,24 +3823,53 @@ function LitterRow({
   );
 }
 
-// "3 kullar, 12 födda, 10 levande vid 6 veckor"; preliminary while any 6-week count is a guess.
+// "3 kullar, 12 födda, 10 levande vid 6 veckor"; preliminary while any 6-week count is a guess. A missing count is
+// never added as 0 (#858): the sum says how many litters it covers, and the rest are named as missing.
 function litterSummary(list: Litter[], pending: PendingLitter[]): string {
-  const sum = (f: (l: Litter) => number | null) =>
-    list.reduce((n, l) => n + (f(l) ?? 0), 0);
-  const born = sum((l) => l.litter_size);
-  const alive = sum((l) => l.litter_size6w);
+  const kullar = (n: number) => `${n} ${wordForm(n, "kull", "kullar")}`;
+  const missing: string[] = [];
+  const total = (
+    name: string,
+    f: (l: Litter) => number | null,
+    words: (sum: number) => string,
+  ) => {
+    const known = list.map(f).filter((n): n is number => n !== null);
+    const lack = list.length - known.length;
+    if (lack) missing.push(`${name} saknas för ${kullar(lack)}`);
+    if (!known.length) return "";
+    const sum = known.reduce((a, b) => a + b, 0);
+    return `${sum} ${words(sum)}${lack ? ` i ${kullar(known.length)}` : ""}`;
+  };
+  const born = total(
+    "Antalet födda",
+    (l) => l.litter_size,
+    (n) => (n === 1 ? "född" : "födda"),
+  );
+  const alive = total(
+    "Antalet vid 6 veckor",
+    (l) => l.litter_size6w,
+    () => "levande vid 6 veckor",
+  );
   const prelim = list.some((l) => l.preliminary) ? " (preliminärt)" : "";
   const count = (state: PendingLitter["state"]) =>
     pending.filter((litter) => litter.state === state).length;
   const waiting = count("vantar");
   const ready = count("klar");
   const lapsed = count("inaktuell");
+  const counts = [
+    [kullar(list.length), born].filter(Boolean).join(", "),
+    alive && alive + prelim,
+  ];
   const registered = list.length
-    ? `${list.length} ${list.length === 1 ? "kull" : "kullar"}, ${born} ${born === 1 ? "född" : "födda"}, ${alive} levande vid 6 veckor${prelim}`
+    ? [
+        counts.filter(Boolean).join(missing.length ? ". " : ", "),
+        ...missing,
+      ].join(". ")
     : "Ingen kull är registrerad än";
-  if (!pending.length) return registered;
+  const end = missing.length || pending.length ? "." : "";
+  if (!pending.length) return registered + end;
   return [
-    `${registered}.`,
+    registered + end,
     waiting &&
       `${waiting} ${wordForm(waiting, "kull", "kullar")} väntar på köpet.`,
     ready && `${ready} ${wordForm(ready, "kull", "kullar")} kan slutföras.`,

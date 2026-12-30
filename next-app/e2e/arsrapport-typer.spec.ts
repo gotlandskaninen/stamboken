@@ -1054,3 +1054,43 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
   );
   await expect(litter.getByRole("button")).toHaveCount(0);
 });
+
+// #858: a litter without a 6-week count is said to lack it, never added as 0. Registered without one as the
+// app does outside the report: a mating and then its birth with only the count born.
+test("14. Kullen utan antal vid 6 veckor sägs sakna det", async ({
+  page,
+  context,
+}) => {
+  const herd = "M9002";
+  const url = `/stamboken/arsrapport/${herd}/2025`;
+  await loginInline(page, context, USERS.owner);
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/v2/breeding${path}`, { data });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  };
+  const mating = await post("", {
+    breeding_herd: herd,
+    mother: `${herd}-2413`,
+    father: `${herd}-2414`,
+    date: "2025-07-01",
+  });
+  await post(`/${mating.id}/birth`, { date: "2025-08-01", litter_size: 6 });
+
+  const summary = page.getByText(/Antalet vid 6 veckor saknas för 1 kull\./);
+  for (const who of [USERS.owner, USERS.manager]) {
+    await loginInline(page, context, who);
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto(url);
+      await changeReport(page);
+      await expect(summary).toBeVisible();
+      await expect(summary).not.toContainText("0 levande");
+      expect(await noSideScroll(page), `sidled vid ${width} px`).toBe(true);
+      await shot(
+        page,
+        `saknat-antal-${who === USERS.owner ? "uppfodare" : "ansvarig"}-${width}`,
+      );
+    }
+  }
+});
