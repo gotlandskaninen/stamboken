@@ -219,6 +219,9 @@ export interface Sides {
   id: string;
   written: string;
   read: string;
+  /** What was written or read, when the server took it for another number. */
+  saidWritten?: string;
+  saidRead?: string;
   /** Each as the field takes it; null when it cannot. */
   takeWritten: string | null;
   takeRead: string | null;
@@ -373,6 +376,7 @@ export function ReconcileTable({
   bulk,
   senderSays,
   readSays,
+  takes,
   edited,
   reset = "",
   ref,
@@ -416,6 +420,12 @@ export function ReconcileTable({
   /** What the sender wrote and the reading read of a row, "" for nothing; null when there is no such source. */
   senderSays: ((key: RowKey) => string) | null;
   readSays: ((key: RowKey) => string) | null;
+  /** What the field takes a source's text for; null when it cannot be used. */
+  takes: (
+    who: "sender" | "reading",
+    key: RowKey,
+    text: string,
+  ) => string | null;
   /** The rows the handler has typed in or chosen. */
   edited: RowKey[];
   /** The rows of the first part stay there until this changes: the form filled anew, or another mode. */
@@ -430,6 +440,9 @@ export function ReconcileTable({
   const [raised, setRaised] = useState<RowKey[]>([]);
   // Rows of the first part being typed in: open until Klar or Enter.
   const [typing, setTyping] = useState<RowKey[]>([]);
+  // Rows the handler is done with, and the value then: closed also where the registry has a remark.
+  const [passed, setPassed] = useState<Partial<Record<RowKey, string>>>({});
+  const [errorsAt, setErrorsAt] = useState("{}");
   const [picked, setPicked] = useState<RowKey | null>(null);
   const [reopened, setReopened] = useState<RowKey | null>(null);
   // The row of the second part with the focus: it does not move while it has it.
@@ -441,9 +454,16 @@ export function ReconcileTable({
   const [go, setGo] = useState<{ from: RowKey | null } | null>(null);
   const [target, setTarget] = useState<{ id: string } | null>(null);
   if (answer && answer !== seen) setSeen(answer);
-  if (resetAt !== reset) {
+  const saidErrors = JSON.stringify(errors);
+  if (errorsAt !== saidErrors) {
+    setErrorsAt(saidErrors);
+    setPassed({});
+  }
+  const anew = resetAt !== reset;
+  if (anew) {
     setResetAt(reset);
     setRaised([]);
+    setPassed({});
     setTyping([]);
     setPicked(null);
     setReopened(null);
@@ -573,21 +593,31 @@ export function ReconcileTable({
     );
   };
 
+  const fieldless = (key: RowKey) =>
+    GRANDPARENTS.has(key) && !typedGrandparents.includes(key);
   const questionOf = (key: RowKey) => questions.find((q) => q.key === key);
   const sidesOf = (key: RowKey) => sides.find((s) => s.key === key);
   /** Not a question, yet not right either. */
   const doubtful = (key: RowKey) => {
     const status = seen?.rows[key]?.status;
-    return !questionOf(key) && (status === "osaker" || status === "skiljer");
+    return (
+      !fieldless(key) && // nothing to do about it here: its own row says so
+      !questionOf(key) &&
+      (status === "osaker" || status === "skiljer")
+    );
   };
+  const isPassed = (key: RowKey) => passed[key] === values[key];
+  const errorOf = (key: RowKey) =>
+    isPassed(key) ? undefined : errors[key as keyof CertForm];
   const settled = (key: RowKey) => {
     const q = questionOf(key);
     return !(
       typing.includes(key) ||
       sidesOf(key)?.pending ||
       (q && !q.answer) ||
-      doubtful(key) ||
-      errors[key as keyof CertForm]
+      lacks(mode, key, values, colors) ||
+      (doubtful(key) && !isPassed(key)) ||
+      errorOf(key)
     );
   };
   const rows = rowKeys(mode);
@@ -599,7 +629,7 @@ export function ReconcileTable({
         key !== focused &&
         (questionOf(key) || sidesOf(key)?.pending || doubtful(key)),
     );
-  if (add.length) setRaised([...raised, ...add]);
+  if (!anew && add.length) setRaised([...raised, ...add]);
   const up = rows
     .filter(([key]) => raised.includes(key))
     .sort(
@@ -635,12 +665,21 @@ export function ReconcileTable({
     setReopened(null);
     setGo({ from: key });
   };
+  /** Klar, or Enter in its field: what the field has is the handler's word, also when it was not changed. */
+  const finish = (key: RowKey) => {
+    const both = sidesOf(key);
+    if (both?.pending && !lacks(mode, key, values, colors))
+      onChoose?.(both, values[key]);
+    setPassed((all) => ({ ...all, [key]: values[key] }));
+    done(key);
+  };
   const show = (key: RowKey) => {
     setPicked(key);
     setReopened(settled(key) ? key : null);
     setTarget({ id: rowId(key) });
   };
   const write = (key: RowKey) => {
+    setReopened(null);
     setPicked(key);
     setTyping((keys) => (keys.includes(key) ? keys : [...keys, key]));
     setTarget({ id: `${id}-${key}` });
@@ -802,19 +841,26 @@ export function ReconcileTable({
     const value = values[key].trim();
     const both = sidesOf(key);
     const { sender, reading } = says(key);
-    const has = (text: string) =>
-      !!value && !!text && (takeRead(key, text, colors) ?? text) === value;
+    const has = (who: "sender" | "reading", text: string) =>
+      !!value && !!text && (takes(who, key, text) ?? text) === value;
     const from = [
-      (both ? both.takeWritten === value : has(sender)) && "insändaren",
-      (both ? both.takeRead === value : has(reading)) && "bildtolkningen",
+      (both ? both.takeWritten === value : has("sender", sender)) &&
+        "insändaren",
+      (both ? both.takeRead === value : has("reading", reading)) &&
+        "bildtolkningen",
     ].filter(Boolean);
+    const theirs = seen?.rows[key];
+    const note = doubtful(key) ? (theirs?.note ?? WORD[theirs!.status]) : "";
+    const remark = note && ` ${note[0].toUpperCase()}${note.slice(1)}.`;
     return [
       shown(key, value || null),
       from.length
-        ? `Från ${from.join(" och ")}.`
-        : edited.includes(key)
-          ? "Du skrev det."
-          : "",
+        ? `Från ${from.join(" och ")}.${remark}`
+        : value && String(theirs?.value ?? "") === value
+          ? "Samma som i Stamboken."
+          : value && edited.includes(key)
+            ? `Du skrev det.${remark}`
+            : remark.trim(),
     ];
   };
 
@@ -829,14 +875,15 @@ export function ReconcileTable({
     if (settled(key)) {
       const [value, from] = result(key);
       const unsure = q?.answer === "ask";
+      const mark = unsure ? "?" : doubtful(key) ? "!" : "✓";
       return (
         <div
           key={key}
           className={styles.settled}
-          data-unsure={unsure}
+          data-unsure={mark !== "✓"}
           {...data}
         >
-          <span aria-hidden="true">{unsure ? "?" : "✓"}</span>
+          <span aria-hidden="true">{mark}</span>
           <div>
             <small>{label}</small>
             <strong>{value}</strong>
@@ -857,14 +904,22 @@ export function ReconcileTable({
     const { sender, reading } = says(key);
     const hers = word(key, both?.written ?? sender);
     const its = word(key, both?.read ?? reading);
+    // typed and left without Klar: that is what the field has
+    const own = typing.includes(key) ? shown(key, values[key].trim()) : "";
     const said = [
+      ["Du har skrivit", own],
       ...(hers && hers === its
         ? [["Insändaren och bildtolkningen", hers]]
         : [
             ["Insändaren", hers],
             ["bildtolkningen", its],
           ]),
-      ["Stamboken", both ? "" : String(answer?.rows[key]?.registry ?? "")],
+      [
+        "Stamboken",
+        both || answer?.rows[key]?.registry == null
+          ? ""
+          : shown(key, answer.rows[key]!.registry),
+      ],
     ].filter(([, text]) => text);
     return (
       <button
@@ -885,9 +940,7 @@ export function ReconcileTable({
               ))
             : (answer?.rows[key]?.note ?? "Att avgöra")}
         </span>
-        {errors[key as keyof CertForm] && (
-          <span className={styles.error}>{errors[key as keyof CertForm]}</span>
-        )}
+        {errorOf(key) && <span className={styles.error}>{errorOf(key)}</span>}
       </button>
     );
   };
@@ -899,8 +952,7 @@ export function ReconcileTable({
     const gp = GRANDPARENTS.has(key);
     const error = errors[key as keyof CertForm];
     const typed = typing.includes(key);
-    const fieldless = gp && !typedGrandparents.includes(key);
-    const field_ = !fieldless && (typed || !!error || (!both && !q));
+    const field_ = !fieldless(key) && (typed || !!error || (!both && !q));
     const { sender, reading } = says(key);
     const take =
       !gp && !both && row?.status === "osaker" && proposal?.fields[key]?.read
@@ -948,6 +1000,7 @@ export function ReconcileTable({
               : UNREAD.includes(key)
                 ? "läser inte det här"
                 : "läste inget";
+      const said = who === "ins" ? both?.saidWritten : both?.saidRead;
       const body = (
         <>
           <small>{name}</small>
@@ -965,6 +1018,11 @@ export function ReconcileTable({
           ) : (
             <span>{why}</span>
           )}
+          {who !== "sb" && said && (
+            <em>
+              {who === "ins" ? "skrev" : "läste"} {said}
+            </em>
+          )}
         </>
       );
       const value =
@@ -981,7 +1039,7 @@ export function ReconcileTable({
             className={styles.source}
             data-who={who}
             data-said={source}
-            aria-label={`${name} ${text}`} // the marked part would be read as a word of its own
+            aria-label={`${name} ${text}${said ? `, ${who === "ins" ? "skrev" : "läste"} ${said}` : ""}`} // the marked part would be read as a word of its own
             aria-pressed={!both.pending && values[key].trim() === value}
             onClick={() => {
               onChoose?.(both, value);
@@ -1057,7 +1115,7 @@ export function ReconcileTable({
           if (tag !== "INPUT" && tag !== "SELECT") return;
           const picking = e.defaultPrevented; // a hit picked in the search
           e.preventDefault(); // never Spara from a row's field
-          if (!picking && !(q && !q.answer)) done(key);
+          if (!picking && !(q && !q.answer)) finish(key);
         }}
       >
         <h4>
@@ -1083,7 +1141,7 @@ export function ReconcileTable({
         {chip(row, key)}
         {!field_ && row?.tip && <p>{row.tip}</p>}
         {field_ && <div onBlur={dropLetter(key)}>{field(key, label)}</div>}
-        {offers(key, () => setTarget({ id: rowId(key) }))}
+        {offers(key, () => done(key))}
         {q && (
           <>
             {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
@@ -1120,7 +1178,7 @@ export function ReconcileTable({
             </div>
           </>
         )}
-        {!field_ && !fieldless && !fixed.includes(key) && (
+        {!field_ && !fieldless(key) && !fixed.includes(key) && (
           <>
             {both
               ? link(
@@ -1132,15 +1190,18 @@ export function ReconcileTable({
                 link(`${t("queueDetail.differs.other")} Skriv själv`)}
           </>
         )}
-        {(typed || reopened === key) && !(q && !q.answer) && (
-          <button
-            type="button"
-            className={`sb-btn sb-btn-secondary ${styles.done}`}
-            onClick={() => done(key)}
-          >
-            Klar
-          </button>
-        )}
+        {(typed ||
+          reopened === key ||
+          (field_ && !lacks(mode, key, values, colors))) &&
+          !(q && !q.answer) && (
+            <button
+              type="button"
+              className={`sb-btn sb-btn-secondary ${styles.done}`}
+              onClick={() => finish(key)}
+            >
+              Klar
+            </button>
+          )}
       </section>
     );
   };
@@ -1148,27 +1209,37 @@ export function ReconcileTable({
   const cellOf = (key: RowKey, label: string) => {
     const row = answer?.rows[key];
     const gp = GRANDPARENTS.has(key);
-    const bare = gp && !typedGrandparents.includes(key);
+    const bare = fieldless(key);
     const { sender, reading } = says(key);
     const value = values[key].trim();
-    const as = (text: string) =>
-      (gp ? text : takeRead(key, text, colors)) ?? text;
+    const isNumber = gp || NUMBER_FIELDS.includes(key);
+    const as = (who: "sender" | "reading", text: string) =>
+      (isNumber && normalNumber(word(key, text).split(" ")[0])) ||
+      (gp ? text : (takes(who, key, text) ?? text));
     const only =
       senderSays && readSays && !sender !== !reading
         ? `bara ${sender ? "insändaren" : "bildtolkningen"}`
         : null;
     // what either source has that the field does not, so that an empty one says why
     const matched = bare && row?.status === "stammer" && row.registry != null;
+    // not in Köpt kanin, where hers are only shown
     const offered =
-      !gp && !value && !fixed.includes(key) && sender
-        ? takeRead(key, sender, colors)
-        : null;
+      onChoose && !gp && !value && sender ? takes("sender", key, sender) : null;
+    const compared = matched
+      ? String(row.registry).split(" ")[0]
+      : bare
+        ? (normalNumber(
+            (written?.[key as keyof Grandparents] ?? "").split(" ")[0],
+          ) ?? "")
+        : value;
     const other = [
-      sender && as(sender) !== value && `insändaren skrev ${word(key, sender)}`,
+      sender &&
+        as("sender", sender) !== compared &&
+        `insändaren skrev ${word(key, sender)}`,
       reading &&
-        as(reading) !== value &&
+        as("reading", reading) !== compared &&
         `bildtolkningen läste ${word(key, reading)}`,
-    ].filter((text) => text && !matched);
+    ].filter(Boolean);
     return (
       <div
         key={key}
@@ -1179,7 +1250,14 @@ export function ReconcileTable({
         data-missing={lacks(mode, key, values, colors) || undefined}
         onFocus={() => setFocused(key)}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
+          if (e.currentTarget.contains(e.relatedTarget)) return;
+          const leave = () => setFocused(null);
+          // the row may move now: not between a button's press and its release, or the click misses it
+          if (document.querySelector("button:active"))
+            window.addEventListener("pointerup", () => setTimeout(leave), {
+              once: true,
+            });
+          else leave();
         }}
       >
         <div className={styles.cellLabel}>
@@ -1261,7 +1339,9 @@ export function ReconcileTable({
         <div className={styles.raised} data-tyck-till="dolj">
           <h3 id={`${id}-differs`} tabIndex={-1}>
             {order.every(settled)
-              ? "Alla rader är avgjorda"
+              ? questions.some((q) => q.answer === "ask")
+                ? "Kvar att reda ut"
+                : "Alla rader är avgjorda"
               : "Det här skiljer sig"}
           </h3>
           {locked && questions.length > 0 && (

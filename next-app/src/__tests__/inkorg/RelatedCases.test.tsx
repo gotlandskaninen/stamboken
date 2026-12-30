@@ -278,6 +278,7 @@ describe("links in the table and the facts (#268)", () => {
           canAsk={false}
           senderSays={null}
           readSays={null}
+          takes={() => null}
           edited={[]}
         />
       </ModeProvider>,

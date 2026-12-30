@@ -875,6 +875,7 @@
 /* A mandatory row still empty: Spara waits for it. */
 .cell[data-missing] .cellLabel,
 .openRow[data-missing] h4,
+.closedRow[data-missing] > strong,
 .cell[data-missing] .requiredMark,
 .openRow[data-missing] .requiredMark {
   color: color-mix(in srgb, var(--sb-lera) 70%, var(--sb-ink));

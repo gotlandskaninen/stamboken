@@ -691,36 +691,59 @@ function NewCertificateForm({
     };
   };
   // #787: a row where the sender and the reading do not say the same waits for the handler's choice. Its id holds both,
-  // so that a new reading asks again.
+  // so that a new reading asks again; what the handler has typed is not asked about.
   const [chosen, setChosen] = useState<string[]>([]);
   // how many times the form has been filled anew: the table's first part starts over
   const [fills, setFills] = useState(0);
   const rowsTable = useRef<ReconcileHandle>(null);
   const theirs = doc.transcription_proposal ?? null;
+  const wasRead = (field: ProposedField | undefined) =>
+    !!field?.read || field?.source === "läst";
   const taken = (key: RowKey, field: ProposedField | undefined, text: string) =>
     (NUMBER_FIELDS.includes(key)
       ? numberRead(field, numberLetter)
       : takeRead(key, text, colors)) ??
     (field?.value != null ? String(field.value) : null);
+  // `reading`: while the photo is read again, and if that fails, the last one still counts
   const sides: Sides[] = (
-    buying || !latest || !theirs
+    buying || !reading || !theirs
       ? []
-      : comparedEntries(theirs, latest, doc.transcription)
+      : comparedEntries(theirs, reading, doc.transcription)
   ).flatMap(({ key, written, read, differs }) => {
-    if (!read) return [];
+    // a count or a parent filled in from the registry was not read
+    if (!read || !wasRead(reading!.fields[key])) return [];
     const takeWritten = taken(key, theirs!.fields[key], written);
-    const takeFromPhoto = taken(key, latest!.fields[key], read);
-    if (!differs && takeWritten !== null && takeFromPhoto !== null) return [];
+    const takeFromPhoto = taken(key, reading!.fields[key], read);
+    if (
+      takeWritten !== null &&
+      takeFromPhoto !== null &&
+      (!differs || takeWritten === takeFromPhoto)
+    )
+      return [];
     const id = `${key}|${written}|${read}`;
+    // a click fills in what the box says: the number the server took it for, with what was written beside it
+    const number = (take: string | null, said: string) => {
+      if (!take || !NUMBER_FIELDS.includes(key)) return { text: said };
+      const own = normalNumber(said) ?? normalNumber(numberLetter + said);
+      return own === take ? { text: take } : { text: take, said };
+    };
+    const hersIs = number(takeWritten, written);
+    const itsIs = number(takeFromPhoto, read);
     return [
       {
         key,
         id,
-        written,
-        read,
+        written: hersIs.text,
+        read: itsIs.text,
+        saidWritten: hersIs.said,
+        saidRead: itsIs.said,
         takeWritten,
         takeRead: takeFromPhoto,
-        pending: !chosen.includes(id) && !edited.includes(key),
+        pending:
+          !chosen.includes(id) &&
+          !(
+            edited.includes(key) && !chosen.some((c) => c.startsWith(`${key}|`))
+          ),
       },
     ];
   });
@@ -731,6 +754,24 @@ function NewCertificateForm({
       ...all,
       ...sides.filter((s) => values[s.key as keyof CertForm]).map((s) => s.id),
     ]);
+  /** Typed by hand: no longer a choice between the two. */
+  const type = (key: RowKey, value: string) => {
+    setChosen((all) => all.filter((id) => !id.startsWith(`${key}|`)));
+    set(key, value);
+  };
+  const chooseOne = (row: Sides, value: string) => {
+    set(row.key, value);
+    setChosen((all) => [...all, row.id]);
+    if (row.key !== "paper_number") return;
+    // The number says which rabbit it is: one in Stamboken, or a new one. As when all of hers are used.
+    const [from, other] =
+      value === row.takeWritten ? [theirs, reading] : [reading, theirs];
+    const rabbit = initialCertForm(from).individual;
+    const others = initialCertForm(other).individual;
+    if (!rabbit && (!others || own.individual !== others)) return;
+    setModeState(initialSaveMode(from));
+    setForm((f) => ({ ...f, individual: rabbit }));
+  };
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setFilledWith(p);
@@ -1406,14 +1447,19 @@ function NewCertificateForm({
             );
           }
         : null,
-    readSays: latest
+    // only what was read: the proposal has counts and parents from the registry too
+    readSays: reading
       ? (key: RowKey) => {
-          const field = latest.fields[key];
-          return [field?.read ?? field?.value, field?.name]
-            .filter(Boolean)
-            .join(" ");
+          const field = reading.fields[key];
+          return wasRead(field)
+            ? [field!.read ?? field!.value, field!.name]
+                .filter(Boolean)
+                .join(" ")
+            : "";
         }
       : null,
+    takes: (who: "sender" | "reading", key: RowKey, text: string) =>
+      taken(key, (who === "sender" ? theirs : reading)?.fields[key], text),
     edited,
     reset: `${effective}|${fills}`,
   };
@@ -1642,18 +1688,16 @@ function NewCertificateForm({
           <>
             <ReconcileTable
               {...tableRows}
-              onChoose={(row, value) => {
-                set(row.key, value);
-                setChosen((all) => [...all, row.id]);
-              }}
+              onChoose={chooseOne}
               bulk={
                 unchosen.length > 1
                   ? {
                       onWritten: fillWritten,
+                      // only the rows not chosen yet: what the handler has typed or chosen stays
                       onRead: () => {
-                        choose(initialCertForm(latest));
-                        dropOldAnswers();
-                        fill(latest!);
+                        for (const row of unchosen)
+                          if (row.takeRead !== null)
+                            chooseOne(row, row.takeRead);
                       },
                     }
                   : undefined
@@ -1663,7 +1707,7 @@ function NewCertificateForm({
               written={written}
               mode={mode}
               values={{ ...form, ...grandparents }}
-              onChange={set}
+              onChange={type}
               letter={shownLetter}
               genebankLetter={genebankLetter}
               onLetter={(on) => setLetterOff(!on)}
