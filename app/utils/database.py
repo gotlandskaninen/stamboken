@@ -2946,7 +2946,7 @@ class YearlyReportRoundGenebank(BaseModel):
 
 
 class YearlyReportSubmission(BaseModel):
-    """One row per Skicka, never changed: what it sent, and the commands and measurements it wrote."""
+    """One row per Skicka: what it sent, and the commands and measurements it wrote. Only its text is ever cleared."""
 
     id = AutoField()
     report = ForeignKeyField(YearlyHerdReport, backref="+")

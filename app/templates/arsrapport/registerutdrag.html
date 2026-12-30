@@ -106,7 +106,7 @@ ul { margin: 0 0 2mm; padding-left: 5mm; }
 <h2 class="sec"><span class="no">02</span><span class="t">Hälsa</span><span class="fill"></span></h2>
 <p>{{ health }}</p>
 {% if diseases %}<ul>{% for d in diseases %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
-{% if defects %}<p>Defekter</p><ul>{% for d in defects %}<li>{{ d.number }}: {{ d.text }}</li>{% endfor %}</ul>{% endif %}
+{% if defects %}<p>Defekter</p><ul>{% for d in defects %}<li>{{ d.number }}{% if d.text %}: {{ d.text }}{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% endif %}
 </div>
 </body>

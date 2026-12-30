@@ -286,6 +286,24 @@ def _lock_round(round_):
     return YearlyReportRound.select().where(YearlyReportRound.id == round_.id).for_update("FOR SHARE").get()
 
 
+def closes_at(round_):
+    """The midnight in Stockholm after end_date, when the round closes; None without an end_date."""
+    if round_.end_date is None:
+        return None
+    return datetime.combine(round_.end_date + timedelta(days=1), datetime.min.time(), STOCKHOLM)
+
+
+def next_version(draft, round_, at):
+    """
+    The draft's new updated_at for a write that is no save of its author's: later than the one it has, so an old tab
+    gets the 409. A draft left when the round closed stays from before the closing (#304): only a save after it makes
+    the draft late work, which arsrapport_purge.purge_closed_drafts spares.
+    """
+    step, closes = draft.updated_at + timedelta(milliseconds=1), closes_at(round_)  # the browser reads milliseconds
+    left = closes is not None and draft.updated_at < closes <= at
+    return (step if left else max(at, step)).astimezone(timezone.utc)
+
+
 def kept_until(round_):
     """
     K2: purge_at of a buyer kept across Dra tillbaka: the midnight in Stockholm after end_date, plus one day, so the
@@ -907,9 +925,10 @@ def _with_marks(data):
 
 
 def stored_body(body: dict) -> dict:
-    """D10: the body without matrikel, every buyer (kopare), submission_key and revision; a copy, never mutated.
-    The client's whole-form copy (`form`) is stripped the same way, at any depth."""
-    stored = {key: value for key, value in body.items() if key not in ("matrikel", "submission_key", "revision")}
+    """D10: the body without matrikel, every buyer (kopare), submission_key, revision and the server's own mark
+    (REDACTED); a copy, never mutated. The client's whole-form copy (`form`) is stripped the same way, at any depth."""
+    dropped = ("matrikel", "submission_key", "revision", REDACTED)
+    stored = {key: value for key, value in body.items() if key not in dropped}
     if isinstance(body.get("rabbits"), dict):
         stored["rabbits"] = {
             key: {**entry, "sald": {k: v for k, v in entry["sald"].items() if k != "kopare"}}
@@ -937,6 +956,7 @@ def _holds_private(body):
     )
 
 
+REDACTED = "rensad"  # #304: when the text was cleared, {"at", "revision"}, in a draft's or a submission's data
 KEPT_KEYS = ("kopare_id", "fran_rapport")  # K1: a buyer kept across Dra tillbaka; only the server writes them
 
 
@@ -992,6 +1012,26 @@ def _by(actor, user_field, code_field):
     """The columns that name who wrote: the account, or the link (step 3), never both."""
     code_id = getattr(actor, "access_code_id", None)
     return {user_field: None if code_id is not None else actor.id, code_field: code_id}
+
+
+def _redacted(draft):
+    """The draft's mark that its text was cleared (#304), for what replaces its data; {} without one."""
+    return {REDACTED: draft.data[REDACTED]} if draft is not None and REDACTED in draft.data else {}
+
+
+def _redaction(herd, round_, draft):
+    """
+    ReportView.rensad (#304): when arsrapport_purge last cleared the herd's text of the round, {"at", "revision"}, so
+    the page drops a local copy from before it. None when nothing was cleared.
+    """
+    data = YearlyReportSubmission.data
+    marked = (
+        YearlyReportSubmission.select(data[REDACTED].as_json())
+        .join(YearlyHerdReport)
+        .where(YearlyHerdReport.herd == herd.id, YearlyHerdReport.round == round_.id, data.has_key(REDACTED))
+    )
+    marks = [mark for (mark,) in marked.tuples()] + list(_redacted(draft).values())
+    return max(marks, key=lambda mark: mark["at"], default=None)
 
 
 def draft_json(draft, user):
@@ -1122,6 +1162,7 @@ def save_draft(herd, round_, access, user, data, updated_at, submission_key, rev
                 if "membership" in form or held is not None:
                     stored = {**stored, "form": {**form, "membership": held}}
         stored, gone = _with_kept(stored, _kept_claims(draft.data) if draft is not None else {})
+        stored |= _redacted(draft)
         if draft is None and updated_at is None and revision == current:
             try:
                 with DB_PROXY.atomic():  # a savepoint: a racing first save leaves the transaction usable
@@ -1230,9 +1271,9 @@ def withdraw_until(report, access):
 def _receipt_data(data):
     """
     A submission's data for the link after its round closed (#302): without the membership choice, the reason, which
-    may name a buyer, and what was answered about a buyer (the "Nej" beside a sale, _with_marks).
+    may name a buyer, what was answered about a buyer (the "Nej" beside a sale, _with_marks), and the server's mark.
     """
-    return {k: v for k, v in data.items() if k not in ("membership_after_end", "reason", "utan_kopare")}
+    return {k: v for k, v in data.items() if k not in ("membership_after_end", "reason", "utan_kopare", REDACTED)}
 
 
 def _report_json(report, round_, access, is_open):
@@ -1773,6 +1814,7 @@ def report_view(herd, round_, access, user):
         for copy in (data, data.get("form") or {}):
             if "vantande" in copy:
                 copy["vantande"] = {key: answer for key, answer in copy["vantande"].items() if key in eligible}
+    redaction = None if access.read_only else _redaction(herd, round_, draft)
     return {
         "herd": {
             "id": herd.id,
@@ -1809,6 +1851,7 @@ def report_view(herd, round_, access, user):
         "herds": [] if access.code else sorted(row.herd for row in others),  # a link sees no other herd
         "report": {**report_json, "villkor": herd_conditions(herd, round_, report)} if report else None,
         "draft": draft_view,
+        **({"rensad": redaction} if redaction else {}),
         "member_details": member_details(herd, report, access, user),
         "item": {
             "id": item.id,
@@ -4615,6 +4658,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
                     **_with_open_choices(submitted_body(sub), open_choices),
                     "litters_added": _litters_added(herd, round_),
                     "salda_direkt": _sold_besides(herd, year, sub),
+                    **_redacted(draft),
                 },
                 request_hash=digest,
             )
@@ -4757,7 +4801,7 @@ def keep_draft_after_completion(herd, round_, answered, key):
     if not changed:
         return
     draft.data, draft.submission_key = data, None if draft.submission_key == key else draft.submission_key
-    draft.updated_at = max(now(), draft.updated_at + timedelta(microseconds=1)).astimezone(timezone.utc)
+    draft.updated_at = next_version(draft, round_, now())
     draft.save()
 
 
@@ -4879,7 +4923,8 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
     and approved ones stay; for a role that may not sell, so do the sales the report wrote (FB5). The row is voided,
     the draft keeps what was filled in without its key (P31) for the rabbits Skicka takes now (FB1), and Å9 is
     queued. A voided sale's buyer outside the genebank stays until kept_until, and the draft's sale names it (K1,
-    K2); a sale the draft no longer has takes its buyer now (FB6). Returns the ReportView.
+    K2); a sale the draft no longer has takes its buyer now (FB6). After the round has closed no draft is made (#304).
+    Returns the ReportView.
     """
     import utils.sale_proposal as sale_proposal  # pylint: disable=import-outside-toplevel  # it imports this module
 
@@ -4971,8 +5016,14 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
         bought = HerdTracking.holder_contact.is_null(False) | HerdTracking.buyer_member.is_null(False)
         rows = HerdTracking.select().where(HerdTracking.id.in_(sold), bought)
         data, gone = _with_kept(_without_marks(data, {str(row.individual_id) for row in rows}), kept)
+        closes = closes_at(round_)
+        makes_none = draft is None and closes is not None and at >= closes  # #304: the member can send no draft now
+        if makes_none:
+            gone |= {claim["kopare_id"] for claim in kept.values()}
         drop_kept_buyers(gone, user)  # FB6; Skicka's locks hold the items and the rabbits
-        if draft is None:
+        if makes_none:
+            pass
+        elif draft is None:
             YearlyReportDraft.create(
                 herd=herd.id,
                 round=round_.id,
@@ -4981,7 +5032,7 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
                 **_by(user, "updated_by_user", "updated_by_access_code"),
             )
         else:  # the version moves on, so an old tab's autosave cannot bring the key back
-            draft.submission_key, draft.updated_at = None, max(stamp, draft.updated_at + timedelta(microseconds=1))
+            draft.submission_key, draft.updated_at = None, next_version(draft, round_, stamp)
             draft.data = data
             draft.save()
         import utils.member_changes as member_changes  # pylint: disable=import-outside-toplevel  # it imports this
@@ -5120,7 +5171,7 @@ def settle_rejection(report, user, rabbit, then, at):
     draft = _draft(herd, round_)
     if draft is not None:  # an Ändra in progress: an old tab's autosave gets the 409 and this draft
         draft.data = _with_entry(draft.data, key, raw)
-        draft.updated_at = max(at, draft.updated_at + timedelta(microseconds=1)).astimezone(timezone.utc)
+        draft.updated_at = next_version(draft, round_, at)
         draft.save()
 
 
