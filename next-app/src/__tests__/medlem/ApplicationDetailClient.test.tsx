@@ -11,7 +11,10 @@ import { rejectApplication } from "@/app/(app)/medlem/ansokningar/actions";
 import { ApplicationDetailClient } from "@/app/(app)/medlem/ansokningar/[id]/ApplicationDetailClient";
 
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  unstable_isUnrecognizedActionError: () => false,
+}));
 vi.mock("@/app/(app)/medlem/ansokningar/actions", () => ({
   approveApplication: vi.fn(),
   rejectApplication: vi.fn(),
