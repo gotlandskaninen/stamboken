@@ -21,7 +21,7 @@ for (const [width, height] of [
         page.getByText("Forumet är stängt för nya inlägg."),
       ).toBeVisible();
 
-      await page.goto("/stamboken-online/manual");
+      await page.goto("/stamboken-online/manual/hela-manualen");
       await expect(
         page.getByRole("heading", { name: "Annonsera en kanin" }),
       ).toBeVisible();

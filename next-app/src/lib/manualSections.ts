@@ -50,9 +50,9 @@ export function manualSections(markdown: string): ManualSection[] {
   return sections;
 }
 
-/** Where a link to an anchor in the manual leads: the page with the section, or the manual's first page. */
+/** Where a link to an anchor in the manual leads: the page with the section, or, for a part or the contents, the manual's first page. */
 export function manualHref(sections: ManualSection[], anchor: string): string {
   const home = sections.find((s) => s.anchors.includes(anchor));
-  if (!home) return `${MANUAL_PATH}#${anchor}`;
+  if (!home) return MANUAL_PATH;
   return `${MANUAL_PATH}/${home.id}${anchor === home.id ? "" : `#${anchor}`}`;
 }

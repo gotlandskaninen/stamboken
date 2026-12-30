@@ -54,7 +54,7 @@ describe("manualSections (#817)", () => {
     ["kull", "/stamboken-online/manual/kull"],
     ["första-kullen", "/stamboken-online/manual/kull#första-kullen"],
     ["film-sa", "/stamboken-online/manual/årsrapport#film-sa"],
-    ["del-1", "/stamboken-online/manual#del-1"],
+    ["del-1", "/stamboken-online/manual"],
   ])("leads #%s to %s", (anchor, href) => {
     expect(manualHref(manualSections(md), anchor)).toBe(href);
   });

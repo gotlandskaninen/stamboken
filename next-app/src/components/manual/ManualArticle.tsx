@@ -282,6 +282,23 @@ export async function ManualText({
           borderBottom: "1px solid var(--sb-line)",
         },
         "& tr:last-child td": { borderBottom: 0 },
+        // Three columns do not fit a phone, and the last one holds the answer:
+        // each row becomes a block, with its first cell as the heading.
+        ...(section && {
+          "@media (max-width: 639px)": {
+            "& table:has(td:nth-of-type(3))": {
+              "& thead": { display: "none" },
+              "& tr": {
+                display: "block",
+                py: 3,
+                borderBottom: "1px solid var(--sb-line)",
+              },
+              "& tr:last-child": { borderBottom: 0 },
+              "& td": { display: "block", py: 0.5, borderBottom: 0 },
+              "& td:first-of-type": { fontWeight: 600 },
+            },
+          },
+        }),
         "& code": {
           fontFamily: "var(--sb-mono)",
           fontSize: "0.88em",
