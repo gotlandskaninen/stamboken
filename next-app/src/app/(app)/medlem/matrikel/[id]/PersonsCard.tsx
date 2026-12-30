@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 import {
@@ -172,7 +173,7 @@ export function PersonsCard({
 
   const run = ({ run: fn, errorTitle, success }: Mutation) => {
     startTransition(async () => {
-      const result = await fn();
+      const result = await fn().catch(netFailed);
       if (!result.ok) {
         notify(result.error, "error", errorTitle);
         return;
@@ -362,6 +363,7 @@ export function PersonsCard({
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             onClick={openAddPerson}
+            disabled={pending}
           >
             Lägg till person
           </button>
@@ -504,6 +506,7 @@ export function PersonsCard({
                         type="button"
                         className={`sb-btn sb-btn-ghost ${styles.btnXs}`}
                         onClick={() => openEditPerson(p)}
+                        disabled={pending}
                       >
                         Redigera
                       </button>
@@ -513,6 +516,7 @@ export function PersonsCard({
                         aria-label={`Fler åtgärder för ${personName(p) || "kontaktpersonen"}`}
                         aria-haspopup="menu"
                         aria-expanded={menuPerson?.id === p.id}
+                        disabled={pending}
                         onClick={(e) =>
                           setMenu({ anchor: e.currentTarget, person: p })
                         }
