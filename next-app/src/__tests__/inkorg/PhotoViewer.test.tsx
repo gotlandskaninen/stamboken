@@ -37,7 +37,7 @@ function setup(mask?: MaskLayer) {
   );
   const region = screen.getByRole("region", { name: /^Fotot\./ });
   const stage = region.firstElementChild as HTMLElement;
-  const factor = () => parseFloat(stage.style.width) / 100;
+  const factor = () => Number(stage.style.getPropertyValue("--zoom"));
   const scroll = { left: 0, top: 0 };
   const edge = (value: number, size: number) =>
     Math.max(0, Math.min(value, size * factor() - size));
@@ -49,6 +49,8 @@ function setup(mask?: MaskLayer) {
     get: () => edge(scroll.top, HEIGHT),
     set: (value: number) => (scroll.top = edge(value, HEIGHT)),
   });
+  region.getBoundingClientRect = () => new DOMRect(0, 0, WIDTH, HEIGHT);
+  region.setPointerCapture = vi.fn(); // jsdom has none
   stage.getBoundingClientRect = () =>
     new DOMRect(
       -region.scrollLeft,
@@ -273,8 +275,9 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
     touch(region, "touchend", []);
     fireEvent.click(screen.getByRole("button", { name: "Zooma ut" }));
     expect(screen.getByText("400 %")).toBeInTheDocument();
-    // No finger to zoom about: the scroll stays, as far as the smaller photo allows.
-    expect([region.scrollLeft, region.scrollTop]).toEqual([1000, 800]);
+    // No finger to zoom about: the middle of the box keeps its point, 1200 of 2400 px across and 950 of 1800 px down.
+    expect(region.scrollLeft).toBeCloseTo(600);
+    expect(region.scrollTop).toBeCloseTo((950 / 1800) * 1200 - 150);
   });
 
   it("lands where the last move says, however fast the fingers turn before a layout", () => {
@@ -354,6 +357,113 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
     ]);
     expect(moved.defaultPrevented).toBe(false);
     expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+});
+
+describe("PhotoViewer: moved without scrollbars (#787)", () => {
+  /** A press on the photo that slides to `to` and lets go there. */
+  function press(
+    from: { x: number; y: number },
+    to = from,
+    init: { pointerId?: number; isPrimary?: boolean; button?: number } = {},
+  ) {
+    const canvas = screen.getByRole("img");
+    const send = (type: string, at: { x: number; y: number }) =>
+      act(() => {
+        canvas.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+            pointerId: 1,
+            isPrimary: true,
+            button: 0,
+            ...init,
+            clientX: at.x,
+            clientY: at.y,
+          }),
+        );
+      });
+    send("pointerdown", from);
+    send("pointermove", to);
+    send("pointerup", to);
+  }
+
+  it("enlarges the photo where it is clicked, and a second click shows all of it", () => {
+    const region = setup();
+    press({ x: 100, y: 50 }, { x: 102, y: 51 }); // a hand is not still
+    expect(screen.getByText("250 %")).toBeInTheDocument();
+    // The point 102 px in is now 255 px in.
+    expect(region.scrollLeft).toBeCloseTo(153);
+    expect(region.scrollTop).toBeCloseTo(76.5);
+    press({ x: 10, y: 10 });
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("follows a drag when enlarged, which is no click", () => {
+    const region = setup();
+    press({ x: 200, y: 150 });
+    expect([region.scrollLeft, region.scrollTop]).toEqual([300, 225]);
+    press({ x: 200, y: 150 }, { x: 150, y: 170 });
+    expect([region.scrollLeft, region.scrollTop]).toEqual([350, 205]);
+    expect(screen.getByText("250 %")).toBeInTheDocument();
+  });
+
+  it("takes neither a drag on the whole photo, the right button nor a second finger for a click", () => {
+    setup();
+    press({ x: 200, y: 150 }, { x: 150, y: 170 });
+    press({ x: 200, y: 150 }, undefined, { button: 2 });
+    press({ x: 200, y: 150 }, undefined, { pointerId: 2, isPrimary: false });
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("does not click when a second finger lands", () => {
+    const region = setup();
+    const canvas = screen.getByRole("img");
+    const pointer = (type: string) =>
+      act(() => {
+        canvas.dispatchEvent(
+          Object.assign(new Event(type, { bubbles: true }), {
+            pointerId: 1,
+            isPrimary: true,
+            button: 0,
+            clientX: 100,
+            clientY: 100,
+          }),
+        );
+      });
+    pointer("pointerdown");
+    touch(region, "touchstart", pair(100, 150, 100));
+    pointer("pointerup");
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("moves with the arrow keys when enlarged, and leaves them to the page otherwise", () => {
+    const region = setup();
+    // fireEvent answers false when the key's own action is prevented
+    expect(fireEvent.keyDown(region, { key: "ArrowDown" })).toBe(true);
+    press({ x: 0, y: 0 });
+    expect(fireEvent.keyDown(region, { key: "ArrowDown" })).toBe(false);
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    fireEvent.keyDown(region, { key: "ArrowRight" });
+    fireEvent.keyDown(region, { key: "ArrowLeft" });
+    expect([region.scrollLeft, region.scrollTop]).toEqual([60, 60]);
+  });
+
+  it("moves with a sideways swipe when enlarged, and leaves it to the page otherwise", () => {
+    const region = setup();
+    expect(wheel(region, 0, { deltaX: 30 }).defaultPrevented).toBe(false);
+    press({ x: 0, y: 0 });
+    expect(wheel(region, 0, { deltaX: 30 }).defaultPrevented).toBe(true);
+    expect(region.scrollLeft).toBe(30);
+  });
+
+  it("offers the way back to the whole photo only when enlarged", () => {
+    setup();
+    const back = () =>
+      screen.queryByRole("button", { name: "Visa hela fotot" });
+    expect(back()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Zooma in" }));
+    fireEvent.click(back()!);
+    expect(screen.getByText("100 %")).toBeInTheDocument();
+    expect(back()).toBeNull();
   });
 });
 

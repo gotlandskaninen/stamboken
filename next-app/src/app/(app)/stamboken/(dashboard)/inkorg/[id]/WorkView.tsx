@@ -1300,7 +1300,7 @@ export function WorkView({
 
         {/* Middle: the photo */}
         <section
-          className={`sb-card ${styles.card}`}
+          className={`sb-card ${styles.card} ${styles.photoCard}`}
           aria-label="Fotot"
           hidden={!doc && !(purchase && item.ref_data)}
         >
