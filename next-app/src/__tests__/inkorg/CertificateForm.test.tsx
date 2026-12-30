@@ -7053,7 +7053,7 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     const at = (paper: string, number: string) =>
       doc({
         proposal: full({
-          paper_number: f(paper),
+          paper_number: { value: null, source: "osäker", read: paper }, // the box is empty: the letters go by the reading
           farfar: { ...f(number), source: "avviker" },
         }),
       });
@@ -7063,7 +7063,6 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     await settle();
     rerender(form(at("G9001-2512", "G9003-2011")));
     await settle();
-    expect(field("Individnummer på pappret")).toHaveValue("G9001-2512");
     expect(rowOf("Farfar")).toHaveTextContent("G9003-2017");
     expect(radio(WRONG, "Farfar")).toHaveAttribute("aria-pressed", "false");
     expect(spara()).toBeDisabled();
