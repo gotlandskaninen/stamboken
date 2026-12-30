@@ -625,16 +625,15 @@ def _own_photos(ad):
     return list(RabbitPhoto.select().where(RabbitPhoto.individual.in_(_listed(ad))))
 
 
-def _choose(ad, had, picks):
+def _choose(ad, had, picks, unasked):
     """
     Writes the chosen photos (#841). `had`: whose photos the ad already had a choice for (rabbit ids; None: the
-    litter). Theirs keep it, so that a photo added later is not shown by itself; another's starts as
+    litter). Theirs keep it, so that a photo added later is not shown by itself. `unasked`: the ad has never been
+    out, so another's starts as
     chosen_from_start. `picks` is what the seller says now (None: nothing). In an ad that has been out, another's
-    photo the seller was not shown stays hidden.
+    photo the seller has not ticked stays hidden.
     """
     kept = _chosen(ad)
-    unasked = picks is None or ad.published_at is None
-
     def before(photo):
         if photo.individual_id in had:
             return photo.id in kept
@@ -649,6 +648,7 @@ def _choose(ad, had, picks):
 def _store(ad, values, ids=None, picks=None):
     """The one place an ad is written, so that `updated_at` always moves: `seen_updated_at` depends on it."""
     had = ({None} if ad.breeding_id else set(_listed(ad))) if ad.id else set()
+    unasked = ad.published_at is None  # before `values`: the preview of a draft sets it
     for name, value in values.items():
         setattr(ad, name, value)
     now = _now()
@@ -667,7 +667,7 @@ def _store(ad, values, ids=None, picks=None):
         for position, individual_id in enumerate(ids):
             AdRabbit.create(ad=ad, individual=individual_id, position=position)
     if ad.kind != "sok" and (ids is not None or picks):
-        _choose(ad, had, picks)
+        _choose(ad, had, picks, unasked)
 
 
 def _log(ad, user, action, fields):
@@ -1473,7 +1473,8 @@ def _ad_photo(user, ad_id, photo_id):
 
 def picture(user, ad_id, photo_id, size):
     """(rabbit_photo.source, stored) of one of the ad's pictures, or None."""
-    photo = _ad_photo(user, ad_id, photo_id)
+    with snapshot_read():  # an edit under way must not give half of each version
+        photo = _ad_photo(user, ad_id, photo_id)
     return None if photo is None else _photo_source(photo, size)
 
 

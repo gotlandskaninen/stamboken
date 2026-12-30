@@ -42,12 +42,16 @@ export async function isPublished(id: number, sent: ListingFields) {
   const same = (saved: ListingFields) =>
     Object.entries(saved).every(([key, value]) => {
       const mine: unknown = sent[key as keyof ListingFields];
-      // `sent` may name a photo that is gone since, `saved` only those there are
+      // a photo gone since is no difference; one the saved ad shows that `sent` does not is
       return key === "photos"
-        ? Object.entries((mine ?? {}) as Record<string, boolean>).every(
+        ? Object.entries(value as Record<string, boolean>).every(
             ([id, on]) =>
-              ((value as Record<string, boolean>)[id] ?? on) === on,
-          )
+              ((mine ?? {}) as Record<string, boolean>)[id] === on || !on,
+          ) &&
+            Object.entries((mine ?? {}) as Record<string, boolean>).every(
+              ([id, on]) =>
+                ((value as Record<string, boolean>)[id] ?? on) === on,
+            )
         : comparable(value) === comparable(mine);
     });
   return getEditView(Number(id)).then(

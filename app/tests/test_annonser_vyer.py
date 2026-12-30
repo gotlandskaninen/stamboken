@@ -352,10 +352,13 @@ class ChosenPhotoTest(ViewTest):
         ad = annonser.update(self.owner, ad, {"photos": {later: True}}, ad.updated_at)  # uploaded from the form
         self.assertEqual(self.ids(ad), [first, later])
 
-    def test_a_rabbit_added_to_the_ad_brings_its_own_photos(self):
+    def test_a_rabbit_added_to_an_ad_that_is_out_shows_only_what_the_seller_ticked(self):
         mine = self.add(self.second)
         ad = self.published()
-        ad = annonser.update(self.owner, ad, {"individuals": [self.rabbit.id, self.second.id]}, ad.updated_at)
+        both = {"individuals": [self.rabbit.id, self.second.id]}
+        ad = annonser.update(self.owner, ad, both, ad.updated_at)
+        self.assertEqual(annonser.public_view(ad)["rabbits"][1]["photos"], [])
+        ad = annonser.update(self.owner, ad, {"photos": {mine: True}}, ad.updated_at)
         self.assertEqual([p["id"] for p in annonser.public_view(ad)["rabbits"][1]["photos"]], [mine])
 
     def test_a_photo_the_form_did_not_list_stays_hidden_in_an_ad_that_is_out(self):
