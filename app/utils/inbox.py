@@ -2509,7 +2509,7 @@ def _image_proposal(document):
     return document.proposal if document.interpretation_status == "klar" else None
 
 
-def _transcription_now(document):
+def transcription_now(document):
     """
     The sender's transcription against the register as it is now (#790): its reasons are shown as facts, and a parent
     may have been registered since. A saved or closed document keeps what was stored: its rabbit is there by now.
@@ -2582,7 +2582,7 @@ def documents_json(documents, report=False, user=None):
             # the register's part of these only for those who work the genebank: it says which rabbits exist
             "transcription": _transcription_shown(d, user),
             "transcription_proposal": (
-                _transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
+                transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
             ),
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),

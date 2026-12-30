@@ -444,7 +444,7 @@ def create_for_item(
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
     if document.individual_id is not None and rabbit.id != document.individual_id:  # the certificate and its copy
         raise SaleRequestError(409, SAVED_ON.format(number=document.individual.number), field="number")
-    if signed and compared_rabbit is not None and compared_rabbit != rabbit.id:
+    if (signed or registry_kept) and compared_rabbit is not None and compared_rabbit != rabbit.id:
         raise SaleRequestError(409, OTHER_RABBIT, field="number")
     # one saved on the rabbit is a paper; else the numbers tell while no format is set, as in _copy_follows
     if signed and document.cert_format is None and document.individual_id is None:
@@ -454,7 +454,7 @@ def create_for_item(
     if sent is not None and (sent.individual_id, sent.to_herd_id) != (rabbit.id, herd.id):
         raise SaleRequestError(409, SENT_ALREADY)  # the same rabbit and buyer: _create's older requests give way
     try:  # #617: a row of the table that differs needs the handler's word, as in …/spara
-        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user)
+        kept = inbox_reconcile.kept_rows(item, document, compared, registry_kept, rabbit.number, user, buying=True)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
     _seller_for(rabbit, item)

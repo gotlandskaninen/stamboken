@@ -400,7 +400,7 @@ class TestTranscription(InboxTest):
             with self.subTest(status):
                 document.interpretation_status = status
                 with mock.patch.object(inbox.transcription, "propose", return_value={"fields": {}}) as propose:
-                    inbox._transcription_now(document)  # pylint: disable=protected-access
+                    inbox.transcription_now(document)
                 self.assertEqual(propose.call_args.args[2], heard)
 
     def test_a_note_is_kept_beside_the_fields_and_alone_gives_no_proposal(self):

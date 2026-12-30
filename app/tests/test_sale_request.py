@@ -1564,6 +1564,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.refused_signed(409, sale_request.OTHER_RABBIT, compared_rabbit=self.rabbit.id + 1000)
         self.assertEqual(self.from_item(signed=True, compared_rabbit=self.rabbit.id).status_code, 201)
 
+    def test_an_answer_for_another_rabbit_is_not_the_requests(self):
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}}
+        resp = self.from_item(**answer, compared_rabbit=self.rabbit.id + 1000)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, sale_request.OTHER_RABBIT))
+        self.assertEqual(self.from_item(**answer, compared_rabbit=self.rabbit.id).status_code, 201)
+
     def test_a_signed_sale_undone_before_the_mails_went_tells_nobody(self):
         self.assertEqual(self.signed_by(self.helper).status_code, 201)
         self.assertEqual((len(self.mails("forsaljning.svar")), len(self.mails("forsaljning.avgjord"))), (1, 1))

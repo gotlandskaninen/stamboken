@@ -463,6 +463,21 @@
     },
     "toBreederOf": "uppfödaren, {{herd}}",
     "ask": {
+      "changed": "Uppgifterna i tabellen har ändrats sedan du började skriva.",
+      "gone": "Du har bytt svar, så mejlet behövs kanske inte längre.",
+      "redo": "Gör om mejlet",
+      "closeText": "Stäng mejlet",
+      "moved": "Besättningen är nu {{herd}}.",
+      "frameGoes": "Delen av fotot tas bort. Kryssa i den igen om den ska med.",
+      "keepTextTo": "Behåll min text, till {{to}}",
+      "skipAsks": "Mejlet du har skrivit är inte skickat. Hoppar du över tas texten bort.",
+      "skipAnyway": "Hoppa över ändå",
+      "redoTo": "Gör om mejlet, till {{to}}",
+      "keepText": "Behåll min text",
+      "closed": "Mejlet stängdes, för inget svar behöver det längre.",
+      "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",
+      "notCompared": "Jämförelsen med Stamboken misslyckades. Ändra något i tabellen, så görs den om. Sedan går mejlet att skicka.",
+      "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
       "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
@@ -490,6 +505,43 @@
       "unsure": "Anslutningen bröts. Vi vet inte om mejlet gick iväg. Öppna ärendet i en ny flik och titta bland meddelandena innan du skickar igen.",
       "showPhoto": "Visa fotot",
       "backToForm": "Tillbaka till frågan"
+    },
+    "differs": {
+      "number": {
+        "one": "Kontrollera kaninens nummer mot fotot, så går mejlet till rätt besättning.",
+        "two": "Fotot och insändaren har olika nummer på kaninen. Välj det som står på intyget, så går mejlet till rätt besättning.",
+        "write": "Skriv först kaninens nummer från intyget, så går mejlet till rätt besättning.",
+        "photo": "{{number}} (fotot)",
+        "sender": "{{number}} (insändaren)",
+        "other": "Skriv numret i tabellen"
+      },
+      "label": "Skiljer från Stamboken",
+      "title": "Vad gäller?",
+      "source": {
+        "paper": "På intyget står",
+        "written": "I avskriften står",
+        "read": "Tolkningen av fotot läste"
+      },
+      "registry": "I Stamboken står",
+      "other": "Står det något annat på fotot?",
+      "edit": "Rätta i tabellen",
+      "mayNot": "Du får inte ändra det här i Stamboken. Stämmer intyget, lämna ärendet till genbanksansvarig.",
+      "answer": {
+        "change": "Intyget stämmer: ändra i Stamboken",
+        "wrong": "Stamboken stämmer: intyget är fel",
+        "misread": "Stamboken stämmer: fotot lästes fel, på intyget står samma sak",
+        "ask": "Vet inte: fråga uppfödaren",
+        "unsure": "Vet inte"
+      },
+      "askBreeder": "Skriv frågan till uppfödaren",
+      "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
+      "tell": "Skriv till den som har kaninen att pappret behöver rättas",
+      "tellBreeder": "Skriv till uppfödaren att pappret behöver rättas",
+      "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
+      "noName": "Stamboken har inget namn på kaninen.",
+      "addName": "Lägg in namnet {{name}} i Stamboken",
+      "naming": "Namnet blir {{name}} när du sparar.",
+      "undoName": "Ändra inte namnet"
     },
     "move": {
       "label": "Kanske ett svar i ett annat ärende",

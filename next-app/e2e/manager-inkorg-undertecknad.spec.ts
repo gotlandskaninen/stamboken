@@ -208,8 +208,8 @@ test("a row that differs is decided before the sale is registered", async ({
   await page.getByLabel("Antal födda", { exact: true }).fill("7");
   await expect(register(page)).toBeDisabled();
   await page
-    .getByRole("button", { name: "Fotot lästes fel, Stamboken stämmer" })
-    .click();
+    .getByRole("radio", { name: /^Stamboken stämmer: fotot lästes fel/ })
+    .check();
   await expect(register(page)).toBeEnabled();
 });
 
