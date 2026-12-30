@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import {
   BAND_LABELS,
   BAND_REASON_TEXT,
@@ -15,7 +16,6 @@ const LOW_MK =
 const HIGH_MK = "Många i avelsstammen har redan liknande gener.";
 const CHECK_PAIR =
   "Prova paret i Provparning innan du parar, så ser du ungarnas inavelskoefficient.";
-const BREED_ON = "Kaninen är värd att avla på. ";
 
 // What the band means for the rabbit.
 const BAND_MEANING: Record<Band, string> = {
@@ -102,9 +102,16 @@ export function GeneticsSummary({
                 <>
                   <p>För kaninen: {BAND_MEANING[data.band]}</p>
                   <p>
-                    Det här kan du göra: {data.valuable && BREED_ON}
-                    {CHECK_PAIR}
+                    Bandet säger bara hur släkt kaninen är med de andra. D och E
+                    betyder inte att kaninen är sämre. Väg in allt när du väljer
+                    avelsdjur: lynne, hur honan sköter sina ungar, ärftliga fel
+                    och utseende. Läs mer i{" "}
+                    <Link className="sb-link" href="/stamboken/avelsrad">
+                      Avelsråd
+                    </Link>
+                    .
                   </p>
+                  <p>Det här kan du göra: {CHECK_PAIR}</p>
                 </>
               )}
             </>
@@ -136,18 +143,6 @@ export function GeneticsSummary({
           <p>
             Det går inte att ändra för kaninen.
             {breedable && " För ungarna beror det på vem du parar den med."}
-          </p>
-          <p>
-            <strong>
-              {Math.round(data.pedigree_completeness * 100)} % känd stamtavla (5
-              generationer)
-            </strong>
-          </p>
-          <p>
-            Så stor del av förfäderna finns i stamboken. Saknas många kan{" "}
-            {data.mean_kinship != null
-              ? "medelsläktskapet och inavelskoefficienten vara högre än talen visar."
-              : "inavelskoefficienten vara högre än talet visar."}
           </p>
           <p>
             Avelsstammen just nu: {data.reference_size} djur.
