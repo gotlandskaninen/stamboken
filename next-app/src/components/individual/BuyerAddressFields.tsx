@@ -59,6 +59,7 @@ export function BuyerAddressFields({
   const { t } = useTranslation();
   const [left, setLeft] = React.useState<AddressErrors>({});
   const known = usePostort(value.postal_code);
+  const code = value.postal_code.replace(/\s/g, "");
   // What was filled in here goes with its postcode; what the user typed stays.
   const suggested =
     !!value.suggested_town && value.town === value.suggested_town;
@@ -66,7 +67,7 @@ export function BuyerAddressFields({
     if (!known || (value.town.trim() && !suggested)) return;
     if (value.town !== known) onChange({ town: known, suggested_town: known });
     // only a new postcode suggests: a cleared Postort is not filled again
-  }, [known]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [known, code]); // eslint-disable-line react-hooks/exhaustive-deps
   const own = addressErrors(value, { strict, needsLine });
   const question =
     known &&

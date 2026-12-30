@@ -16,7 +16,7 @@ vi.stubGlobal(
     ok: true,
     json: async () => ({
       towns: [
-        ["Klintehamn", "Gotland", 0, 0, ["62355"]],
+        ["Klintehamn", "Gotland", 0, 0, ["62355", "62354"]],
         ["Visby", "Gotland", 0, 0, ["62141"]],
       ],
     }),
@@ -64,6 +64,14 @@ describe("the postort from the postcode (#840)", () => {
     await waitFor(() => expect(field(/^Postort/).value).toBe("Klintehamn"));
     type(/^Postnummer/, "");
     expect(field(/^Postort/).value).toBe("");
+  });
+
+  it("fills again for another postcode of the same postort (#840)", async () => {
+    render(<Form />);
+    type(/^Postnummer/, "62355");
+    await waitFor(() => expect(field(/^Postort/).value).toBe("Klintehamn"));
+    type(/^Postnummer/, "62354");
+    await waitFor(() => expect(field(/^Postort/).value).toBe("Klintehamn"));
   });
 
   it("takes its suggestion away for a postcode the list lacks", async () => {

@@ -278,6 +278,7 @@ class KeptBuyerTest(ArsrapportTest):
             return herd_tracking._address_key(line, town)
 
         self.assertEqual(key("Testgatan 1, 62355"), key("Testgatan 1, 623 55 KLINTEHAMN"))
+        self.assertEqual(key("Testgatan 1, 623\xa055"), key("Testgatan 1, 623 55 Klintehamn"))
         self.assertNotEqual(key("Testgatan 11, 2 tr, 623 55 Klintehamn"), key("Testgatan 1, 12 tr, 623 55 Klintehamn"))
         self.assertEqual(key("Solås", "Ås"), key("Solås, Ås", "Ås"))
 

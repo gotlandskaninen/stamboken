@@ -121,8 +121,8 @@ def _address_key(line, town):
     the postort at the end and with the postcode written one way."""
     line, town = (line or "").strip(), (town or "").strip()
     if town:  # the postort as its own part, not the end of "Solås" in Ås
-        line = re.sub(rf"(^|,|\d{{3}} ?\d{{2}})\s*{re.escape(town)}$", r"\1", line, flags=re.IGNORECASE)
-    line = re.sub(r"(\d{3}) (\d{2})[\s,]*$", r"\1\2", line)
+        line = re.sub(rf"(^|,|\d{{3}}\s?\d{{2}})\s*{re.escape(town)}$", r"\1", line, flags=re.IGNORECASE)
+    line = re.sub(r"(\d{3})\s(\d{2})[\s,]*$", r"\1\2", line)
     return [word for word in re.split(r"[\s,]+", line) if word]
 
 
