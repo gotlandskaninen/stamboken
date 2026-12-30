@@ -63,11 +63,10 @@ const SYNONYMS = [
   "medlem medlemskap konto",
   "video film",
   "sidan skärm",
-  "väga vikt väger",
   "notis meddelande avisering",
 ];
 const STOP =
-  "jag du vi man en ett den det de som och eller att i på av till från för med om min mitt mina din ditt dina sin har hade är var vara blir blev ska skall kan kunna vill hur vad när vilken vilket gör göra gjort får få inte nu då så här där också redan min någon något några man ju nog bara mig dig sig hos vid ta tar in ut upp ner under efter innan står säger";
+  "jag du vi man en ett den det de som och eller att i på av till från för med om min mitt mina din ditt dina sin har hade är var vara blir blev ska skall kan kunna vill hur vad när vilken vilket gör göra gjort får få inte nu då så här där också redan min någon något några man ju nog bara mig dig sig hos vid ta tar funka funkar fungera fungerar in ut upp ner under efter innan står säger";
 
 const normal = (s: string) =>
   s
@@ -215,7 +214,11 @@ export function manualSearch(pages: SearchPage[]) {
     const all = words(
       query
         .replace(/(?<!\S)skriva? in(?!\S)/gi, "registrera")
-        .replace(/funkar|fungerar|krånglar/gi, "felmeddelanden")
+        .replace(
+          /(?<!\S)((funkar|fungerar) (inte|ej)|krånglar)(?!\S)/gi,
+          "felmeddelanden",
+        )
+        .replace(/(?<!\S)väg(a|er)(?!\S)/gi, "vikt")
         .replace(/(?<!\S)komm(er|a)( inte| ej)? in(?!\S)/gi, "logga in"),
     );
     const said = all.filter(

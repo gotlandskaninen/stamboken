@@ -35,6 +35,7 @@ describe("the search in the manual (#817)", () => {
     ["skicka in årsrapport", "årsrapport-för-en-besättning"],
     ["kommer inte in", "logga-in"],
     ["det funkar inte", "felmeddelanden-och-vad-de-betyder"],
+    ["hur fungerar årsrapporten", "årsrapport-för-en-besättning"],
   ])("%s finds %s", (query, section) => {
     expect(found(query).slice(0, 3)).toContain(section);
   });
