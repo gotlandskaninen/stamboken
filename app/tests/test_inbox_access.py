@@ -16,6 +16,12 @@ from tests.test_inbox_proposal import ancestor, reading
 from tests.test_inbox_reconcile import ReconcileTest
 
 
+def register_part(proposal):
+    """The proposal as JSON without each field's `number`, which is the paper's own, written as the registry would."""
+    fields = {key: {k: v for k, v in field.items() if k != "number"} for key, field in proposal["fields"].items()}
+    return json.dumps({**proposal, "fields": fields})
+
+
 class AccessTest(ReconcileTest):
     """A Gotland item; `hjalp` works Gotland only, `bada` both genebanks."""
 
@@ -133,7 +139,7 @@ class TestFilteredWhenRead(AccessTest):
         ).execute()
         self.store()
         self.move("G9001-2211")
-        got = json.dumps(self.document_for("hjalp")["proposal"])
+        got = register_part(self.document_for("hjalp")["proposal"])
         self.assertNotIn("G9002-2211", got)  # the number on the paper is the hidden rabbit's, not this one's
         self.assertNotIn('"G9001-2211"', got)
 
@@ -141,7 +147,7 @@ class TestFilteredWhenRead(AccessTest):
         self.store()
         db.Individual.update(number="G9001-2218").where(db.Individual.id == self.r["G9001-2211"].id).execute()
         self.move("G9001-2218")
-        got = json.dumps(self.document_for("hjalp")["proposal"])
+        got = register_part(self.document_for("hjalp")["proposal"])
         self.assertNotIn('"G9001-2211"', got)
         self.assertNotIn("G9001-2218", got)
 

@@ -2158,13 +2158,24 @@ PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontro
 
 def wrong_papers(item_ids):
     """
-    The ids of the documents whose certificate was last saved as wrong (#763): never marked as checked. A sale or a
-    proof from the photo is a "sparad" too, and says nothing of the paper.
+    The ids of the documents whose certificate was last saved as wrong (#763), or said to be in the last sale asked for
+    since (#813): never marked as checked. A sale or a proof from the photo is a "sparad" too, and says nothing of the
+    paper; a sale asked for never takes back what a save said, for it could not say it before #813.
     """
-    saves = InboxEvent.select(InboxEvent.detail).where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "sparad")
-    details = [e.detail for e in saves.order_by(InboxEvent.id) if "document" in (e.detail or {})]
-    latest = {d["document"]: d for d in details if d.get("action") not in ("overlatelse", "bevis")}
-    return {document for document, detail in latest.items() if detail.get("paper_wrong")}
+    said = InboxEvent.select(InboxEvent.kind, InboxEvent.detail).where(
+        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("sparad", SALE_REQUEST_EVENT))
+    )
+    saved, sold = {}, {}
+    for event in said.order_by(InboxEvent.id):
+        detail = event.detail or {}
+        if "document" not in detail or detail.get("action") in ("overlatelse", "bevis"):
+            continue
+        wrong = bool(detail.get("paper_wrong"))
+        if event.kind == "sparad":
+            saved[detail["document"]], sold[detail["document"]] = wrong, False
+        else:
+            sold[detail["document"]] = wrong
+    return {document for said_wrong in (saved, sold) for document, wrong in said_wrong.items() if wrong}
 
 
 def _require_current_comparison(item, document, seen_correction, seen_individual_id):
@@ -2552,13 +2563,13 @@ def _documents_shown(document, user):
     """
     written = document.transcription
     if user is None:
-        return document.proposal, written, _transcription_now(document)
+        return document.proposal, written, transcription_now(document)
     if not can_handle(user, document.item.genebank_id):
         written = {key: value for key, value in written.items() if key != SAID} if written else written
         return _read_only(document.proposal), written, None
     reader = _reader(user)
     if _reads_every_genebank(reader):
-        return document.proposal, written, _transcription_now(document)
+        return document.proposal, written, transcription_now(document)
     image = _image_for(document, reader)
     return (image, *_transcription_for(document, reader, image))
 
@@ -2595,7 +2606,7 @@ def _image_proposal(document):
     return document.proposal if document.interpretation_status == "klar" else None
 
 
-def _transcription_now(document):
+def transcription_now(document):
     """
     The sender's transcription against the register as it is now (#790): its reasons are shown as facts, and a parent
     may have been registered since. A saved or closed document keeps what was stored: its rabbit is there by now.
@@ -2640,7 +2651,7 @@ def documents_json(documents, report=False, user=None):
     checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     turned = turned_since_reading(documents)
-    wrong = wrong_papers(item_ids) if individual_ids else set()
+    wrong = wrong_papers(item_ids) if documents else set()  # a sale says so before the rabbit has the photo (#813)
     shown = {d.id: _documents_shown(d, user) for d in documents}
     return [
         {
