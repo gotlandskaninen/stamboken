@@ -1691,7 +1691,7 @@ describe("försäljningen och bilderna (#703)", () => {
     listPhotos.mockResolvedValue(ok(3));
     const dialog = await sell();
     expect(dialog.textContent).toContain(
-      "Kaninens 3 bilder följer med till den nya ägaren.",
+      "Kaninens 3 bilder följer med till den nya ägaren, som får använda dem",
     );
   });
 

@@ -9,16 +9,19 @@ isort:skip_file
 
 import json
 import threading
+import uuid
 from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.mail as mail
+import utils.rabbit_photo as rp
 import utils.report_code as report_code
 import utils.sale_proposal as sp
 import utils.settings as settings
 from herdbook import APP
+from PIL import Image
 from utils.arsrapport import ArsrapportError
 from utils.report_code import CodeActor
 
@@ -132,6 +135,7 @@ class ProposalApiTest(ArsrapportTest):
         buyer = {**BUYER, "email": "k@example.invalid", "contact_consent": True}
         proposal = self.first(self.sald(self.a, "utanfor", 2025, 10, 3, kopare=buyer))
         db.SaleProposal.update(buyer_notified_at=datetime(2026, 1, 11, tzinfo=timezone.utc)).execute()
+        rp.add(self.a, db.User.select().first(), Image.new("RGB", (8, 8)), uuid.uuid4(), False, None)
         self.login("man")
         (row,) = self.client.get("/api/v2/arsrapport/besattning/G9001/2025/forslag").get_json()["forslag"]
         self.assertEqual(
@@ -150,6 +154,7 @@ class ProposalApiTest(ArsrapportTest):
                 "buyer_notified_at": "2026-01-11T00:00:00+00:00",
                 "kopanmalan": None,  # a buyer outside the genebank sends no purchase notice
                 "kopanmalan_avviker": None,
+                "photos": 1,
             },
         )
 

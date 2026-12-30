@@ -873,18 +873,19 @@ bilderna och klicka **Gör till profilbild**.
 inte att ångra. Har kaninen en annons försvinner
 bilden också ur den.
 
-**I en annons** (när annonserna har öppnat) kan alla se bilderna. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
+**I en annons** (när annonserna har öppnat) visas bara de bilder du kryssar i. Dem kan alla se. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
 **Bilder på en kull** (när annonserna har öppnat) lägger du till på samma sätt, men en kull har ingen
 profilbild. Knappen heter **Visa först**, och bilden som visas först är märkt **Först**. Öppna **Min besättning**, fliken **Kullar
 och parningar**, och fäll ut kullens kort. Rubriken är **Bilder på kullen**. En kull kan ha
 högst åtta bilder. Bilderna hör till kullen och stannar där, också när en unge registreras.
-Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.
+Alla kan se de bilder du kryssar i i kullens annons. Fotografens namn ser bara inloggade medlemmar.
 
 **När kaninen säljs** ligger alla bilder kvar på kaninens sida.
 
-- **Till en besättning i föreningen:** den nya ägaren tar över bilderna och kan ta bort dem och välja profilbild.
-  Ta bort dem du inte vill lämna över innan du säljer.
+- **Till en besättning i föreningen:** den nya ägaren tar över bilderna, får använda dem i Stamboken och i sina
+  annonser, och kan ta bort dem och välja profilbild. Ta bort dem du inte vill lämna över innan du säljer. Har någon
+  annan tagit en bild behöver du ha fått ja av den personen.
 - **Till en medlem utan besättning:** bilderna väntar på kaninens sida. Startar medlemmen en besättning och kaninen
   flyttas dit följer de med.
 - **Till någon utanför föreningen:** köparen får inte bilderna. Vill du ha bort någon efter försäljningen, hör av dig
@@ -1165,9 +1166,21 @@ annonsen på webben, också de som inte är medlemmar.
    annons klickar du **Lägg till fler kaniner**, kryssar i dem och klickar **Klar**. En kanin
    som redan är med i en annan annons är grå, med texten **Finns redan i en annan annons**.
    En kanin utan intyg är också grå, med texten **Saknar intyg**.
-3. **Bilder.** Alla kaninens bilder visas i annonsen, för vem som helst. Ta bort dem du
-   inte vill visa. Lägg inte intyget bland bilderna, för där kan andras namn och adresser
-   stå. Ändringar av bilderna gäller direkt, redan innan du har sparat annonsen. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
+3. **Bilder.** Under **Visa i annonsen** kryssar du för de bilder som ska vara med. De
+   visas för vem som helst. Välj bara bilder som du har
+   tagit själv eller får använda, och där de som syns har sagt ja. Lägg inte intyget bland
+   bilderna, för där kan andras namn och adresser stå.
+
+   - Bilder som din besättning har laddat upp, och bilder med krysset **Föreningen får
+     använda bilderna**, är förkryssade. Har du köpt kaninen kan du också välja den tidigare
+     ägarens övriga bilder.
+   - En bild som du lägger till här i formuläret blir förkryssad. En bild som läggs till på
+     kaninens sida medan annonsen är ute visas inte förrän du kryssar för den.
+   - **Mor och far:** står föräldern i din besättning visas profilbilden. Står föräldern i
+     en annan besättning, eller utanför genbanken, visas den bara om föreningen får använda
+     den. Annars står namn och färg utan bild.
+
+   Tar du bort en bild försvinner den direkt. Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 4. Berätta om kaninen, högst 2 000 tecken. Skriv gärna hur stor kullen var och vilka
    egenskaper föräldrarna har. Skriv inte telefonnummer, e-post, individnummer eller
    besättningsnummer i texten. Klistrar du in en längre text blir räknaren röd, och
@@ -1241,8 +1254,9 @@ Kullen behöver mor, far, födelsedatum och minst en unge till salu i kullistan.
    (**Unge 1**, **Unge 2**), kön och färg. Står det **Oklart om hona eller hane** väljer du
    Hona eller Hane i kullistan när du vet. En unge som enligt kullistan ska bli kvar hos dig
    är inte förkryssad.
-3. **Bilder på kullen.** Alla bilder visas i annonsen, för vem som helst. Lägg inte intyg
-   bland dem.
+3. **Bilder på kullen.** Kryssa för de bilder som ska visas i annonsen, för vem som helst.
+   Välj bara bilder som du har tagit själv eller får använda, och där de som syns har sagt
+   ja. Lägg inte intyg bland dem. Mor och far visas med bild som i en annons för en kanin.
 4. **Berätta om ungarna**, välj **Ort** och skriv **Pris i kronor per unge (om du vill)**.
 5. **Vem vill du sälja till?** och dina kontaktuppgifter väljer du som för en kanin. Visa
    individnumret kan du inte välja: bara medlemmar ser föräldrarnas nummer.
@@ -1291,8 +1305,9 @@ annonsen ska tryckas i tidningen Koharen. Du måste då visa ditt telefonnummer 
 e-post, för den som läser tidningen kan inte skriva till dig genom Stamboken.
 Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, orten och de
 kontaktuppgifter du har kryssat för. För en kanin du säljer trycks också besättningsnumret
-och kaninens nummer, födelsedatum och föräldrar. Bilderna, med fotografens namn, är med om
-föreningen får använda dem. Det kryssar du för vid bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
+och kaninens nummer och födelsedatum och föräldrarnas namn (numret för en förälder utan
+namn). De bilder du har valt i annonsen är med, med fotografens namn, om föreningen får
+använda dem. Det kryssar du för vid bilderna. Tar du bort krysset eller annonsen innan dess kommer den inte med. Det som
 redan är tryckt går inte att ta tillbaka.
 
 ### Köpa en kanin genom en annons

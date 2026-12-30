@@ -60,6 +60,7 @@ export function PhotoAdd({
   leftOut,
   onClose,
   onLate,
+  onAdded,
 }: {
   number: string;
   individualId?: number;
@@ -71,6 +72,8 @@ export function PhotoAdd({
   onClose: (uploaded: number) => void;
   /** The answer for the photo that was on its way when the dialog was closed */
   onLate: (arrived: number, error: string | null) => void;
+  /** Each photo the server took, also after the dialog was closed */
+  onAdded?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const env = useMode();
@@ -135,6 +138,7 @@ export function PhotoAdd({
     const answered = onTheWay.start();
     const result = await addPhoto(litterId ?? number, data, env).catch(lost);
     answered();
+    if (result.ok) onAdded?.(result.data.id);
     return result.ok ? null : result;
   };
 

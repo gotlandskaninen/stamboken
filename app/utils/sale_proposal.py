@@ -13,6 +13,7 @@ from peewee import IntegrityError
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 import utils.purchase_notice as purchase_notice
+import utils.rabbit_photo as rabbit_photo
 from utils.database import (
     DB_PROXY,
     AuditLog,
@@ -321,9 +322,11 @@ def decisions(report) -> list[dict]:
     def first(found):
         return purchase_notice.notice_json(found[0]) if found else None
 
+    photos = rabbit_photo.counts(p.individual_id for p in proposals)
     return [
         {
             "id": proposal.id,
+            "photos": photos.get(proposal.individual_id, 0),
             "individual_id": proposal.individual_id,
             "number": proposal.individual.number,
             "name": proposal.individual.name,

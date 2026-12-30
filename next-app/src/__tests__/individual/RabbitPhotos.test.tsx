@@ -58,6 +58,7 @@ const photo = (id: string, fields: Partial<Photo> = {}): Photo => ({
   large: false,
   may_tick: true,
   may_untick: true,
+  in_ad_from_start: false,
   ...fields,
 });
 const theirs = { may_tick: false, may_untick: false };
@@ -1533,7 +1534,7 @@ describe("RabbitPhotos: last batch before the PR", () => {
 
 describe("RabbitPhotos: while the public ads are on (#60)", () => {
   const sentence =
-    "Alla kan se bilderna när kaninen har en annons. Fotografens namn ser bara inloggade medlemmar.";
+    "Alla kan se de bilder som har valts i en annons. Fotografens namn ser bara inloggade medlemmar.";
 
   it("says at removal and at upload who sees the photos", async () => {
     signedIn.value = { listings: "prod" };
@@ -1545,7 +1546,7 @@ describe("RabbitPhotos: while the public ads are on (#60)", () => {
     fireEvent.click(button("Ta bort bilden"));
     expect(
       screen.getByText(
-        "Ta bort bilden? Den försvinner också ur annonsen. Det går inte att ångra.",
+        "Ta bort bilden? Visas den i annonsen försvinner den också därifrån. Det går inte att ångra.",
       ),
     ).toBeTruthy();
     cleanup();
@@ -1584,4 +1585,44 @@ describe("RabbitPhotos: the certificate and the ads", () => {
       signedIn.value = null;
     },
   );
+});
+
+describe("RabbitPhotos in the ad's form (#841)", () => {
+  it("ticks what the form says, and says which photo was added from here", async () => {
+    const onChoose = vi.fn();
+    const choice = {
+      chosen: (p: Photo) => p.in_ad_from_start,
+      onChoose,
+      onListed: () => {},
+    };
+    serve({
+      photos: [
+        photo("p1", { first: true, in_ad_from_start: true }),
+        photo("p2"),
+      ],
+    });
+    show({ choice });
+    await loaded();
+    const boxes = screen.getAllByRole("checkbox", { name: /^Bild \d$/ });
+    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([
+      true,
+      false,
+    ]);
+    fireEvent.click(boxes[1]);
+    expect(onChoose).toHaveBeenLastCalledWith(["p2"], true);
+    onChoose.mockClear();
+
+    serve({
+      photos: [
+        photo("p1", { first: true }),
+        photo("p2"),
+        photo("new"),
+        photo("elsewhere"), // added from another tab meanwhile
+      ],
+    });
+    choose("a.jpg");
+    fireEvent.click(await screen.findByRole("button", { name: "Ladda upp" }));
+    await screen.findByText("1 bild är uppladdad.");
+    expect(onChoose.mock.calls).toEqual([[["new"], true]]);
+  });
 });

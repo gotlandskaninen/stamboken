@@ -40,9 +40,20 @@ export async function extendListing(id: number) {
 export async function isPublished(id: number, sent: ListingFields) {
   // as sent: another tab may have published something else
   const same = (saved: ListingFields) =>
-    (Object.keys(saved) as (keyof ListingFields)[]).every(
-      (key) => comparable(saved[key]) === comparable(sent[key]),
-    );
+    Object.entries(saved).every(([key, value]) => {
+      const mine: unknown = sent[key as keyof ListingFields];
+      // a photo gone since is no difference; one the saved ad shows that `sent` does not is
+      return key === "photos"
+        ? Object.entries(value as Record<string, boolean>).every(
+            ([id, on]) =>
+              ((mine ?? {}) as Record<string, boolean>)[id] === on || !on,
+          ) &&
+            Object.entries((mine ?? {}) as Record<string, boolean>).every(
+              ([id, on]) =>
+                ((value as Record<string, boolean>)[id] ?? on) === on,
+            )
+        : comparable(value) === comparable(mine);
+    });
   return getEditView(Number(id)).then(
     ({ state, fields }) =>
       (state === "publik" || state === "vilar") && same(fields),
