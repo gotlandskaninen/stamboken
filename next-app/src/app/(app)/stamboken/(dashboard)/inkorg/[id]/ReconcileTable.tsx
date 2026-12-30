@@ -425,8 +425,8 @@ export function ReconcileTable({
   onChoose?: (row: Sides, value: string) => void;
   /** What only the sender has, put in an empty field. */
   onTakeHers?: (key: RowKey, value: string) => void;
-  /** Two or more rows are still to be chosen: all of one source at once. */
-  bulk?: { onWritten: () => void; onRead: () => void };
+  /** All that one source has for the rows still to be chosen and the empty fields; left out when there is none. */
+  bulk?: { onWritten?: () => void; onRead?: () => void };
   /** What the sender wrote and the reading read of a row, "" for nothing; null when there is no such source. */
   senderSays: ((key: RowKey) => string) | null;
   readSays: ((key: RowKey) => string) | null;
@@ -685,7 +685,12 @@ export function ReconcileTable({
     if (both?.pending && !lacks(mode, key, values, colors))
       onChoose?.(both, values[key]);
     setPassed((all) => ({ ...all, [key]: values[key] }));
-    done(key);
+    const q = questionOf(key);
+    if (q && !q.answer) {
+      // the source is chosen, and what applies is still to be answered here
+      setTyping((keys) => keys.filter((k) => k !== key));
+      setTarget({ id: rowId(key) });
+    } else done(key);
   };
   const show = (key: RowKey) => {
     setPicked(key);
@@ -1135,7 +1140,7 @@ export function ReconcileTable({
           if (tag !== "INPUT" && tag !== "SELECT") return;
           const picking = e.defaultPrevented; // a hit picked in the search
           e.preventDefault(); // never Spara from a row's field
-          if (!picking && !(q && !q.answer)) finish(key);
+          if (!picking && (both?.pending || !(q && !q.answer))) finish(key);
         }}
       >
         <h4>
@@ -1213,7 +1218,7 @@ export function ReconcileTable({
         {(typed ||
           reopened === key ||
           (field_ && !lacks(mode, key, values, colors))) &&
-          !(q && !q.answer) && (
+          (both?.pending || !(q && !q.answer)) && (
             <button
               type="button"
               className={`sb-btn sb-btn-secondary ${styles.done}`}
@@ -1374,34 +1379,33 @@ export function ReconcileTable({
           )}
         </div>
       )}
-      {bulk && (
+      {(bulk?.onWritten || bulk?.onRead) && (
         <div className={styles.bulk}>
           <p>Stämmer allt från en av dem med fotot?</p>
           <div className={styles.rowButtons}>
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary"
-              onClick={() => {
-                bulk.onWritten();
-                setTyping([]);
-                setReopened(null);
-                setGo({ from: null });
-              }}
-            >
-              Använd insändarens uppgifter
-            </button>
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary"
-              onClick={() => {
-                bulk.onRead();
-                setTyping([]);
-                setReopened(null);
-                setGo({ from: null });
-              }}
-            >
-              Fyll i det inlästa
-            </button>
+            {(
+              [
+                ["Använd insändarens uppgifter", bulk.onWritten],
+                ["Fyll i det inlästa", bulk.onRead],
+              ] as const
+            ).map(
+              ([text, take]) =>
+                take && (
+                  <button
+                    key={text}
+                    type="button"
+                    className="sb-btn sb-btn-secondary"
+                    onClick={() => {
+                      take();
+                      setTyping([]);
+                      setReopened(null);
+                      setGo({ from: null });
+                    }}
+                  >
+                    {text}
+                  </button>
+                ),
+            )}
           </div>
         </div>
       )}

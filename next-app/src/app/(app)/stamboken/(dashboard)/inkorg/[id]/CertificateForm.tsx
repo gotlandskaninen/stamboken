@@ -496,6 +496,8 @@ function NewCertificateForm({
     /** Undefined when the form was not complete; null when the trial failed. */
     trial?: TrialSave | null;
   } | null>(null);
+  // the last comparison failed
+  const [failed, setFailed] = useState(false);
   // #617: the buying view shows the same table, of a rabbit that exists
   const effective: SaveMode = buying ? "pappersintyg" : mode;
   const writes = effective === "pappersintyg" && !buying;
@@ -735,9 +737,10 @@ function NewCertificateForm({
         ? String(field.value)
         : takeRead(key, text, colors)) ??
     (field?.value != null ? String(field.value) : null);
+  const hasChosen = (key: RowKey) =>
+    chosen.some((c) => c.startsWith(`${key}|`));
   const isPending = (key: RowKey, id: string) =>
-    !chosen.includes(id) &&
-    !(edited.includes(key) && !chosen.some((c) => c.startsWith(`${key}|`)));
+    !chosen.includes(id) && !(edited.includes(key) && !hasChosen(key));
   // `reading`: while the photo is read again, and if that fails, the last one still counts
   const sides: Sides[] = (
     buying || !reading || !theirs
@@ -753,7 +756,13 @@ function NewCertificateForm({
       takeFromPhoto !== null &&
       // a number left without its letter is the genebank's: M9003-2311 is not 9003-2311 in G
       ((!differs && !NUMBER_FIELDS.includes(key)) ||
-        takeWritten === takeFromPhoto)
+        takeWritten === takeFromPhoto) &&
+      // chosen before the photo was read again, and now neither of them says it
+      !(
+        hasChosen(key) &&
+        own[key] !== takeWritten &&
+        own[key] !== takeFromPhoto
+      )
     )
       return [];
     const id = `${key}|${written}|${read}`;
@@ -780,13 +789,20 @@ function NewCertificateForm({
     ];
   });
   // A grandparent is only compared, so the two are chosen between where the one the form has is Stamboken's: where it
-  // is not, the row is a question already.
+  // is not, the row is a question already. Not known when the comparison failed: then chosen between all the same.
+  let kinOpen = false;
   for (const key of ["farfar", "farmor", "morfar", "mormor"] as const) {
     const { sender, reading: photo } = grandparentsBy;
     if (buying || !reading || !sender[key] || !photo[key]) continue;
-    if (sender[key] === photo[key] || last?.rows[key]?.status !== "stammer")
+    if (
+      sender[key] === photo[key] &&
+      !(hasChosen(key) && grandparents[key] !== photo[key])
+    )
       continue;
     const id = `${key}|${sender[key]}|${photo[key]}`;
+    if (isPending(key, id)) kinOpen = true;
+    const compared = answer?.version === version || !failed;
+    if (compared && last?.rows[key]?.status !== "stammer") continue;
     sides.push({
       key,
       id,
@@ -798,15 +814,6 @@ function NewCertificateForm({
     });
   }
   const unchosen = sides.filter((s) => s.pending);
-  /** The form filled from one source: the rows it has a value for are chosen, and no earlier choice holds. */
-  const choose = (values: CertForm) =>
-    setChosen(
-      sides
-        .filter(
-          (s) => GRANDPARENTS.has(s.key) || values[s.key as keyof CertForm],
-        )
-        .map((s) => s.id),
-    );
   /** Typed by hand: no longer a choice between the two. */
   const type = (key: RowKey, value: string, id?: string) => {
     setChosen((all) => [
@@ -820,10 +827,11 @@ function NewCertificateForm({
   const chooseOne = (row: Sides, value: string) => {
     type(row.key, value, row.id);
     if (row.key !== "paper_number") return;
-    if (value !== row.takeWritten && value !== row.takeRead) return; // neither's: typed, then Klar
-    // The number says which rabbit it is: one in Stamboken, or a new one. As when all of hers are used.
-    const [from, other] =
-      value === row.takeWritten ? [theirs, reading] : [reading, theirs];
+    if (value === row.takeWritten) goTo(theirs, reading);
+    else if (value === row.takeRead) goTo(reading, theirs); // else neither's: typed, then Klar
+  };
+  /** The number says which rabbit it is: one in Stamboken, or a new one. As when all of hers are used. */
+  const goTo = (from: Proposal | null, other: Proposal | null) => {
     const rabbit = initialCertForm(from).individual;
     const others = initialCertForm(other).individual;
     if (!rabbit && (!others || own.individual !== others)) return;
@@ -905,12 +913,15 @@ function NewCertificateForm({
     )?.number ?? "";
   const subject =
     normalNumber(boxNumber) ?? (boxNumber || (isNew ? readNumber : ""));
+  // nor while the two are still to be chosen between, though the box is filled in
+  const numberRow = sides.find((s) => s.key === "paper_number");
   const needsNumber =
-    isNew &&
-    (!normalNumber(subject) ||
-      (!boxNumber &&
-        (numbersRead.length < 2 ||
-          numbersRead[0].number !== numbersRead[1].number)));
+    !!numberRow?.pending ||
+    (isNew &&
+      (!normalNumber(subject) ||
+        (!boxNumber &&
+          (numbersRead.length < 2 ||
+            numbersRead[0].number !== numbersRead[1].number))));
   const comparedAs = isNew
     ? subject
     : `${subject}#${last?.rows.eye_color?.rabbit ?? last?.rows.name?.rabbit ?? ""}`;
@@ -1106,7 +1117,6 @@ function NewCertificateForm({
     )}\nRätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.`;
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
-  const [failed, setFailed] = useState(false);
   const closedLine = useRef<HTMLParagraphElement>(null);
   // a button that went away gives its focus to the line that says why, here and below
   useEffect(() => {
@@ -1156,7 +1166,8 @@ function NewCertificateForm({
   const complete = canSave && lacking.length === 0 && !waiting && !awaitsPaper;
   // A new rabbit with a grandparent that differed in the table's last answer: not saved with the answer given for that
   // one (the server would refuse, and ask for the page to be loaded anew).
-  const comparing = isNew && !shown && !failed && differs.length > 0;
+  const comparing =
+    isNew && !shown && !failed && (differs.length > 0 || kinOpen);
 
   const typed = useRef({
     version: "",
@@ -1307,7 +1318,7 @@ function NewCertificateForm({
     const tp = doc.transcription_proposal ?? null;
     const written = initialCertForm(tp);
     const keys = enteredKeys(doc.transcription);
-    choose(written);
+    setChosen([]);
     dropOldAnswers();
     setTouched(true);
     setVersion((v) => v + 1);
@@ -1343,7 +1354,7 @@ function NewCertificateForm({
           (key) => doc.transcription?.[key],
         )}
         filled={!!onFill && filledFrom === "transcription"}
-        bulk={unchosen.length > 1}
+        bulk={sides.length > 0}
         filledRef={takeFocus}
         inBox={
           filledFrom === "transcription"
@@ -1400,7 +1411,7 @@ function NewCertificateForm({
       {latest &&
         (!applied || filledFrom === "transcription") &&
         !buying &&
-        unchosen.length < 2 && (
+        sides.length === 0 && (
           <p className={styles.note}>
             Bildtolkningen har läst fotot.{" "}
             <button
@@ -1409,7 +1420,7 @@ function NewCertificateForm({
               onClick={() => {
                 focusFilled.current = true;
                 setFills((n) => n + 1);
-                choose(initialCertForm(latest));
+                setChosen([]);
                 dropOldAnswers();
                 fill(latest);
               }}
@@ -1475,6 +1486,27 @@ function NewCertificateForm({
     mayChange:
       writes && isWritable(r.key) ? !!last?.rows[r.key]?.may_change : undefined,
   }));
+  const senderSays =
+    doc.transcription_proposal || doc.transcription
+      ? (key: RowKey) => {
+          if (GRANDPARENTS.has(key)) {
+            const box = doc.transcription?.[key] as
+              | { namn?: string }
+              | undefined;
+            return [hers.fields[key]?.read, box?.namn]
+              .filter(Boolean)
+              .join(" ");
+          }
+          if (!(enteredKeys(doc.transcription) as RowKey[]).includes(key))
+            return "";
+          const field = theirs?.fields[key];
+          return String(
+            field?.read ??
+              field?.value ??
+              rawText(doc.transcription, key as keyof CertForm),
+          );
+        }
+      : null;
   /** What the table asks and shows, in both views. */
   const tableRows = {
     ref: rowsTable,
@@ -1502,27 +1534,7 @@ function NewCertificateForm({
     canEdit: (key: RowKey) => !buying || !GRANDPARENTS.has(key),
     canAsk: !!askBreeder,
     sides,
-    senderSays:
-      doc.transcription_proposal || doc.transcription
-        ? (key: RowKey) => {
-            if (GRANDPARENTS.has(key)) {
-              const box = doc.transcription?.[key] as
-                | { namn?: string }
-                | undefined;
-              return [hers.fields[key]?.read, box?.namn]
-                .filter(Boolean)
-                .join(" ");
-            }
-            if (!(enteredKeys(doc.transcription) as RowKey[]).includes(key))
-              return "";
-            const field = theirs?.fields[key];
-            return String(
-              field?.read ??
-                field?.value ??
-                rawText(doc.transcription, key as keyof CertForm),
-            );
-          }
-        : null,
+    senderSays,
     // only what was read: the proposal has counts and parents from the registry too
     readSays: reading
       ? (key: RowKey) => {
@@ -1539,6 +1551,44 @@ function NewCertificateForm({
     edited,
     reset: `${effective}|${fills}`,
   };
+  /**
+   * All that one of them has for the rows not chosen yet and for the empty fields: what the handler has typed or chosen
+   * stays. An unsure reading takes a click of its own.
+   */
+  const rest = (who: "sender" | "reading") => {
+    const from = who === "sender" ? theirs : latest;
+    const rows = unchosen.flatMap((row) => {
+      const value = who === "sender" ? row.takeWritten : row.takeRead;
+      return value === null ||
+        (who === "reading" && reading?.fields[row.key]?.source === "osäker")
+        ? []
+        : [{ row, value }];
+    });
+    const has = initialCertForm(from);
+    const empty = (
+      who === "sender"
+        ? enteredKeys(doc.transcription)
+        : (Object.keys(has) as (keyof CertForm)[])
+    ).flatMap((key) => {
+      if (key === "individual" || form[key] || sides.some((s) => s.key === key))
+        return [];
+      const value =
+        who === "sender"
+          ? taken(key, from?.fields[key], senderSays?.(key) ?? "")
+          : has[key];
+      return value ? [{ key, value }] : [];
+    });
+    if (!sides.length || !(rows.length + empty.length)) return undefined;
+    return () => {
+      for (const { row, value } of rows) chooseOne(row, value);
+      for (const { key, value } of empty) {
+        takeHers(key, value);
+        if (key === "paper_number")
+          goTo(from, who === "sender" ? reading : theirs);
+      }
+    };
+  };
+  const bulk = { onWritten: rest("sender"), onRead: rest("reading") };
   const skiljer = (
     <SkiljerBox
       rows={questions}
@@ -1555,7 +1605,9 @@ function NewCertificateForm({
             )
           : null
       }
-      onNumber={(number) => set("paper_number", number)}
+      onNumber={(number) =>
+        numberRow ? chooseOne(numberRow, number) : set("paper_number", number)
+      }
       newName={newName}
       naming={naming}
       onName={() => {
@@ -1769,37 +1821,7 @@ function NewCertificateForm({
               {...tableRows}
               onChoose={chooseOne}
               onTakeHers={takeHers}
-              // only the rows not chosen yet, and the empty ones: what the handler has typed or chosen stays
-              bulk={
-                unchosen.length > 1
-                  ? {
-                      onWritten: () => {
-                        for (const row of unchosen)
-                          if (row.takeWritten !== null)
-                            chooseOne(row, row.takeWritten);
-                        for (const key of enteredKeys(doc.transcription)) {
-                          if (form[key] || sides.some((s) => s.key === key))
-                            continue;
-                          const value = taken(
-                            key,
-                            theirs?.fields[key],
-                            tableRows.senderSays?.(key) ?? "",
-                          );
-                          if (value) takeHers(key, value);
-                        }
-                      },
-                      // nor one the reading is unsure of: that takes a click of its own
-                      onRead: () => {
-                        for (const row of unchosen)
-                          if (
-                            row.takeRead !== null &&
-                            reading?.fields[row.key]?.source !== "osäker"
-                          )
-                            chooseOne(row, row.takeRead);
-                      },
-                    }
-                  : undefined
-              }
+              bulk={bulk}
               idPrefix={fieldId}
               typedGrandparents={typedGrandparents}
               written={written}

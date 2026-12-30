@@ -567,11 +567,12 @@ sina egna kaniner blir du alltså avsändare.
 
      **Har insändaren och bildtolkningen olika uppgifter** tittar du på fotot och klickar på den som
      stämmer. Det som skiljer är markerat. Stämmer ingen klickar du **Ingen stämmer, skriv själv**,
-     skriver det som står på fotot och klickar **Klar**. Spara väntar tills du har valt. Är två eller
-     fler sådana rader kvar kan du ta allt från en av dem med **Använd insändarens uppgifter** eller
-     **Fyll i det inlästa**. Det du redan har valt eller skrivit står kvar. En osäker läsning följer
-     inte med: den klickar du på själv. För far- och morföräldrar väljer du på samma sätt när en av
-     de två stämmer med Stamboken. Att de är eniga är inget bevis: jämför också resten med fotot.
+     skriver det som står på fotot och klickar **Klar**. Spara väntar tills du har valt. Stämmer allt
+     från en av dem klickar du **Använd insändarens uppgifter** eller **Fyll i det inlästa** under
+     raderna. Då fylls raderna du inte har valt än, och fält som är tomma. Det du redan har valt
+     eller skrivit står kvar. En osäker läsning följer inte med: den klickar du på själv. För far-
+     och morföräldrar väljer du på samma sätt när en av de två stämmer med Stamboken. Har de olika
+     individnummer går inget brev att skriva förrän du har valt. Att de är eniga är inget bevis: jämför också resten med fotot.
 
      **Skiljer en rad från Stamboken** står **Vad gäller?** vid raden, med svaren som knappar, och
      Spara är låst tills du har svarat. Raderna kan ha olika svar. Har insändaren och bildtolkningen

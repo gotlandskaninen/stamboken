@@ -4886,16 +4886,19 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   it("1: sends no letter on a guess when the photo and the sender have different numbers", async () => {
     for (const filled of [false, true]) {
       await open(HER_NUMBER);
-      if (filled) await fillWithSenders();
-      for (const answer of [UNSURE, WRONG]) {
-        pick(answer, "Farfar");
-        expect(button(/^Skriv (frågan )?till uppfödaren/)).toBeNull();
-        expect(button("Skriv frågan till uppfödaren")).toBeNull();
+      if (filled)
+        await fillWithSenders(); // that is a choice: no guess any longer
+      else {
+        for (const answer of [UNSURE, WRONG]) {
+          pick(answer, "Farfar");
+          expect(button(/^Skriv (frågan )?till uppfödaren/)).toBeNull();
+          expect(button("Skriv frågan till uppfödaren")).toBeNull();
+        }
+        pick(UNSURE, "Farfar");
+        expect(button("G9001-2511 (fotot)")).toBeInTheDocument();
+        fireEvent.click(button("G9007-2511 (insändaren)")!);
+        await settle();
       }
-      pick(UNSURE, "Farfar");
-      expect(button("G9001-2511 (fotot)")).toBeInTheDocument();
-      fireEvent.click(button("G9007-2511 (insändaren)")!);
-      await settle();
       expect(input("Individnummer på pappret")).toHaveValue("G9007-2511");
       if (!radioOf(UNSURE)) pick(UNSURE, "Farfar");
       fireEvent.click(button("Skriv frågan till uppfödaren")!);
@@ -6552,19 +6555,6 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     expect(spara()).toBeDisabled();
   });
 
-  it("asks again about a row the filled form has empty", async () => {
-    const d = two("990024", "Elza");
-    d.proposal!.fields.name = { value: null, source: "osäker", read: "Elza" };
-    show(d);
-    await settle();
-    click("Använd insändarens uppgifter");
-    await settle();
-    expect(spara()).toBeEnabled();
-    click("Fyll i det inlästa");
-    await settle();
-    expect(spara()).toBeDisabled();
-  });
-
   it("does not take up a choice again when an old reading comes back", async () => {
     const { rerender } = show(two("990074", "Elsa"));
     await settle();
@@ -6765,5 +6755,117 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     expect(
       screen.getByRole("button", { name: "Ta inläst: Namn" }),
     ).toHaveAccessibleDescription("Elza");
+  });
+
+  it("keeps the choice of one of two rows when the sender's are used for the other", async () => {
+    show(two());
+    await settle();
+    click("Bildtolkningen 990074");
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(await payload()).toMatchObject({
+      paper_certificate: "990074",
+      name: "Elsa",
+    });
+  });
+
+  it("asks again when a new reading agrees with the sender and not with what was chosen", async () => {
+    const { rerender } = show(two("990074", "Elsa"));
+    await settle();
+    click("Bildtolkningen 990074");
+    rerender(form(two("990024", "Elsa")));
+    await settle();
+    expect(spara()).toBeDisabled();
+    openRow("Intygsnummer");
+    click("Bildtolkningen 990024");
+    await settle();
+    expect(spara()).toBeEnabled();
+    expect(await payload()).toMatchObject({ paper_certificate: "990024" });
+  });
+
+  it.each(["awaited", "failed"])(
+    "waits with a new rabbit while the grandparents' first comparison is %s",
+    async (how) => {
+      vi.mocked(reconcileDocument).mockImplementation(() =>
+        how === "failed" ? Promise.resolve(null) : new Promise(() => undefined),
+      );
+      show(farfar());
+      await settle();
+      expect(spara()).toBeDisabled();
+      if (how === "awaited") return;
+      click("Bildtolkningen G9003-2011");
+      await settle();
+      expect(spara()).toBeEnabled(); // not locked for ever
+    },
+  );
+
+  it("lets the source be kept with Klar while the row is a question", async () => {
+    answers({ name: { registry: "Elin", value: "Elin", status: "skiljer" } });
+    const at = (name: string) => {
+      const d = two("990024", name);
+      d.proposal!.fields.individual = f("G9001-2511");
+      return d;
+    };
+    const { rerender } = show(at("Elza"));
+    await settle();
+    click("Bildtolkningen Elza");
+    rerender(form(at("Elca")));
+    await settle();
+    click("Ingen stämmer, skriv själv");
+    click("Klar");
+    await settle();
+    expect(radio(WRONG, "Namn")).toBeInTheDocument();
+  });
+
+  it("goes to the rabbit only the sender has the number of", async () => {
+    const d = two();
+    delete d.proposal!.fields.paper_number;
+    Object.assign(d.transcription!, {
+      genbanksnr: "G9001",
+      ar_kull_individ: "2517",
+    });
+    Object.assign(d.transcription_proposal!.fields, {
+      individual: f("G9001-2517"),
+      paper_number: f("G9001-2517"),
+    });
+    show(d);
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(field("Individnummer i Stamboken")).toHaveValue("G9001-2517");
+  });
+
+  it("writes no letter before the rabbit's number is chosen", async () => {
+    answers(kin("G9003-2099", "skiljer"));
+    const d = farfar();
+    Object.assign(d.transcription!, {
+      genbanksnr: "G9007",
+      ar_kull_individ: "2511",
+      farfar: undefined,
+    });
+    d.transcription_proposal!.fields.paper_number = f("G9007-2511");
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={d}
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+        askBreeder={letterStub}
+      />,
+    );
+    await settle();
+    pick(UNSURE, "Farfar");
+    await settle();
+    expect(
+      screen.queryByRole("button", { name: "Skriv frågan till uppfödaren" }),
+    ).toBeNull();
+    click("G9007-2511 (insändaren)");
+    await settle();
+    pick(UNSURE, "Farfar"); // an answer is for one rabbit
+    click("Skriv frågan till uppfödaren");
+    await settle();
+    expect(screen.getByTestId("ask")).toHaveAttribute("data-herd", "G9007");
   });
 });
