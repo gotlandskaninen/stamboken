@@ -48,11 +48,17 @@ from utils.inbox_proposal import (
     _Registry,
     _sex,
     add_litter_facts,
+    as_registered,
     litter_facts,
     number_key,
 )
 from utils.individual_commands import roles_for, state_for
-from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
+from utils.individual_number_v2 import (
+    PAPER_NUMBER_REQUIRED,
+    certificate_quota_full,
+    digital_holder,
+    parse_number,
+)
 from utils.individual_policy import allowed
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
@@ -592,8 +598,7 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     if paper is None:
         checks.append(_check(False, PAPER_NUMBER_REQUIRED))
         return {"registry": None, "status": NOTHING}
-    herd, year, litter_number, position = parse_number(paper)
-    own = f"{herd}-{year}{litter_number}{position}"  # as registration writes it (G1-25012 is G1-2512)
+    own = as_registered(paper)
     exact = registry.rabbit(paper)
     taken = exact or registry.rabbit(own)
     if taken is not None:
@@ -614,6 +619,8 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     _number_against_litter(registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user)
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
+    if litter is not None and certificate_quota_full(litter):
+        return {"registry": None, "status": DIFFERS, "note": "kullens intygskvot är fylld"}
     if field["source"] == DEVIATES and _voided_here(registry, paper, own):
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
         theirs = f"Stamboken ger {given}" if given and given != own else USED
