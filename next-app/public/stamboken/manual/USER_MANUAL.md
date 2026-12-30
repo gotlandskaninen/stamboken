@@ -2263,6 +2263,11 @@ också försäljningar som registrerades när rapporten skickades; en försäljn
 försäljningar som registrerades innan du skickade står också kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas.
 
+**När rundan har stängt** visar länken i inbjudan bara kvittot, tills nästa runda öppnar. Du kan
+läsa det men inte ändra något, och **Få hjälp** finns inte där. Är ingen rapport inskickad säger
+sidan det. Det du fyllt i men inte skickat visas inte längre. Under texten står vem du kan ringa
+om något behöver rättas, om föreningen har lagt in det. Är du inloggad finns **Få hjälp** kvar.
+
 **Från blankett.** Genbanksansvarig och genbankshjälpare matar in en pappersblankett
 från ett ärende i inkorgen (**Mata in årsrapporten**). Har ärendet intyg som inte är inlagda
 säger sidan "Registrera intygen i ärendet först." Sidan heter **Från blankett**,
