@@ -503,7 +503,7 @@ sina egna kaniner blir du alltså avsändare.
    sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
-   pappret. Överst, under **Det här skiljer sig**, står raderna du behöver avgöra, en öppen i taget
+   pappret. Överst, under **Att avgöra**, står raderna du behöver avgöra, en öppen i taget
    (se nedan). Under **Resten av intyget** står de andra raderna, med fältet du skriver i och en
    status i ord som säger vad raden prövades mot. Skiljer sig inget heter den delen **Hela
    intyget**. Statusen är:
@@ -558,7 +558,7 @@ sina egna kaniner blir du alltså avsändare.
      fältet lämnas tomt. Ett tomt fält tar aldrig bort något. Stora bokstäver och mellanslag är
      ingen skillnad.
 
-     **Det här skiljer sig** har en rad för varje uppgift du behöver avgöra. Passar inte numret på
+     **Att avgöra** har en rad för varje uppgift du behöver avgöra. Passar inte numret på
      pappret kullen står det först. En rad är öppen i taget, och du öppnar en annan genom att klicka
      på den. I den öppna raden står **Insändaren**, **Bildtolkningen** och **Stamboken** bredvid
      varandra, så att du ser vem som säger vad. När du har avgjort en rad öppnas nästa. Med **Ändra**
@@ -726,7 +726,7 @@ sina egna kaniner blir du alltså avsändare.
 
    Är bildtolkningen på har Stamboken redan läst fotot. Det som lästes och som registret
    bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
-   registret, står under **Det här skiljer sig** med det som lästes: jämför med fotot och klicka på det
+   registret, står under **Att avgöra** med det som lästes: jämför med fotot och klicka på det
    eller skriv själv. Jämför alltid
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**

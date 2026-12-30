@@ -2010,7 +2010,7 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: WRITTEN,
       }),
     );
-    expect(screen.queryByText("Det här skiljer sig")).toBeNull();
+    expect(screen.queryByText("Att avgöra")).toBeNull();
     expect(screen.queryByText(/bekräftat/i)).toBeNull();
   });
 
@@ -2264,7 +2264,7 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: number("G9001-2512"),
       }),
     );
-    expect(screen.queryByText("Det här skiljer sig")).toBeNull();
+    expect(screen.queryByText("Att avgöra")).toBeNull();
   });
 
   it("says nothing of agreement when no field could be compared", () => {
@@ -3905,7 +3905,7 @@ it("compares and lists only what the member wrote, not what the register added (
       checks: [],
     },
   );
-  expect(screen.queryByText("Det här skiljer sig")).toBeNull();
+  expect(screen.queryByText("Att avgöra")).toBeNull();
 });
 
 it("lists what is left out when the server answers only with the rabbit (#790)", () => {
@@ -6077,10 +6077,10 @@ describe("CertificateForm's rows that differ (#787)", () => {
     act(() => note.focus());
     fireEvent.change(note, { target: { value: "Grå" } });
     await settle();
-    expect(screen.queryByText("Det här skiljer sig")).toBeNull();
+    expect(screen.queryByText("Att avgöra")).toBeNull();
     expect(input("Färganteckning")).toBe(note);
     act(() => note.blur());
-    expect(screen.getByText("Det här skiljer sig")).toBeInTheDocument();
+    expect(screen.getByText("Att avgöra")).toBeInTheDocument();
   });
 
   it("stays on a row whose source is chosen while its question is unanswered", async () => {
@@ -6109,6 +6109,22 @@ describe("CertificateForm's rows that differ (#787)", () => {
     const row = screen.getByRole("region", { name: "Att avgöra: Namn" });
     expect(row).toHaveFocus();
     expect(within(row).getByText("Vad gäller?")).toBeInTheDocument();
+  });
+
+  it("does not say that Stamboken has nothing before a rabbit is chosen", async () => {
+    await open(differing("990024", "Elza"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    await settle();
+    openRow("Namn");
+    expect(rowOf("Namn")).toHaveTextContent("Stambokeningen kanin vald");
+    type("Individnummer i Stamboken", "G9001-2511");
+    await settle();
+    openRow("Namn");
+    expect(rowOf("Namn")).toHaveTextContent("Stambokenhar inget");
   });
 
   it("#829: a voided grandparent with the paper's number is not asked about", async () => {

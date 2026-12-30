@@ -990,7 +990,9 @@ export function ReconcileTable({
             ? "inte jämfört" // awaited, or the comparison failed
             : mode === "ny_kanin"
               ? "ny kanin"
-              : "har inget"
+              : values.individual.trim()
+                ? "har inget"
+                : "ingen kanin vald"
           : who === "ins"
             ? senderSays
               ? "skrev inget"
@@ -1342,7 +1344,7 @@ export function ReconcileTable({
               ? questions.some((q) => q.answer === "ask")
                 ? "Kvar att reda ut"
                 : "Alla rader är avgjorda"
-              : "Det här skiljer sig"}
+              : "Att avgöra"}
           </h3>
           {locked && questions.length > 0 && (
             <p>{t(`queueDetail.differs.locked.${locked}`)}</p>
