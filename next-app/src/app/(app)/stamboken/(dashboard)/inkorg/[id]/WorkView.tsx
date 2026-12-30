@@ -28,8 +28,12 @@ import {
   MAX_RECTS,
   paperFrame,
   rotateRect,
+  type Size,
+  straightenBox,
+  straightenFrame,
   toApiRects,
   turn,
+  turnedSize,
   UPPER_TWO_THIRDS,
 } from "../image";
 import {
@@ -522,8 +526,13 @@ export function WorkView({
   const unsavedAngle = !!doc && straighten !== doc.straighten;
   // "Kontrollera igen": the document whose check the handler is redoing from the masking step
   const [recheck, setRecheck] = useState<number | null>(null);
-  // The document whose original the viewer has drawn: the masking is confirmed only on a photo the handler sees
-  const [drawn, setDrawn] = useState<number | null>(null);
+  // The document whose original the viewer has drawn, and its size: the masking is confirmed only on a photo the
+  // handler sees, and straightened only then
+  const [drawn, setDrawn] = useState<{
+    id: number;
+    width: number;
+    height: number;
+  } | null>(null);
   // A registered report photo is compared with its rabbit first; once checked it is masked like any certificate.
   const toCompare =
     doc?.doc_type === "intyg" && (doc.checked == null || recheck === doc.id)
@@ -576,6 +585,7 @@ export function WorkView({
     setMatchedCorrection(undefined);
     setFormatChoice(undefined);
     setRemoving(false);
+    setAngleNote(null);
   }
 
   const run = <T,>(
@@ -612,11 +622,47 @@ export function WorkView({
     setCrop((c) => c && rotateRect(c, quarterTurns));
   };
 
-  // A part framed for the question is of the photo at the old angle: it goes.
+  // Each rectangle straightened with the photo, and how it was drawn: every new angle is counted from that, so that a
+  // drag of "Räta upp" does not make it larger step by step. One the handler has changed is a new one.
+  const drawnAs = useRef(new WeakMap<Rect, { rect: Rect; angle: number }>());
+  // In the masking step the rectangles go with the photo (#854). A part framed for the question is of the photo at the
+  // old angle: it goes.
   const straightenView = (value: number) => {
     setStraighten(value);
     setCrop(null);
     setAngleNote(null);
+    if (!maskStep || drawn?.id !== doc?.id || !drawn || value === straighten)
+      return;
+    const sizeAt = (angle: number) =>
+      turnedSize(drawn.width, drawn.height, rotation + angle);
+    const follow = <T extends Rect | null>(
+      r: Rect,
+      by: (r: Rect, from: Size, to: Size, degrees: number) => T,
+    ) => {
+      const from = drawnAs.current.get(r) ?? { rect: r, angle: straighten };
+      const next =
+        from.angle === value
+          ? from.rect
+          : by(
+              from.rect,
+              sizeAt(from.angle),
+              sizeAt(value),
+              value - from.angle,
+            );
+      if (next) drawnAs.current.set(next, from);
+      return next;
+    };
+    setRects(rects.map((r) => follow(r, straightenBox)));
+    if (frame) {
+      const next = follow(frame, straightenFrame);
+      setCopyFrame(next ?? UPPER_TWO_THIRDS);
+      setAngleNote(
+        next
+          ? `${rects.length ? "Ramen och rutorna" : "Ramen"} följde med. Kontrollera att intyget syns och att säljare och köpare är dolda.`
+          : "Ramen kunde inte följa med och täcker nu fotots övre två tredjedelar. Kontrollera att säljare och köpare är dolda.",
+      );
+    } else if (rects.length)
+      setAngleNote("Rutorna följde med. Kontrollera att de täcker det de ska.");
   };
 
   const saveAngle = () => {
@@ -636,9 +682,8 @@ export function WorkView({
     );
   };
 
-  // "Hitta pappret": the angle. In the masking step the angle is fixed: the paper is looked for at it, and the
-  // frame goes round its upper two thirds. An answer that comes after another document, step, turn, angle or
-  // frame is shown is dropped.
+  // "Hitta pappret": the angle, and in the masking step also the paper at it: the frame goes round its upper two
+  // thirds. An answer that comes after another document, step, turn, angle or frame is shown is dropped.
   const findPaperOnPhoto = () => {
     if (!doc) return;
     const asked = paperFor;
@@ -646,16 +691,24 @@ export function WorkView({
     // The paper is in the turn the view shows: the API refuses any other.
     if (maskStep)
       return run(
-        () => findPaper(item.id, doc.id, rotation, mode, straighten),
-        ({ paper, paper_tight }) => {
+        async () => {
+          const found = await findPaper(item.id, doc.id, rotation, mode);
+          // no clear tilt: the angle the handler has stays, and the paper is looked for at it
+          return found.ok && !found.data.angle && straighten
+            ? findPaper(item.id, doc.id, rotation, mode, straighten)
+            : found;
+        },
+        ({ angle, paper, paper_tight }) => {
           if (stale()) return;
-          if (paper && paper_tight)
+          straightenView(angle);
+          if (unmasked) return setAngleNote(`Vinkeln är ${degrees(angle)}.`);
+          if (paper && paper_tight) {
             setCopyFrame(paperFrame(paper, paper_tight));
-          setAngleNote(
-            paper && paper_tight
-              ? "Ramen ligger runt pappret utom dess nedre tredjedel."
-              : "Pappret hittades inte, så ramen är kvar.",
-          );
+            setAngleNote(
+              "Ramen ligger runt pappret utom dess nedre tredjedel.",
+            );
+          } else if (angle === straighten)
+            setAngleNote("Pappret hittades inte, så ramen är kvar.");
         },
       );
     run(
@@ -1342,13 +1395,13 @@ export function WorkView({
                 onRotate={rotate}
                 straighten={straighten}
                 onStraighten={straightenView}
-                straightenLocked={maskStep}
+                straightenLocked={maskStep && (digital || drawn?.id !== doc.id)}
                 onFindPaper={
-                  editable && !(maskStep && (unmasked || digital))
+                  editable && !(maskStep && digital)
                     ? findPaperOnPhoto
                     : undefined
                 }
-                busy={pending}
+                busy={pending || (maskStep && drawn?.id !== doc.id)}
                 note={
                   turnedNotice && (
                     <p role="status" className={styles.note}>
@@ -1361,7 +1414,7 @@ export function WorkView({
                     </p>
                   )
                 }
-                onReady={(shown) => setDrawn(shown ? doc.id : null)}
+                onReady={(photo) => setDrawn(photo && { id: doc.id, ...photo })}
                 mask={
                   masking && mayMask && !digital
                     ? {
@@ -1863,6 +1916,7 @@ export function WorkView({
                       setNoPersonalData(false);
                       setFormatChoice(undefined);
                       setRemoving(false);
+                      setAngleNote(null);
                       setRedo(true);
                     }}
                   >
@@ -2141,7 +2195,7 @@ export function WorkView({
                           className="sb-btn"
                           disabled={
                             pending ||
-                            drawn !== doc.id ||
+                            drawn?.id !== doc.id ||
                             (!unmasked &&
                               rects.length === 0 &&
                               !crops(copyFrame) &&
@@ -2183,7 +2237,12 @@ export function WorkView({
                         <button
                           type="button"
                           className="sb-btn sb-btn-ghost"
-                          onClick={() => setRedo(false)}
+                          onClick={() => {
+                            // the copy is as it was, and so is the photo's angle
+                            setRedo(false);
+                            setStraighten(doc.straighten);
+                            setAngleNote(null);
+                          }}
                         >
                           Avbryt
                         </button>

@@ -12,11 +12,14 @@ import {
   paperFrame,
   resizeRect,
   rotateRect,
+  straightenBox,
+  straightenFrame,
   toApiRects,
   turn,
   turnedSize,
   UPPER_TWO_THIRDS,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
+import type { Rect } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 const r = { x: 0.1, y: 0.2, w: 0.3, h: 0.4 };
 const close = (a: object, b: object) =>
@@ -215,5 +218,88 @@ describe("paperFrame", () => {
     const frame = paperFrame(padded, tight);
     expect(frame).toMatchObject({ x: 0.185, y: 0.135, w: 0.63 });
     expect(frame.y + frame.h).toBeCloseTo(0.15 + 0.72 * 0.6667, 9);
+  });
+});
+
+describe("straightening with the masking drawn (#854)", () => {
+  // The same photo point in both turns, in px from the middle: nothing hidden before may show after.
+  const PHOTOS = [
+    { width: 3000, height: 4000 },
+    { width: 4000, height: 3000 },
+    { width: 400, height: 900 },
+  ];
+  const RECTS = [
+    UPPER_TWO_THIRDS,
+    { x: 0.1, y: 0.6, w: 0.8, h: 0.25 },
+    { x: 0, y: 0.7, w: 0.5, h: 0.3 },
+    { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+  ];
+  const cases = PHOTOS.flatMap((photo) =>
+    RECTS.flatMap((r) =>
+      [
+        [0, 5],
+        [0, -0.1],
+        [3, -12],
+        [90, 104.5],
+        [-15, 15],
+      ].map(([from, to]) => ({ photo, r, from, to })),
+    ),
+  );
+  /** Every point of the photo (every 2 %) as fractions of F at both angles. */
+  const points = ({ photo, from, to }: (typeof cases)[number]) => {
+    const at = (angle: number) => {
+      const size = turnedSize(photo.width, photo.height, angle);
+      const a = (angle * Math.PI) / 180;
+      return (x: number, y: number) => ({
+        x: (x * Math.cos(a) - y * Math.sin(a)) / size.width + 0.5,
+        y: (x * Math.sin(a) + y * Math.cos(a)) / size.height + 0.5,
+      });
+    };
+    const [before, after] = [at(from), at(to)];
+    return Array.from({ length: 51 * 51 }, (_, i) => {
+      const x = ((i % 51) / 50 - 0.5) * photo.width;
+      const y = (Math.floor(i / 51) / 50 - 0.5) * photo.height;
+      return { before: before(x, y), after: after(x, y) };
+    });
+  };
+  const inside = (r: Rect, p: { x: number; y: number }) =>
+    p.x >= r.x - 1e-9 &&
+    p.x <= r.x + r.w + 1e-9 &&
+    p.y >= r.y - 1e-9 &&
+    p.y <= r.y + r.h + 1e-9;
+  const sizes = ({ photo, from, to }: (typeof cases)[number]) =>
+    [
+      turnedSize(photo.width, photo.height, from),
+      turnedSize(photo.width, photo.height, to),
+      to - from,
+    ] as const;
+
+  it("a black box covers all it did, as the API gets it", () => {
+    for (const c of cases) {
+      const [box] = toApiRects([straightenBox(c.r, ...sizes(c))]);
+      for (const { before, after } of points(c))
+        if (inside(c.r, before)) expect(inside(box, after)).toBe(true);
+    }
+  });
+
+  it("the frame lets nothing in that it left out, or is given up", () => {
+    let kept = 0;
+    for (const c of cases) {
+      const frame = straightenFrame(c.r, ...sizes(c));
+      if (!frame) continue;
+      kept++;
+      const sent = toApiFrame(frame);
+      for (const { before, after } of points(c))
+        if (inside(sent, after)) expect(inside(c.r, before)).toBe(true);
+    }
+    expect(kept).toBeGreaterThan(cases.length / 2);
+  });
+
+  it("the usual frame keeps the photo's width and nearly all its height", () => {
+    const photo = { width: 3000, height: 4000 };
+    const to = turnedSize(photo.width, photo.height, 3);
+    const frame = straightenFrame(UPPER_TWO_THIRDS, photo, to, 3)!;
+    expect(frame.w * to.width).toBeGreaterThan(photo.width);
+    expect(frame.h * to.height).toBeGreaterThan(0.95 * 2667);
   });
 });

@@ -95,6 +95,109 @@ export const paperFrame = (paper: Rect, tight: Rect): Rect => ({
   h: tight.y + tight.h * UPPER_TWO_THIRDS.h - paper.y,
 });
 
+export type Size = { width: number; height: number };
+const SPARE = 2; // px: what the API's resampling may smear, and the rounding to four decimals
+
+/** The corners of `r` on a photo turned `by` degrees more, in px from the photo's middle. */
+const turnedCorners = (r: Rect, from: Size, by: number) => {
+  const a = (by * Math.PI) / 180;
+  return [
+    [r.x, r.y],
+    [r.x + r.w, r.y],
+    [r.x + r.w, r.y + r.h],
+    [r.x, r.y + r.h],
+  ].map(([fx, fy]) => {
+    const x = (fx - 0.5) * from.width;
+    const y = (fy - 0.5) * from.height;
+    return [
+      x * Math.cos(a) - y * Math.sin(a),
+      x * Math.sin(a) + y * Math.cos(a),
+    ];
+  });
+};
+
+/** What reaches from `left` to `right` and `top` to `bottom`, px from the middle, as fractions within the photo. */
+const within = (
+  [left, top, right, bottom]: number[],
+  { width, height }: Size,
+): Rect => {
+  const x = clamp(left / width + 0.5, 0, 1);
+  const y = clamp(top / height + 0.5, 0, 1);
+  return {
+    x,
+    y,
+    w: clamp(right / width + 0.5, 0, 1) - x,
+    h: clamp(bottom / height + 0.5, 0, 1) - y,
+  };
+};
+
+/**
+ * A black box after the photo (`from` its size) is straightened `by` degrees more (`to` its size then): the upright
+ * box round the turned one, so it covers all it did, and a little more.
+ */
+export const straightenBox = (
+  r: Rect,
+  from: Size,
+  to: Size,
+  by: number,
+): Rect => {
+  const corners = turnedCorners(r, from, by);
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  return within(
+    [
+      Math.min(...xs) - SPARE,
+      Math.min(...ys) - SPARE,
+      Math.max(...xs) + SPARE,
+      Math.max(...ys) + SPARE,
+    ],
+    to,
+  );
+};
+
+/**
+ * The frame round the copy after the same: nothing of the photo it left out comes inside it. A side at the photo's
+ * edge leaves nothing out and stays there; the others move in. Null when less than a frame is left.
+ */
+export const straightenFrame = (
+  r: Rect,
+  from: Size,
+  to: Size,
+  by: number,
+): Rect | null => {
+  const a = (by * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(a), Math.cos(a)];
+  const around = straightenBox(r, from, to, by);
+  const left = (around.x - 0.5) * to.width;
+  const top = (around.y - 0.5) * to.height;
+  const right = left + around.w * to.width;
+  const bottom = top + around.h * to.height;
+  // Where the old side's line is furthest in, along the new frame.
+  const slopeX = Math.max(top * sin, bottom * sin);
+  const slopeXMin = Math.min(top * sin, bottom * sin);
+  const slopeY = Math.max(-left * sin, -right * sin);
+  const slopeYMin = Math.min(-left * sin, -right * sin);
+  const EDGE = 1e-6;
+  const x0 = (r.x - 0.5) * from.width;
+  const x1 = (r.x + r.w - 0.5) * from.width;
+  const y0 = (r.y - 0.5) * from.height;
+  const y1 = (r.y + r.h - 0.5) * from.height;
+  const next = within(
+    [
+      r.x <= EDGE ? left : Math.max(left, (x0 - slopeXMin) / cos + SPARE),
+      r.y <= EDGE ? top : Math.max(top, (y0 - slopeYMin) / cos + SPARE),
+      r.x + r.w >= 1 - EDGE
+        ? right
+        : Math.min(right, (x1 - slopeX) / cos - SPARE),
+      r.y + r.h >= 1 - EDGE
+        ? bottom
+        : Math.min(bottom, (y1 - slopeY) / cos - SPARE),
+    ],
+    to,
+  );
+  return Math.min(next.w, next.h) < MIN_FRAME ? null : next;
+};
+
 /** "4,5°", "−2,0°": the straighten as the handler reads it. */
 export const degrees = (value: number) =>
   `${value.toLocaleString("sv-SE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°`;

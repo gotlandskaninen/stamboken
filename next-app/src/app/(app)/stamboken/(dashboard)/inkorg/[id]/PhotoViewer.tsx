@@ -104,14 +104,14 @@ export function PhotoViewer({
   onRotate?: (quarterTurns: number) => void;
   /** "Räta upp": the angle in degrees, -15 to 15. */
   onStraighten?: (degrees: number) => void;
-  /** The angle cannot change (the masking step). */
+  /** The angle cannot change. */
   straightenLocked?: boolean;
   /** "Hitta pappret", for the item's handler. */
   onFindPaper?: () => void;
   busy?: boolean;
   mask?: MaskLayer;
-  /** The original is drawn (true) or could not be fetched (false): a masking is confirmed on a drawn photo only. */
-  onReady?: (drawn: boolean) => void;
+  /** The original is drawn (its size, not turned) or could not be fetched (null): a masking is confirmed on a drawn photo only. */
+  onReady?: (photo: { width: number; height: number } | null) => void;
   /** Said between the controls and the photo (#726). */
   note?: React.ReactNode;
 }) {
@@ -161,17 +161,19 @@ export function PhotoViewer({
   };
   const wheelTo = useEffectEvent(zoomTo);
 
-  const ready = useEffectEvent((drawn: boolean) => onReady?.(drawn));
+  const ready = useEffectEvent(
+    (photo: Parameters<NonNullable<typeof onReady>>[0]) => onReady?.(photo),
+  );
   // One fetch per document: every fetch of an original is logged by the API.
   useEffect(() => {
     const img = new Image();
     img.onload = () => {
       setImage(img);
-      ready(true);
+      ready({ width: img.naturalWidth, height: img.naturalHeight });
     };
     img.onerror = () => {
       setFailed(true);
-      ready(false);
+      ready(null);
     };
     img.src = src;
   }, [src]);
