@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Box, Typography } from "@mui/material";
 import { PageHeader } from "@/components/public/PageHeader";
 import { TEXT_MAX_WIDTH, TEXT_ROW } from "@/components/blocks/textColumn";
+import { siteListingsEnabled } from "@/lib/marknad-server";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
@@ -36,7 +37,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 const contactLink = <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
 
-export default function IntegritetspolicyPage() {
+export default async function IntegritetspolicyPage() {
+  // What the policy says about the ads shows from the day they are switched on (#60).
+  const ads = await siteListingsEnabled();
   return (
     <>
       <PageHeader
@@ -81,7 +84,7 @@ export default function IntegritetspolicyPage() {
             <p>
               Webbplatsen mäter inte besök och har inga kakor för statistik
               eller reklam. Våra egna sidor sätter inga kakor förrän du öppnar
-              inloggningssidan.
+              inloggningssidan{ads && " eller svarar på en annons"}.
             </p>
             <ul>
               <li>
@@ -94,6 +97,13 @@ export default function IntegritetspolicyPage() {
                 vi kan utreda ett intrång som upptäcks sent. Under de första 90
                 dagarna går de inte att radera.
               </li>
+              {ads && (
+                <li>
+                  Får du en kod i ett mejl för att svara på en annons sätts en
+                  kaka (svar_kod) i tio minuter, så att koden bara kan användas
+                  i din webbläsare.
+                </li>
+              )}
               <li>
                 På inloggningssidan laddas Googles inloggningstjänst. Google får
                 då din IP-adress och uppgifter om din webbläsare, och tjänsten
@@ -313,8 +323,23 @@ export default function IntegritetspolicyPage() {
               vem som laddade upp dem och när. Skriver du fotografens namn
               sparas det också. Uppgifter som telefonen har lagt in i bilden,
               till exempel var den är tagen, tas bort. Den som får se kaninens
-              sida ser också bilderna. Profilbilden kan ses av alla som har
-              bildens webbadress.
+              sida ser också bilderna.{" "}
+              {ads && (
+                <>
+                  När du annonserar en kanin eller en kull väljer du vilka
+                  bilder som ska vara med, och alla kan se dem i annonsen. Har
+                  du sålt en kanin till en annan besättning i föreningen kan den
+                  nya ägaren också välja bilder som du har laddat upp, även om
+                  du inte har kryssat för att föreningen får använda dem
+                  (berättigat intresse). Vill du inte det kan du mejla{" "}
+                  {contactLink}, så tar vi bort bilden. På hemsidan visas
+                  fotografens namn bara för inloggade medlemmar,
+                  genbanksansvariga och administratörer. Är bilden med i Koharen
+                  står namnet också i tidningen, så att alla som läser den ser
+                  det.{" "}
+                </>
+              )}
+              Profilbilden kan ses av alla som har bildens webbadress.
             </p>
             <p>
               Kryssar du i rutan{" "}
@@ -420,6 +445,90 @@ export default function IntegritetspolicyPage() {
             </p>
           </Section>
 
+          {ads && (
+            <Section title="När du annonserar eller svarar på en annons">
+              <p>
+                <strong>Du som annonserar.</strong> Alla kan läsa din annons på
+                hemsidan: texten, orten, bilderna och uppgifterna om kaninerna.
+                Inloggade medlemmar, genbanksansvariga och administratörer ser
+                också kaninernas nummer. Andra ser dem bara om du kryssar för
+                det. Vi visar annonsen för att du har bett oss om det. Att få
+                annonsera ingår i medlemskapet (avtal).
+              </p>
+              <ul>
+                <li>
+                  Ditt telefonnummer och din e-postadress visas bara om du
+                  kryssar för det (samtycke). De visas för dem du säljer till
+                  och för genbanksansvariga och administratörer. Säljer du till
+                  alla kan vem som helst se dem, även utan att logga in. I en
+                  sökes-annons ser bara inloggade medlemmar dem. Du kan ta bort
+                  krysset när du vill.
+                </li>
+                <li>
+                  Kryssar du för <strong>Koharen</strong> får vi trycka annonsen
+                  i medlemstidningen (samtycke). Då trycks också ditt namn och
+                  de kontaktuppgifter du har valt att visa. Säljer du en kanin
+                  trycks dessutom ditt besättningsnummer och kaninens nummer och
+                  födelsedatum, även om du inte har kryssat för att andra ska se
+                  numret, och föräldrarnas namn. Saknar en förälder namn trycks
+                  numret i stället. Säljer du en kull trycks ditt
+                  besättningsnummer, mor och far, när ungarna är födda, hur
+                  många de var och ungarnas namn eller märkning, kön och färg.
+                  Genbanksansvariga och administratörer laddar ned annonserna
+                  till tidningen, och varje nedladdning loggas. Filerna raderas
+                  när tidningen är tryckt. Du kan ta bort krysset när du vill,
+                  men det som redan är tryckt finns kvar.
+                </li>
+                <li>
+                  Annonsen visas i 90 dagar, om du inte förlänger den eller tar
+                  bort den tidigare. 30 dagar efter sitt slutdatum, eller efter
+                  att den har tagits bort, raderar vi den. Annonsen kan sluta
+                  visas tidigare, till exempel när kaninen är såld. Har
+                  föreningen tagit bort annonsen sparar vi den i 90 dagar, för
+                  att kunna svara på frågor. Ett utkast som du inte har ändrat
+                  på 30 dagar raderas också. Sökmotorer kan ha kvar uppgifter
+                  från annonsen en tid efter att vi har tagit bort den.
+                </li>
+              </ul>
+              <p>
+                <strong>Du som svarar på en annons.</strong> Vi mejlar ditt
+                meddelande och din e-postadress till annonsören, för att ni ska
+                kunna få kontakt (berättigat intresse). Är du medlem skickar vi
+                också ditt medlemsnummer och numren på de besättningar du har
+                eller sköter. Du ser vad annonsören får veta innan du skickar.
+                Är du inte inloggad som medlem, eller saknar vi en e-postadress
+                till dig som går att använda, mejlar vi först en kod, så att
+                ingen annan kan skriva i ditt namn. Skriver du inte in koden
+                raderas meddelandet inom två dygn.
+              </p>
+              <p>
+                <strong>Du som anmäler en annons.</strong> Anmälan mejlas till
+                genbanksansvariga (berättigat intresse). Du väljer själv om du
+                vill lämna din e-postadress. Är du inloggad sparar vi också
+                vilket konto och medlemskap anmälan kom från. Det står inte i
+                mejlet till genbanksansvariga.
+              </p>
+              <p>
+                Meddelanden och anmälningar raderas efter 30 dagar. Då flyttar
+                vi också vår kopia av mejlet till papperskorgen. Mejlet som
+                annonsören har fått finns kvar hos annonsören. Genbanksansvariga
+                raderar mejlet om en anmälan senast 90 dagar efter att anmälan
+                är avgjord.
+              </p>
+              <p>
+                Annonsen visar också namn och färg på kaninens mor och far. Står
+                föräldern i din besättning visas även en bild. Står föräldern
+                någon annanstans visas bilden bara om den har krysset Föreningen
+                får använda bilderna (samtycke). Inloggade medlemmar,
+                genbanksansvariga och administratörer ser också föräldrarnas
+                nummer, som visar vilken besättning de kommer från. Vi gör det
+                för att köparen ska kunna se kaninens härstamning (berättigat
+                intresse). Vill du inte att uppgifter om din kanin visas kan du
+                mejla {contactLink}.
+              </p>
+            </Section>
+          )}
+
           <Section title="Ditt konto i Stamboken Online">
             <p>
               Kontot innehåller användarnamn, namn, e-postadress, vad du får
@@ -491,9 +600,10 @@ export default function IntegritetspolicyPage() {
               När du mejlar föreningen lagras mejlet hos Google och läses av den
               funktionär som har adressen, för att vi ska kunna svara dig
               (berättigat intresse). I forumet sparas ditt användarnamn, din
-              e-postadress och det du skriver. Det fristående forumet ska
-              ersättas av en motsvarande funktion i Stamboken Online. Vi
-              berättar i förväg om konton och inlägg flyttas dit eller tas bort.
+              e-postadress och det du skriver.{" "}
+              {ads
+                ? "Forumet är stängt för nya inlägg. Det som redan står där går att läsa tills forumet stängs helt, tre månader efter att annonserna öppnade. Vi berättar i förväg innan konton och inlägg tas bort."
+                : "Det fristående forumet ska ersättas av en motsvarande funktion i Stamboken Online. Vi berättar i förväg om konton och inlägg flyttas dit eller tas bort."}
             </p>
             <p>
               Mejl som Stamboken Online skickar sparas som en kopia i
@@ -525,6 +635,14 @@ export default function IntegritetspolicyPage() {
               De kontrollerar uppgifterna och för in dem i Stamboken Online
               (berättigat intresse). Behöver vi fråga någon om intyget, till
               exempel uppfödaren, kan vi mejla en del av fotot dit.
+            </p>
+            <p>
+              Stambokens egen server läser av fotot automatiskt, med
+              textigenkänning (OCR) eller en lokal bildmodell (AI), och föreslår
+              uppgifterna. Någon som arbetar i inkorgen kontrollerar dem alltid
+              innan de sparas. Vi använder också fotona för att kontrollera och
+              förbättra avläsningen (berättigat intresse). Det görs på samma
+              server, och ingen modell tränas på fotona.
             </p>
             <p>
               Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
@@ -579,6 +697,19 @@ export default function IntegritetspolicyPage() {
               månader. Ärendena på GitHub sparas som en del av Stambokens
               historik. Vi gör detta för att kunna rätta fel och förbättra
               Stamboken (berättigat intresse).
+            </p>
+          </Section>
+
+          <Section title="När vi rättar och förbättrar Stamboken">
+            <p>
+              Vi kan använda det du skriver in, skickar eller laddar upp i
+              Stamboken Online för att hitta och rätta fel, och för att
+              kontrollera och förbättra de funktioner där uppgifterna används
+              (berättigat intresse). Vi använder bara de uppgifter som behövs.
+              Kopior som vi gör för arbetet sparar vi så länge de behövs för
+              det, och minst en gång om året går vi igenom vilka som kan tas
+              bort. Vi använder aldrig uppgifterna för reklam, och vi tränar
+              inga AI-modeller på dem.
             </p>
           </Section>
 
@@ -671,7 +802,7 @@ export default function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den 28 december 2026.
+            ändrades senast den 30 december 2026.
           </p>
         </Box>
       </Box>
