@@ -68,6 +68,28 @@ const SYNONYMS = [
 const STOP =
   "jag du vi man en ett den det de som och eller att i på av till från för med om min mitt mina din ditt dina sin har hade är var vara blir blev ska skall kan kunna vill hur vad när vilken vilket gör göra gjort får få inte nu då så här där också redan min någon något några man ju nog bara mig dig sig hos vid ta tar funka funkar fungera fungerar in ut upp ner under efter innan står säger";
 
+// Words that mean something else together than each on its own.
+const PHRASES: [string, string][] = [
+  ["skriv\\S* ut", "utskrift"],
+  ["ta(r|git)? bort", "radera"],
+  ["ladda\\S* upp", "uppladdning"],
+  ["ladda\\S* (ner|ned|hem)", "nedladdning"],
+  ["logga\\S* ut", "utloggning"],
+];
+// The same, only in what a reader types.
+const TYPED_PHRASES: [string, string][] = [
+  ["skriva? in", "registrera"],
+  ["(funkar|fungerar) (inte|ej)|krånglar", "felmeddelanden"],
+  ["väg(a|er)", "vikt"],
+  ["komm(er|a)( inte| ej)? in", "logga in"],
+];
+const joined = (s: string, phrases: [string, string][]) =>
+  phrases.reduce(
+    (all, [phrase, word]) =>
+      all.replace(new RegExp(`(?<!\\S)(${phrase})(?!\\S)`, "g"), word),
+    s,
+  );
+
 const normal = (s: string) =>
   s
     .toLowerCase()
@@ -76,13 +98,11 @@ const normal = (s: string) =>
     .normalize("NFC")
     .replace(/e-post/g, "epost")
     .replace(/[^a-z0-9åäö]+/g, " ")
-    .trim()
-    // two words that mean something else together than each on its own
-    .replace(/(?<!\S)skriv\S* ut(?!\S)/g, "utskrift")
-    .replace(/(?<!\S)ta(r|git)? bort(?!\S)/g, "radera");
+    .trim();
 /** For a reader who types without the dots. */
 const plainLetters = (s: string) => s.replace(/[åä]/g, "a").replace(/ö/g, "o");
-const words = (s: string) => normal(s).split(" ").filter(Boolean);
+const words = (s: string) =>
+  joined(normal(s), PHRASES).split(" ").filter(Boolean);
 
 // A rough Swedish stem: the ending goes, never so that less than three letters are left.
 const ENDINGS =
@@ -94,8 +114,8 @@ const stem = (w: string) => {
     (e) =>
       w.length - e.length >= 3 &&
       w.endsWith(e) &&
-      // "barn" is not "bar" with an ending
-      !(e === "n" && /[^aeiouyåäö]n$/.test(w)),
+      // "barn" and "kanin" have no ending
+      !(e === "n" && /[^aeouyåäö]n$/.test(w)),
   );
   return ending ? w.slice(0, -ending.length) : w;
 };
@@ -211,16 +231,7 @@ export function manualSearch(pages: SearchPage[]) {
   }
 
   function termsOf(query: string): Term[] {
-    const all = words(
-      query
-        .replace(/(?<!\S)skriva? in(?!\S)/gi, "registrera")
-        .replace(
-          /(?<!\S)((funkar|fungerar) (inte|ej)|krånglar)(?!\S)/gi,
-          "felmeddelanden",
-        )
-        .replace(/(?<!\S)väg(a|er)(?!\S)/gi, "vikt")
-        .replace(/(?<!\S)komm(er|a)( inte| ej)? in(?!\S)/gi, "logga in"),
-    );
+    const all = words(joined(normal(query), TYPED_PHRASES));
     const said = all.filter(
       (w) =>
         !stopWords.has(w) &&

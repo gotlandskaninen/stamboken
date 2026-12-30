@@ -223,6 +223,7 @@ test("what is typed before the page is ready is searched for", async ({
   });
   await page.goto("/stamboken-online/manual", { waitUntil: "commit" });
   await page.getByRole("searchbox").fill("avliden");
+  await page.getByRole("searchbox").press("Enter");
   ready();
   await expect(
     page.getByRole("link", { name: "Rapportera en kanin som död" }),

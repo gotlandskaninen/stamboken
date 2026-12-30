@@ -33,7 +33,7 @@ describe("the search in the manual (#817)", () => {
     // two words with a meaning of their own
     ["skriva ut", "blanketter"],
     ["skicka in årsrapport", "årsrapport-för-en-besättning"],
-    ["kommer inte in", "logga-in"],
+    ["Kommer  inte in?", "logga-in"],
     ["det funkar inte", "felmeddelanden-och-vad-de-betyder"],
     ["hur fungerar årsrapporten", "årsrapport-för-en-besättning"],
   ])("%s finds %s", (query, section) => {
@@ -78,10 +78,17 @@ describe("the search in the manual (#817)", () => {
   });
 
   it("opens a section whose title is what was asked for from the top", () => {
-    const [hit] = search("kanin död");
-    expect(hit.title).toBe("Rapportera en kanin som död");
-    expect(hit.href).not.toContain("#");
-    expect(hit.excerpt.length).toBeGreaterThan(0);
+    for (const query of ["kanin död", "Kaninen har dött"]) {
+      const [hit] = search(query);
+      expect(hit.title).toBe("Rapportera en kanin som död");
+      expect(hit.href).not.toContain("#");
+      expect(hit.excerpt.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("tells in from out, and up from down", () => {
+    expect(found("logga ut")).not.toEqual(found("logga in"));
+    expect(search("ladda ner intyg")).not.toEqual(search("ladda upp intyg"));
   });
 
   it("leaves out a film that is not in the media library", () => {

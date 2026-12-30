@@ -59,23 +59,21 @@ export function ManualSearch({
   const hits = asked && search ? search(query) : null;
   return (
     <>
-      <form
-        role="search"
-        className={styles.search}
-        onSubmit={(e) => {
-          e.preventDefault();
-          answers.current?.querySelector("a")?.focus();
-        }}
-      >
+      {/* no form: Enter would reload the page, and empty the field, before the page is ready */}
+      <div role="search" className={styles.search}>
         <label htmlFor="manual-search">Sök i manualen</label>
         <input
           ref={field}
           id="manual-search"
           type="search"
           autoComplete="off"
+          enterKeyHint="search"
           placeholder="Till exempel: sålt en kanin"
           value={query}
           onFocus={() => void load()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") answers.current?.querySelector("a")?.focus();
+          }}
           onChange={(e) => {
             setQuery(e.target.value);
             // an earlier search must not come back in place of this one
@@ -83,7 +81,7 @@ export function ManualSearch({
             void load();
           }}
         />
-      </form>
+      </div>
       <p role="status" className={styles.status}>
         {asked &&
           failed &&
