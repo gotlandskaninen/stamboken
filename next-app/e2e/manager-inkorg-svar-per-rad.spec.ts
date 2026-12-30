@@ -353,7 +353,7 @@ for (const width of [375, 1280]) {
 // #827: Spara is locked for a case that waits, is another's or is not taken, and says so beside it.
 for (const width of [375, 1280])
   for (const [state, why, take] of [
-    ["waits", /Klicka på Arbeta vidare om du vill spara ändå/, "Arbeta vidare"],
+    ["waits", /Klicka på Arbeta vidare om du vill fortsätta ändå/, "Arbeta vidare"],
     ["another's", /har ärendet\. Ta över det för att spara/, "Ta över"],
     ["not taken", /Ta ärendet för att spara/, "Jag tar den"],
   ] as const)

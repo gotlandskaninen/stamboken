@@ -4744,6 +4744,21 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     expect(radio(MISREAD, "Farfar")).toBeInTheDocument();
   });
 
+  it("the letter to the breeder says what the paper has, not how the photo was read (#832)", async () => {
+    await open({
+      proposal: farfar({ read: "G9003 19 11", number: "G9003-1911" }),
+    });
+    type("Individnummer på pappret", "G9001-2511");
+    pick(WRONG, "Farfar");
+    await settle();
+    fireEvent.click(
+      button("Skriv till uppfödaren att pappret behöver rättas")!,
+    );
+    expect(letter().value).toContain(
+      `- Farfar: på intyget G9003 19 11 Stamfar, i Stamboken ${REGISTRY} Gustav`,
+    );
+  });
+
   it("3: an answer is for the rabbit whose number is on the paper", async () => {
     await open();
     pick(WRONG, "Farfar");

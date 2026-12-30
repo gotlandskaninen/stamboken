@@ -931,9 +931,12 @@ function NewCertificateForm({
       },
     )
     .join("\n")}`;
-  // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit
+  // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit, and the
+  // handler has said that the paper has it, wherever it was read
   const newPaperDraft = `${wrongPaper} innan vi kan lägga in kaninen i Stamboken:\n${wrongNow
-    .map((r) => `- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`)
+    .map(
+      (r) => `- ${r.label}: på intyget ${r.typed}, i Stamboken ${r.registry}`,
+    )
     .join(
       "\n",
     )}\nRätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.`;
