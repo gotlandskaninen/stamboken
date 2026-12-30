@@ -27,6 +27,9 @@ function fixture(
         rects?: Box[];
         frame?: Box;
         tilt?: number;
+        size?: number[];
+        red?: number[];
+        angle?: number;
       }
     | { item: number }
     | { copy: number },
@@ -428,7 +431,7 @@ for (const [what, rects] of [
 async function redone(
   browser: Browser,
   baseURL: string,
-  made: { rects?: Box[]; frame?: Box; tilt?: number },
+  made: Omit<Extract<Parameters<typeof fixture>[0], { user: string }>, "user">,
   during: (page: Page, confirm: Locator) => Promise<void>,
 ) {
   const user = TEST_USERS.manager.username;
@@ -483,10 +486,130 @@ test("where the frame has no place nothing is confirmed, and it is back at an an
         await expect(page.getByText(/^Ramen får inte plats/)).toBeVisible();
         await expect(confirm).toBeDisabled();
       }
-      await straighten(page, "12");
+      await straighten(page, "10");
     },
   );
-  expect(copy).toMatchObject({ red: 0, angle: 12 });
+  expect(copy).toMatchObject({ red: 0, angle: 10 });
+});
+
+// A quarter turn of a straightened photo is another size than the first one with its sides swapped (1337 × 1700 px
+// here, then 1699 × 1336). The red lies along the side of what hides it, just inside.
+for (const [what, made] of [
+  ["a box", { rects: [{ x: 0, y: 0.2651, w: 1, h: 0.3 }] }],
+  ["the frame", { frame: { x: 0, y: 0, w: 1, h: 0.2651 } }],
+] as const)
+  test(`turned a quarter while straightened, the copy hides what ${what} hid (#854)`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const red = [300, 400, 900, 500];
+    const photo = { size: [1201, 1600], red, tilt: -5, angle: 5 };
+    const { rects, frame } = { rects: undefined, frame: undefined, ...made };
+    const copy = await redone(
+      browser,
+      baseURL!,
+      { ...photo, rects: rects && [...rects], frame },
+      (page) => page.getByRole("button", { name: "Vrid höger" }).click(),
+    );
+    expect(copy).toMatchObject({ red: 0, angle: 5 });
+    expect(copy.size[0]).toBeGreaterThan(400); // a quarter of its width
+  });
+
+test("a dragged box covers all it shows on a large photo, where a rounding is a pixel (#854)", async ({
+  browser,
+  baseURL,
+}) => {
+  test.slow(); // 32 megapixels
+  const { item } = fixture({
+    user: TEST_USERS.manager.username,
+    seller: true,
+    size: [12000, 2700],
+    red: [0, 2600, 9, 2690], // below the frame
+    angle: 1.1,
+  });
+  try {
+    const page = await signedIn(browser, baseURL!, "manager", 1280, 900);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await page.waitForLoadState("networkidle");
+    await expect(drawn(page)).toBeVisible();
+    await page.getByRole("button", { name: "Lägg till ruta" }).click();
+    const box = page.getByRole("button", { name: /^Svart ruta 1 av 1/ });
+    await photo(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const { width } = (await drawn(page).boundingBox())!;
+    // The drags whose right side loses most when its left side and its width are rounded each for itself
+    const round = (v: number) => Math.round(v * 1e4) / 1e4;
+    let [dx, dw, most] = [0, 0, 0];
+    for (let x = -100; x < 0; x++)
+      for (let w = -60; w < 0; w++) {
+        const [left, wide] = [0.35 + x / width, 0.3 + w / width];
+        const lost = left + wide - round(left) - round(wide);
+        if (lost > most) [dx, dw, most] = [x, w, lost];
+      }
+    const drag = async (at: [number, number], by: number) => {
+      const r = (await box.boundingBox())!;
+      const [x, y] = [r.x + r.width * at[0], r.y + r.height * at[1]];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by, y, { steps: 3 });
+      await page.mouse.up();
+    };
+    await drag([0.1, 0.5], dx);
+    await drag([1, 1], dw);
+    const shown = await box.evaluate((el) =>
+      (["left", "top", "width", "height"] as const).map(
+        (side) => parseFloat(el.style[side]) / 100,
+      ),
+    );
+    expect(shown[0] + shown[2]).toBeCloseTo(0.65 + (dx + dw) / width, 5);
+    await page.getByRole("button", { name: /^Bekräfta maskningen/ }).click();
+    await expect(
+      page.getByRole("button", { name: "Gör om maskningen" }),
+    ).toBeVisible({ timeout: 30_000 });
+    const { black, size } = fixture({ copy: item });
+    // The frame keeps the photo's whole width, so a column of the copy is one of the photo's.
+    expect(black[0]).toBeLessThanOrEqual(Math.floor(shown[0] * size[0]));
+    expect(black[2]).toBeGreaterThanOrEqual(
+      Math.ceil((shown[0] + shown[2]) * size[0]),
+    );
+  } finally {
+    fixture({ item });
+  }
+});
+
+test("a tab that is behind replaces no newer masking (#854)", async ({
+  browser,
+  baseURL,
+}) => {
+  const rects = [{ x: 0.1, y: 0.02, w: 0.1, h: 0.03 }]; // hides nothing of the red
+  const { item } = fixture({
+    user: TEST_USERS.manager.username,
+    seller: true,
+    rects,
+  });
+  try {
+    const page = await signedIn(browser, baseURL!, "manager", 1280, 900);
+    const other = await page.context().newPage();
+    for (const tab of [page, other]) {
+      await tab.goto(`/stamboken/inkorg/${item}`);
+      await tab.waitForLoadState("networkidle");
+      await expect(drawn(tab)).toBeVisible();
+      await tab.getByRole("button", { name: "Gör om maskningen" }).click();
+    }
+    // the frame hides the red
+    await other.getByRole("button", { name: "Lägg till ram" }).click();
+    await other.getByRole("button", { name: /^Bekräfta maskningen/ }).click();
+    await expect(
+      other.getByRole("button", { name: "Gör om maskningen" }),
+    ).toBeVisible();
+    expect(fixture({ copy: item }).red).toBe(0);
+    await page.getByRole("button", { name: /^Bekräfta maskningen/ }).click();
+    await expect(
+      page.getByText(/^Maskningen har ändrats sedan sidan laddades/),
+    ).toBeVisible();
+    expect(fixture({ copy: item }).red).toBe(0);
+  } finally {
+    fixture({ item });
+  }
 });
 
 test("a late answer of 'Hitta pappret' leaves the box drawn meanwhile (#854)", async ({

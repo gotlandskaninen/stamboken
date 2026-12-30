@@ -7,6 +7,7 @@ import {
   initialRects,
   MAX_RECTS,
   MIN_FRAME,
+  minFrame,
   toApiFrame,
   moveRect,
   paperFrame,
@@ -16,6 +17,8 @@ import {
   straightenBox,
   straightenFrame,
   toApiRects,
+  toMaskFrame,
+  toMaskRects,
   turn,
   turnedSize,
   UPPER_TWO_THIRDS,
@@ -86,6 +89,53 @@ describe("toApiRects", () => {
   it("sends at most 20, and an empty list as is", () => {
     expect(toApiRects(Array(25).fill(r))).toHaveLength(MAX_RECTS);
     expect(toApiRects([])).toEqual([]);
+  });
+});
+
+describe("what is sent of the masking (#854)", () => {
+  const photo = { width: 1201, height: 1600 };
+  it("a box reaches 4 px past what is shown on every side, a frame as much less, whatever the size", () => {
+    for (const size of [photo, { width: 12071, height: 2930 }]) {
+      const px = Math.max(4, Math.max(size.width, size.height) / 2000);
+      for (let k = 0; k < 200; k++) {
+        const r = {
+          x: 0.1 + k * 0.00137,
+          y: 0.2 + k * 0.00113,
+          w: 0.3 + k * 0.00071,
+          h: 0.2 + k * 0.00053,
+        };
+        const [box] = toMaskRects([r], size);
+        const frame = toMaskFrame(r, size)!;
+        for (const [at, by, side] of [
+          ["x", "w", size.width],
+          ["y", "h", size.height],
+        ] as const) {
+          const near = px - 0.001;
+          expect((r[at] - box[at]) * side).toBeGreaterThan(near);
+          expect((frame[at] - r[at]) * side).toBeGreaterThan(near);
+          const end = r[at] + r[by];
+          expect((box[at] + box[by] - end) * side).toBeGreaterThan(near);
+          expect((end - frame[at] - frame[by]) * side).toBeGreaterThan(near);
+        }
+      }
+    }
+  });
+  it("stays inside the photo, and a frame's side at its edge stays there", () => {
+    const whole = { x: 0, y: 0, w: 1, h: 1 };
+    expect(toMaskRects([whole], photo)).toEqual([whole]);
+    expect(toMaskFrame(whole, photo)).toEqual(whole);
+    const sent = toMaskFrame(UPPER_TWO_THIRDS, photo)!;
+    expect(sent).toMatchObject({ x: 0, y: 0, w: 1 });
+    expect(sent.h).toBeLessThan(0.6667);
+  });
+  it("at most 20 boxes, and no frame less than the API takes", () => {
+    expect(toMaskRects(Array(25).fill(r), photo)).toHaveLength(MAX_RECTS);
+    expect(toMaskRects([], photo)).toEqual([]);
+    const side = { x: 0.3, y: 0.3 };
+    expect(toMaskFrame({ ...side, w: 0.1, h: 0.5 }, photo)).toBe(null);
+    const least = minFrame(photo);
+    const sent = toMaskFrame({ ...side, w: least, h: least }, photo)!;
+    expect(Math.min(sent.w, sent.h)).toBeGreaterThanOrEqual(0.1);
   });
 });
 
@@ -296,7 +346,7 @@ describe("straightening with the masking drawn (#854)", () => {
   it("a black box covers all it did, as the API gets it", () => {
     for (const c of cases) {
       const next = straightenBox(c.r, ...sizes(c));
-      const [box] = next ? toApiRects([next]) : [];
+      const [box] = next ? toMaskRects([next], sizes(c)[1]) : [];
       for (const { before, after } of points(c))
         if (inside(c.r, before)) expect(box && inside(box, after)).toBe(true);
     }
@@ -311,7 +361,7 @@ describe("straightening with the masking drawn (#854)", () => {
     for (let w = 0.02; w < 0.3; w += 0.001) {
       const next = straightenBox({ ...corner, x: 1 - w, w }, to, photo, -5);
       if (!next) continue;
-      const [sent] = toApiRects([next]);
+      const [sent] = toMaskRects([next], photo);
       expect(Math.min(sent.w, sent.h)).toBeGreaterThan(0);
     }
   });
@@ -333,9 +383,9 @@ describe("straightening with the masking drawn (#854)", () => {
     let kept = 0;
     for (const c of cases) {
       const frame = straightenFrame(c.r, ...sizes(c));
-      if (!frame) continue;
+      const sent = frame && toMaskFrame(frame, sizes(c)[1]);
+      if (!sent) continue;
       kept++;
-      const sent = toApiFrame(frame);
       for (const { before, after } of points(c))
         if (inside(sent, after)) expect(inside(c.r, before)).toBe(true);
     }
