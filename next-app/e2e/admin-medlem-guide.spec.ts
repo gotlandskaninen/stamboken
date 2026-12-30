@@ -15,7 +15,8 @@ test("an admin reads the guide, its pictures and its anchors", async ({
     page.getByRole("heading", { level: 1, name: "Guide för matrikeln" }),
   ).toBeVisible();
 
-  // An old link to a section leads to its page.
+  // An old link to a section, opened from somewhere else, leads to its page.
+  await page.goto("about:blank");
   await page.goto("/medlem/guide#koppla-ett-konto");
   await expect(page).toHaveURL(/\/medlem\/guide\/koppla-ett-konto$/);
   await page.getByRole("link", { name: "← Till guiden" }).first().click();
@@ -25,6 +26,14 @@ test("an admin reads the guide, its pictures and its anchors", async ({
   await expect(
     page.getByRole("link", { name: "Notera betald avgift" }),
   ).toBeVisible();
+
+  // Who may do what is in the table's head, so it stays on a phone.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/medlem/guide/koppla-en-besättning");
+  await expect(
+    page.getByRole("columnheader", { name: "Ny besättning" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await page.goto("/medlem/guide/hela-guiden");
   const shot = page.getByRole("img", { name: "Matrikeln" });

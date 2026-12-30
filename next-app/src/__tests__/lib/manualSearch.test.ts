@@ -25,6 +25,7 @@ describe("the search in the manual (#817)", () => {
     ["familjemedelm", "lägg-till-en-familjemedlem-eller-skötare"], // two changed places
     ["års rapport", "årsrapport"], // written apart
     ["glömt lösenord", "logga-in"],
+    ["säga upp mitt medlemskap", "årsrapport-för-en-besättning"],
     // å, ä and ö are letters of their own, and may be left out
     ["kaninen är slaktad", "rapportera-en-kanin-som-död"],
     ["byta far", "registrera-en-kull"],

@@ -27,7 +27,6 @@ export interface ShownStep {
   textKey: string;
 }
 
-
 // Same test as the matrikel page's canEdit and the guide's canReadGuide
 // (guide.ts reads the disk, so it cannot be imported here).
 const keepsMatrikel = (user: UserContext) =>

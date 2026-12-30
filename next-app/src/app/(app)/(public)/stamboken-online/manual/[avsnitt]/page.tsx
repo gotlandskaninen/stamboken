@@ -44,6 +44,7 @@ export default async function ManualSectionPage(props: Props) {
       imageDir={MANUAL_DIR}
       imageUrl={MANUAL_IMAGE_URL}
       films={films}
+      stackTables
     />
   );
 }

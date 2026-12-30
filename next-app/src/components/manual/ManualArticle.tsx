@@ -174,6 +174,8 @@ export type TextProps = {
   imageUrl: string;
   /** The films the guide can show, from the media library. */
   films?: Films;
+  /** On phones a table of three columns becomes blocks without its head: for tables that read well without it. */
+  stackTables?: boolean;
 };
 
 /** The text of a guide, or of one section of it. */
@@ -183,6 +185,7 @@ export async function ManualText({
   imageUrl,
   films = {},
   section = false,
+  stackTables = false,
   linkTo = (href) => href,
 }: TextProps & {
   /** The text is one section, under the page's own title. */
@@ -292,7 +295,7 @@ export async function ManualText({
         "& tr:last-child td": { borderBottom: 0 },
         // Three columns do not fit a phone, and the last one holds the answer:
         // each row becomes a block, with its first cell as the heading.
-        ...(section && {
+        ...(stackTables && {
           "@media (max-width: 639px)": {
             "& table:has(td:nth-of-type(3))": {
               "& thead": { display: "none" },

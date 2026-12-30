@@ -81,7 +81,7 @@ const TYPED_PHRASES: [string, string][] = [
   ["skriva? in", "registrera"],
   ["(funkar|fungerar) (inte|ej)|krånglar", "felmeddelanden"],
   ["väg(a|er)", "vikt"],
-  ["säg(a|er) upp", "uppsägning"],
+  ["säg(a|er) upp", "avsluta"],
   ["komm(er|a)( inte| ej)? in", "logga in"],
 ];
 const joined = (s: string, phrases: [string, string][]) =>
