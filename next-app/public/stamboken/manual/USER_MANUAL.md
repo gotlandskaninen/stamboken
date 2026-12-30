@@ -1860,7 +1860,8 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   inga mor- eller farföräldrar kända heter rubriken **Föräldrar** och bara de visas. Under
   står hur många ungar kullen hade och hur många som levde vid sex veckor, och
   genetikbandet A–E med **F** (inavelsgrad). **Om genetiken** förklarar vad värdena betyder
-  för kaninen och vad du kan göra. Är föräldrarna inte registrerade visas inget F.
+  för kaninen och vad du kan göra. Bandet säger bara hur släkt kaninen är med de andra.
+  Vad mer du ska väga in när du väljer avelsdjur står i **Resurser** → **Avelsråd**. Är föräldrarna inte registrerade visas inget F.
 - **Kullar och avkommor** – antalet kullar där kaninen är mor eller far, och antalet
   avkommor i Stamboken. **Visa avkommorna** visar hur många som föddes i kullarna, hur många
   avkommor som är aktiva, inaktiva, döda eller försvunna, eller utanför genbanken, och en
