@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   act,
+  waitFor,
 } from "@testing-library/react";
 import {
   afterBackStep,
@@ -392,8 +393,8 @@ describe("the browser's history around a dialog (#689)", () => {
       </ThemeProvider>,
     );
     act(() => window.history.back());
-    await landed();
-    expect(onPickerClose).toHaveBeenCalled();
+    // jsdom's traversal takes longer than a fixed wait on a loaded machine
+    await waitFor(() => expect(onPickerClose).toHaveBeenCalled());
     expect(onClose).not.toHaveBeenCalled();
   });
 });
