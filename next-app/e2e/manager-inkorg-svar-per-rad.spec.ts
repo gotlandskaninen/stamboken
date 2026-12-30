@@ -256,7 +256,7 @@ for (const width of [375, 1280]) {
       }),
     ).toHaveValue(
       `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n` +
-        `- Farfar: på intyget ${herd}-1911 Stamfar, i Stamboken ${herd}-2011 Gustav\n` +
+        `- Farfar: på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav\n` +
         "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
     );
     await page.getByRole("button", { name: "Skicka mejlet" }).click();
@@ -290,6 +290,59 @@ for (const width of [375, 1280]) {
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
     expect((await rabbitOf(page, rabbit)).number).toBe(rabbit);
+  });
+
+  test(`a farfar one digit from Stamboken's is asked about too, and an older tab cannot save past the letter, at ${width} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      farfar: "2111",
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    const open = async (tab: Page) => {
+      await tab.goto(`/stamboken/inkorg/${item}`);
+      const farfar = await opened(tab, "Farfar");
+      await expect(farfar).toContainText(`${herd}-2111`);
+      await expect(farfar).toContainText(`${herd}-2011 Gustav`);
+      await field(tab, "Individnummer på pappret").fill(rabbit);
+      await field(tab, "Färg").selectOption({ index: 1 });
+    };
+    // the same case in another tab, where the photo is said to be misread
+    const older = await page.context().newPage();
+    await open(older);
+    await answer(older, "Farfar", MISREAD);
+    await expect(save(older)).toBeEnabled();
+
+    await open(page);
+    await expect(save(page)).toBeDisabled();
+    await answer(page, "Farfar", WRONG);
+    await expect(save(page)).toBeDisabled();
+    await noSideScroll(page);
+    await page
+      .getByRole("button", {
+        name: "Skriv till uppfödaren att pappret behöver rättas",
+      })
+      .click();
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await expect(
+      page.getByText(`Väntar på svar från ${herd}`).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Arbeta vidare" }).first().click();
+    await expect(page.getByText(`Väntar på svar från ${herd}`)).toHaveCount(0);
+
+    await save(older).click();
+    await expect(
+      older.getByText(/Uppfödaren är ombedd att rätta intyget/).first(),
+    ).toBeVisible();
+    expect(
+      (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
+    ).toBe(404);
   });
 
   test(`no letter goes to a herd on a guess, and it follows what is shown, at ${width} px`, async ({

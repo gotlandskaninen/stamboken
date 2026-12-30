@@ -329,6 +329,8 @@ interface CertificateFormProps {
     onOwn: (own: boolean) => void,
     /** The rabbit `herd` was found to have, and what to do when the letter is refused; null for a breeder. */
     held: { rabbit: number; onRefused: (why: string) => void } | null,
+    /** The letter asks for a corrected certificate, which a new rabbit waits for (#832). */
+    newPaper: boolean,
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
@@ -623,6 +625,15 @@ function NewCertificateForm({
   const { grandparents, written } = useMemo(() => {
     const numbers = (from: Proposal | null) => {
       const all = initialGrandparents(from, comparedLetter);
+      // #832: a number one character off is taken for the registry's. The paper of a new rabbit may be what is wrong,
+      // so the number read is compared, and asked about.
+      if (effective === "ny_kanin")
+        for (const key of Object.keys(all) as (keyof typeof all)[]) {
+          const field = from?.fields[key];
+          if (field?.source === "härlett")
+            all[key] =
+              numberRead({ ...field, value: null }, comparedLetter) ?? all[key];
+        }
       if (!buying) return all;
       const sure = initialGrandparents(from, comparedLetter, true);
       for (const key of Object.keys(all) as (keyof typeof all)[])
@@ -638,7 +649,16 @@ function NewCertificateForm({
       grandparents: { ...merged, ...typedIn },
       written: own,
     };
-  }, [reading, comparedLetter, filledFrom, hers, typedIn, buying, answered]);
+  }, [
+    reading,
+    comparedLetter,
+    filledFrom,
+    hers,
+    typedIn,
+    buying,
+    answered,
+    effective,
+  ]);
   // An answer is for exactly what was sent: also the grandparents, which a new reading changes under a form the
   // handler has begun, the view, and the readings, which the API compares too (Codex 2026-12-29).
   const version = JSON.stringify([
@@ -1027,12 +1047,13 @@ function NewCertificateForm({
       },
     )
     .join("\n")}`;
-  // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit, and the
-  // handler has said that the paper has it, wherever it was read
+  // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit. Of the paper
+  // only the number, which is what the handler has answered for: the name beside it may be another source's by now.
   const newPaperDraft = `${wrongPaper} innan vi kan lägga in kaninen i Stamboken:\n${wrongNow
-    .map(
-      (r) => `- ${r.label}: på intyget ${r.typed}, i Stamboken ${r.registry}`,
-    )
+    .map((r) => {
+      const number = grandparents[r.key as keyof Grandparents] ?? ""; // the drafts are written for any row
+      return `- ${r.label}: på intyget ${normalNumber(number) ?? number}, i Stamboken ${r.registry}`;
+    })
     .join(
       "\n",
     )}\nRätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.`;
@@ -1083,6 +1104,8 @@ function NewCertificateForm({
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
   // #832: a new rabbit is not saved from a paper that is wrong; the API refuses it too
   const awaitsPaper = isNew && wrongNow.length > 0;
+  // also while the case waits for another answer (#758), but not for this one
+  const mayTell = canSave || !doc.new_paper_asked;
   const complete = canSave && lacking.length === 0 && !waiting && !awaitsPaper;
   // A new rabbit with a grandparent that differed in the table's last answer: not saved with the answer given for that
   // one (the server would refuse, and ask for the page to be loaded anew).
@@ -1150,6 +1173,7 @@ function NewCertificateForm({
           ? {
               ...asMatched(buildSavePayload(mode, form, undefined, rex)),
               seen_undo: doc.registration_undone?.id, // #803
+              seen_new_paper_asked: doc.new_paper_asked, // #832
               ...skiljerBody({ ...form, ...grandparents }),
               ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
             }
@@ -1533,6 +1557,7 @@ function NewCertificateForm({
                 },
               }
             : null,
+          asking === "tell" && isNew,
         )}
       {asking && !letterNow && failed && (
         <p role="status" className={styles.note}>
@@ -1672,6 +1697,7 @@ function NewCertificateForm({
               withSale({
                 ...asMatched(payload),
                 seen_undo: doc.registration_undone?.id, // #803
+                seen_new_paper_asked: doc.new_paper_asked, // #832
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -1785,7 +1811,8 @@ function NewCertificateForm({
             )}
             {shown && (
               <ProposalChecks
-                // a grandparent has a field to fill only where it differs
+                // a grandparent has a field to fill only where it differs, and what was read off a new rabbit's
+                // paper is asked about instead (#832)
                 checks={shown.checks
                   .filter(
                     (c) =>
@@ -1798,7 +1825,8 @@ function NewCertificateForm({
                   .map((c) =>
                     c.fill &&
                     GRANDPARENTS.has(c.fill.key) &&
-                    !typedGrandparents.includes(c.fill.key)
+                    (!typedGrandparents.includes(c.fill.key) ||
+                      (isNew && !(c.fill.key in typedIn)))
                       ? { ...c, fill: undefined }
                       : c,
                   )}
@@ -1856,9 +1884,9 @@ function NewCertificateForm({
                   {t("queueDetail.differs.paperFirst.why", {
                     rows: named(wrongNow),
                   })}{" "}
-                  {canSave && t("queueDetail.differs.paperFirst.next")}
+                  {mayTell && t("queueDetail.differs.paperFirst.next")}
                 </div>
-                {canSave && tell && !needsNumber && (
+                {mayTell && tell && !needsNumber && (
                   <div className={styles.row} style={{ marginTop: 8 }}>
                     <button
                       type="button"

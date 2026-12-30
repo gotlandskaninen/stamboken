@@ -620,7 +620,8 @@ sina egna kaniner blir du alltså avsändare.
 
      **För en ny kanin** gäller frågan bara far- och morföräldrarna: när fadern eller modern på
      intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
-     redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Kaninen
+     redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Frågan
+     kommer också när bara en siffra skiljer: titta på fotot om det är tolkningen eller intyget som har fel. Kaninen
      är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
@@ -628,7 +629,8 @@ sina egna kaniner blir du alltså avsändare.
      låst, och vid knappen står vilken uppgift som är fel. Klicka **Skriv till uppfödaren att pappret
      behöver rättas** där. Mejlet är ifyllt: det säger vad som står på intyget, vad Stamboken har, och
      ber om ett rättat intyg och ett nytt foto. Klicka **Skicka mejlet**, så väntar ärendet på
-     uppfödaren. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
+     uppfödaren. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
+     ärendet väntar. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
      fel** och sparar som vanligt.
 
      **När uppfödaren skickar ett rättat intyg:**

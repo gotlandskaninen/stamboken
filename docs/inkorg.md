@@ -549,7 +549,7 @@ dokument går inte att öppna igen.
 | `kopia` | `{"document": 31, "rects": 1, "frame": true, "rotation": 90, "straighten": 2.5, "stammer": true}`; varje anrop till `…/maskning`; `frame` är om kopian beskars till en ram, `stammer` är `matches_registry` |
 | `original_visat` | `{"document": 31}` |
 | `foralder_inlagd` | `{"individual": "G1-2431"}`; en kanin som posten väntade på är inlagd |
-| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
+| `fraga` | `{"text": "Står det G1-2112?", "to": "innehavaren", "herd": "G1", "document": 31, "rotation": 0, "straighten": 0, "crop": {"x": 0, "y": 0, "w": 0.5, "h": 0.25}}`; `to` är `avsandaren` (`…/svara`), `innehavaren` (`…/fraga-besattning`) eller `genbanksansvarig` (`…/fraga-genbanksansvarig`), `herd` är besättningen vars innehavare fick frågan (bara med `innehavaren`), och de fyra sista finns bara med utsnitt. `new_paper_for` är intyget som mejlet ber uppfödaren rätta (#832). En fråga från före #377 saknar `to` och gick till innehavaren. En fråga från före upprätningen saknar `straighten`, som då är 0 |
 | `svar` | `{"text": "Ja.", "documents": [33], "not_saved": ["brev.docx"], "question": 40, "sender_user": 7, "uploader": true}`; `user` är `null`, `not_saved` bara när något inte sparades, `question` bara när svarets In-Reply-To pekar på ett av våra mejl om posten: händelsen `fraga` som mejlet ställde, eller `null` när mejlet inte var en fråga. `sender_member` eller `sender_user` är den som svaret sparas under för radering, och `uploader` att det är uppladdarens svar på vårt mejl till hen eller på hens eget mejl som blev posten (se [Mina inskick](#mina-inskick)) |
 | `svar_flyttat` | `{"to_item": 12}`; mejlets text och foton flyttades till en annan post som ett svar (`…/flytta-svar`) |
 | `flytt_angrad` | `{"other_item": 12}`; flytten ångrades, på båda posterna (`…/angra-flytt`) |
@@ -1526,13 +1526,24 @@ fadern som `avviker` utan `registry`, och formuläret fyller i numret så att ra
 `registry_kept` och `paper_wrong` går med i `…/spara` och `…/provspara` också här, med samma 409 för en rad utan
 svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen, och 400 om `compared` säger något annat.
 En förälder i kullen som användaren inte får se svarar som en som inte finns.
-En kropp utan `compared` sparas som förut. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
+En kropp utan `compared` sparas som förut, men `paper_wrong` utan `compared` är 400. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
 
 **En ny kanin väntar på ett rättat intyg (#832).** Skiljer en rad i `paper_wrong` fortfarande svarar `…/spara` med
 `ny_kanin` 409 (`Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in. …`), och
 `…/provspara` med samma text i `problem`. Ingenting sparas. En rad som bara står i `registry_kept` (fotot lästes fel)
 hindrar inte. Formuläret låser Spara och visar skälet och knappen till mejlet vid Spara. Mejlet säger vad intyget och Stamboken har och
 ber om ett rättat intyg och ett nytt foto. Svarets foto blir ett nytt dokument i samma ärende, och det jämförs för sig.
+Av intyget citerar mejlet bara numret, som är det handläggaren har svarat för. Knappen finns också medan ärendet väntar på
+svar om något annat (#758), men inte när mejlet om just det här intyget är skickat.
+
+Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
+ändå numret som lästes (`read`), så att handläggaren svarar på om fotot lästes fel eller intyget är fel. Går det inte att
+läsa som ett nummer utan att gissa en bokstav eller siffra jämförs `value`. För en kanin som finns gäller `value`.
+
+Mejlet skickas med `new_paper_for`, dokumentets id, som sparas på händelsen `fraga`. Dokumentet har sedan
+`new_paper_asked`, händelsens id (annars `null`). En ny kanin sparas ur dokumentet bara med samma id i
+`seen_new_paper_asked`, i `…/spara` och `…/provspara`; annars 409. En flik från före mejlet kan alltså inte spara med ett
+äldre svar, men handläggaren som har laddat om kan ändra sig till att fotot lästes fel.
 
 Mejlen, frågan, planen och sparandet läser samma rad: värdet, namnet och varifrån det kommer. Ett öppet mejl följer
 raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts ut, och det går inte att skicka innan dess.
@@ -2034,6 +2045,7 @@ Alla tar samma fält:
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga-besattning`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
 | `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker avvisas, eftersom formuläret inte kan säga vilken |
 | `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet går till `herd` för att den har kaninen (mejlet om att pappret behöver rättas). Under lås prövas att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan fältet prövas inget |
+| `new_paper_for` | valfritt på `…/fraga-besattning`: id för intyget som uppfödaren ombeds rätta (#832), se [Spara det intyget visar](#spara-det-intyget-visar). 404 när dokumentet inte hör till posten |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
@@ -2071,7 +2083,8 @@ svaret som avslutar posten ("Besvarat"). Posten blir `vantar_uppfodare`.
 påminnelserna ändras inte: väntan är den första frågans. `waiting_on` är den första frågans mottagare. En fråga till
 genbanksansvarig räknas som deras att besluta om också när den kom senare, och det första svaret på någon av
 frågorna gör posten `tagen`. Ett sent svar på en fråga från en tidigare väntan avslutar inte den nya: det läggs på
-posten och handläggaren får notisen, men läget står kvar. Detsamma gäller varje mejlsvar medan posten väntar på en
+posten och handläggaren får notisen, men läget står kvar. En uppfödare som själv skickade in, till exempel genom
+årsrapportens länk, avslutar väntan genom att svara på mejlet till besättningens innehavare. Detsamma gäller varje mejlsvar medan posten väntar på en
 försäljningsbegäran, och ett svar från någon annan än avsändaren medan posten är ofullständig. Väntar posten på en försäljningsbegäran, en förälder eller en komplettering är det 409.
 Har ingen fråga i väntan kommit fram börjar nästa fråga en ny väntan.
 
@@ -2200,7 +2213,8 @@ räknas så bara när postens besättning är kollegans egen (`own_herds` på h�
 uppladdning för någon annans besättning, eller utan besättning, räknas som en medlems. Besättningen läses som
 den är nu, så en post som flyttas eller får sin besättning senare bedöms efter den.
 
-Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar): då
+Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar, om det inte
+är uppfödarens svar på mejlet om att rätta ett av kollegans intyg, `new_paper_for`): då
 är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`, en ny kanin född i en annan besättning sparas utan
 **Försäljningen till**, och panelen **Köpt kanin** under maskningen visas bara för en begäran som väntar.
 **Köpt kanin** går att välja som vanligt. Ett köp anmält i årsrapporten (`ref_data.from_herd`) räknas aldrig
