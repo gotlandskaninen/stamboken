@@ -9,6 +9,7 @@ import { NoAnswer } from "@/components/manual/NoAnswer";
 import { LinkButton } from "@/components/public/LinkButton";
 import { PageHeader } from "@/components/public/PageHeader";
 import { MANUAL_WHOLE_PATH } from "@/lib/constants";
+import { getFilms } from "@/lib/films-server";
 import { readManual } from "@/lib/manual-server";
 import { manualStart } from "@/lib/manualQuestions";
 import { manualHref, manualSections } from "@/lib/manualSections";
@@ -20,8 +21,9 @@ export const metadata: Metadata = {
 };
 
 export default async function ManualPage() {
-  const sections = manualSections(await readManual());
-  const { groups, rest } = manualStart(sections);
+  const [markdown, films] = await Promise.all([readManual(), getFilms()]);
+  const sections = manualSections(markdown);
+  const { groups, rest } = manualStart(sections, films);
   const pages = Object.fromEntries(
     sections.flatMap((s) => s.anchors.map((a) => [a, manualHref(sections, a)])),
   );

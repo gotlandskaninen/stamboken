@@ -11,10 +11,14 @@ import { MANUAL_PATH } from "@/lib/constants";
 import { getFilms } from "@/lib/films-server";
 import { headingSlugger } from "@/lib/headingSlug";
 import { MANUAL_DIR, MANUAL_IMAGE_URL, readManual } from "@/lib/manual-server";
-import { groupOf, manualStart } from "@/lib/manualQuestions";
-import { manualHref, manualSections } from "@/lib/manualSections";
+import { manualStart } from "@/lib/manualQuestions";
+import { BOLD_LINE, manualHref, manualSections } from "@/lib/manualSections";
 
-type Props = { params: Promise<{ avsnitt: string }> };
+type Props = {
+  params: Promise<{ avsnitt: string }>;
+  /** The group of questions the reader came from. */
+  searchParams: Promise<{ fran?: string }>;
+};
 
 async function readSection({ params }: Props) {
   const id = decodeURIComponent((await params).avsnitt);
@@ -34,9 +38,12 @@ export default async function ManualSectionPage(props: Props) {
   ]);
   if (!section) notFound();
 
-  const group = groupOf(manualStart(sections).groups, section);
-  const here = manualHref(sections, section.id);
-  const more = group?.questions.filter((q) => q.href.split("#")[0] !== here);
+  const { groups, homes } = manualStart(sections, films);
+  const { fran } = await props.searchParams;
+  const group =
+    groups.find((g) => g.id === fran) ??
+    groups.find((g) => g.id === homes.get(section.id));
+  const more = group?.questions.filter((q) => q.section !== section.id);
   const back = (
     <LinkButton
       href={group ? `${MANUAL_PATH}#${group.id}` : MANUAL_PATH}
@@ -46,8 +53,10 @@ export default async function ManualSectionPage(props: Props) {
     </LinkButton>
   );
   const slug = headingSlugger();
-  const onPage = [...section.markdown.matchAll(/^## (.+)$/gm)].map((m) => {
-    const text = m[1].replace(/[*`]/g, "");
+  const onPage = section.markdown.split("\n").flatMap((line) => {
+    const heading = /^## (.+)$/.exec(line) ?? BOLD_LINE.exec(line);
+    if (!heading) return [];
+    const text = heading[1].replace(/[*`]/g, "");
     return { text, href: `#${slug(text)}` };
   });
 

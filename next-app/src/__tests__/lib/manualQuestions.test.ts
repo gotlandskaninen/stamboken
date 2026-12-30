@@ -1,12 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { adSections } from "@/lib/adSections";
-import { groupOf, manualStart, QUESTIONS } from "@/lib/manualQuestions";
+import { FILM_NAMES } from "@/lib/films";
+import { manualStart, QUESTIONS } from "@/lib/manualQuestions";
 import { manualSections } from "@/lib/manualSections";
 
 const MANUAL = readFileSync("public/stamboken/manual/USER_MANUAL.md", "utf8");
-const start = (ads: boolean) =>
-  manualStart(manualSections(adSections(MANUAL, ads)));
+const FILMS = Object.fromEntries(FILM_NAMES.map((name) => [name, {}]));
+const start = (ads: boolean, films = FILMS) =>
+  manualStart(manualSections(adSections(MANUAL, ads)), films);
 const texts = (s: ReturnType<typeof manualStart>) => [
   ...s.groups.flatMap((g) => g.questions.map((q) => q.text)),
   ...s.rest.map((r) => r.text),
@@ -37,13 +39,22 @@ describe("the manual's first page (#817)", () => {
     expect(about(false)).toEqual([]);
   });
 
-  it("finds the group a section belongs to", () => {
-    const sections = manualSections(adSections(MANUAL, true));
-    const { groups } = manualStart(sections);
-    const group = (id: string) =>
-      groupOf(groups, sections.find((s) => s.id === id)!)?.id;
-    expect(group("logga-in")).toBe("fragor-logga-in");
-    expect(group("årsrapport-för-en-besättning")).toBe("fragor-årsrapporten");
-    expect(group("om-manualen")).toBeUndefined();
+  it("asks about the films only when there are any", () => {
+    const film = "Se filmerna om årsrapporten";
+    expect(texts(start(true))).toContain(film);
+    expect(texts(start(true, {}))).not.toContain(film);
+  });
+
+  it("a section asked for in two groups leads back to the one it was opened from", () => {
+    const { groups, homes } = start(true);
+    const href = (id: string) =>
+      groups
+        .find((g) => g.id === id)!
+        .questions.find((q) => q.section === "ladda-upp-intyg")!.href;
+    const page = "/stamboken-online/manual/ladda-upp-intyg";
+    expect(homes.get("ladda-upp-intyg")).toBe("fragor-köpa-och-sälja");
+    expect(href("fragor-köpa-och-sälja")).toBe(page);
+    expect(href("fragor-intyg")).toBe(`${page}?fran=fragor-intyg`);
+    expect(homes.has("om-manualen")).toBe(false);
   });
 });

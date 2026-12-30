@@ -84,6 +84,67 @@ for (const [width, height] of [
   });
 }
 
+test("both ways back open the heading the question was under", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/stamboken-online/manual");
+  const heading = (name: string) => page.getByRole("button", { name });
+  // "Köpa och sälja" leads to the same section, and another heading is opened last
+  await heading("Intyg").click();
+  await heading("Mina uppgifter").click();
+  const question = page.getByRole("link", {
+    name: "Skicka in intyg för en kanin som saknas",
+  });
+  await question.click();
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("Ladda upp intyg");
+  await expect(
+    page.getByRole("navigation", { name: "Fler frågor: Intyg" }),
+  ).toBeAttached();
+  await page.goBack();
+  await expect(heading("Intyg")).toHaveAttribute("aria-expanded", "true");
+  await question.click();
+  await expect(title).toHaveText("Ladda upp intyg");
+  await page
+    .getByRole("navigation", { name: "Tillbaka till manualen" })
+    .getByRole("link")
+    .click();
+  await expect(heading("Intyg")).toHaveAttribute("aria-expanded", "true");
+  await expect(heading("Köpa och sälja")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+});
+
+test("a question leads to the tab that answers, and Tab goes on from there", async ({
+  page,
+}) => {
+  await page.goto("/stamboken-online/manual");
+  await page
+    .getByRole("link", { name: "Hitta en kull som redan är registrerad" })
+    .click();
+  const tab = page.locator("p#kullar-och-parningar");
+  await expect(tab).toBeInViewport();
+  // the list at the top moves the keyboard along, not only the view
+  await page
+    .getByRole("navigation", { name: "På den här sidan" })
+    .getByRole("link", { name: "Släktträd" })
+    .press("Enter");
+  await expect(page.locator("p#släktträd")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() =>
+      Boolean(
+        document
+          .getElementById("släktträd")!
+          .compareDocumentPosition(document.activeElement!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ),
+  ).toBe(true);
+});
+
 test("an old link to a section leads to its page", async ({ page }) => {
   const title = page.getByRole("heading", { level: 1 });
   await page.goto("/stamboken-online/manual#rapportera-en-kanin-som-död");

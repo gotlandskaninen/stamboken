@@ -15,6 +15,7 @@ import { FilmPlayer } from "./FilmPlayer.client";
 type Size = { width: number; height: number } | null;
 type HastNode = {
   type: string;
+  tagName?: string;
   value?: string;
   properties?: { href?: unknown };
   children?: HastNode[];
@@ -68,6 +69,7 @@ function components(
   imageSizes: Map<string, Size>,
   films: Films,
   linkTo: (href: string) => string,
+  section: boolean,
 ): Components {
   const slug = headingSlugger();
   const heading =
@@ -105,6 +107,9 @@ function components(
     // film is not in the media library only its anchor is left, for the links.
     p: ({ node, children }) => {
       const [only, ...rest] = (node as HastNode | undefined)?.children ?? [];
+      // a line that is only bold text is a heading a question can lead to
+      if (section && !rest.length && only?.tagName === "strong")
+        return <p id={headingSlugger()(textOf(only))}>{children}</p>;
       const name = rest.length ? null : filmInHref(only?.properties?.href);
       if (!name) return <p>{children}</p>;
       const film = films[name];
@@ -205,7 +210,7 @@ export async function ManualText({
         textWrap: "pretty",
         overflowWrap: "anywhere",
         "& > :first-child": { mt: 0 },
-        "& h2, & h3, & h4, & [id^='film-']": {
+        "& h2, & h3, & h4, & p[id], & [id^='film-']": {
           // clear of the site's menu, and on a section's page of its bar too
           scrollMarginTop: section ? "160px" : "96px",
         },
@@ -310,7 +315,7 @@ export async function ManualText({
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        components={components(imageUrl, imageSizes, films, linkTo)}
+        components={components(imageUrl, imageSizes, films, linkTo, section)}
         // Route markers for the coverage gate are HTML comments.
         skipHtml
       >

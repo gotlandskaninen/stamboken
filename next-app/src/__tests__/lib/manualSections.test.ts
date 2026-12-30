@@ -71,6 +71,12 @@ describe("manualSections (#817)", () => {
     expect(numbered).toEqual([]);
   });
 
+  it("no anchor leads to two places", () => {
+    const anchors = manualSections(MANUAL).flatMap((s) => s.anchors);
+    expect(anchors.filter((a, i) => anchors.indexOf(a) !== i)).toEqual([]);
+    expect(anchors).toContain("kullar-och-parningar");
+  });
+
   it("the ads' text follows their switch into the sections", () => {
     const text = (open: boolean) =>
       manualSections(adSections(MANUAL, open)).find(

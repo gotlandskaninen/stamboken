@@ -1,4 +1,5 @@
 import { ADS_CLOSED } from "./adSections";
+import type { Films } from "./films";
 import { headingSlugger } from "./headingSlug";
 import { manualHref, type ManualSection } from "./manualSections";
 
@@ -29,7 +30,7 @@ export const QUESTIONS: [
     [
       ["Registrera en parning", "registrera-en-parning"],
       ["Registrera en kull", "registrera-en-kull"],
-      ["Hitta en kull som redan är registrerad", "min-besättning"],
+      ["Hitta en kull som redan är registrerad", "kullar-och-parningar"],
       ["Fylla i kullistan", "föra-kullistan"],
       [
         "Registrera en unge och få intyg",
@@ -132,35 +133,43 @@ export type ManualLink = { text: string; href: string };
 export type QuestionGroup = {
   id: string;
   title: string;
-  questions: ManualLink[];
+  /** With the id of the section that answers. */
+  questions: (ManualLink & { section: string })[];
 };
 
-/** The first page's contents. A section that says no more than that the ads are closed has no link there. */
-export function manualStart(sections: ManualSection[]) {
+/**
+ * The first page's contents. Left out: a section that says no more than that
+ * the ads are closed, and a film that is not in the media library.
+ */
+export function manualStart(sections: ManualSection[], films: Films) {
   const open = sections.filter((s) => s.markdown.trim() !== ADS_CLOSED);
   const slug = headingSlugger();
-  const asked = new Set<string>();
-  const groups: QuestionGroup[] = QUESTIONS.map(([title, questions]) => ({
+  /** The first group that asks for each section: where its page leads back to. */
+  const homes = new Map<string, string>();
+  const groups: QuestionGroup[] = QUESTIONS.map(([title, questions]) => {
     // prefixed: "logga-in" is a section's anchor too
-    id: `fragor-${slug(title)}`,
-    title,
-    questions: questions.flatMap(([text, anchor]) => {
-      const section = open.find((s) => s.anchors.includes(anchor));
-      if (!section) return [];
-      asked.add(section.id);
-      return { text, href: manualHref(sections, anchor) };
-    }),
-  }));
+    const id = `fragor-${slug(title)}`;
+    return {
+      id,
+      title,
+      questions: questions.flatMap(([text, anchor]) => {
+        const section = open.find((s) => s.anchors.includes(anchor));
+        const film = /^film-(.+)$/.exec(anchor)?.[1];
+        if (!section || (film && !films[film])) return [];
+        if (!homes.has(section.id)) homes.set(section.id, id);
+        const [page, hash] = manualHref(sections, anchor).split("#");
+        // asked for in another group too: say which one the reader came from
+        const from = homes.get(section.id) === id ? "" : `?fran=${id}`;
+        return {
+          text,
+          section: section.id,
+          href: page + from + (hash ? `#${hash}` : ""),
+        };
+      }),
+    };
+  });
   const rest: ManualLink[] = open
-    .filter((s) => !asked.has(s.id))
+    .filter((s) => !homes.has(s.id))
     .map((s) => ({ text: s.title, href: manualHref(sections, s.id) }));
-  return { groups, rest };
+  return { groups, homes, rest };
 }
-
-/** The first group of questions that leads to a section. */
-export const groupOf = (groups: QuestionGroup[], section: ManualSection) =>
-  groups.find((g) =>
-    g.questions.some(
-      (q) => q.href.split("#")[0] === manualHref([section], section.id),
-    ),
-  );

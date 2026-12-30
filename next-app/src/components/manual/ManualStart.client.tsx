@@ -38,21 +38,22 @@ export function ManualStart({
     return () => window.removeEventListener("hashchange", follow);
   }, [groups, pages, router]);
 
-  const toggle = (id: string) => {
-    const opens = !open.includes(id);
-    setOpen(opens ? [...open, id] : open.filter((o) => o !== id));
-    // the browser's back button then finds the same heading open
-    window.history.replaceState(
-      null,
-      "",
-      opens ? `#${id}` : window.location.pathname,
-    );
-  };
+  const toggle = (id: string) =>
+    setOpen(open.includes(id) ? open.filter((o) => o !== id) : [...open, id]);
 
   return (
     <div className={styles.groups}>
       {groups.map(({ id, title, questions }) => (
-        <section key={id} id={id} className={styles.group}>
+        <section
+          key={id}
+          id={id}
+          className={styles.group}
+          onClickCapture={(e) => {
+            // the browser's back button then finds this heading open
+            if ((e.target as Element).closest("a"))
+              window.history.replaceState(null, "", `#${id}`);
+          }}
+        >
           <h2>
             <span className={styles.wide}>{title}</span>
             <button

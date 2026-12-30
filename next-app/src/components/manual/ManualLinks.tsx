@@ -14,9 +14,14 @@ export function ManualLinks({
     <ul className={`${styles.links} ${className}`}>
       {links.map(({ text, href }) => (
         <li key={text}>
-          <Link href={href} prefetch={false}>
-            {text}
-          </Link>
+          {href.startsWith("#") ? (
+            // on this page: a plain link moves the keyboard's focus along
+            <a href={href}>{text}</a>
+          ) : (
+            <Link href={href} prefetch={false}>
+              {text}
+            </Link>
+          )}
         </li>
       ))}
     </ul>
