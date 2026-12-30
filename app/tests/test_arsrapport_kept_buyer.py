@@ -273,6 +273,14 @@ class KeptBuyerTest(ArsrapportTest):
         self.ok(self.body(again, self.kvar(self.b, vikt=3.1), revision=1))
         self.assertEqual(sales(self.a, active=True)[0].holder_contact_id, contact_id)
 
+    def test_the_address_comparison_keeps_numbers_apart(self):  # #840
+        def key(line, town="Klintehamn"):
+            return herd_tracking._address_key(line, town)
+
+        self.assertEqual(key("Testgatan 1, 62355"), key("Testgatan 1, 623 55 KLINTEHAMN"))
+        self.assertNotEqual(key("Testgatan 11, 2 tr, 623 55 Klintehamn"), key("Testgatan 1, 12 tr, 623 55 Klintehamn"))
+        self.assertEqual(key("Solås", "Ås"), key("Solås, Ås", "Ås"))
+
     def assert_erased_buyer_stays_removed(self, typed, blank, day, original=SOLD_ON):
         response = self.skicka(typed)
         self.assertEqual(response.status_code, 422, response.get_data(as_text=True))

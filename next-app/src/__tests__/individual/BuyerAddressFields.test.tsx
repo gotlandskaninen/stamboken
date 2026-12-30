@@ -58,6 +58,14 @@ describe("the postort from the postcode (#840)", () => {
     await waitFor(() => expect(field(/^Postort/).value).toBe("Visby"));
   });
 
+  it("takes its suggestion away with an emptied postcode (#840)", async () => {
+    render(<Form />);
+    type(/^Postnummer/, "62355");
+    await waitFor(() => expect(field(/^Postort/).value).toBe("Klintehamn"));
+    type(/^Postnummer/, "");
+    expect(field(/^Postort/).value).toBe("");
+  });
+
   it("takes its suggestion away for a postcode the list lacks", async () => {
     render(<Form />);
     type(/^Postnummer/, "62355");

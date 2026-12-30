@@ -26,7 +26,7 @@ const loadTowns = () =>
       return [];
     }));
 
-/** The postort of a complete postcode; `unknown` when the list is there and does not have it. */
+/** The postort of a complete postcode, or undefined. */
 function usePostort(postalCode: string) {
   const code = postalCode.replace(/\s/g, "");
   const complete = /^\d{5}$/.test(code);
@@ -34,10 +34,7 @@ function usePostort(postalCode: string) {
   React.useEffect(() => {
     if (complete) loadTowns().then(setList);
   }, [complete, code]);
-  const known = complete
-    ? list.find((t) => t[4]?.includes(code))?.[0]
-    : undefined;
-  return { known, unknown: complete && list.length > 0 && !known };
+  return complete ? list.find((t) => t[4]?.includes(code))?.[0] : undefined;
 }
 
 /** Gatuadress, Postnummer and Postort, named as in the matrikel. An error shows once the field has been left. */
@@ -61,19 +58,15 @@ export function BuyerAddressFields({
 }) {
   const { t } = useTranslation();
   const [left, setLeft] = React.useState<AddressErrors>({});
-  const { known, unknown } = usePostort(value.postal_code);
-  // What was filled in here may be replaced by the next postcode's; what the user typed never is.
-  const suggested = React.useRef("");
+  const known = usePostort(value.postal_code);
+  // What was filled in here goes with its postcode; what the user typed stays.
+  const suggested =
+    !!value.suggested_town && value.town === value.suggested_town;
   React.useEffect(() => {
-    // a postcode the list lacks takes the last one's suggestion with it
-    if (unknown && value.town && value.town === suggested.current)
-      onChange({ town: "" });
-    if (!known || (value.town.trim() && value.town !== suggested.current))
-      return;
-    suggested.current = known;
-    if (value.town !== known) onChange({ town: known });
+    if (!known || (value.town.trim() && !suggested)) return;
+    if (value.town !== known) onChange({ town: known, suggested_town: known });
     // only a new postcode suggests: a cleared Postort is not filled again
-  }, [known, unknown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [known]); // eslint-disable-line react-hooks/exhaustive-deps
   const own = addressErrors(value, { strict, needsLine });
   const question =
     known &&
@@ -82,7 +75,7 @@ export function BuyerAddressFields({
       ? `Postnummer ${formatPostalCode(value.postal_code)} hör till ${known}. Stämmer orten?`
       : undefined;
   const field = (
-    key: keyof AddressDraft,
+    key: keyof AddressErrors,
     label: string,
     required: boolean,
     maxLength: number,
@@ -93,7 +86,17 @@ export function BuyerAddressFields({
       <TextField
         label={label}
         value={value[key]}
-        onChange={(e) => onChange({ [key]: e.target.value })}
+        onChange={(e) =>
+          onChange({
+            [key]: e.target.value,
+            ...(key === "postal_code" &&
+            suggested &&
+            formatPostalCode(e.target.value) !==
+              formatPostalCode(value.postal_code)
+              ? { town: "", suggested_town: "" }
+              : {}),
+          })
+        }
         onBlur={() => {
           setLeft((l) => ({ ...l, [key]: "left" }));
           if (key === "postal_code" && value.postal_code)

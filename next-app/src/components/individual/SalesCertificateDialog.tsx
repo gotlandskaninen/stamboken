@@ -34,6 +34,8 @@ interface SalesCertificateDialogProps {
   herd: string;
   /** The rabbit the dialog was opened from, chosen from the start. */
   individualNumber: string;
+  /** As SellRabbitDialog's: false for who may sell without an address in this rabbit's genebank. */
+  addressRequired?: boolean;
 }
 
 type HerdRabbit = {
@@ -54,6 +56,7 @@ export function SalesCertificateDialog({
   onClose,
   herd: herdProp,
   individualNumber,
+  addressRequired = true,
 }: SalesCertificateDialogProps) {
   // The herd at opening, for the list and the download alike: a refreshed page that moved the rabbit meanwhile
   // must not send an earlier choice with the new herd, which the server would then accept.
@@ -145,9 +148,8 @@ export function SalesCertificateDialog({
     town: "",
   });
   const address = joinAddress(buyer); // one line on the paper
-  // all three, or the postort alone for admin and genebank managers (buyers abroad)
-  const strict = !user.is_admin && !user.is_manager?.length;
-  const addressLacks = addressErrors(buyer, { strict });
+  // all three, or the postort alone for who may sell without an address (buyers abroad)
+  const addressLacks = addressErrors(buyer, { strict: addressRequired });
   const [dayKnown, setDayKnown] = React.useState<"ja" | "nej" | null>(null);
   const [day, setDay] = React.useState("");
   // A Ja promises the sheet carries them (Jonas 2026-12-08): left empty, nothing is printed and the fields say why
@@ -450,7 +452,7 @@ export function SalesCertificateDialog({
                   onChange={(changes) =>
                     setBuyer((b) => ({ ...b, ...changes }))
                   }
-                  strict={strict}
+                  strict={addressRequired}
                   errors={tried ? addressLacks : undefined}
                 />
                 <TextField

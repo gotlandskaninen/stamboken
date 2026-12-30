@@ -6,9 +6,13 @@ export interface AddressDraft {
   street: string;
   postal_code: string;
   town: string;
+  /** The postort filled in from the postcode; follows the draft, so a dialog that remounts still knows it. */
+  suggested_town?: string;
 }
 
-export type AddressErrors = Partial<Record<keyof AddressDraft, string>>;
+export type AddressErrors = Partial<
+  Record<"street" | "postal_code" | "town", string>
+>;
 
 export function joinAddress({ street, postal_code, town }: AddressDraft) {
   const place = [formatPostalCode(postal_code), town.trim()]
