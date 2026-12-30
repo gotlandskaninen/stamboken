@@ -539,7 +539,8 @@ sina egna kaniner blir du alltså avsändare.
      fältet är tomt eller skiljer. Jämför varje rad med pappret; det finns ingen knapp för alla.
    - **Ny kanin**: I Stamboken visas mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
-     och numret kaninen skulle få. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
+     och numret kaninen skulle få. Har kullen redan lika många intyg som den hade levande efter 6 veckor
+     står **kvoten är fylld**, och inget nummer föreslås. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
      du se den kaninen, och är numret skrivet precis som kaninens, står också knappen **Byt till
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i

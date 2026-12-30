@@ -399,6 +399,17 @@ def suggest_individual_number(herd_identifier: str, breeding: Breeding, released
     }
 
 
+def certificate_quota_full(breeding: Breeding, alive: int | None) -> bool:
+    """
+    certificate_quota_exceeded, for `alive` at six weeks: past 6w and that many rabbits certified. Asked without a
+    number too, of a litter that its next certificate will number (#825).
+    """
+    if alive is None or breeding.birth_date is None or date.today() < breeding.birth_date + SIX_WEEKS:
+        return False
+    counts, _ = _litter_counts(breeding.breeding_herd_id.herd, breeding)
+    return counts["certified_count"] >= alive
+
+
 def validate_certificate_allowed(herd_identifier: str, breeding: Breeding) -> None:
     """Raise ValueError if a certificate cannot be issued for this litter right now.
 
@@ -411,7 +422,7 @@ def validate_certificate_allowed(herd_identifier: str, breeding: Breeding) -> No
         return  # Before 6w, no certificate cap
     if breeding.litter_size6w is None:
         raise ValueError("litter_size6w_required")
-    if state["certified_count"] >= breeding.litter_size6w:
+    if certificate_quota_full(breeding, breeding.litter_size6w):
         raise ValueError("certificate_quota_exceeded")
 
 
@@ -1342,6 +1353,19 @@ def parse_number(number):
         return None
     match = NUMBER_PATTERN.fullmatch(number.strip())
     return (match[1].upper(), match[2], int(match[3]), int(match[4])) if match else None
+
+
+def rabbits_numbered(number):
+    """
+    The live rabbits whose number means the same herd, year, litter and position as `number`, the one stored as
+    written first: a legacy row may hold G1-25011 for G1-2511.
+    """
+    parts = parse_number(number)
+    if parts is None:
+        return []
+    near = Individual.select().where(Individual.number.startswith(f"{parts[0]}-{parts[1]}") & not_voided())
+    held = [rabbit for rabbit in near if parse_number(rabbit.number) == parts]
+    return sorted(held, key=lambda rabbit: rabbit.number != number.strip().upper())
 
 
 def litter_mismatch(number, litter, right):

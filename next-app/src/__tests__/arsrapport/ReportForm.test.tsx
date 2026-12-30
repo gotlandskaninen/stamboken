@@ -4237,6 +4237,38 @@ describe("ReportForm", () => {
     ).toBeTruthy();
   });
 
+  it("offers Bekräfta antalet for a litter without its six-week count (#828)", () => {
+    const lacking = {
+      id: 7,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-1",
+      mother_name: null,
+      father: "G9001-3",
+      father_name: null,
+      litter_size: 5,
+      litter_size6w: null,
+      preliminary: false,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn() as never,
+      getFathers: vi.fn(() => ok({ hanar: [] })) as never,
+      getMothers: vi.fn(() => ok({ honor: [] })) as never,
+      changeLitter: vi.fn() as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ litters: [lacking] })}
+        actions={withLitters}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
+    expect(screen.getByText(/Antalet vid 6 veckor saknas/)).toBeTruthy();
+    expect(screen.queryByText(/Vi räknar just nu/)).toBeNull();
+  });
+
   it("adds a litter from Kullar under Y and confirms a preliminary count", async () => {
     const preliminary = {
       id: 7,
