@@ -457,7 +457,8 @@ LETTERS = "abcdefghijklmnopqrstuvwxyzåäö"
 
 def misreadings(given, kennels):
     """The name right, cut short, one letter wrong, two swapped or no given name; with and without a kennel name."""
-    names = {given, *given.split()} | {given.replace("-", letter) for letter in ["", *LETTERS]} | {part for i in range(1, len(given)) for part in (given[:i], given[i:])}
+    names = {given, *given.split()} | {given.replace("-", letter) for letter in ["", *LETTERS]}
+    names |= {part for i in range(1, len(given)) for part in (given[:i], given[i:])}
     names |= {given[:i] + letter + given[i + 1 :] for i in range(len(given)) for letter in ["", *LETTERS]}
     names |= {given[:i] + letter + given[i:] for i in range(len(given) + 1) for letter in LETTERS}
     names |= {given[:i] + given[i + 1] + given[i] + given[i + 2 :] for i in range(len(given) - 1)}
