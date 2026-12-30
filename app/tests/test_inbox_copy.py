@@ -15,7 +15,12 @@ import utils.inbox as inbox  # noqa: E402
 import utils.inbox_gmail as inbox_gmail  # noqa: E402
 import utils.inbox_interpreter as interpreter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
-from utils.individual_commands import CERTIFIED_LITTER, IndividualRefused, confirm_litter_size  # noqa: E402
+from utils.individual_commands import (
+    ALIVE_BELOW_KITS,
+    CERTIFIED_LITTER,
+    IndividualRefused,
+    confirm_litter_size,
+)  # noqa: E402
 
 import tests.test_inbox_paper as paper_photos  # noqa: E402
 from tests.database_test import rewind_migrations  # noqa: E402
@@ -923,7 +928,7 @@ class TestCountsFromTheForm(CopyTest):
     def test_a_count_below_the_littermates_saves_neither_count_nor_certificate(self):
         self.certify_a_littermate()
         resp, litter = self.save(litter_size=2, litter_size6w=1)
-        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, "Kullen har 2 registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."))
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, ALIVE_BELOW_KITS.format(kits=2)))
         self.assertIsNone(litter.litter_size6w)
         self.assertIsNone(db.Individual.get(db.Individual.number == "G1-2112").certificate)
 
