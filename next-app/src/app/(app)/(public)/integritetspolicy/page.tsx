@@ -528,11 +528,11 @@ export default function IntegritetspolicyPage() {
             </p>
             <p>
               Stambokens egen server läser av fotot automatiskt, med
-              textigenkänning (OCR) eller en AI-modell, och föreslår
+              textigenkänning (OCR) eller en lokal bildmodell (AI), och föreslår
               uppgifterna. Någon som arbetar i inkorgen kontrollerar dem alltid
               innan de sparas. Vi använder också fotona för att kontrollera och
               förbättra avläsningen (berättigat intresse). Det görs på samma
-              server, och ingen AI-modell tränas på fotona.
+              server, och ingen modell tränas på fotona.
             </p>
             <p>
               Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
