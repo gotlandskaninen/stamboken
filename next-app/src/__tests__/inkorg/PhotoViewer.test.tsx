@@ -214,7 +214,11 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
     });
   });
 
-  it.each(["a second finger", "the browser taking the first over"])(
+  it.each([
+    "a second finger",
+    "the browser taking the first over",
+    "Delete, and then a second finger",
+  ])(
     "puts a masking rectangle back when its drag was a pinch: %s (#853)",
     async (how) => {
       loadedPhoto(400, 300);
@@ -251,6 +255,14 @@ describe("PhotoViewer: the mouse wheel zooms", () => {
       send(box, "pointerdown", 1, 60);
       send(box, "pointermove", 1, 90);
       expect(onChange).toHaveBeenCalledTimes(1);
+      if (how.startsWith("Delete")) {
+        // the next rectangle has its number now: neither moved nor put back
+        fireEvent.keyDown(box, { key: "Delete" });
+        send(box, "pointermove", 1, 95);
+        send(screen.getByRole("img"), "pointerdown", 2, 300);
+        expect(onChange).toHaveBeenCalledTimes(1);
+        return;
+      }
       if (how === "a second finger")
         send(screen.getByRole("img"), "pointerdown", 2, 300);
       else send(box, "pointercancel", 1, 90);

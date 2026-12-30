@@ -139,7 +139,8 @@ export function PhotoViewer({
   const shown = useRef(MIN_ZOOM); // the zoom last laid out, for the wheel's and the pinch's listeners
   const spun = useRef(0); // wheel travel not yet a whole step
   const clicked = useRef(-DOUBLE_CLICK); // when the photo was last clicked
-  const dragging = useRef(false); // a masking rectangle follows one finger at a time
+  // What ends the drag of a masking rectangle: it follows one finger at a time
+  const dragging = useRef<(() => void) | null>(null);
   const [contrast, setContrast] = useState(100);
   const [pencil, setPencil] = useState(false);
 
@@ -442,7 +443,6 @@ export function PhotoViewer({
     } catch {
       return; // the pointer is gone already (NotFoundError): no drag
     }
-    dragging.current = true;
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       const dx = (ev.clientX - start.x) / width;
@@ -455,7 +455,7 @@ export function PhotoViewer({
       );
     };
     const stop = () => {
-      dragging.current = false;
+      dragging.current = null;
       target.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", undo);
@@ -475,6 +475,7 @@ export function PhotoViewer({
       stop();
       mask.onChange(i, start.rect);
     };
+    dragging.current = stop;
     target.addEventListener("pointermove", move);
     // On the window: a rectangle removed mid-drag (Delete) no longer gets its finger's release.
     window.addEventListener("pointerup", end);
@@ -496,6 +497,7 @@ export function PhotoViewer({
       );
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
+      dragging.current?.(); // the next rectangle takes its number: the drag must not go on with that one
       mask.onRemove(i);
     }
   };
