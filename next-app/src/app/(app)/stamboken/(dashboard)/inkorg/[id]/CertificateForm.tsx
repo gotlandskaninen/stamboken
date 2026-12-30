@@ -32,6 +32,7 @@ import {
 } from "../actions";
 import {
   buildSavePayload,
+  comparedEntries,
   compareTranscription,
   enteredKeys,
   DIGITAL_FORMATS,
@@ -45,6 +46,7 @@ import {
   numberCheckOf,
   normalNumber,
   numberRead,
+  rawText,
   shownProposal,
   type CertForm,
   type Grandparents,
@@ -69,9 +71,12 @@ import {
   DATA_ROWS,
   differingRows,
   GRANDPARENTS,
+  labelOf,
   missingRows,
   NUMBER_FIELDS,
   ReconcileTable,
+  type ReconcileHandle,
+  type Sides,
 } from "./ReconcileTable";
 import {
   isWritable,
@@ -139,7 +144,10 @@ function TranscriptionNote({
   filled = false,
   filledRef,
   inBox,
+  bulk = false,
 }: {
+  /** #787: the two buttons stand under the rows that differ instead. */
+  bulk?: boolean;
   /** The form has her words: the box says so instead of offering them again. */
   filled?: boolean;
   filledRef?: (el: HTMLParagraphElement | null) => void;
@@ -156,7 +164,8 @@ function TranscriptionNote({
   /** #756: she wrote grandparents, which the comparison below does not cover. */
   grandparents: boolean;
 }) {
-  const compared = proposal && compareTranscription(proposal, reading, raw);
+  // #787: outside Köpt kanin the form's rows show what each source has
+  const inRows = !!onFill;
   const gaps = proposal && transcriptionGaps(proposal, raw, inBox);
   // The reading has no free texts (#729): they are shown here, and never called the same.
   const unread = (
@@ -166,8 +175,10 @@ function TranscriptionNote({
       ["klofarg", "Klofärg"],
       ["bukfarg", "Färg på buken"],
     ] as const
-  ).filter(([key]) => raw?.[key]);
-  const fill = onFill && !filled && (
+  ).filter(([key]) => !inRows && raw?.[key]);
+  const compared =
+    inRows || !proposal ? null : compareTranscription(proposal, reading, raw);
+  const fill = onFill && !filled && !bulk && (
     <button
       type="button"
       className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -226,7 +237,7 @@ function TranscriptionNote({
           </ul>
         </>
       )}
-      {gaps && gaps.unfilled.length > 0 && (
+      {!inRows && gaps && gaps.unfilled.length > 0 && (
         <p>
           Fylls inte i: {gaps.unfilled.join(", ")}. Jämför med fotot och skriv
           in själv.
@@ -679,6 +690,47 @@ function NewCertificateForm({
       source: fromHer ? "written" : text === typed ? "paper" : "read",
     };
   };
+  // #787: a row where the sender and the reading do not say the same waits for the handler's choice. Its id holds both,
+  // so that a new reading asks again.
+  const [chosen, setChosen] = useState<string[]>([]);
+  // how many times the form has been filled anew: the table's first part starts over
+  const [fills, setFills] = useState(0);
+  const rowsTable = useRef<ReconcileHandle>(null);
+  const theirs = doc.transcription_proposal ?? null;
+  const taken = (key: RowKey, field: ProposedField | undefined, text: string) =>
+    (NUMBER_FIELDS.includes(key)
+      ? numberRead(field, numberLetter)
+      : takeRead(key, text, colors)) ??
+    (field?.value != null ? String(field.value) : null);
+  const sides: Sides[] = (
+    buying || !latest || !theirs
+      ? []
+      : comparedEntries(theirs, latest, doc.transcription)
+  ).flatMap(({ key, written, read, differs }) => {
+    if (!read) return [];
+    const takeWritten = taken(key, theirs!.fields[key], written);
+    const takeFromPhoto = taken(key, latest!.fields[key], read);
+    if (!differs && takeWritten !== null && takeFromPhoto !== null) return [];
+    const id = `${key}|${written}|${read}`;
+    return [
+      {
+        key,
+        id,
+        written,
+        read,
+        takeWritten,
+        takeRead: takeFromPhoto,
+        pending: !chosen.includes(id) && !edited.includes(key),
+      },
+    ];
+  });
+  const unchosen = sides.filter((s) => s.pending);
+  /** All of one source: the rows it has a value for are chosen. */
+  const choose = (values: CertForm) =>
+    setChosen((all) => [
+      ...all,
+      ...sides.filter((s) => values[s.key as keyof CertForm]).map((s) => s.id),
+    ]);
   const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
     setFilledFrom(from);
     setFilledWith(p);
@@ -694,7 +746,10 @@ function NewCertificateForm({
     setApplied(true);
   };
   if (!latest && applied) setApplied(false);
-  if (latest && !applied && !touched) fill(latest);
+  if (latest && !applied && !touched) {
+    fill(latest);
+    setFills((n) => n + 1);
+  }
 
   // The table's rows and checks, recomputed by the API from what is typed.
   // Server Actions run one at a time, so at most one recompute is in flight:
@@ -975,8 +1030,10 @@ function NewCertificateForm({
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
+  const missing = missingRows(effective, { ...form, ...grandparents }, colors);
   const lacking = [
-    ...missingRows(effective, { ...form, ...grandparents }, colors),
+    ...missing,
+    ...unchosen.map((s) => labelOf(s.key)).filter((l) => !missing.includes(l)),
     ...(blockedBy ? [blockedBy] : []),
     ...(letterOwn ? [t("queueDetail.ask.unsent")] : []),
     ...(sellTo && !saleDate ? ["Säljdatum"] : []),
@@ -1138,6 +1195,7 @@ function NewCertificateForm({
     const tp = doc.transcription_proposal ?? null;
     const written = initialCertForm(tp);
     const keys = enteredKeys(doc.transcription);
+    choose(written);
     dropOldAnswers();
     setTouched(true);
     setVersion((v) => v + 1);
@@ -1173,6 +1231,7 @@ function NewCertificateForm({
           (key) => doc.transcription?.[key],
         )}
         filled={!!onFill && filledFrom === "transcription"}
+        bulk={unchosen.length > 1}
         filledRef={takeFocus}
         inBox={
           filledFrom === "transcription"
@@ -1183,6 +1242,7 @@ function NewCertificateForm({
           onFill &&
           (() => {
             focusFilled.current = true;
+            setFills((n) => n + 1);
             onFill();
           })
         }
@@ -1225,22 +1285,27 @@ function NewCertificateForm({
             " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
         </p>
       )}
-      {latest && (!applied || filledFrom === "transcription") && !buying && (
-        <p className={styles.note}>
-          Bildtolkningen har läst fotot.{" "}
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => {
-              focusFilled.current = true;
-              dropOldAnswers();
-              fill(latest);
-            }}
-          >
-            Fyll i det inlästa
-          </button>
-        </p>
-      )}
+      {latest &&
+        (!applied || filledFrom === "transcription") &&
+        !buying &&
+        unchosen.length < 2 && (
+          <p className={styles.note}>
+            Bildtolkningen har läst fotot.{" "}
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => {
+                focusFilled.current = true;
+                setFills((n) => n + 1);
+                choose(initialCertForm(latest));
+                dropOldAnswers();
+                fill(latest);
+              }}
+            >
+              Fyll i det inlästa
+            </button>
+          </p>
+        )}
       {!buying && senderWrote(fillWritten)}
       {latest && applied && filledFrom === "reading" && !buying && (
         <p className={styles.note} ref={takeFocus} tabIndex={-1}>
@@ -1291,35 +1356,71 @@ function NewCertificateForm({
     askBreeder && shown && (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
+  const questions = differs.map((r) => ({
+    ...r,
+    answer: answerOf(r),
+    tip: tipOf(r.key),
+    mayChange:
+      writes && isWritable(r.key) ? !!last?.rows[r.key]?.may_change : undefined,
+  }));
+  /** What the table asks and shows, in both views. */
+  const tableRows = {
+    ref: rowsTable,
+    questions,
+    onAnswer: (r: Question, given: Answer) => {
+      setAnswers((all) => [
+        ...all.filter((a) => a.id !== r.id),
+        { id: r.id, answer: given, rabbit: last?.rows[r.key]?.rabbit },
+      ]);
+      setLetterGone(false);
+      setNotSent(null);
+      dropTrial(); // "När du sparar" is asked again
+    },
+    locked:
+      buying && bought?.waiting
+        ? bought.waiting.from_item
+          ? ("sent" as const)
+          : ("waiting" as const)
+        : null,
+    canEdit: (key: RowKey) => !buying || !GRANDPARENTS.has(key),
+    canAsk: !!askBreeder,
+    sides,
+    senderSays:
+      doc.transcription_proposal || doc.transcription
+        ? (key: RowKey) => {
+            if (GRANDPARENTS.has(key)) {
+              const box = doc.transcription?.[key] as
+                | { namn?: string }
+                | undefined;
+              return [hers.fields[key]?.read, box?.namn]
+                .filter(Boolean)
+                .join(" ");
+            }
+            if (!(enteredKeys(doc.transcription) as RowKey[]).includes(key))
+              return "";
+            const field = theirs?.fields[key];
+            return String(
+              field?.read ??
+                field?.value ??
+                rawText(doc.transcription, key as keyof CertForm),
+            );
+          }
+        : null,
+    readSays: latest
+      ? (key: RowKey) => {
+          const field = latest.fields[key];
+          return [field?.read ?? field?.value, field?.name]
+            .filter(Boolean)
+            .join(" ");
+        }
+      : null,
+    edited,
+    reset: `${effective}|${fills}`,
+  };
   const skiljer = (
     <SkiljerBox
-      rows={differs.map((r) => ({
-        ...r,
-        answer: answerOf(r),
-        tip: tipOf(r.key),
-        mayChange:
-          writes && isWritable(r.key)
-            ? !!last?.rows[r.key]?.may_change
-            : undefined,
-      }))}
-      onAnswer={(r, given) => {
-        setAnswers((all) => [
-          ...all.filter((a) => a.id !== r.id),
-          { id: r.id, answer: given, rabbit: last?.rows[r.key]?.rabbit },
-        ]);
-        setLetterGone(false);
-        setNotSent(null);
-        dropTrial(); // "När du sparar" is asked again
-      }}
-      locked={
-        buying && bought?.waiting
-          ? bought.waiting.from_item
-            ? "sent"
-            : "waiting"
-          : null
-      }
-      onEdit={(key) => document.getElementById(`${fieldId}-${key}`)?.focus()}
-      canEdit={(key) => !buying || !GRANDPARENTS.has(key)}
+      rows={questions}
+      onEdit={(key) => rowsTable.current?.edit(key)}
       asking={asking === "ask"}
       onAsk={askBreeder && (() => openLetter("ask"))}
       telling={asking === "tell"}
@@ -1441,6 +1542,7 @@ function NewCertificateForm({
             />
           )}
           <ReconcileTable
+            {...tableRows}
             idPrefix={fieldId}
             typedGrandparents={typedGrandparents}
             written={written}
@@ -1539,6 +1641,23 @@ function NewCertificateForm({
         table={(errors) => (
           <>
             <ReconcileTable
+              {...tableRows}
+              onChoose={(row, value) => {
+                set(row.key, value);
+                setChosen((all) => [...all, row.id]);
+              }}
+              bulk={
+                unchosen.length > 1
+                  ? {
+                      onWritten: fillWritten,
+                      onRead: () => {
+                        choose(initialCertForm(latest));
+                        dropOldAnswers();
+                        fill(latest!);
+                      },
+                    }
+                  : undefined
+              }
               idPrefix={fieldId}
               typedGrandparents={typedGrandparents}
               written={written}

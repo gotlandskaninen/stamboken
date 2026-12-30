@@ -1,8 +1,19 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
-import Link from "next/link";
 import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
+import Link from "next/link";
+import { useTranslation } from "react-i18next";
+import type { Answer, Question } from "./SkiljerBox";
+import {
+  normalNumber,
   PAPER_TEXTS,
   takeRead,
   withLetter,
@@ -100,6 +111,7 @@ export function differingRows(
   rabbit: string,
 ): Differing[] {
   if (!answer) return [];
+  answer = voidedSettled(answer, values);
   return DATA_ROWS.filter((key) => answer.rows[key]?.status === "skiljer").map(
     (key) => {
       const typed = values[key].trim();
@@ -114,6 +126,20 @@ export function differingRows(
       };
     },
   );
+}
+
+/** #829: the same number on both sides (the registry's rabbit is voided) is nothing to ask about. */
+function voidedSettled(
+  answer: Reconciliation,
+  values: CertForm & Grandparents,
+): Reconciliation {
+  const rows = { ...answer.rows };
+  for (const key of [...NUMBER_FIELDS, ...GRANDPARENTS]) {
+    const number = normalNumber(values[key]);
+    const theirs = String(rows[key]?.registry ?? "").split(" ")[0];
+    if (number && number === normalNumber(theirs)) delete rows[key];
+  }
+  return { ...answer, rows };
 }
 
 /** A mandatory row that is empty or not yet what saving takes (a colour off the list, a count out of range). */
@@ -178,6 +204,47 @@ const SEX: Record<string, string> = {
   female: "Hona",
   male: "Hane",
 };
+/** The rows the image reading never has. */
+const UNREAD: RowKey[] = [
+  "color_note",
+  "eye_color",
+  "claw_color",
+  "belly_color",
+];
+
+/** A row where the sender and the image reading do not say the same, or one of them cannot be taken (#787). */
+export interface Sides {
+  key: RowKey;
+  /** The row and both readings: a choice holds only for these. */
+  id: string;
+  written: string;
+  read: string;
+  /** Each as the field takes it; null when it cannot. */
+  takeWritten: string | null;
+  takeRead: string | null;
+  /** Not chosen yet. */
+  pending: boolean;
+}
+/** `text` with what is not the same as in `other` marked: 2101 beside 2011 is hard to see. */
+function Marked({ text, other }: { text: string; other: string }) {
+  let start = 0;
+  while (start < text.length && text[start] === other[start]) start++;
+  let end = 0;
+  const most = Math.min(text.length, other.length) - start;
+  while (end < most && text.at(-1 - end) === other.at(-1 - end)) end++;
+  const part = text.slice(start, text.length - end);
+  // two values with little in common: nothing to point at
+  if (!part || part.length > text.length * 0.7) return text;
+  return (
+    <>
+      {text.slice(0, start)}
+      <mark>{part}</mark>
+      {text.slice(text.length - end)}
+    </>
+  );
+}
+
+export type ReconcileHandle = { edit: (key: RowKey) => void };
 
 export const rowKeys = (mode: SaveMode) =>
   ROWS.filter(([key]) => mode === "pappersintyg" || key !== "individual");
@@ -272,19 +339,17 @@ function RabbitField({
 }
 
 /**
- * The queue's certificate form as a table: per row what the image reading
- * read (Inläst från fotot), what the handler types off the paper (Avskrivet), the
- * registry's value and a status in words, recomputed by the caller as she
- * types. A number not in the registry offers those one character off, an
- * osäker row offers to take what was read, and a row the registry has a value
- * for offers "Samma som Stamboken" (#706). A grandparent has a field only in `typedGrandparents`. A new rabbit's number already in
- * the registry offers to switch to that rabbit. In a narrow pane each row is a
- * card.
+ * The queue's certificate form, row by row (#787): first the rows that differ, one open at a time, with what the
+ * sender wrote, what the image reading read and what Stamboken has beside each other; then the rest of the
+ * certificate as fields. The checks are recomputed by the caller as the handler types. A number not in the registry
+ * offers those one character off, an osäker row offers to take what was read, and a row the registry has a value
+ * for offers "Samma som Stamboken" (#706). A grandparent has a field only in `typedGrandparents`. A new rabbit's
+ * number already in the registry offers to switch to that rabbit.
  */
 export function ReconcileTable({
   mode,
   values,
-  onChange,
+  onChange: change,
   proposal,
   answer,
   waiting,
@@ -298,6 +363,19 @@ export function ReconcileTable({
   written,
   idPrefix,
   typedGrandparents = [],
+  questions,
+  onAnswer,
+  locked,
+  canEdit,
+  canAsk,
+  sides = [],
+  onChoose,
+  bulk,
+  senderSays,
+  readSays,
+  edited,
+  reset = "",
+  ref,
 }: {
   mode: SaveMode;
   values: CertForm & Grandparents;
@@ -323,9 +401,61 @@ export function ReconcileTable({
   idPrefix?: string;
   /** #809: the grandparents with a field: those that differ from Stamboken, where the reading may be wrong. */
   typedGrandparents?: RowKey[];
+  /** #617, #809: the rows that differ from Stamboken and need the handler's answer. */
+  questions: Question[];
+  onAnswer: (row: Question, answer: Answer) => void;
+  /** A sale waits for its answer: the answers are not changed now. */
+  locked: "sent" | "waiting" | null;
+  canEdit: (key: RowKey) => boolean;
+  /** Vet inte has a letter to the breeder. */
+  canAsk: boolean;
+  sides?: Sides[];
+  onChoose?: (row: Sides, value: string) => void;
+  /** Two or more rows are still to be chosen: all of one source at once. */
+  bulk?: { onWritten: () => void; onRead: () => void };
+  /** What the sender wrote and the reading read of a row, "" for nothing; null when there is no such source. */
+  senderSays: ((key: RowKey) => string) | null;
+  readSays: ((key: RowKey) => string) | null;
+  /** The rows the handler has typed in or chosen. */
+  edited: RowKey[];
+  /** The rows of the first part stay there until this changes: the form filled anew, or another mode. */
+  reset?: string;
+  ref?: Ref<ReconcileHandle>;
 }) {
+  const { t } = useTranslation();
   const ownId = useId();
   const id = idPrefix ?? ownId;
+
+  // The first part's rows, in the order they were raised to it.
+  const [raised, setRaised] = useState<RowKey[]>([]);
+  // Rows of the first part being typed in: open until Klar or Enter.
+  const [typing, setTyping] = useState<RowKey[]>([]);
+  const [picked, setPicked] = useState<RowKey | null>(null);
+  const [reopened, setReopened] = useState<RowKey | null>(null);
+  // The row of the second part with the focus: it does not move while it has it.
+  const [focused, setFocused] = useState<RowKey | null>(null);
+  // The last answer to arrive: a row is not settled merely because the next one is awaited.
+  const [seen, setSeen] = useState(answer);
+  const [resetAt, setResetAt] = useState(reset);
+  // Where the focus goes after the handler's own click, never after an answer from the server.
+  const [go, setGo] = useState<{ from: RowKey | null } | null>(null);
+  const [target, setTarget] = useState<{ id: string } | null>(null);
+  if (answer && answer !== seen) setSeen(answer);
+  if (resetAt !== reset) {
+    setResetAt(reset);
+    setRaised([]);
+    setTyping([]);
+    setPicked(null);
+    setReopened(null);
+    setSeen(answer);
+  }
+  const onChange = (key: RowKey, value: string) => {
+    if (raised.includes(key)) {
+      setPicked(key);
+      setTyping((keys) => (keys.includes(key) ? keys : [...keys, key]));
+    }
+    change(key, value);
+  };
 
   const field = (key: RowKey, label: string) => {
     const error = errors[key as keyof CertForm];
@@ -443,14 +573,671 @@ export function ReconcileTable({
     );
   };
 
+  const questionOf = (key: RowKey) => questions.find((q) => q.key === key);
+  const sidesOf = (key: RowKey) => sides.find((s) => s.key === key);
+  /** Not a question, yet not right either. */
+  const doubtful = (key: RowKey) => {
+    const status = seen?.rows[key]?.status;
+    return !questionOf(key) && (status === "osaker" || status === "skiljer");
+  };
+  const settled = (key: RowKey) => {
+    const q = questionOf(key);
+    return !(
+      typing.includes(key) ||
+      sidesOf(key)?.pending ||
+      (q && !q.answer) ||
+      doubtful(key) ||
+      errors[key as keyof CertForm]
+    );
+  };
+  const rows = rowKeys(mode);
+  const add = rows
+    .map(([key]) => key)
+    .filter(
+      (key) =>
+        !raised.includes(key) &&
+        key !== focused &&
+        (questionOf(key) || sidesOf(key)?.pending || doubtful(key)),
+    );
+  if (add.length) setRaised([...raised, ...add]);
+  const up = rows
+    .filter(([key]) => raised.includes(key))
+    .sort(
+      ([a], [b]) => Number(b === "paper_number") - Number(a === "paper_number"),
+    );
+  const order = up.map(([key]) => key);
+  const open =
+    reopened ??
+    (picked && order.includes(picked) && !settled(picked)
+      ? picked
+      : order.find((key) => !settled(key)));
+  const rowId = (key: RowKey) => `${id}-row-${key}`;
+
+  useEffect(() => {
+    if (!go) return;
+    const at = go.from ? order.indexOf(go.from) : -1;
+    const next = [...order.slice(at + 1), ...order.slice(0, at + 1)].find(
+      (key) => key !== go.from && !settled(key),
+    );
+    // the next row is known only once the click's own changes have rendered
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPicked(next ?? null);
+    setTarget({ id: next ? rowId(next) : `${id}-differs` });
+    setGo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [go]);
+  useEffect(() => {
+    if (target) document.getElementById(target.id)?.focus();
+  }, [target]);
+  /** The row is done with: on to the next. */
+  const done = (key: RowKey) => {
+    setTyping((keys) => keys.filter((k) => k !== key));
+    setReopened(null);
+    setGo({ from: key });
+  };
+  const show = (key: RowKey) => {
+    setPicked(key);
+    setReopened(settled(key) ? key : null);
+    setTarget({ id: rowId(key) });
+  };
+  const write = (key: RowKey) => {
+    setPicked(key);
+    setTyping((keys) => (keys.includes(key) ? keys : [...keys, key]));
+    setTarget({ id: `${id}-${key}` });
+  };
+  useImperativeHandle(ref, () => ({
+    edit: (key) =>
+      raised.includes(key)
+        ? write(key)
+        : document.getElementById(`${id}-${key}`)?.focus(),
+  }));
+
+  const says = (key: RowKey) => ({
+    sender: senderSays?.(key) ?? "",
+    reading: readSays?.(key) ?? "",
+  });
+  const word = (key: RowKey, text: string) =>
+    key === "sex"
+      ? (SEX[text] ?? text)
+      : NUMBER_FIELDS.includes(key) || GRANDPARENTS.has(key)
+        ? text.replace(/^([A-Z]{1,2}\d+) (\d+)/i, "$1-$2") // the certificate has a box for each
+        : text;
+  const chip = (row: ReconciledRow | undefined, key: RowKey) =>
+    row && !quiet(key, row) ? (
+      <span className={styles.chip} data-status={row.status}>
+        {row.note ?? WORD[row.status]}
+      </span>
+    ) : null;
+  const registry = (row: ReconciledRow | undefined, key: RowKey) =>
+    row?.link ? (
+      // A new tab: the typed form lives only in this page's state.
+      <Link
+        prefetch={false}
+        href={`/stamboken/individ/${encodeURIComponent(row.link)}`}
+        target="_blank"
+        rel="noopener"
+        title="Öppnas i ny flik"
+      >
+        {shown(key, row.registry)}
+      </Link>
+    ) : (
+      shown(key, row?.registry)
+    );
+  const requiredMark = (key: RowKey) =>
+    REQUIRED[mode].includes(key) && (
+      <span aria-hidden="true" className={styles.requiredMark}>
+        *
+      </span>
+    );
+  // the other genebank's letter left alone in a number field is nothing typed (#445)
+  const dropLetter = (key: RowKey) => () => {
+    if (
+      (NUMBER_FIELDS.includes(key) || GRANDPARENTS.has(key)) &&
+      /^\s*[GM]{1,2}\s*$/i.test(values[key])
+    )
+      change(key, "");
+  };
+  /** What the registry offers for a row. `after` keeps the focus when the button clicked goes away. */
+  const offers = (key: RowKey, after: () => void) => {
+    const row = answer?.rows[key];
+    const gp = GRANDPARENTS.has(key);
+    // A colour in another case than the genebank's list: registration takes only the list's spelling.
+    const spelled =
+      key === "color" &&
+      row?.value === undefined &&
+      row?.status === "skiljer" &&
+      typeof row.registry === "string" &&
+      row.registry !== values.color &&
+      row.registry.toLowerCase() === values.color.toLowerCase()
+        ? row.registry
+        : null;
+    // #706: the handler read the paper, and it says what Stamboken says
+    const same =
+      !gp &&
+      !fixed.includes(key) &&
+      row?.value !== undefined &&
+      (!values[key].trim() || row.status === "skiljer")
+        ? String(row.value)
+        : null;
+    const put = (value: string) => {
+      change(key, value);
+      after();
+    };
+    const button = "sb-btn sb-btn-secondary sb-btn-sm";
+    const near = gp ? [] : (row?.near ?? []);
+    const existing = mode === "ny_kanin" ? row?.existing : undefined;
+    return (
+      <>
+        {(same !== null || spelled !== null || existing) && (
+          <div className={styles.rowButtons}>
+            {same !== null && (
+              <button
+                type="button"
+                className={button}
+                aria-label={`Samma som Stamboken: ${labelOf(key)}`}
+                onClick={() => put(same)}
+              >
+                Samma som Stamboken
+              </button>
+            )}
+            {spelled !== null && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => put(spelled)}
+              >
+                Skriv {spelled}
+              </button>
+            )}
+            {existing && (
+              <button
+                type="button"
+                className={button}
+                onClick={() => onExisting(existing)}
+              >
+                Byt till kanin som finns
+              </button>
+            )}
+          </div>
+        )}
+        {near.length > 0 && (
+          <div className={styles.near} data-tyck-till="dolj">
+            <span>Menar du:</span>
+            {near.map((r) => (
+              <button
+                key={r.number}
+                type="button"
+                className={button}
+                onClick={() => put(r.number)}
+              >
+                {[
+                  r.number,
+                  r.name,
+                  r.sex && `(${shown("sex", r.sex).toLowerCase()})`,
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              </button>
+            ))}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  /** A settled row's line: the result, and where it is from. */
+  const result = (key: RowKey): [string, string] => {
+    const q = questionOf(key);
+    if (q?.answer === "wrong")
+      return [q.registry, `Intyget är fel: där står ${q.typed}.`];
+    if (q?.answer === "misread")
+      return [q.registry, `Fotot lästes fel: ${q.typed}.`];
+    if (q?.answer === "change")
+      return [q.typed, `Ändras i Stamboken, som har ${q.registry}.`];
+    if (q?.answer === "ask")
+      return [
+        t(`queueDetail.differs.answer.${canAsk ? "ask" : "unsure"}`),
+        `På intyget står ${q.typed}, i Stamboken ${q.registry}.`,
+      ];
+    const value = values[key].trim();
+    const both = sidesOf(key);
+    const { sender, reading } = says(key);
+    const has = (text: string) =>
+      !!value && !!text && (takeRead(key, text, colors) ?? text) === value;
+    const from = [
+      (both ? both.takeWritten === value : has(sender)) && "insändaren",
+      (both ? both.takeRead === value : has(reading)) && "bildtolkningen",
+    ].filter(Boolean);
+    return [
+      shown(key, value || null),
+      from.length
+        ? `Från ${from.join(" och ")}.`
+        : edited.includes(key)
+          ? "Du skrev det."
+          : "",
+    ];
+  };
+
+  const closed = (key: RowKey, label: string) => {
+    const q = questionOf(key);
+    const data = {
+      "data-row": label,
+      "data-question": q ? true : undefined,
+      "data-grandparent": GRANDPARENTS.has(key) || undefined,
+      "data-missing": lacks(mode, key, values, colors) || undefined,
+    };
+    if (settled(key)) {
+      const [value, from] = result(key);
+      const unsure = q?.answer === "ask";
+      return (
+        <div
+          key={key}
+          className={styles.settled}
+          data-unsure={unsure}
+          {...data}
+        >
+          <span aria-hidden="true">{unsure ? "?" : "✓"}</span>
+          <div>
+            <small>{label}</small>
+            <strong>{value}</strong>
+            <span>{from}</span>
+          </div>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-label={`Ändra ${label}`}
+            onClick={() => show(key)}
+          >
+            Ändra
+          </button>
+        </div>
+      );
+    }
+    const both = sidesOf(key);
+    const { sender, reading } = says(key);
+    const hers = word(key, both?.written ?? sender);
+    const its = word(key, both?.read ?? reading);
+    const said = [
+      ...(hers && hers === its
+        ? [["Insändaren och bildtolkningen", hers]]
+        : [
+            ["Insändaren", hers],
+            ["bildtolkningen", its],
+          ]),
+      ["Stamboken", both ? "" : String(answer?.rows[key]?.registry ?? "")],
+    ].filter(([, text]) => text);
+    return (
+      <button
+        key={key}
+        type="button"
+        className={styles.closedRow}
+        onClick={() => show(key)}
+        {...data}
+      >
+        <strong>{label}</strong>
+        <span>
+          {said.length
+            ? said.map(([who, text], i) => (
+                <span key={who}>
+                  {i > 0 && ", "}
+                  {who} <b>{text}</b>
+                </span>
+              ))
+            : (answer?.rows[key]?.note ?? "Att avgöra")}
+        </span>
+        {errors[key as keyof CertForm] && (
+          <span className={styles.error}>{errors[key as keyof CertForm]}</span>
+        )}
+      </button>
+    );
+  };
+
+  const openRow = (key: RowKey, label: string) => {
+    const row = answer?.rows[key];
+    const q = questionOf(key);
+    const both = sidesOf(key);
+    const gp = GRANDPARENTS.has(key);
+    const error = errors[key as keyof CertForm];
+    const typed = typing.includes(key);
+    const fieldless = gp && !typedGrandparents.includes(key);
+    const field_ = !fieldless && (typed || !!error || (!both && !q));
+    const { sender, reading } = says(key);
+    const take =
+      !gp && !both && row?.status === "osaker" && proposal?.fields[key]?.read
+        ? takeRead(key, proposal.fields[key]!.read!, colors)
+        : null;
+    const cell = (who: "ins" | "bt" | "sb") => {
+      const name = {
+        ins: "Insändaren",
+        bt: "Bildtolkningen",
+        sb: "Stamboken",
+      }[who];
+      // #756: the question says which source its value is from
+      const source =
+        q &&
+        q.source !== "paper" &&
+        who === (q.source === "read" ? "bt" : "ins")
+          ? q.source
+          : undefined;
+      const text =
+        who === "sb"
+          ? row?.registry != null
+            ? registry(row, key)
+            : (q?.registry ?? "") // kept while the next answer is awaited
+          : source
+            ? q!.typed
+            : word(
+                key,
+                who === "ins"
+                  ? (both?.written ?? sender)
+                  : (both?.read ?? reading),
+              );
+      const why =
+        who === "sb"
+          ? !answer
+            ? "inte jämfört" // awaited, or the comparison failed
+            : mode === "ny_kanin"
+              ? "ny kanin"
+              : "har inget"
+          : who === "ins"
+            ? senderSays
+              ? "skrev inget"
+              : "skrev inte av"
+            : !readSays
+              ? "har inte läst fotot"
+              : UNREAD.includes(key)
+                ? "läser inte det här"
+                : "läste inget";
+      const body = (
+        <>
+          <small>{name}</small>
+          {text ? (
+            <strong>
+              {both && who !== "sb" && typeof text === "string" ? (
+                <Marked
+                  text={text}
+                  other={word(key, who === "ins" ? both.read : both.written)}
+                />
+              ) : (
+                text
+              )}
+            </strong>
+          ) : (
+            <span>{why}</span>
+          )}
+        </>
+      );
+      const value =
+        who === "sb"
+          ? null
+          : who === "ins"
+            ? both?.takeWritten
+            : both?.takeRead;
+      if (both && who !== "sb" && value != null && !fixed.includes(key))
+        return (
+          <button
+            key={who}
+            type="button"
+            className={styles.source}
+            data-who={who}
+            data-said={source}
+            aria-label={`${name} ${text}`} // the marked part would be read as a word of its own
+            aria-pressed={!both.pending && values[key].trim() === value}
+            onClick={() => {
+              onChoose?.(both, value);
+              // a question about the row is still to be answered here
+              if (q && !q.answer) setTarget({ id: rowId(key) });
+              else done(key);
+            }}
+          >
+            {body}
+          </button>
+        );
+      if (who === "bt" && take !== null)
+        return (
+          <button
+            key={who}
+            type="button"
+            className={styles.source}
+            data-who={who}
+            aria-label={`Ta inläst: ${label}`}
+            onClick={() => {
+              change(key, take);
+              done(key);
+            }}
+          >
+            {body}
+            <em>Ta inläst</em>
+          </button>
+        );
+      return (
+        <div
+          key={who}
+          className={styles.source}
+          data-who={who}
+          data-said={source}
+        >
+          {body}
+          {both && who !== "sb" && value == null && (
+            <em>
+              {key === "birth_date"
+                ? "Går inte att läsa som ett datum."
+                : key === "color"
+                  ? "Finns inte i färglistan."
+                  : "Går inte att läsa."}
+            </em>
+          )}
+        </div>
+      );
+    };
+    const link = (text: string) => (
+      <button
+        type="button"
+        className={styles.linkButton}
+        onClick={() => write(key)}
+      >
+        {text}
+      </button>
+    );
+    return (
+      <section
+        key={key}
+        id={rowId(key)}
+        tabIndex={-1}
+        className={styles.openRow}
+        aria-label={`Att avgöra: ${label}`}
+        data-row={label}
+        data-question={q ? true : undefined}
+        data-grandparent={gp || undefined}
+        data-missing={lacks(mode, key, values, colors) || undefined}
+        onFocus={() => setPicked(key)}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          const tag = (e.target as HTMLElement).tagName;
+          if (tag !== "INPUT" && tag !== "SELECT") return;
+          const picking = e.defaultPrevented; // a hit picked in the search
+          e.preventDefault(); // never Spara from a row's field
+          if (!picking && !(q && !q.answer)) done(key);
+        }}
+      >
+        <h4>
+          {field_ ? <label htmlFor={`${id}-${key}`}>{label}</label> : label}
+          {requiredMark(key)}
+          {(q || both) && (
+            <span>
+              {q && !both?.pending
+                ? t("queueDetail.differs.title")
+                : "Klicka på det som står på fotot"}
+            </span>
+          )}
+        </h4>
+        <div className={styles.sources}>
+          {cell("ins")}
+          {cell("bt")}
+          {cell("sb")}
+        </div>
+        {q?.source === "paper" &&
+          ![sender, reading].some((text) => word(key, text) === q.typed) && (
+            <p>På intyget står: {q.typed}</p>
+          )}
+        {chip(row, key)}
+        {!field_ && row?.tip && <p>{row.tip}</p>}
+        {field_ && <div onBlur={dropLetter(key)}>{field(key, label)}</div>}
+        {offers(key, () => setTarget({ id: rowId(key) }))}
+        {q && (
+          <>
+            {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
+            <div className={styles.answers}>
+              {(
+                [
+                  q.mayChange && "change",
+                  !q.empty && "wrong",
+                  "misread",
+                  "ask",
+                ] as const
+              ).map(
+                (a) =>
+                  a && (
+                    <button
+                      key={a}
+                      type="button"
+                      className="sb-btn sb-btn-secondary"
+                      aria-pressed={q.answer === a}
+                      disabled={!!locked}
+                      onClick={() => {
+                        onAnswer(q, a);
+                        done(key);
+                      }}
+                    >
+                      {t(
+                        a === "ask" && !canAsk
+                          ? "queueDetail.differs.answer.unsure"
+                          : `queueDetail.differs.answer.${a}`,
+                      )}
+                    </button>
+                  ),
+              )}
+            </div>
+          </>
+        )}
+        {!field_ && !fieldless && !fixed.includes(key) && (
+          <>
+            {both
+              ? link(
+                  `Ingen stämmer, ${key === "sex" || key === "color" ? "välj" : "skriv"} själv`,
+                )
+              : q &&
+                !locked &&
+                canEdit(key) &&
+                link(`${t("queueDetail.differs.other")} Skriv själv`)}
+          </>
+        )}
+        {(typed || reopened === key) && !(q && !q.answer) && (
+          <button
+            type="button"
+            className={`sb-btn sb-btn-secondary ${styles.done}`}
+            onClick={() => done(key)}
+          >
+            Klar
+          </button>
+        )}
+      </section>
+    );
+  };
+
+  const cellOf = (key: RowKey, label: string) => {
+    const row = answer?.rows[key];
+    const gp = GRANDPARENTS.has(key);
+    const bare = gp && !typedGrandparents.includes(key);
+    const { sender, reading } = says(key);
+    const value = values[key].trim();
+    const as = (text: string) =>
+      (gp ? text : takeRead(key, text, colors)) ?? text;
+    const only =
+      senderSays && readSays && !sender !== !reading
+        ? `bara ${sender ? "insändaren" : "bildtolkningen"}`
+        : null;
+    // what either source has that the field does not, so that an empty one says why
+    const matched = bare && row?.status === "stammer" && row.registry != null;
+    const offered =
+      !gp && !value && !fixed.includes(key) && sender
+        ? takeRead(key, sender, colors)
+        : null;
+    const other = [
+      sender && as(sender) !== value && `insändaren skrev ${word(key, sender)}`,
+      reading &&
+        as(reading) !== value &&
+        `bildtolkningen läste ${word(key, reading)}`,
+    ].filter((text) => text && !matched);
+    return (
+      <div
+        key={key}
+        className={styles.cell}
+        data-row={label}
+        data-wide={key === "father" || key === "mother" || undefined}
+        data-grandparent={gp || undefined}
+        data-missing={lacks(mode, key, values, colors) || undefined}
+        onFocus={() => setFocused(key)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
+        }}
+      >
+        <div className={styles.cellLabel}>
+          {bare ? label : <label htmlFor={`${id}-${key}`}>{label}</label>}
+          {requiredMark(key)}
+        </div>
+        <div onBlur={dropLetter(key)}>
+          {bare ? (
+            <span>
+              {matched
+                ? registry(row, key)
+                : written?.[key as keyof Grandparents] || "–"}
+            </span>
+          ) : (
+            field(key, label)
+          )}
+        </div>
+        <div className={styles.cellLine}>
+          {chip(row, key)}
+          {row?.registry != null &&
+            !matched &&
+            row.registry !== row.note &&
+            (row.link || String(row.registry) !== value) && (
+              <span data-label="I Stamboken">
+                {/* "Stamboken ger G1274-2512" says it itself */}
+                {!String(row.registry).startsWith("Stamboken") &&
+                  "I Stamboken "}
+                {registry(row, key)}
+              </span>
+            )}
+          {only && !other.length && <span>{only}</span>}
+          {other.length > 0 && <span>{other.join(", ")}</span>}
+          {offered && (
+            <button
+              type="button"
+              className={styles.linkButton}
+              aria-label={`Ta insändarens: ${label}`}
+              onClick={() => {
+                change(key, offered);
+                document.getElementById(`${id}-${key}`)?.focus();
+              }}
+            >
+              Ta insändarens
+            </button>
+          )}
+        </div>
+        {offers(key, () => document.getElementById(`${id}-${key}`)?.focus())}
+      </div>
+    );
+  };
+
   return (
     <div className={styles.reconcile}>
       <p className={styles.muted}>
-        Inläst från fotot är det bildtolkningen läste. Avskrivet skriver du av
-        från fotot. I Stamboken är det Stamboken har; för en ny kanin det nummer
-        Stamboken skulle ge den.{" "}
+        Jämför med fotot. I Stamboken står det Stamboken har; för en ny kanin
+        det nummer Stamboken skulle ge den.{" "}
         <HelpTooltip tooltip={LEGEND} label="Vad färgerna betyder">
-          Status säger vad raden jämfördes med.
+          Raden säger vad den jämfördes med.
         </HelpTooltip>
       </p>
       <p className={styles.reconcileSummary} aria-live="polite">
@@ -470,190 +1257,57 @@ export function ReconcileTable({
           Börja numren med {genebankLetter}
         </label>
       )}
-      <div className={styles.reconcileFrame}>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Rad</th>
-              <th scope="col">Inläst från fotot</th>
-              <th scope="col">Avskrivet</th>
-              <th scope="col">I Stamboken</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rowKeys(mode).map(([key, label]) => {
-              const row = answer?.rows[key];
-              const read = proposal?.fields[key]?.read;
-              const gp = GRANDPARENTS.has(key) || undefined;
-              const bare = gp && !typedGrandparents.includes(key);
-              const take =
-                !gp && row?.status === "osaker" && read
-                  ? takeRead(key, read, colors)
-                  : null;
-              // A colour in another case than the genebank's list: registration takes only the list's spelling.
-              const spelled =
-                key === "color" &&
-                row?.value === undefined &&
-                row?.status === "skiljer" &&
-                typeof row.registry === "string" &&
-                row.registry !== values.color &&
-                row.registry.toLowerCase() === values.color.toLowerCase()
-                  ? row.registry
-                  : null;
-              // #706: the handler read the paper, and it says what Stamboken says
-              const same =
-                !gp &&
-                !fixed.includes(key) &&
-                row?.value !== undefined &&
-                (!values[key].trim() || row.status === "skiljer")
-                  ? String(row.value)
-                  : null;
-              return [
-                <tr
-                  key={key}
-                  className={styles.reconcileRow}
-                  data-grandparent={gp}
-                  // #729: an optional row with nothing beside the field takes no more room than the field
-                  data-bare={
-                    ((PAPER_TEXTS as readonly string[]).includes(key) &&
-                      !read &&
-                      row?.registry == null) ||
-                    undefined
-                  }
-                  data-missing={lacks(mode, key, values, colors) || undefined}
-                >
-                  <th scope="row">
-                    {bare ? (
-                      label
-                    ) : (
-                      <label htmlFor={`${id}-${key}`}>{label}</label>
-                    )}
-                    {REQUIRED[mode].includes(key) && (
-                      <span aria-hidden="true" className={styles.requiredMark}>
-                        *
-                      </span>
-                    )}
-                  </th>
-                  <td
-                    className={styles.reconcileRead}
-                    data-label="Inläst från fotot"
-                  >
-                    {read || "–"}
-                  </td>
-                  <td
-                    className={styles.reconcilePaper}
-                    // the other genebank's letter left alone in a number field is nothing typed (#445)
-                    onBlur={() => {
-                      if (
-                        (NUMBER_FIELDS.includes(key) || gp) &&
-                        /^\s*[GM]{1,2}\s*$/i.test(values[key])
-                      )
-                        onChange(key, "");
-                    }}
-                  >
-                    {bare
-                      ? written?.[key as keyof Grandparents] || null
-                      : field(key, label)}
-                    {(take !== null || same !== null || spelled !== null) && (
-                      <div className={styles.rowButtons}>
-                        {take !== null && (
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            aria-label={`Ta inläst: ${label}`}
-                            onClick={() => onChange(key, take)}
-                          >
-                            Ta inläst
-                          </button>
-                        )}
-                        {same !== null && (
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            aria-label={`Samma som Stamboken: ${label}`}
-                            onClick={() => onChange(key, same)}
-                          >
-                            Samma som Stamboken
-                          </button>
-                        )}
-                        {spelled !== null && (
-                          <button
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            onClick={() => onChange(key, spelled)}
-                          >
-                            Skriv {spelled}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                  <td
-                    className={styles.reconcileRegistry}
-                    data-label="I Stamboken"
-                  >
-                    {row?.link ? (
-                      // A new tab: the typed form lives only in this page's state.
-                      <Link
-                        prefetch={false}
-                        href={`/stamboken/individ/${encodeURIComponent(row.link)}`}
-                        target="_blank"
-                        rel="noopener"
-                        title="Öppnas i ny flik"
-                      >
-                        {shown(key, row.registry)}
-                      </Link>
-                    ) : (
-                      shown(key, row?.registry)
-                    )}
-                  </td>
-                  <td className={styles.reconcileStatus}>
-                    {row && !quiet(key, row) && (
-                      <span className={styles.chip} data-status={row.status}>
-                        {row.note ?? WORD[row.status]}
-                      </span>
-                    )}
-                    {mode === "ny_kanin" && row?.existing && (
-                      <button
-                        type="button"
-                        className="sb-btn sb-btn-secondary sb-btn-sm"
-                        onClick={() => onExisting(row.existing!)}
-                      >
-                        Byt till kanin som finns
-                      </button>
-                    )}
-                  </td>
-                </tr>,
-                !gp && row?.near?.length ? (
-                  <tr key={`${key}-near`} className={styles.nearRow}>
-                    <td colSpan={5}>
-                      <div className={styles.near}>
-                        <span>Menar du:</span>
-                        {row.near.map((r) => (
-                          <button
-                            key={r.number}
-                            type="button"
-                            className="sb-btn sb-btn-secondary sb-btn-sm"
-                            onClick={() => onChange(key, r.number)}
-                          >
-                            {[
-                              r.number,
-                              r.name,
-                              r.sex && `(${shown("sex", r.sex).toLowerCase()})`,
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ) : null,
-              ];
-            })}
-          </tbody>
-        </table>
+      {up.length > 0 && (
+        <div className={styles.raised} data-tyck-till="dolj">
+          <h3 id={`${id}-differs`} tabIndex={-1}>
+            {order.every(settled)
+              ? "Alla rader är avgjorda"
+              : "Det här skiljer sig"}
+          </h3>
+          {locked && questions.length > 0 && (
+            <p>{t(`queueDetail.differs.locked.${locked}`)}</p>
+          )}
+          {up.map(([key, label]) =>
+            key === open ? openRow(key, label) : closed(key, label),
+          )}
+        </div>
+      )}
+      {bulk && (
+        <div className={styles.bulk}>
+          <p>Stämmer allt från en av dem med fotot?</p>
+          <div className={styles.rowButtons}>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              onClick={() => {
+                bulk.onWritten();
+                setTyping([]);
+                setReopened(null);
+                setGo({ from: null });
+              }}
+            >
+              Använd insändarens uppgifter
+            </button>
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary"
+              onClick={() => {
+                bulk.onRead();
+                setTyping([]);
+                setReopened(null);
+                setGo({ from: null });
+              }}
+            >
+              Fyll i det inlästa
+            </button>
+          </div>
+        </div>
+      )}
+      <h3>{up.length ? "Resten av intyget" : "Hela intyget"}</h3>
+      <div className={styles.sheet} data-tyck-till="dolj">
+        {rows
+          .filter(([key]) => !raised.includes(key))
+          .map(([key, label]) => cellOf(key, label))}
       </div>
     </div>
   );
