@@ -15,7 +15,7 @@ import utils.inbox as inbox  # noqa: E402
 import utils.inbox_gmail as inbox_gmail  # noqa: E402
 import utils.inbox_interpreter as interpreter  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
-from utils.individual_commands import IndividualRefused, confirm_litter_size  # noqa: E402
+from utils.individual_commands import CERTIFIED_LITTER, IndividualRefused, confirm_litter_size  # noqa: E402
 
 import tests.test_inbox_paper as paper_photos  # noqa: E402
 from tests.database_test import rewind_migrations  # noqa: E402
@@ -906,6 +906,37 @@ class TestCountsFromTheForm(CopyTest):
         resp, litter = self.save(preliminary=True, litter_size=2, litter_size6w=2)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
+
+    def certify_a_littermate(self, **litter_counts):
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        db.Individual.update(certificate="60000").where(db.Individual.number == "G1-2111").execute()
+        db.Individual.update(breeding=rabbit.breeding_id).where(db.Individual.number == "G1-2111").execute()
+        if litter_counts:
+            db.Breeding.update(**litter_counts).where(db.Breeding.id == rabbit.breeding_id).execute()
+
+    def test_a_missing_count_is_filled_in_on_a_litter_with_a_certificate(self):
+        self.certify_a_littermate()  # #828
+        resp, litter = self.save(litter_size=2, litter_size6w=2)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
+
+    def test_a_certified_litter_without_a_born_count_says_what_is_missing(self):
+        self.certify_a_littermate(litter_size=None)
+        resp, litter = self.save(litter_size=2, litter_size6w=2)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(
+            resp.get_json()["detail"],
+            "Kullen har intyg och saknar antal födda och antal vid 6 veckor. "
+            "Genbanksansvarig fyller i det under Kullar och parningar i besättningen.",
+        )
+        self.assertIsNone(litter.litter_size6w)
+
+    def test_a_born_count_is_not_changed_on_a_certified_litter(self):
+        self.certify_a_littermate(litter_number=1, litter_size6w=None)
+        litter = db.Individual.get(db.Individual.number == "G1-2112").breeding_id
+        with self.assertRaises(IndividualRefused) as refused:
+            confirm_litter_size(self.manager, litter, 2, litter_size=5)
+        self.assertEqual(refused.exception.envelope["message"], CERTIFIED_LITTER)
 
     def test_a_count_above_the_born_is_refused_and_nothing_is_saved(self):
         resp, litter = self.save(litter_size=2, litter_size6w=3)
