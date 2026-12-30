@@ -802,7 +802,13 @@ function NewCertificateForm({
     const id = `${key}|${sender[key]}|${photo[key]}`;
     if (isPending(key, id)) kinOpen = true;
     const compared = answer?.version === version || !failed;
-    if (compared && last?.rows[key]?.status !== "stammer") continue;
+    // a choice already made can be changed, also when it became a question
+    if (
+      compared &&
+      !chosen.includes(id) &&
+      last?.rows[key]?.status !== "stammer"
+    )
+      continue;
     sides.push({
       key,
       id,

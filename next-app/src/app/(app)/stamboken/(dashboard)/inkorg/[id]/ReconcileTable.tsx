@@ -741,6 +741,8 @@ export function ReconcileTable({
     ) : (
       shown(key, row?.registry)
     );
+  /** Under the name Stamboken: "Stamboken ger G1274-2512" is "ger G1274-2512". */
+  const afterName = (text: string) => text.replace(/^Stamboken /, "");
   const requiredMark = (key: RowKey) =>
     REQUIRED[mode].includes(key) && (
       <span aria-hidden="true" className={styles.requiredMark}>
@@ -937,7 +939,7 @@ export function ReconcileTable({
         "Stamboken",
         both || answer?.rows[key]?.registry == null
           ? ""
-          : shown(key, answer.rows[key]!.registry),
+          : afterName(shown(key, answer.rows[key]!.registry)),
       ],
     ].filter(([, text]) => text);
     return (
@@ -959,6 +961,7 @@ export function ReconcileTable({
               ))
             : (answer?.rows[key]?.note ?? "Att avgöra")}
         </span>
+        {values[key].trim() && doubtful(key) && chip(seen?.rows[key], key)}
         {errorOf(key) && <span className={styles.error}>{errorOf(key)}</span>}
       </button>
     );
@@ -993,7 +996,9 @@ export function ReconcileTable({
       const text =
         who === "sb"
           ? row?.registry != null
-            ? registry(row, key)
+            ? row.link
+              ? registry(row, key)
+              : afterName(shown(key, row.registry))
             : (q?.registry ?? "") // kept while the next answer is awaited
           : source
             ? q!.typed
@@ -1064,11 +1069,17 @@ export function ReconcileTable({
             aria-pressed={!both.pending && values[key].trim() === value}
             onClick={() => {
               onChoose?.(both, value);
-              // a question about the row is still to be answered here
-              // unless this is what Stamboken has: the next comparison then closes the row
-              const same =
-                value.toLowerCase() === String(row?.value ?? "").toLowerCase();
-              if (q && !q.answer && !same) setTarget({ id: rowId(key) });
+              // unless this is what Stamboken has, a question is to be answered here; a grandparent's comes only
+              // with the next comparison
+              const same = gp
+                ? normalNumber(value) ===
+                  normalNumber(String(row?.registry ?? "").split(" ")[0])
+                : value.toLowerCase() ===
+                  String(row?.value ?? "").toLowerCase();
+              const awaited = !q && gp && row?.registry != null;
+              if (!same && awaited) setReopened(key);
+              if (!same && (awaited || (q && !q.answer)))
+                setTarget({ id: rowId(key) });
               else done(key);
             }}
           >
@@ -1410,7 +1421,18 @@ export function ReconcileTable({
         </div>
       )}
       <h3>{up.length ? "Resten av intyget" : "Hela intyget"}</h3>
-      <div className={styles.sheet} data-tyck-till="dolj">
+      <div
+        className={styles.sheet}
+        data-tyck-till="dolj"
+        onKeyDown={(e) => {
+          // only a click on Spara saves
+          if (
+            e.key === "Enter" &&
+            ["INPUT", "SELECT"].includes((e.target as HTMLElement).tagName)
+          )
+            e.preventDefault();
+        }}
+      >
         {rows
           .filter(([key]) => !raised.includes(key))
           .map(([key, label]) => cellOf(key, label))}

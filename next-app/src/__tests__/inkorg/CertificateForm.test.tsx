@@ -6868,4 +6868,59 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     await settle();
     expect(screen.getByTestId("ask")).toHaveAttribute("data-herd", "G9007");
   });
+
+  const MISFIT = {
+    paper_number: {
+      registry: "Stamboken ger G9001-2519",
+      status: "skiljer" as const,
+      note: "passar inte kullen",
+    },
+  };
+
+  it("stays on a grandparent that is not Stamboken's, also while another row is left", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: {
+        ...kin(
+          "G9003-2011",
+          (typed as { farfar?: string }).farfar === "G9003-2011"
+            ? "stammer"
+            : "skiljer",
+        ),
+        ...MISFIT,
+      },
+      checks: [],
+    }));
+    show(farfar());
+    await settle();
+    openRow("Farfar");
+    click("Insändaren G9003-2017");
+    await settle();
+    expect(radio(WRONG, "Farfar")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Att avgöra: Farfar" }),
+    ).toHaveFocus();
+    openRow("Farfar");
+    click("Bildtolkningen G9003-2011"); // Stamboken's: nothing more to answer
+    await settle();
+    expect(
+      screen.queryByRole("region", { name: "Att avgöra: Farfar" }),
+    ).toBeNull();
+  });
+
+  it("says of a closed row what is wrong with it, and Stamboken once", async () => {
+    answers({ ...kin("G9003-2017", "skiljer"), ...MISFIT });
+    show(farfar());
+    await settle();
+    openRow("Farfar");
+    const number = rowOf("Individnummer på pappret");
+    expect(number).toHaveTextContent("passar inte kullen");
+    expect(number).toHaveTextContent("Stamboken ger G9001-2519");
+    expect(number).not.toHaveTextContent("Stamboken Stamboken");
+  });
+
+  it("does not save on Enter in a field of the rest", async () => {
+    show(doc({ proposal: full() }));
+    await settle();
+    expect(fireEvent.keyDown(input("Namn"), { key: "Enter" })).toBe(false);
+  });
 });

@@ -563,7 +563,7 @@ sina egna kaniner blir du alltså avsändare.
      på den. I den öppna raden står **Insändaren**, **Bildtolkningen** och **Stamboken** bredvid
      varandra, så att du ser vem som säger vad. När du har avgjort en rad öppnas nästa. Med **Ändra**
      öppnar du en avgjord rad igen, ända tills du sparar. När inget är kvar står **Alla rader är
-     avgjorda**.
+     avgjorda**, eller **Kvar att reda ut** om du har svarat **Vet inte** på någon.
 
      **Har insändaren och bildtolkningen olika uppgifter** tittar du på fotot och klickar på den som
      stämmer. Det som skiljer är markerat. Stämmer ingen klickar du **Ingen stämmer, skriv själv**,

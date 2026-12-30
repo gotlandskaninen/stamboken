@@ -999,10 +999,12 @@
   font-weight: 400;
   color: var(--sb-ink-2);
 }
+.closedRow > .chip,
 .openRow > .chip,
 .openRow > .done {
   justify-self: start;
 }
+.closedRow > .chip,
 .openRow > .chip {
   white-space: normal;
 }
