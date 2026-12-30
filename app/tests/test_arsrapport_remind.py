@@ -182,7 +182,9 @@ class TestEligibility(ReminderTest):
         self.assertEqual(subject, "Påminnelse om årsrapporten 2025 för G9001")
         self.assertIn("Din årsrapport är påbörjad men inte inskickad.", body)
         self.assertNotIn("Vi saknar", body)
-        self.assertIn("Sista dag för stödet är 31 januari 2026. Länken gäller till och med 30 mars 2026.", body)
+        self.assertIn(
+            "Sista dag för stödet är 31 januari 2026. Du kan rapportera med länken till och med 30 mars 2026.", body
+        )
         self.assertIn(
             "Saknas en kanin eller kull när du är klar? Skicka in i tid ändå. "
             "Datumet räknas från första gången du skickar, "

@@ -9,7 +9,16 @@ from datetime import date, datetime, timezone
 from peewee import JOIN, IntegrityError, fn
 
 import utils.settings as settings
-from utils.database import DB_PROXY, Herd, Member, MemberPreviousAddress, Membership, ReportAccessCode
+from utils.database import (
+    DB_PROXY,
+    Herd,
+    Member,
+    MemberPreviousAddress,
+    Membership,
+    ReportAccessCode,
+    YearlyReportRound,
+    YearlyReportRoundGenebank,
+)
 from utils.mail import link_token, verify_link
 
 
@@ -163,17 +172,35 @@ def resolve(token: str) -> ReportAccessCode | None:
     return ReportAccessCode.get_or_none(ReportAccessCode.id == code_id) if code_id else None
 
 
-def refusal(code: ReportAccessCode, herd: Herd, *, today: date) -> str | None:
+def _next_round_begun(round_, herd: Herd, today: date) -> bool:
+    """A later round that the herd's genebank has activated has reached its first day."""
+    return (
+        YearlyReportRound.select()
+        .join(YearlyReportRoundGenebank)
+        .where(
+            YearlyReportRoundGenebank.genebank == herd.genebank_id,
+            YearlyReportRound.report_year > round_.report_year,
+            YearlyReportRound.start_date <= today,
+        )
+        .exists()
+    )
+
+
+def refusal(code: ReportAccessCode, herd: Herd, *, today: date, for_read=False) -> str | None:
     """
     None when the code is valid (E4), else a reason for the log, never shown. Validity follows the round's end date
-    (R10), not the column, and the recipient is the one the invitation would go to now (FA11).
+    (R10), not the column, and the recipient is the one the invitation would go to now (FA11). `for_read` asks whether
+    the code opens the report to read: also after the end date, until the genebank's next round begins, and then
+    also for a deactivated herd (#302). Never the answer to a write.
     """
     if code.revoked_at is not None:
         return "aterkallad"
     end_date = code.round.end_date
-    if end_date is None or today > end_date:
+    closed = end_date is None or today > end_date
+    reads = for_read and closed and end_date is not None and not _next_round_begun(code.round, herd, today)
+    if closed and not reads:
         return "utgangen"
-    if not herd.is_active:
+    if not herd.is_active and not reads:
         return "inaktiv"
     recipient = invitation_recipient(herd)
     if recipient is None:

@@ -263,6 +263,7 @@ describe("Svara och Fråga någon annan", () => {
         null,
         "avsandaren",
         null,
+        null,
       ),
     );
   });
@@ -299,6 +300,7 @@ describe("Svara och Fråga någon annan", () => {
         null,
         "innehavaren",
         "M3",
+        null,
       ),
     );
   });
@@ -338,6 +340,7 @@ describe("Svara och Fråga någon annan", () => {
         "prod",
         null,
         "genbanksansvarig",
+        null,
         null,
       ),
     );

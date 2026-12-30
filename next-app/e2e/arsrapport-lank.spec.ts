@@ -101,6 +101,12 @@ async function fillAllAndSend(page: Page) {
   });
   const box = (await note.last().boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(375);
+  // a total leads to its list, and is not taken for a new report link
+  await page.locator('a[href="#rapport-kvar"]').click();
+  await expect(page.locator("#rapport-kvar")).toBeFocused();
+  await expect(page.locator("#rapport-kvar")).toBeInViewport();
+  expect(new URL(page.url()).pathname).toBe("/rapport");
+  await expect(page.getByText(/^Inskickad/)).toBeVisible();
 }
 
 // Steps 1-5 are one browser: the code session lives in its cookie.
@@ -472,17 +478,26 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await context.close();
 });
 
-// The receipt mail's confirmation link (5.11), read from the test API's mail queue as the mailbox would get it.
-function receiptMail(herd: string): { subject: string; fragment: string } {
+// A fixture script's answer, run in the test API's container.
+function testApi<T>(script: string, ...args: string[]): T {
   return JSON.parse(
-    execFileSync("docker", ["exec", "-i", "test-api", "python3", "-", herd], {
-      input: fs.readFileSync(
-        path.join(process.cwd(), "e2e", "fixtures", "arsrapport_andringar.py"),
-      ),
-      encoding: "utf8",
-    }),
+    execFileSync(
+      "docker",
+      ["exec", "-i", "test-api", "python3", "-", ...args],
+      {
+        input: fs.readFileSync(new URL(`fixtures/${script}`, import.meta.url)),
+        encoding: "utf8",
+      },
+    ),
   );
 }
+
+// The receipt mail's confirmation link (5.11), read from the test API's mail queue as the mailbox would get it.
+const receiptMail = (herd: string) =>
+  testApi<{ subject: string; fragment: string }>(
+    "arsrapport_andringar.py",
+    herd,
+  );
 
 test("10. Har något ändrats? The link asks, and the receipt mail confirms in another browser", async ({
   browser,
@@ -491,6 +506,17 @@ test("10. Har något ändrats? The link asks, and the receipt mail confirms in a
   const page = await context.newPage();
   await page.goto(links["M9201"]);
   await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
+  // a total opened in a new tab is the page's own anchor, not a report link (#820)
+  const tab = await context.newPage();
+  await tab.goto(
+    await page
+      .locator('a[href="#rapport-kvar"]')
+      .evaluate((a) => (a as HTMLAnchorElement).href),
+  );
+  await expect(tab.locator("#rapport-kvar")).toBeInViewport();
+  await expect(tab.getByText("Besättning M9201")).toBeAttached();
+  expect(new URL(tab.url()).hash).toBe("#rapport-kvar");
+  await tab.close();
   await changeReport(page);
   await expect(page.getByText("Har något ändrats?")).toBeVisible();
   await expect(
@@ -651,4 +677,59 @@ test("12. The open report gets the new version and keeps the answers", async ({
   await expect(weight(third)).toHaveValue("3,1");
   await expect(kvar(third)).toBeChecked();
   await context.close();
+});
+
+// #303: the last test, since it closes the round for the whole database while it runs.
+test("closed personal link shows the receipt after reopening", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(links["M9201"]);
+  await expect(page.getByText("Besättning M9201")).toBeVisible();
+  // sent in step 3, or in an earlier run
+  await expect(page.getByText(/^Inskickad/)).toBeVisible();
+
+  const anonymous = await browser.newContext();
+  const closed = await anonymous.newPage();
+  const seen = watchRequests(closed, [tokenOf("M9201")]);
+  const dates = testApi<string[]>("arsrapport_runda.py", "stang");
+  try {
+    await closed.goto(links["M9201"]);
+    await expect(
+      closed.getByText(/^Rundan är stängd\. Du kan läsa din årsrapport här/),
+    ).toBeVisible();
+    await expect(
+      closed.getByRole("heading", { name: /^Klart\. Årsrapporten för M9201/ }),
+    ).toBeVisible();
+    await expect(closed.getByText("Det här rapporterades")).toBeVisible();
+    await expect(
+      closed.getByRole("button", {
+        name: /Ändra|Dra tillbaka|Skicka|Få hjälp|Lägg till/,
+      }),
+    ).toHaveCount(0);
+    await expect(closed.getByRole("radio")).toHaveCount(0);
+    expect(closed.url()).not.toContain("#");
+    expect(seen.leaks).toEqual([]);
+    expect(
+      await closed.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(375);
+    const write = await closed.request.post(
+      "/api/v2/arsrapport/besattning/M9201/2025/hjalp",
+      { data: { text: "Prov" } },
+    );
+    expect([write.status(), (await write.json()).code]).toEqual([
+      409,
+      "rundan_stangd",
+    ]);
+    // no report sent: the text for that, and no receipt
+    await closed.goto(links["M9203"]);
+    await expect(
+      closed.getByText(/Det finns ingen inskickad årsrapport/),
+    ).toBeVisible();
+    await expect(closed.getByText("Det här rapporterades")).toHaveCount(0);
+  } finally {
+    testApi("arsrapport_runda.py", "aterstall", ...dates);
+  }
+  await Promise.all([context, anonymous].map((c) => c.close()));
 });

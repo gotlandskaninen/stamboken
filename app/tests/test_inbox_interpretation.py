@@ -348,6 +348,13 @@ class TestTurnedSinceReading(InterpretationTest):
         interpreter.interpret_next()
         self.assertTrue(self.patch(rotation=180))
 
+    def test_a_report_photo_of_an_undone_registration_is_compared_with_no_rabbit(self):  # #803
+        rabbit = db.Individual.create(origin_herd=self.herds[0], number="VOID-1", voided=True)
+        db.InboxItem.update(kind="kontroll", ref_type="individual").where(db.InboxItem.id == self.item.id).execute()
+        db.InboxDocument.update(individual=rabbit.id).where(db.InboxDocument.item == self.item.id).execute()
+        interpreter.interpret_next()
+        self.assertNotIn("VOID-", str(db.InboxDocument.get(db.InboxDocument.item == self.item.id).proposal))
+
     def test_a_reading_from_before_counts_the_turns_logged_after_it(self):
         self.patch(rotation=90)
         interpreter.interpret_next()

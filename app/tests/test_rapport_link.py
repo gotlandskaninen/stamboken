@@ -86,9 +86,22 @@ class RapportLinkTest(ArsrapportTest):
         for token in (forged, unknown, no_row, revoked_token, "abc", self.token[:-3], self.token + "x", None, 5):
             with self.subTest(token=str(token)[:6]):
                 self.refused(self.exchange(token) if token is not None else self.client.post(EXCHANGE, json={}))
-        self.at(date(2026, 4, 1))  # after the round's end
+        later = self.round(2026)
+        self.at(later.start_date)  # the next round has begun
         self.refused(self.exchange(expired_token))
         self.assertNotIn("rapport", self.session())
+
+    def test_a_closed_link_opens_and_is_listed_until_the_next_round(self):
+        db.Herd.update(is_active=False).where(db.Herd.id == self.herd.id).execute()
+        self.at(date(2026, 4, 1))
+        self.assertEqual(self.exchange().get_json(), {"herd": "G9001", "year": 2025})
+        self.assertEqual([row["herd"] for row in self.client.get("/api/v2/rapport/mina").get_json()], ["G9001"])
+        later = self.round(2026)
+        self.at(later.start_date)
+        with self.client.session_transaction() as session:  # the day turns within the session's two hours
+            session["rapport_seen"] = arsrapport.now().isoformat()
+        self.assertEqual(self.client.get("/api/v2/rapport/mina").get_json(), [])
+        self.refused(self.exchange())
 
     def test_not_json_is_415(self):
         for kwargs in ({"data": f"token={self.token}"}, {"data": json.dumps({"token": self.token})}):
@@ -101,6 +114,11 @@ class RapportLinkTest(ArsrapportTest):
     def test_headers_no_store(self):
         for response in (self.exchange(), self.exchange(f"{self.code.id}.{'A' * 22}"), self.client.post(EXCHANGE)):
             self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get("/api/v2/rapport/mina").headers["Cache-Control"], "no-store")
+        with self.client.session_transaction() as session:
+            session["rapport_seen"] = (arsrapport.now() - timedelta(hours=3)).isoformat()
+        idle = self.client.get("/api/v2/rapport/mina")
+        self.assertEqual((idle.status_code, idle.headers["Cache-Control"]), (401, "no-store"))
 
     def test_token_never_logged_or_answered(self):
         _, revoked, revoked_token = self.new_code("G9002")
@@ -194,7 +212,7 @@ class RapportLinkTest(ArsrapportTest):
         statuses = [self.exchange().status_code for _ in range(20)]
         refused = self.exchange()
         self.assertEqual(statuses, [200] * 20)
-        self.assertEqual(refused.status_code, 429)
+        self.assertEqual((refused.status_code, refused.headers["Cache-Control"]), (429, "no-store"))
         self.assertEqual(
             refused.get_json()["detail"],
             "Du har öppnat länken för många gånger på kort tid. Vänta en minut och försök igen.",

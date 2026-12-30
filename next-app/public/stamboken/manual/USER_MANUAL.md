@@ -2196,7 +2196,7 @@ den är godkänd."
 om rapporten eller dina kaniner, klicka **Få hjälp**, skriv frågan och klicka **Skicka**. Frågan
 blir ett ärende hos genbanksansvarig, som svarar dig via mejl. Du får ett kvitto med ärendets
 nummer. Svara på kvittot om du vill lägga till något. Du kan skicka högst fem frågor för samma
-rapport. Via länken i inbjudan går det så länge länken fungerar, till och med rundans slutdatum,
+rapport. Via länken i inbjudan går det till och med rundans slutdatum,
 och där pekar sidans felmeddelanden på **Få hjälp** i stället för **Tyck till**. Är du inloggad
 går det också efter slutdatumet.
 
@@ -2263,6 +2263,11 @@ igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Är d
 också försäljningar som registrerades när rapporten skickades; en försäljning som genbanksansvarig har godkänt står kvar. Kullar du har lagt till och
 försäljningar som registrerades innan du skickade står också kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas.
+
+**När rundan har stängt** visar länken i inbjudan bara kvittot, tills nästa runda öppnar. Du kan
+läsa det men inte ändra något, och **Få hjälp** finns inte där. Är ingen rapport inskickad säger
+sidan det. Det du fyllt i men inte skickat visas inte längre. Under texten står vem du kan ringa
+om något behöver rättas, om föreningen har lagt in det. Är du inloggad finns **Få hjälp** kvar.
 
 **Från blankett.** Genbanksansvarig och genbankshjälpare matar in en pappersblankett
 från ett ärende i inkorgen (**Mata in årsrapporten**). Har ärendet intyg som inte är inlagda

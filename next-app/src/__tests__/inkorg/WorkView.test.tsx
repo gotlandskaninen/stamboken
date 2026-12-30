@@ -117,8 +117,9 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
   ),
 }));
 const oneMoreRabbit = vi.hoisted(() => vi.fn((_props: object) => null));
+const salePanel = vi.hoisted(() => vi.fn((_props: object) => null));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/SalePanel", () => ({
-  SalePanel: () => null,
+  SalePanel: salePanel,
   OneMoreRabbit: oneMoreRabbit,
 }));
 const certificateForm = vi.hoisted(() => vi.fn((_props: object) => null));
@@ -464,6 +465,107 @@ describe("WorkView: the item's rabbits and a missing sale (#602)", () => {
       "href",
       "/stamboken/individ/G9002-2501",
     );
+  });
+
+  it("says that the registration is undone, when and by whom, and offers the form again (#803)", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "ny",
+              individual: null,
+              has_original: true,
+              registration_undone: {
+                id: 7,
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+          events: [
+            {
+              id: 1,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "kanin_rattad",
+              user: other,
+              detail: { individual: 5 },
+            },
+            {
+              id: 2,
+              at: "2026-11-15T08:00:00+00:00",
+              kind: "registrering_angrad",
+              user: other,
+              detail: { individual: 5, documents: [31] },
+            },
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Spara kaninen igen från originalet.");
+    expect(screen.getByText(/Registreringen rättad/)).toBeInTheDocument();
+    expect(screen.getByText(/Registreringen ångrad ·/)).toBeInTheDocument();
+    expect(screen.queryByText(/registrering_angrad|kanin_rattad/)).toBeNull();
+  });
+
+  it("claims nothing is saved on an undone registration whose original is erased (#803)", () => {
+    render(
+      view(
+        item({
+          state: "klar",
+          closed_at: "2026-11-15T08:00:00+00:00",
+          documents: [
+            doc({
+              status: "klar",
+              individual: null,
+              has_copy: true,
+              has_original: false,
+              registration_undone: {
+                id: 7,
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Originalet är gallrat");
+    expect(
+      screen.getByRole("heading", { name: "Registreringen ångrad" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Kaninen är sparad")).toBeNull();
+    expect(screen.queryByText(/pappersintyget ligger på kaninen/)).toBeNull();
+  });
+
+  it("lets an uncopied document whose original is erased be dismissed after the undo (#803)", () => {
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "sparad",
+              individual: null,
+              has_original: false,
+              registration_undone: {
+                id: 7,
+                at: "2026-11-15T08:00:00+00:00",
+                by: other,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(
+      screen.getByText(/^Registreringen ångrades .* av Konto 9\./),
+    ).toHaveTextContent("Originalet är gallrat");
+    expect(screen.getByRole("button", { name: "Avfärda" })).toBeEnabled();
+    expect(screen.getByText(/Kvar: avfärda dokumentet/)).toBeInTheDocument();
   });
 
   it("closed without the sale on purpose: the history says so, and no line asks for it", () => {
@@ -1242,6 +1344,83 @@ describe("WorkView: the line at the form of a waiting item (#758)", () => {
     for (const text of named)
       expect(text.closest('[data-tyck-till="dolj"]')).not.toBeNull();
     expect(screen.getByText(/Klicka på Arbeta vidare/)).toBeInTheDocument();
+  });
+});
+
+describe("WorkView: why Spara is locked, beside it (#827)", () => {
+  const certificate = doc({ status: "ny", interpretation_status: "klar" });
+  /** The note as the form got it last, in a form of its own. */
+  const beside = (type: "intyg" | "bevis") => {
+    const { lockNote } = (type === "bevis" ? salePanel : certificateForm).mock
+      .lastCall![0] as { lockNote: React.ReactNode };
+    return within(render(<form>{lockNote}</form>).container);
+  };
+
+  it.each(["intyg", "bevis"] as const)(
+    "says it and has the button for a waiting, another's and an untaken case: %s",
+    async (type) => {
+      for (const [changes, why, button, over] of [
+        [
+          { state: "vantar_uppfodare" },
+          /Klicka på Arbeta vidare om du vill spara ändå/,
+          "Arbeta vidare",
+          false,
+        ],
+        [
+          { assigned_to: other },
+          /Konto 9 har ärendet\. Ta över det för att spara/,
+          "Ta över",
+          true,
+        ],
+        [
+          { assigned_to: null, state: "ny" },
+          /Ta ärendet för att spara/,
+          "Jag tar den",
+          false,
+        ],
+      ] as const) {
+        actions.takeItem.mockClear();
+        actions.takeItem.mockResolvedValueOnce({
+          ok: false,
+          problem: { status: 409, title: "Konflikt", detail: "Upptaget." },
+        });
+        render(
+          view(
+            item({
+              documents: [{ ...certificate, doc_type: type }],
+              ...changes,
+            }),
+          ),
+        );
+        const form = beside(type);
+        expect(form.getByText(why)).toBeInTheDocument();
+        await act(async () =>
+          fireEvent.click(form.getByRole("button", { name: button })),
+        );
+        expect(actions.takeItem).toHaveBeenCalledTimes(1);
+        expect(actions.takeItem.mock.lastCall![3]).toBe(over);
+        // the alert is at the top of the page, far from here
+        expect(beside(type).getByText("Upptaget.")).toBeInTheDocument();
+        actions.takeItem.mockResolvedValueOnce({
+          ok: true,
+          data: { undo: null },
+        });
+        await act(async () =>
+          fireEvent.click(form.getByRole("button", { name: button })),
+        );
+        // the click keeps its place: the focus is on the form, not on the page's heading
+        expect(document.activeElement?.tagName).toBe("FORM");
+        cleanup();
+      }
+    },
+  );
+
+  it("says nothing there when the case may be saved", () => {
+    render(view(item({ documents: [certificate] })));
+    expect(
+      (certificateForm.mock.lastCall![0] as { lockNote: React.ReactNode })
+        .lockNote,
+    ).toBeFalsy();
   });
 });
 

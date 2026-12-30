@@ -7,5 +7,9 @@ Här är en ny länk till årsrapporten för besättning {{ herd }}. Den gamla l
 
 {{ link }}
 
+{% if closed -%}
+Rundan är stängd. Länken visar din årsrapport. Kontakta genbanksansvarig om något behöver rättas.
+{%- else -%}
 Det du redan fyllt i finns kvar. Sista dag för stödet är {{ deadline }}.
+{%- endif %}
 {% endblock %}

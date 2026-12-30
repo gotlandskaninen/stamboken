@@ -1,6 +1,6 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 import { Receipt } from "@/app/(app)/stamboken/(dashboard)/arsrapport/Receipt";
 import type {
@@ -142,6 +142,18 @@ describe("Receipt's numbers and rabbit by rabbit list", () => {
         .getAllByRole("link", { name: /Finns kvar/ })[0]
         .getAttribute("href"),
     ).toBe("#rapport-kvar");
+  });
+
+  it("a click on a total is an ordinary link to its list, on the report link too", () => {
+    // clearHash.ts leaves the page's own anchors alone (#820)
+    show({ ...receipt, submission_id: 1 }, at(3));
+    const total = screen.getAllByRole("link", { name: /Finns kvar/ })[0];
+    for (const page of ["/rapport", "/stamboken/arsrapport/G9001/2025"]) {
+      window.history.replaceState(null, "", page);
+      expect(fireEvent.click(total)).toBe(true); // the browser follows it
+    }
+    expect(document.getElementById("rapport-kvar")?.tabIndex).toBe(-1); // and focuses the list
+    window.history.replaceState(null, "", "/");
   });
 });
 

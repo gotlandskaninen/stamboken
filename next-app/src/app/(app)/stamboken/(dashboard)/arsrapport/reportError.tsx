@@ -7,6 +7,9 @@ type Failure = { status?: number; detail?: string };
 // On the link page the errors point to "Få hjälp" (#473): ReportForm gives how to open it there, and null elsewhere.
 export const ReportHelp = React.createContext<(() => void) | null>(null);
 
+/** Every answer to a write passes here: on the link page the first one that meets the closed round reads it again (#303). */
+export const ReportWatch = React.createContext<<T>(answer: T) => T>((a) => a);
+
 // The server's own words, or null when it gave none: fetchApi can supply an HTTP status line in place of a missing
 // server detail.
 export function serverReason({ detail = "" }: Failure): string | null {
