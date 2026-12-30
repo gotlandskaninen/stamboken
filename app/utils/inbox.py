@@ -394,6 +394,21 @@ def require_current_undo(item, document, seen_undo):
         raise InboxError(409, "Originalet är gallrat, så kaninen kan inte sparas igen härifrån.")
 
 
+def new_paper_asked(events, document):
+    """#832: the id of the latest letter that asks the breeder to correct this certificate, or None."""
+    letters = (e.id for e in events if e.kind == "fraga" and (e.detail or {}).get("new_paper_for") == document.id)
+    return max(letters, default=None)
+
+
+def require_seen_letter(item, document, seen):
+    """
+    #832: a new rabbit is saved from a certificate the breeder is asked to correct only from a view that shows the
+    letter: an answer given before it (the photo was misread) no longer stands.
+    """
+    if seen != new_paper_asked(item.events, document):
+        raise InboxError(409, "Uppfödaren är ombedd att rätta intyget sedan sidan laddades. Ladda om sidan.")
+
+
 def _registration_undone(events, document, names):
     """#803: when and by whom the registration of the document's rabbit was undone, while it shows that; else None."""
     for event in reversed(events):
@@ -3047,6 +3062,7 @@ def item_detail(item, user):
                 **shown,
                 "individual_id": document.individual_id,
                 "registration_undone": _registration_undone(events, document, names),
+                "new_paper_asked": new_paper_asked(events, document),
                 **(_document_registration(item, document, user) if handles else {}),
                 "breeder_herd": _suggested(item, document, user) if handles else None,
                 "sale_ended": sale_ended.get(document.id),
@@ -3546,13 +3562,14 @@ def mark_read(user, ids=None):
 def ends_wait(item, detail):
     """
     Whether the answer is what the item waits for. The sender's own text answers only a question to the sender; one to
-    someone else keeps waiting for them. A follow-up from the worker who forwarded the mail (#601) answers nothing.
+    someone else keeps waiting for them, unless it replies to that very mail: the sender is then also the holder asked
+    (#832). A follow-up from the worker who forwarded the mail (#601) answers nothing.
     """
     return (
         item.state in ("vantar_uppfodare", "ofullstandig")
         and not detail.get("forwarder")
         and not _late(item, detail)
-        and (not detail.get("uploader") or item.id in _waiting_for_sender([item]))
+        and (not detail.get("uploader") or detail.get("question") or item.id in _waiting_for_sender([item]))
     )
 
 

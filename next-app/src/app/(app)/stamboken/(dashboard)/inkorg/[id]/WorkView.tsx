@@ -922,7 +922,7 @@ export function WorkView({
                 <span data-tyck-till="dolj">{wait.full} </span>
               )}
               {item.assigned_to?.id === user.id
-                ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill spara ändå.`
+                ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
                 : item.assigned_to
                   ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
                   : "Ta ärendet för att spara."}
@@ -2227,7 +2227,16 @@ export function WorkView({
               canRetract={editable}
               askBreeder={
                 asks
-                  ? (text, herd, onDone, blocked, about, onOwn, held) => (
+                  ? (
+                      text,
+                      herd,
+                      onDone,
+                      blocked,
+                      about,
+                      onOwn,
+                      held,
+                      newPaper,
+                    ) => (
                       <AskBreeder
                         itemId={item.id}
                         replyTo={item.reply_to ?? null}
@@ -2251,6 +2260,7 @@ export function WorkView({
                         blocked={blocked}
                         about={about}
                         held={held}
+                        newPaperFor={newPaper ? doc.id : null}
                         onOwn={onOwn}
                         onClose={onDone}
                       />

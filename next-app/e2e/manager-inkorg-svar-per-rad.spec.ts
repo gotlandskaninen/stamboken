@@ -11,7 +11,14 @@ test.skip(
   "needs the API's container",
 );
 
-type Made = { item: number; rabbit: string; herd: string; sender_herd: string };
+type Made = {
+  item: number;
+  rabbit: string;
+  herd: string;
+  sender_herd: string;
+  reading: Record<string, unknown>;
+  read: string;
+};
 
 function fixture(user: string, variant = {}): Made {
   const output = execFileSync(
@@ -36,6 +43,8 @@ function fixture(user: string, variant = {}): Made {
 
 const CHANGE = "Intyget stämmer: ändra i Stamboken";
 const WRONG = "Stamboken stämmer: intyget är fel";
+const MISREAD =
+  "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
 const UNSURE = "Vet inte: fråga uppfödaren";
 const row = (page: Page, name: string) =>
   page.getByRole("group", { name, exact: true });
@@ -177,13 +186,14 @@ for (const width of [375, 1280]) {
     ).toBeAttached();
   });
 
-  test(`a new rabbit's farfar is asked about at once, at ${width} px`, async ({
+  test(`a new rabbit's farfar is asked about at once, and a wrong paper waits for a corrected one, at ${width} px`, async ({
     page,
     baseURL,
-  }) => {
-    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
-      new: true,
-    });
+  }, info) => {
+    const { item, rabbit, herd, reading } = fixture(
+      TEST_USERS.manager.username,
+      { new: true },
+    );
     await page.setViewportSize({ width, height: 900 });
     await loginInline(page, page.context(), TEST_USERS.manager);
     await page
@@ -216,21 +226,133 @@ for (const width of [375, 1280]) {
       ),
     );
 
+    // #832: the paper is wrong, so the rabbit waits for a corrected one
+    await field(page, "Färg").selectOption({ index: 1 });
     await farfar.getByRole("radio", { name: WRONG }).check();
+    const form = page.locator("form").filter({ has: save(page) });
+    const why = form.getByText(/^Intyget är fel för farfar\./);
+    await expect(why).toContainText(
+      "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
+    );
+    await expect(save(page)).toBeDisabled();
+    await expect(plan(page)).toHaveCount(0);
+    // misread, not wrong: it can be saved
+    await farfar.getByRole("radio", { name: MISREAD }).check();
+    await expect(save(page)).toBeEnabled();
+    await expect(why).toHaveCount(0);
+    await farfar.getByRole("radio", { name: WRONG }).check();
+    await expect(save(page)).toBeDisabled();
+    await save(page).scrollIntoViewIfNeeded();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("fel-intyg.png") });
+    await form
+      .getByRole("button", {
+        name: "Skriv till uppfödaren att pappret behöver rättas",
+      })
+      .click();
+    await expect(
+      page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${herd}`,
+      }),
+    ).toHaveValue(
+      `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n` +
+        `- Farfar: på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav\n` +
+        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+    );
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await expect(
+      page.getByText(`Väntar på svar från ${herd}`).first(),
+    ).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await expect(why).not.toContainText("Nästa steg");
+    expect(
+      (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
+    ).toBe(404);
+
+    // the corrected certificate comes in on the same case
+    fixture(TEST_USERS.manager.username, {
+      answer: item,
+      reading: {
+        ...reading,
+        farfar: { genbanksnr: herd, ar_kull_individ: "2011", namn: "Gustav" },
+      },
+    });
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await page.waitForLoadState("networkidle");
+    await expect(farfar).toBeVisible(); // the old photo, still first
+    await page.getByRole("button", { name: "Avfärda", exact: true }).click();
+    await page.getByRole("button", { name: /^2\b/ }).click();
+    await expect(farfar).toHaveCount(0);
     await field(page, "Individnummer på pappret").fill(rabbit);
     await field(page, "Färg").selectOption({ index: 1 });
-    await expect(plan(page)).toContainText(
-      `Farfar markeras som fel på intyget: där står ${herd}-1911.`,
-    );
+    await expect(plan(page)).toContainText(`registreras som ${rabbit}`);
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
     expect((await rabbitOf(page, rabbit)).number).toBe(rabbit);
-    await page.goto(`/stamboken/inkorg/${item}`);
+  });
+
+  test(`a farfar one digit from Stamboken's is asked about too, and an older tab cannot save past the letter, at ${width} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    const { item, rabbit, herd, read } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      near: true,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    const open = async (tab: Page) => {
+      await tab.goto(`/stamboken/inkorg/${item}`);
+      await expect(row(tab, "Farfar")).toContainText(
+        read.replace("-2011", " 20 11"),
+      );
+      await expect(row(tab, "Farfar")).toContainText(`${herd}-2011 Gustav`);
+      await field(tab, "Individnummer på pappret").fill(rabbit);
+      await field(tab, "Färg").selectOption({ index: 1 });
+    };
+    // the same case in another tab, where the photo is said to be misread
+    const older = await page.context().newPage();
+    await open(older);
+    await row(older, "Farfar").getByRole("radio", { name: MISREAD }).check();
+    await expect(save(older)).toBeEnabled();
+
+    await open(page);
+    await expect(save(page)).toBeDisabled();
+    await row(page, "Farfar").getByRole("radio", { name: WRONG }).check();
+    await expect(save(page)).toBeDisabled();
+    await noSideScroll(page);
+    await page
+      .getByRole("button", {
+        name: "Skriv till uppfödaren att pappret behöver rättas",
+      })
+      .click();
     await expect(
-      page.getByText(
-        new RegExp(`Intyget är fel: farfar \\(där står ${herd}-1911\\)`),
-      ),
-    ).toBeAttached();
+      page.getByRole("textbox", { name: /^Din fråga|Svaret hamnar/ }),
+    ).toHaveValue(
+      new RegExp(`Farfar: på intyget ${read}, i Stamboken ${herd}-2011 Gustav`),
+    );
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await expect(
+      page.getByText(`Väntar på svar från ${herd}`).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Arbeta vidare" }).first().click();
+    await expect(page.getByText(`Väntar på svar från ${herd}`)).toHaveCount(0);
+
+    await save(older).click();
+    await expect(
+      older.getByText(/Uppfödaren är ombedd att rätta intyget/).first(),
+    ).toBeVisible();
+    // the refusal has reloaded the case: the old answer is asked for again, and Spara is locked until it is given
+    await expect(
+      row(older, "Farfar").getByRole("radio", { name: MISREAD }),
+    ).not.toBeChecked();
+    await expect(save(older)).toBeDisabled();
+    expect(
+      (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
+    ).toBe(404);
   });
 
   test(`no letter goes to a herd on a guess, and it follows what is shown, at ${width} px`, async ({
@@ -296,7 +418,11 @@ for (const width of [375, 1280]) {
 // #827: Spara is locked for a case that waits, is another's or is not taken, and says so beside it.
 for (const width of [375, 1280])
   for (const [state, why, take] of [
-    ["waits", /Klicka på Arbeta vidare om du vill spara ändå/, "Arbeta vidare"],
+    [
+      "waits",
+      /Klicka på Arbeta vidare om du vill fortsätta ändå/,
+      "Arbeta vidare",
+    ],
     ["another's", /har ärendet\. Ta över det för att spara/, "Ta över"],
     ["not taken", /Ta ärendet för att spara/, "Jag tar den"],
   ] as const)
