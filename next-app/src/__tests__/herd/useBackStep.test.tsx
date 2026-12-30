@@ -410,3 +410,23 @@ it("remembers a dialog's entry by its key, also after a reload", async () => {
   expect(sessionStorage.getItem("sb-dialog-entries")).toContain("dialog-entry");
   delete (window as { navigation?: unknown }).navigation;
 });
+
+// Forward to the entry a refresh rewrote, then a dialog again: a second entry would leave a Back that does nothing
+it("reuses the dialog's entry that Forward lands on after a router.refresh()", async () => {
+  sessionStorage.clear();
+  Object.defineProperty(window, "navigation", {
+    configurable: true,
+    value: { currentEntry: { key: "refreshed-entry" } },
+  });
+  const { rerender } = render(<BackStep key="a" onBack={() => false} />);
+  window.history.replaceState({ __NA: true }, "");
+  rerender(<div />);
+  await landed();
+  act(() => window.history.forward());
+  await landed();
+  const pushed = vi.spyOn(window.history, "pushState");
+  rerender(<BackStep key="b" onBack={() => false} />);
+  expect(pushed).not.toHaveBeenCalled();
+  pushed.mockRestore();
+  delete (window as { navigation?: unknown }).navigation;
+});

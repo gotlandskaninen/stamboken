@@ -68,12 +68,17 @@ const onClick = (event: MouseEvent) => {
     leavePage();
 };
 
-// `reuse`: the current entry may already be one (StrictMode mounts twice in development)
+// `reuse`: the current entry may already be one (StrictMode mounts twice in development, or Forward lands on one
+// whose state Next rewrote). The address is remembered too: a router.replace can take a dialog's entry over.
 const push = (reuse = false) => {
-  if (!reuse || !window.history.state?.backStep)
+  const here = () => `${entryKey()} ${window.location.href}`;
+  if (!reuse || !(window.history.state?.backStep || entries.has(here())))
     window.history.pushState({ backStep: true }, "");
   const key = entryKey();
-  if (key) remember(key);
+  if (key) {
+    remember(key);
+    remember(here());
+  }
   pushed = true;
   orphan = false;
   href = window.location.href;
