@@ -225,6 +225,16 @@ class TestSameLitter(LitterApiTest):
         self.assertEqual(done.status_code, 200, done.get_data(as_text=True))
         self.assertTrue(kull())
 
+    def test_a_missing_six_week_count_is_given_on_a_litter_with_a_certificate(self):  # #828
+        self.login("owner")
+        litter = db.Breeding.create(
+            breeding_herd_id=self.h, mother=self.doe, father=self.buck, birth_date=date(2025, 5, 1), litter_size=4
+        )
+        db.Individual.create(origin_herd=self.h, breeding=litter, number="G9001-2591", certificate="SC-828")
+        done = self.api("PATCH", f"{REPORT}/kull/{litter.id}", litter_size6w=3)
+        self.assertEqual(done.status_code, 200, done.get_data(as_text=True))
+        self.assertEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 3)
+
     def test_a_stale_completion_never_overwrites_the_counts(self):  # #566, two tabs
         self.login("owner")
         litter = db.Breeding.create(

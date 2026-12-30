@@ -1328,7 +1328,10 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
 - `"passar kullen"` och `"passar inte kullen"`: en ny kanins individnummer prövat mot kullen.
   `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
   kanin som redan finns. Ger kullen inget nummer (en full kull, eller ett kullnummer som inte går)
-  är `registry` `null`. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
+  är `registry` `null`. Är kullens intygskvot fylld (lika många har intyg som levde efter 6 veckor,
+  samma räkning som `certificate_quota_exceeded`, mot kullens bekräftade antal och annars papprets) är raden
+  `skiljer` med `"kvoten är fylld"`
+  och `registry` `null`, och en kontroll säger det. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
   kontrollerna. `"finns redan i registret"`: numret har redan en kanin, också när pappret skriver
   kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet
   exakt som kaninens, står dess nummer i `existing`, så att gränssnittet kan byta till den; att spara
@@ -2763,7 +2766,12 @@ så hur säkert ett fält är avgörs av kontrollerna mot registret, aldrig av m
    kullen. Den andra rutan jämförs som vanligt.
 4. Ett nummer ett tecken fel ger registrets nummer som `härlett`, om bara en kanin passar.
 5. Kaninens eget nummer: årssiffrorna mot födelsedatumet och numret mot kullen (samma kontroll
-   som pappersnumret vid registreringen), och intygsnumret ska vara ledigt.
+   som pappersnumret vid registreringen), och intygsnumret ska vara ledigt. Ett nummer slås upp
+   först som skrivet och sedan som registreringen skriver det (G1-25011 är G1-2511): finns en kanin
+   med någon av stavningarna föreslås inget annat nummer. Inget nummer föreslås heller när kullens
+   intygskvot är fylld, och en kontroll säger det. Numren jämförs på besättning, år, kull och plats. Sparandet
+   av en ny kanin nekas (409, `paper_number`) när en kanin i samma kull (mor och födelsedatum) har numret, utan att
+   erbjuda ett annat. Har den en annan kull, eller går kullen inte att avgöra, får nummerprövningen fråga.
 6. Där intyget och registret skiljer sig blir fältet `avviker`, med båda värdena. Förslaget
    väljer aldrig.
 

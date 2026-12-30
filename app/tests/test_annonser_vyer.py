@@ -280,6 +280,8 @@ class PhotoViewTest(ViewTest):
         first = self.add(self.rabbit, "Anna Andersson")
         second = self.add(self.rabbit, "070-174 06 05")
         mothers = self.add(self.mother, "Anna", self.admin), self.add(self.mother, user=self.admin)
+        for photo in mothers:  # the mother lives in another herd
+            rp.change(db.RabbitPhoto.get_by_id(photo), self.admin, allowed=True)
         ad = self.published()
         (rabbit,) = annonser.member_view(ad)["rabbits"]
         self.assertEqual(
@@ -303,10 +305,140 @@ class PhotoViewTest(ViewTest):
         self.published()
         ht_row("TRANSFER", herd=self.herds[1], individual=self.rabbit, herd_tracking_date=date.today())
         draft = {"individuals": [self.rabbit.id], "town": "Visby", "region": "Gotland", "audience": "alla"}
-        ad = annonser.save_draft(buyer, draft)
+        ad = annonser.save_draft(buyer, {**draft, "photos": {photo: True}})
         ad = annonser.publish(buyer, ad, ad.updated_at)
         (rabbit,) = annonser.member_view(ad)["rabbits"]
         self.assertEqual(rabbit["photos"], [{"id": photo, "photographer": "Anna"}])
+
+
+class ChosenPhotoTest(ViewTest):
+    """The seller chooses (#841); a parent outside the seller's herd shows its photo only with the tick."""
+
+    def ids(self, ad):
+        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        return [p["id"] for p in rabbit["photos"]]
+
+    def parent(self, ad, which):
+        (rabbit,) = annonser.public_view(ad)["rabbits"]
+        return rabbit[which]["photo"]
+
+    def buyer_ad(self, **fields):
+        buyer = self.account("kopare", self.herds[1], "g2@example.invalid")
+        ht_row("TRANSFER", herd=self.herds[1], individual=self.rabbit, herd_tracking_date=date.today())
+        draft = {"individuals": [self.rabbit.id], "town": "Visby", "region": "Gotland", "audience": "alla"}
+        ad = annonser.save_draft(buyer, {**draft, **fields})
+        return buyer, annonser.publish(buyer, ad, ad.updated_at)
+
+    def test_an_earlier_owners_photo_is_chosen_only_by_the_buyer_or_with_the_tick(self):
+        private = self.add(self.rabbit)
+        ticked = self.add(self.rabbit)
+        rp.change(db.RabbitPhoto.get_by_id(ticked), self.owner, allowed=True)
+        buyer, ad = self.buyer_ad()
+        self.assertEqual(self.ids(ad), [ticked])
+        # it may be chosen
+        ad = annonser.update(buyer, ad, {"photos": {private: True}}, ad.updated_at)
+        self.assertEqual(self.ids(ad), [private, ticked])
+
+    def test_the_seller_leaves_one_out_and_a_later_one_does_not_come_by_itself(self):
+        first, second = self.add(self.rabbit), self.add(self.rabbit)
+        ad = self.published(photos={first: True, second: False})
+        self.assertEqual(self.ids(ad), [first])
+        later = self.add(self.rabbit)
+        self.assertEqual(self.ids(ad), [first])
+        ad = annonser.update(self.owner, ad, {"body": "Ny text"}, ad.updated_at)
+        ad = annonser.update(self.owner, ad, {"individuals": [self.rabbit.id]}, ad.updated_at)
+        self.assertEqual(self.ids(ad), [first])
+        self.assertEqual(annonser.edit_view(ad)["fields"]["photos"], {first: True, second: False, later: False})
+        ad = annonser.update(self.owner, ad, {"photos": {later: True}}, ad.updated_at)  # uploaded from the form
+        self.assertEqual(self.ids(ad), [first, later])
+
+    def test_a_rabbit_added_to_an_ad_that_is_out_shows_only_what_the_seller_ticked(self):
+        mine = self.add(self.second)
+        ad = self.published()
+        both = {"individuals": [self.rabbit.id, self.second.id]}
+        ad = annonser.update(self.owner, ad, both, ad.updated_at)
+        self.assertEqual(annonser.public_view(ad)["rabbits"][1]["photos"], [])
+        ad = annonser.update(self.owner, ad, {"photos": {mine: True}}, ad.updated_at)
+        self.assertEqual([p["id"] for p in annonser.public_view(ad)["rabbits"][1]["photos"]], [mine])
+
+    def test_a_photo_the_form_did_not_list_stays_hidden_in_an_ad_that_is_out(self):
+        listed = self.add(self.second)
+        ad = self.published()
+        later = self.add(self.second)  # after the preview, before the save
+        fields = {"individuals": [self.rabbit.id, self.second.id], "photos": {listed: True}}
+        ad = annonser.update(self.owner, ad, fields, ad.updated_at)
+        self.assertEqual([p["id"] for p in annonser.public_view(ad)["rabbits"][1]["photos"]], [listed])
+        self.assertIsNone(annonser.picture(None, ad.id, later, "stor"))
+
+    def test_a_parent_in_the_same_ad_shows_no_photo_the_seller_left_out(self):
+        photo = self.add(self.father, user=self.admin)
+        ad = self.published(self.rabbit, self.father, photos={photo: False})
+        for rabbit in annonser.public_view(ad)["rabbits"]:
+            self.assertNotIn(photo, str(rabbit))
+        self.assertIsNone(annonser.picture(None, ad.id, photo, "stor"))
+
+    def test_a_photo_the_form_did_not_list_is_hidden_at_the_first_publication(self):
+        listed = self.add(self.rabbit)
+        later = self.add(self.rabbit)  # uploaded after the form listed the photos, before its first save
+        draft = self.published(publish=False, photos={listed: True})
+        ad = annonser.publish(self.owner, draft, draft.updated_at)
+        self.assertEqual(self.ids(ad), [listed])
+        self.assertIsNone(annonser.picture(None, ad.id, later, "stor"))
+
+    def test_the_form_gets_no_sold_rabbits_photos(self):
+        mine, sold = self.add(self.rabbit), self.add(self.second)
+        ad = self.published(self.rabbit, self.second)
+        ht_row("TRANSFER", herd=self.herds[1], individual=self.second, herd_tracking_date=date.today())
+        fields = annonser.edit_view(ad)["fields"]
+        self.assertEqual(fields["photos"], {mine: True})
+        self.assertNotIn(sold, fields["photos"])
+
+    def test_the_form_reads_the_saved_version_whole(self):
+        ad = self.published()
+        stale = db.Ad.get_by_id(ad.id)
+        annonser.update(self.owner, ad, {"body": "Ny text"}, ad.updated_at)
+        self.assertEqual(annonser.edit_view(stale)["fields"]["body"], "Ny text")
+
+    def test_the_preview_is_what_is_saved(self):
+        first, second = self.add(self.rabbit), self.add(self.rabbit)
+        ad = self.published()
+        shown = annonser.preview(self.owner, ad, {"photos": {first: False}})["utan_konto"]["rabbits"][0]["photos"]
+        self.assertEqual([p["id"] for p in shown], [second])
+        self.assertEqual(self.ids(ad), [first, second])
+
+    def test_a_parent_in_the_own_herd_and_elsewhere(self):
+        fathers = self.add(self.father, user=self.admin)  # in the seller's herd, not ticked
+        mothers = self.add(self.mother, user=self.admin)  # in another herd, not ticked
+        ad = self.published()
+        self.assertEqual(self.parent(ad, "father")["id"], fathers)
+        self.assertIsNone(self.parent(ad, "mother"))
+        self.assertIsNone(annonser.preview(self.owner, ad, {})["utan_konto"]["rabbits"][0]["mother"]["photo"])
+        for user in (None, self.owner):
+            self.assertIsNone(annonser.picture(user, ad.id, mothers, "stor"))
+        photo = rp.change(db.RabbitPhoto.get_by_id(mothers), self.admin, allowed=True)
+        self.assertEqual(self.parent(ad, "mother")["id"], mothers)
+        self.assertIsNotNone(annonser.picture(None, ad.id, mothers, "stor"))
+        rp.change(photo, self.admin, allowed=False)
+        self.assertIsNone(self.parent(ad, "mother"))
+        self.assertIsNone(annonser.picture(None, ad.id, mothers, "stor"))
+
+    def test_a_parent_sold_while_the_ad_is_out(self):
+        photo = self.add(self.father, user=self.admin)
+        ad = self.published()
+        self.assertIsNotNone(annonser.picture(None, ad.id, photo, "stor"))
+        outside = db.Herd.create(herd="GX1", genebank=self.genebanks[0])
+        ht_row("TRANSFER", herd=outside, individual=self.father, herd_tracking_date=date.today())
+        self.assertIsNone(self.parent(ad, "father"))
+        self.assertIsNone(annonser.picture(None, ad.id, photo, "stor"))
+
+    def test_a_photo_that_is_not_chosen_is_not_at_its_address(self):
+        first, second = self.add(self.rabbit), self.add(self.rabbit)
+        ad = self.published(photos={first: True, second: False})
+        other = self.account("annan", self.herds[1], "g2@example.invalid")
+        for user in (None, other):
+            self.assertIsNotNone(annonser.picture(user, ad.id, first, "stor"))
+            self.assertIsNone(annonser.picture(user, ad.id, second, "stor"))
+        self.assertIsNotNone(annonser.picture(self.owner, ad.id, second, "stor"))  # to choose it again
 
 
 class ViewerTest(ViewTest):
@@ -399,6 +531,7 @@ class EditTest(ViewTest):
                 "show_email": False,
                 "show_number": False,
                 "koharen": False,
+                "photos": {},
             },
         )
         self.assertEqual(view["underlag"], annonser.form_basis(self.owner, self.herd, ad))
@@ -479,6 +612,7 @@ class EditTest(ViewTest):
         ht_row("TRANSFER", herd=self.herds[1], individual=self.rabbit, herd_tracking_date=date.today())
         self.assertEqual(annonser.edit_view(ad)["state"], "vilar")
         ad.expires_at = ad.published_at
+        ad.save()
         self.assertEqual(annonser.edit_view(ad)["state"], "utgangen")
         ad = annonser.end(self.owner, ad)
         self.assertEqual(annonser.edit_view(ad)["state"], "borttagen")

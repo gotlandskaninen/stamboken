@@ -353,6 +353,7 @@ class ImageTest(ApiTest):
         litter.mother = mother
         litter.save()
         first, second = self.add(mother, RED), self.add(mother, GREEN)
+        rp.change(first, self.admin, allowed=True)  # she lives in another herd
         mine, other = self.add(self.rabbit, BLUE), self.add(self.second, GREEN)
         ad = self.ad(individuals=[self.rabbit])
         self.get(ad, mine)
@@ -464,7 +465,8 @@ class ImageTest(ApiTest):
     def test_the_photos_of_ten_ads_in_a_minute(self):
         pictures = []
         for rabbit in self.rabbits(self.herd, 10):
-            pictures.append((self.ad(individuals=[rabbit]), self.add(rabbit, RED)))
+            photo = self.add(rabbit, RED)
+            pictures.append((self.ad(individuals=[rabbit]), photo))
         with mock.patch.object(limiter, "enabled", True):
             limiter.reset()
             self.addCleanup(limiter.reset)

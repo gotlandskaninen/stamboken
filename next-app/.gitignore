@@ -34,3 +34,6 @@ yarn-error.log*
 
 # Written by `next dev` (generate-agent-files)
 /AGENTS.md
+
+# Printed at release (.github/actions/manual-pdf)
+/public/stamboken/manual/stamboken-manual.pdf

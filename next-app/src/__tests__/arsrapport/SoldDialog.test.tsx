@@ -47,6 +47,23 @@ function dialog(
   return onSave;
 }
 
+describe("the photos at a sale (#841)", () => {
+  it.each([
+    ["G9002", 2, true],
+    ["G9002", 0, false],
+    [null, 2, false],
+  ] as const)("to %s with %i photos", (herd, photos, says) => {
+    dialog(
+      { till: herd ?? "utanfor", ar: 2025, manad: 10, dag: 3, kopare: null },
+      vi.fn(),
+      true,
+      null,
+      { photos },
+    );
+    expect(!!screen.queryByText(/följer med till den nya ägaren/)).toBe(says);
+  });
+});
+
 describe("an older rabbit's sale (#541)", () => {
   it("offers the years from firstYear to the year after the report's", () => {
     render(

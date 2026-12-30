@@ -23,6 +23,11 @@ På hemsidan har manualen tre slags sidor (issue #817):
   stoppar det.
 - **Hela manualen**, `/stamboken-online/manual/hela-manualen`, att skriva ut eller söka i
   med webbläsaren.
+- **PDF:en** görs när en release byggs (`.github/actions/manual-pdf`) av sidan Hela manualen.
+  Den följer med i imagen och ligger på releasen. Knappen Ladda ner visas bara när filen
+  finns, så lokalt syns den inte. Avsnitten om annonser säger "inte öppna än" i PDF:en tills
+  raden om det tas bort ur texten. Prova lokalt med
+  `node scripts/manual-pdf.mjs <adress> <fil>` i `next-app/`.
 
 Länkar till `/stamboken-online/manual#<ankare>`, i Stamboken, mejl och filmer, leder
 vidare till avsnittets sida. Skriv nya länkar på samma sätt.

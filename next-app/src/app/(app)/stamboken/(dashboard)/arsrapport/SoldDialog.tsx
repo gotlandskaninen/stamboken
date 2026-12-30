@@ -60,6 +60,7 @@ interface Props {
     | "removed_buyer_dates"
     | "registered_buyer_date"
     | "kept_buyer_date"
+    | "photos"
   >;
   addressRequired: boolean;
   isPaper?: boolean;
@@ -417,6 +418,11 @@ function Body({
             onChange={setCode}
             error={shown(errors.herd)}
           />
+        )}
+        {!outside && code && !!rabbit?.photos && (
+          <p className={styles.meta}>
+            {t("individual.sell.photosFollow", { count: rabbit.photos })}
+          </p>
         )}
         {outside && !removed && (
           <>

@@ -35,6 +35,7 @@ from utils.database import (  # isort: skip
     Ad,
     AdKit,
     AdMessage,
+    AdPhoto,
     AdRabbit,
     AuditLog,
     Breeding,
@@ -80,7 +81,10 @@ _SOLD_IN_PRINT = {
 }
 BOTH_BREEDS = "bada"  # a wanted ad's genebank is then NULL
 # a wanted ad has no rabbits, price or audience of its own; a sale ad's title and breed come from its rabbits
-_NOT_FOR = {"sok": ("individuals", "litter", "kits", "price", "audience", "show_number"), "salj": ("title", "breed")}
+_NOT_FOR = {
+    "sok": ("individuals", "litter", "kits", "price", "audience", "show_number", "photos"),
+    "salj": ("title", "breed"),
+}
 FOR_SALE_FATES = ("undecided", "kept_unregistered")
 NO_LITTER = "Kullen finns inte."
 NO_KITS = "Välj minst en unge."
@@ -427,6 +431,10 @@ def _clean(fields):
             raise _bad(name, too_many)
         if len(set(ids)) != len(ids):
             raise _bad(name, twice)
+    if "photos" in fields:  # {photo id: chosen}; an id that is not a photo of the ad's rabbits or litter says nothing
+        photos = fields["photos"]
+        if not isinstance(photos, dict) or not all(isinstance(v, bool) for v in photos.values()):
+            raise _bad("photos", "Välj bilder i listan.")
     if "body" in fields:
         body = fields["body"]
         if not _storable(body):
@@ -601,8 +609,45 @@ def _validate_rabbits(ad, ids):
     _require_free(ad, [r.id for r in rabbits])
 
 
-def _store(ad, values, ids=None):
+def chosen_from_start(photo, herd_id):
+    """Chosen in an ad of the herd without the seller saying so: uploaded by the herd, or ticked for the association."""
+    return photo.herd_id == herd_id or photo.allowed_at is not None
+
+
+def _chosen(ad):
+    return {row.photo_id for row in AdPhoto.select().where(AdPhoto.ad == ad.id)}
+
+
+def _own_photos(ad):
+    """The photos the seller chooses among: the litter's, or those of the listed rabbits."""
+    if ad.breeding_id:
+        return rabbit_photo.litter_photos(ad.breeding_id)
+    return list(RabbitPhoto.select().where(RabbitPhoto.individual.in_(_listed(ad))))
+
+
+def _choose(ad, had, picks, unasked):
+    """
+    Writes the chosen photos (#841). `had`: whose photos the ad already had a choice for (rabbit ids; None: the
+    litter). Theirs keep it unless `picks`, what the seller says now, names them. Any other photo is chosen only by
+    `picks`: a choice that was sent hides what it does not name. Without one (`picks` None), an ad that has never been
+    out (`unasked`) starts as chosen_from_start.
+    """
+    kept = _chosen(ad)
+    def before(photo):
+        if photo.individual_id in had:
+            return photo.id in kept
+        return unasked and picks is None and chosen_from_start(photo, ad.herd_id)
+
+    chosen = [photo.id for photo in _own_photos(ad) if (picks or {}).get(str(photo.id), before(photo))]
+    AdPhoto.delete().where(AdPhoto.ad == ad.id).execute()
+    for photo_id in chosen:
+        AdPhoto.create(ad=ad, photo=photo_id)
+
+
+def _store(ad, values, ids=None, picks=None):
     """The one place an ad is written, so that `updated_at` always moves: `seen_updated_at` depends on it."""
+    had = ({None} if ad.breeding_id else set(_listed(ad))) if ad.id else set()
+    unasked = ad.published_at is None  # before `values`: the preview of a draft sets it
     for name, value in values.items():
         setattr(ad, name, value)
     now = _now()
@@ -620,6 +665,8 @@ def _store(ad, values, ids=None):
         AdRabbit.delete().where(AdRabbit.ad == ad.id).execute()
         for position, individual_id in enumerate(ids):
             AdRabbit.create(ad=ad, individual=individual_id, position=position)
+    if ad.kind != "sok" and (ids is not None or picks):
+        _choose(ad, had, picks, unasked)
 
 
 def _log(ad, user, action, fields):
@@ -732,7 +779,7 @@ def save_draft(user, fields):
         if member is None:
             raise _bad("individuals", "Du kan bara välja levande kaniner som finns i din besättning.")
         ad = Ad(genebank=herd.genebank_id, herd=herd, advertiser=member, created_by=user.id)
-        _store(ad, *_merge(ad, fields))
+        _store(ad, *_merge(ad, fields), picks=fields.get("photos"))
     return ad
 
 
@@ -755,7 +802,7 @@ def _save_litter(user, fields):
             raise AdError(409, LITTER_TAKEN, "litter")
         herd = litter.breeding_herd_id
         ad = Ad(genebank=herd.genebank_id, herd=herd, advertiser=member, created_by=user.id, breeding=litter)
-        _store(ad, *_merge(ad, fields))
+        _store(ad, *_merge(ad, fields), picks=fields.get("photos"))
     return ad
 
 
@@ -784,7 +831,7 @@ def update(user, ad, fields, seen_updated_at):
             validate(ad, fields)
         values, ids = _merge(ad, fields)
         ticked = [t for t in TICKS if t in values and values[t] != getattr(ad, t)]
-        _store(ad, values, ids if new is not None else None)
+        _store(ad, values, ids if new is not None else None, fields.get("photos"))
         if ticked:
             _log(ad, user, "kryss", ticked)
     return ad
@@ -1129,22 +1176,54 @@ def breed_of(genebank):
     return name if name.endswith("kanin") else f"{name}skanin"
 
 
+# What an ad shows (#841), for its views, its image address and Koharen. Read every time, so that a sale of a
+# parent or a lost tick tells at once.
+def _chosen_of(ad, photos):
+    chosen = _chosen(ad)
+    return [photo for photo in photos if photo.id in chosen]
+
+
+def _parent_photo(ad, parent):
+    """
+    A parent's profile photo: in the seller's own herd as it is, elsewhere only with the association's tick. A parent
+    also listed in the ad shows it only when the seller chose it.
+    """
+    first = rabbit_photo.photos(parent)[:1]
+    if not first:
+        return None
+    if parent.id in _listed(ad) and first[0].id not in _chosen(ad):
+        return None
+    herd = parent.current_herd
+    return first[0] if (herd is not None and herd.id == ad.herd_id) or first[0].allowed_at else None
+
+
+def _shown(ad, rabbits):
+    """Every photo of an ad with `rabbits` (none: its litter's)."""
+    if ad.breeding_id:
+        own, litters = rabbit_photo.litter_photos(ad.breeding_id), [ad.breeding]
+    else:
+        own = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit)]
+        litters = [rabbit.breeding for rabbit in rabbits if rabbit.breeding]
+    parents = [_parent_photo(ad, p) for litter in litters for p in (litter.mother, litter.father) if p]
+    return _chosen_of(ad, own) + [photo for photo in parents if photo]
+
+
 # The views are built key by key, never by removing from a fuller object: a new column must not leak by default.
-def _parent(individual, member):
+def _parent(ad, individual, member):
     if individual is None:
         return None
-    photos = rabbit_photo.photos(individual)
+    photo = _parent_photo(ad, individual)
     shown = {
         "name": _public_text(individual.name),
         "color": _color(individual),
-        "photo": _photo(photos[0], member) if photos else None,
+        "photo": _photo(photo, member) if photo else None,
     }
     if member:
         shown["number"] = individual.number
     return shown
 
 
-def _rabbit(individual, member, show_number):
+def _rabbit(ad, individual, member):
     born, litter = _birth_date(individual), individual.breeding
     shown = {
         "name": _public_text(individual.name),
@@ -1154,11 +1233,11 @@ def _rabbit(individual, member, show_number):
         "born_month": f"{born:%Y-%m}" if born else None,
         "certificate": _certificate(individual),
         "badge": badge(individual),
-        "photos": [_photo(p, member) for p in rabbit_photo.photos(individual)],
-        "mother": _parent(litter.mother if litter else None, member),
-        "father": _parent(litter.father if litter else None, member),
+        "photos": [_photo(p, member) for p in _chosen_of(ad, rabbit_photo.photos(individual))],
+        "mother": _parent(ad, litter.mother if litter else None, member),
+        "father": _parent(ad, litter.father if litter else None, member),
     }
-    if member or show_number:
+    if member or ad.show_number:
         shown["number"] = individual.number
     if member:
         digital = individual.digital_certificate
@@ -1199,9 +1278,9 @@ def _litter(ad, member):
     shown = {
         "born": _iso(litter.birth_date),
         "kits": _kits(ad),
-        "mother": _parent(litter.mother, member),
-        "father": _parent(litter.father, member),
-        "photos": [_photo(p, member) for p in rabbit_photo.litter_photos(litter.id)],
+        "mother": _parent(ad, litter.mother, member),
+        "father": _parent(ad, litter.father, member),
+        "photos": [_photo(p, member) for p in _chosen_of(ad, rabbit_photo.litter_photos(litter.id))],
     }
     if litter.litter_size is not None:
         shown["size"] = litter.litter_size
@@ -1281,7 +1360,7 @@ def _view(ad, member):
         "audience": ad.audience,
         "published_at": _iso(ad.published_at),
         "expires_at": _iso(ad.expires_at),
-        "rabbits": [_rabbit(r, member, ad.show_number) for r in rabbits],
+        "rabbits": [_rabbit(ad, r, member) for r in rabbits],
         **({"litter": _litter(ad, member)} if ad.breeding_id else {}),
     }
 
@@ -1370,9 +1449,12 @@ def _ad_photo(user, ad_id, photo_id):
     photo = RabbitPhoto.get_or_none(RabbitPhoto.id == photo_id)
     if ad is None or ad.kind == "sok" or photo is None or (settings.service.demo_instance and not photo.stored):
         return None  # the demo's public photos are production's, found by numbers that may differ
+    # the seller may fetch any photo of their own to choose it in the preview; everyone else only what the ad shows
     sellers = _is_sellers(user, ad)
     if ad.breeding_id:
-        return photo if _litter_picture(ad, photo, sellers) else None
+        if sellers:
+            return photo if photo.breeding_id == ad.breeding_id or photo in _shown(ad, []) else None
+        return photo if is_live(ad) and photo in _shown(ad, []) else None
     if photo.individual_id is None:  # a litter's: `== None` below would match a rabbit without mother or father
         return None
     # out early: the checks below cost queries per rabbit, on a route anyone may call
@@ -1380,36 +1462,18 @@ def _ad_photo(user, ad_id, photo_id):
         return None
     if sellers:  # also rabbits not saved in the ad yet, for the preview
         own = Individual.get_by_id(photo.individual_id)
-        rabbits = [own] if _holds(own, ad.herd_id) else _herd_rabbits(ad.herd)
+        if _holds(own, ad.herd_id):
+            return photo if photo in rabbit_photo.photos(own) else None
+        rabbits = _herd_rabbits(ad.herd)
     else:
         rabbits = applying(ad) if _published_with_right(ad, _now()) else []
-    for rabbit in rabbits:
-        if rabbit.id == photo.individual_id and photo in rabbit_photo.photos(rabbit):
-            return photo
-        litter = rabbit.breeding
-        for parent in (litter.mother, litter.father) if litter else ():
-            # of a parent only the first
-            if parent and parent.id == photo.individual_id and rabbit_photo.photos(parent)[:1] == [photo]:
-                return photo
-    return None
-
-
-def _litter_picture(ad, photo, sellers):
-    """The litter's photos and each parent's first, for a live ad and for its seller."""
-    if not (sellers or is_live(ad)):
-        return False
-    if photo.breeding_id:
-        return photo.breeding_id == ad.breeding_id
-    litter = ad.breeding
-    return any(
-        parent and parent.id == photo.individual_id and rabbit_photo.photos(parent)[:1] == [photo]
-        for parent in (litter.mother, litter.father)
-    )
+    return photo if photo in _shown(ad, rabbits) else None
 
 
 def picture(user, ad_id, photo_id, size):
     """(rabbit_photo.source, stored) of one of the ad's pictures, or None."""
-    photo = _ad_photo(user, ad_id, photo_id)
+    with snapshot_read():  # an edit under way must not give half of each version
+        photo = _ad_photo(user, ad_id, photo_id)
     return None if photo is None else _photo_source(photo, size)
 
 
@@ -1448,7 +1512,7 @@ def preview(user, ad, fields):
         if not ad.published_at:
             now = _now()
             values.update(published_at=now, expires_at=now + LIFETIME)
-        _store(ad, values, ids if new is not None else None)
+        _store(ad, values, ids if new is not None else None, fields.get("photos"))
         members, anyones = member_view(ad), public_view(ad)
         answers = {}
         for reader, (member, breeder) in _PREVIEW_READERS.items():
@@ -1737,6 +1801,11 @@ def on_rabbit(user, rabbit):
 
 def edit_view(ad):
     """The advertiser's form. The caller has checked that it is the advertiser who asks."""
+    with snapshot_read():  # the text and the photo choice of one version
+        return _edit_view(Ad.get_by_id(ad.id))
+
+
+def _edit_view(ad):
     current = state(ad)
     place = {"body": ad.body, "town": ad.town, "region": ad.town_region}
     ticks = {"show_phone": ad.show_phone, "show_email": ad.show_email, "koharen": ad.koharen_at is not None}
@@ -1763,6 +1832,14 @@ def edit_view(ad):
             "show_number": ad.show_number,
         }
         underlag = form_basis(ad.advertiser.user, ad.herd, ad)
+    if ad.kind != "sok":
+        chosen = _chosen(ad)
+        listed = set(fields.get("individuals", ()))  # not a sold rabbit's: they are the buyer's now
+        fields["photos"] = {
+            str(photo.id): photo.id in chosen
+            for photo in _own_photos(ad)
+            if ad.breeding_id or photo.individual_id in listed
+        }
     return {
         "kind": ad.kind,
         "state": current,
@@ -1802,7 +1879,8 @@ def _printed_rabbit(individual):
     lines = [f"{who}. {said}." if said else f"{who}."]
     litter = individual.breeding
     parents = [("Mor", litter.mother), ("Far", litter.father)] if litter else []
-    named = [f"{label}: {' '.join(filter(None, (_public_text(p.name), p.number)))}." for label, p in parents if p]
+    # as a litter's parents (drift#247): the name, the number only for one without
+    named = [f"{label}: {_public_text(p.name) or p.number}." for label, p in parents if p]
     return lines + ([" ".join(named)] if named else [])
 
 
@@ -1861,6 +1939,7 @@ def _printed(ad):
         photos = rabbit_photo.litter_photos(ad.breeding_id)
     else:
         photos = [photo for rabbit in rabbits for photo in rabbit_photo.photos(rabbit)]
+    photos = _chosen_of(ad, photos)
     # the tick on the photo, "Föreningen får använda bilderna", is what allows it in Koharen
     photos = [photo for photo in photos if photo.allowed_at]
     ends = ad.expires_at.astimezone(ZoneInfo("Europe/Stockholm")).date()

@@ -5,6 +5,7 @@ from datetime import date
 
 import utils.database as db
 import utils.inbox_proposal as inbox_proposal
+from utils.inbox_reconcile import TAKEN
 
 from tests.ht_helpers import count_queries, ht_row
 from tests.test_inbox_proposal import ancestor, reading
@@ -65,7 +66,8 @@ class TestTheLitter(LitterTest):
 
     def test_a_full_litter_the_number_does_not_fit(self):
         self.born(kits=("G9001-2511", "G9001-2512", "G9001-2513", "G9001-2514", "G9001-2515"))
-        (text,) = self.facts(self.proposed(ar_kull_individ="2524"))
+        quota, text = self.facts(self.proposed(ar_kull_individ="2524", levande_efter_6_veckor="5"))
+        self.assertIn("intygskvot är fylld", quota)
         self.assertIn("Intyget säger G9001-2524, född 2025-05-10.", text)
         self.assertIn(text, self.texts(self.answer(paper_number="G9001-2524")))
 
@@ -168,3 +170,118 @@ class TestSecondRound(LitterTest):
             found = told()
         self.assertIn("och 2 till", found["text"])
         self.assertEqual(few["n"], many["n"])
+
+
+FULL = "Kullens intygskvot är fylld: lika många har intyg som levde efter 6 veckor (1)."
+
+
+class TestAFullQuota(LitterTest):
+    """#825: a litter whose certificate quota is full gives no number."""
+
+    def setUp(self):
+        super().setUp()
+        self.born(kits=("G9001-2511",))  # one certificate, and one alive at six weeks
+        db.Breeding.update(litter_size=2, litter_size6w=1).where(db.Breeding.birth_date == date(2025, 5, 10)).execute()
+
+    def test_neither_the_proposal_nor_the_table_suggests_a_number(self):
+        proposal = self.proposed(ar_kull_individ="2512", levande_efter_6_veckor="1", fodda_i_kullen="2")
+        self.assertIsNone(proposal["fields"]["paper_number"]["value"])
+        self.assertNotIn("registry", proposal["fields"]["paper_number"])
+        self.assertIn(FULL, self.said(proposal))
+        answer = self.answer(paper_number="G9001-2512", litter_size=2, litter_size6w="1")
+        self.assertEqual(self.row(answer, "paper_number"), ("skiljer", None))
+        self.assertEqual(self.note(answer, "paper_number"), "kvoten är fylld")
+        self.assertIn(FULL, self.texts(answer))
+
+    def test_a_number_that_does_not_fit_is_given_no_other(self):
+        answer = self.answer(paper_number="G9001-2524")
+        self.assertIsNone(answer["rows"]["paper_number"]["registry"])
+        self.assertNotIn("Stamboken ger", " ".join(self.texts(answer)))
+        self.assertNotIn("Stamboken ger", self.said(self.proposed(ar_kull_individ="2524")))
+
+    def test_a_litter_the_first_certificate_will_number_is_as_full(self):
+        db.Breeding.update(litter_number=None).where(db.Breeding.birth_date == date(2025, 5, 10)).execute()
+        answer = self.answer(paper_number="G9001-2512")
+        self.assertIsNone(answer["rows"]["paper_number"]["registry"])
+        self.assertIn(FULL, self.texts(answer))
+
+
+class TestASpellingOfARabbitThatExists(LitterTest):
+    """#826: G9001-25011 is G9001-2511 written with a nought more, in the proposal as in the table."""
+
+    def setUp(self):
+        super().setUp()
+        self.born(kits=("G9001-2511",))
+
+    def test_no_other_number_is_suggested(self):
+        for typed in (False, True):
+            proposal = self.proposed(typed=typed, ar_kull_individ="25011")
+            self.assertIsNone(proposal["fields"]["paper_number"]["value"], typed)
+            self.assertNotIn("Stamboken ger", self.said(proposal))
+            self.assertIn("G9001-2511 finns redan i Stamboken", self.said(proposal))
+        answer = self.answer(paper_number="G9001-25011")
+        self.assertEqual(self.note(answer, "paper_number"), "finns redan i registret")
+
+    def test_with_the_herd_one_character_off(self):
+        proposal = self.proposed(genbanksnr="G901", ar_kull_individ="25011")
+        self.assertNotIn("Stamboken ger", self.said(proposal))
+        text = "G9001-2511 finns redan i Stamboken, men pappret skriver G901-25011. Jämför med fotot."
+        self.assertIn(text, self.texts(proposal))
+
+    def test_one_the_viewer_may_not_read_is_not_named(self):
+        ht_row(
+            "TRANSFER",
+            from_herd=self.h["G9001"],
+            herd=self.h["M9005"],
+            individual=self.r["G9001-2511"],
+            herd_tracking_date=date(2025, 8, 1),
+        )
+        raw = reading(ar_kull_individ="25011")
+        viewer = inbox_proposal._viewer(self.genebanks[0].id)
+        proposal = inbox_proposal.build_proposal(raw, self.genebanks[0].id, self.h["G9001"].id, viewer=viewer)
+        self.assertIn("G9001-2511 finns redan i Stamboken, men går inte att visa här.", self.said(proposal))
+        self.assertNotIn("Stamboken ger", self.said(proposal))
+
+    def test_the_proposal_marks_what_the_form_shows_without_a_transcription(self):
+        (check,) = [c for c in self.proposed(ar_kull_individ="25011")["checks"] if "finns redan" in c["text"]]
+        self.assertTrue(check["explains"])
+
+    def test_the_year_is_still_checked(self):
+        proposal = self.proposed(ar_kull_individ="25011", fodelsedatum="240510")
+        self.assertEqual(proposal["fields"]["birth_date"]["source"], "osäker")
+        self.assertIn("Årssiffrorna i individnumret stämmer inte med födelsedatumet.", self.said(proposal))
+
+
+class TestAPaddedNumberInStamboken(LitterTest):
+    def setUp(self):
+        super().setUp()
+        self.born(kits=("G9001-25011",))
+
+    def test_no_other_number_is_suggested(self):
+        proposal = self.proposed(ar_kull_individ="2511")
+        self.assertIn("G9001-25011 finns redan", self.said(proposal))
+        self.assertNotIn("Stamboken ger", self.said(proposal))
+        row = self.answer(paper_number="G9001-2511")
+        self.assertEqual(self.note(row, "paper_number"), TAKEN)
+
+
+class TestTheQuotaOfTheCountSaved(LitterTest):
+    def setUp(self):
+        super().setUp()
+        self.born(kits=("G9001-2511",))
+
+    def stored(self, size6w, preliminary=False):
+        db.Breeding.update(litter_size=5, litter_size6w=size6w, litter_size6w_preliminary=preliminary).where(
+            db.Breeding.birth_date == date(2025, 5, 10)
+        ).execute()
+
+    def test_without_a_confirmed_count_the_papers_is_counted(self):
+        for size6w, preliminary in ((None, False), (1, True)):
+            self.stored(size6w, preliminary)
+            full = self.answer(paper_number="G9001-2512", litter_size6w="1")
+            self.assertEqual(self.note(full, "paper_number"), "kvoten är fylld", size6w)
+            room = self.answer(paper_number="G9001-2512", litter_size6w="2")
+            self.assertEqual(self.note(room, "paper_number"), "passar kullen", size6w)
+            proposal = self.proposed(ar_kull_individ="2512", levande_efter_6_veckor="1")
+            self.assertIn(FULL, self.said(proposal))
+            self.assertTrue(next(c for c in proposal["checks"] if c["text"] == FULL)["explains"])

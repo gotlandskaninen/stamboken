@@ -405,6 +405,9 @@ vilken ras som helst, och administratören, hämtar dem när ett nummer görs.
 3. Klicka **Ladda ner annonserna**. Du får en zip-fil med texten i `annonser.txt` och
    bilderna som jpg.
 
+En kanins föräldrar står med namn, eller med numret om namnet saknas. Bara bilder som säljaren har
+valt i annonsen och som föreningen får använda är med.
+
 För en kull står mor och far, när ungarna föddes, hur många de var och hur många som är till salu,
 med namn/märkning, kön och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
@@ -540,7 +543,8 @@ sina egna kaniner blir du alltså avsändare.
      fältet är tomt eller skiljer. Jämför varje rad med pappret; det finns ingen knapp för alla.
    - **Ny kanin**: I Stamboken visas mor och far med namn och deras föräldrar. Har mor och far en
      kull född den dagen visas kullens antal. Vid **Individnummer på pappret** står "Stamboken ger"
-     och numret kaninen skulle få. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
+     och numret kaninen skulle få. Har kullen redan lika många intyg som den hade levande efter 6 veckor
+     står **kvoten är fylld**, och inget nummer föreslås. Välj också **Päls** (**Normal** eller **Rex**). Finns numret redan står **finns redan i registret**. Får
      du se den kaninen, och är numret skrivet precis som kaninens, står också knappen **Byt till
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
