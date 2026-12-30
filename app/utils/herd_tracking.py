@@ -116,11 +116,21 @@ def buyer_address_conflicts(email, name, *, replaces=None):
     return any(_buyer_name_key(contact.name) != name for contact in contacts)
 
 
+def _address_key(line, town):
+    """An address without its postort, commas and spaces: the same before and after the three fields (#840)."""
+    line, town = (line or "").strip(), (town or "").strip()
+    if town and line.casefold().endswith(town.casefold()):
+        line = line[: -len(town)]
+    return re.sub(r"[\s,]+", "", line)
+
+
 def _same_contact_fields(contact, fields):
     for key in BUYER_TEXT_FIELDS:
         old, new = getattr(contact, key), fields[key]
         if key == "email":
             old, new = (old or "").strip().lower(), (new or "").strip().lower()
+        elif key == "postal_address":
+            old, new = _address_key(old, contact.town), _address_key(new, fields["town"])
         if old != new:
             return False
     ticks = ("contact_consent_at", "membership_optin_at", "email_notice_only")

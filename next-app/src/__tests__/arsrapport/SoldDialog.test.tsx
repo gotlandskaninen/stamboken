@@ -389,6 +389,31 @@ describe("SoldDialog", () => {
     expectBuyerAsked();
   });
 
+  it("refuses half an address in a correction, and takes an empty one (#840)", () => {
+    const sale = { till: "utanfor", ar: 2028, manad: 10, dag: 10 };
+    const onSave = dialog({ ...sale, kopare: null }, vi.fn(), true, null, {
+      registered_buyer_date: "2028-10-10",
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
+    fireEvent.change(screen.getByLabelText(/Köparens namn/), {
+      target: { value: "Ola Köpare" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
+      target: { value: "Visby" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "621 41" },
+    });
+    save();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("Skriv köparens gatuadress.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "" },
+    });
+    save();
+    expect(onSave.mock.calls[0][0].kopare).not.toHaveProperty("postal_address");
+  });
+
   it("requires a replacement buyer's address on a pending proposal", () => {
     const sale = { till: "utanfor", ar: 2025, manad: 10, dag: 10 };
     const onSave = dialog({ ...sale, kopare: null }, vi.fn(), true, sale);

@@ -242,6 +242,7 @@ export function BuyerFields({
   inReport = false,
   size,
   addressRequired = false,
+  optional = false,
   errors,
   variant,
   allowUnknownReason = false,
@@ -257,6 +258,8 @@ export function BuyerFields({
   inReport?: boolean;
   size?: "small" | "medium";
   addressRequired?: boolean;
+  /** The buyer may be left empty: a kept or stored one. */
+  optional?: boolean;
   /** The yearly report's member: the report's larger fields, labels above (RegisterFromCertificate's too). */
   variant?: "member";
   /** The genebank manager enters a sale from a paper that does not say why the bevis is missing (#501). */
@@ -316,6 +319,7 @@ export function BuyerFields({
       errors={errors}
       strict={addressRequired}
       needsLine={needsLine}
+      quiet={optional}
       size={size}
     />
   );

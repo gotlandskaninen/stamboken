@@ -145,8 +145,9 @@ export function SalesCertificateDialog({
     town: "",
   });
   const address = joinAddress(buyer); // one line on the paper
-  // all three or none: what is not known is written by hand (Nej)
-  const addressLacks = addressErrors(buyer, { strict: true });
+  // all three, or the postort alone for admin and genebank managers (buyers abroad)
+  const strict = !user.is_admin && !user.is_manager?.length;
+  const addressLacks = addressErrors(buyer, { strict });
   const [dayKnown, setDayKnown] = React.useState<"ja" | "nej" | null>(null);
   const [day, setDay] = React.useState("");
   // A Ja promises the sheet carries them (Jonas 2026-12-08): left empty, nothing is printed and the fields say why
@@ -449,7 +450,7 @@ export function SalesCertificateDialog({
                   onChange={(changes) =>
                     setBuyer((b) => ({ ...b, ...changes }))
                   }
-                  strict
+                  strict={strict}
                   errors={tried ? addressLacks : undefined}
                 />
                 <TextField

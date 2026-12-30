@@ -1358,7 +1358,8 @@ den bort ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
      Är du administratör eller genbanksansvarig för kaninens genbank räcker **Köparens
      namn** och **Postort**, till exempel för gamla intyg. Postorten fylls i från
      postnumret när fältet är tomt. Stämmer din postort inte med postnumret visas en
-     fråga, men du kan spara ändå. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
+     fråga, men du kan spara ändå. Bor köparen utomlands kan du inte registrera adressen
+     själv: hör av dig till genbanksansvarig. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
      telefon så länge köparen har kaninen** och **Köparen har kryssat ja: föreningen får
      kontakta köparen om medlemskap** bara om köparen har sagt ja. Först då visas
      **E-post** och **Telefon**. De är frivilliga. Ge köparen försäljningsbeviset.

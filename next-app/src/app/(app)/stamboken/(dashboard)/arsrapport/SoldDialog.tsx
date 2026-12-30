@@ -255,14 +255,22 @@ function Body({
     (stored || date === rabbit.registered_buyer_date);
   const needsAddress = addressRequired && !correction;
   const mode = buyerMode(buyer, ar, true); // the report has no försäljningsbevis before 2027 (#273)
-  const complete = buyerComplete(buyer, needsAddress, ar, true);
+  // A correction may leave the address empty, and the stored one stays. Half an address would replace it, so an
+  // ordinary seller who types any of it gives all of it.
+  const strictAddress =
+    addressRequired &&
+    (needsAddress ||
+      mode === "epost" ||
+      !!buyer.street.trim() ||
+      !!buyer.postal_code.trim());
+  const complete = buyerComplete(buyer, strictAddress, ar, true);
   const buyerHalf = typed && !complete;
   const buyerMissing = outside && !kept && !stored && !complete;
   const buyerWanted = outside && !removed && (buyerMissing || buyerHalf);
   const address =
     buyerWanted && mode && mode !== "medlem"
       ? addressErrors(buyer, {
-          strict: needsAddress,
+          strict: strictAddress,
           needsLine: mode === "epost",
         })
       : {};
@@ -434,7 +442,8 @@ function Body({
                 memberLookup && { genebankId, reader: memberLookup.reader }
               }
               allowUnknownReason={isPaper}
-              addressRequired={needsAddress}
+              addressRequired={strictAddress}
+              optional={!buyerWanted && !!(kept || stored)}
               onChange={setBuyer}
               errors={{
                 mode: shown(errors.mode) ?? undefined,

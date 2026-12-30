@@ -35,7 +35,7 @@ export function splitAddress(
       rest = before.replace(/[\s,]+$/, "");
   }
   const code = /^(?:(.*?)[\s,]+)??(\d{3}) ?(\d{2})$/.exec(rest);
-  if (code && !/\bbox$/i.test(code[1] ?? ""))
+  if (code && !/box$/i.test(code[1] ?? ""))
     return {
       street: (code[1] ?? "").replace(/,+$/, ""),
       postal_code: `${code[2]} ${code[3]}`,

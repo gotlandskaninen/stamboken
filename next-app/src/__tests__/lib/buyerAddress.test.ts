@@ -18,6 +18,7 @@ describe("a buyer's address in three fields (#840)", () => {
     ["623 55 Visby", "Visby", "", "623 55", "Visby"],
     [null, "Visby", "", "", "Visby"],
     ["Box 12345", "Visby", "Box 12345", "", "Visby"],
+    ["Postbox 12345", "Visby", "Postbox 12345", "", "Visby"],
     // another town in the line: nothing is guessed or dropped
     [
       "Testgatan 1, 623 55 Visby",

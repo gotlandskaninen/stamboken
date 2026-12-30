@@ -525,7 +525,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
       .check();
     await buyer(page).fill(NAME);
     await page.getByRole("textbox", { name: /^Gatuadress/ }).fill(ADDRESS);
-    await page.getByRole("textbox", { name: /^Postnummer/ }).fill("999 99");
+    await page.getByRole("textbox", { name: /^Postnummer/ }).fill("623 55");
     await page.getByRole("textbox", { name: /^Postort/ }).fill("Teststad");
     await page
       .getByRole("textbox", { name: /^E-post/ })
@@ -535,6 +535,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
     for (const typed of [
       NAME,
       "Teststad",
+      "623 55", // also in the question under Postort
       "Påhittade gatan",
       "kopare@example.com",
     ])
