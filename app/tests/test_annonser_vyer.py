@@ -358,6 +358,22 @@ class ChosenPhotoTest(ViewTest):
         ad = annonser.update(self.owner, ad, {"individuals": [self.rabbit.id, self.second.id]}, ad.updated_at)
         self.assertEqual([p["id"] for p in annonser.public_view(ad)["rabbits"][1]["photos"]], [mine])
 
+    def test_a_photo_the_form_did_not_list_stays_hidden_in_an_ad_that_is_out(self):
+        listed = self.add(self.second)
+        ad = self.published()
+        later = self.add(self.second)  # after the preview, before the save
+        fields = {"individuals": [self.rabbit.id, self.second.id], "photos": {listed: True}}
+        ad = annonser.update(self.owner, ad, fields, ad.updated_at)
+        self.assertEqual([p["id"] for p in annonser.public_view(ad)["rabbits"][1]["photos"]], [listed])
+        self.assertIsNone(annonser.picture(None, ad.id, later, "stor"))
+
+    def test_a_parent_in_the_same_ad_shows_no_photo_the_seller_left_out(self):
+        photo = self.add(self.father, user=self.admin)
+        ad = self.published(self.rabbit, self.father, photos={photo: False})
+        for rabbit in annonser.public_view(ad)["rabbits"]:
+            self.assertNotIn(photo, str(rabbit))
+        self.assertIsNone(annonser.picture(None, ad.id, photo, "stor"))
+
     def test_the_preview_is_what_is_saved(self):
         first, second = self.add(self.rabbit), self.add(self.rabbit)
         ad = self.published()

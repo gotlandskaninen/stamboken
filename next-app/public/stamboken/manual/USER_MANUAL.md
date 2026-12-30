@@ -873,8 +873,7 @@ bilderna och klicka **Gör till profilbild**.
 inte att ångra. Har kaninen en annons försvinner
 bilden också ur den.
 
-**I en annons** (när annonserna har öppnat) visas bara de bilder du kryssar i. Dem kan alla se. De andra syns
-bara i Stamboken. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
+**I en annons** (när annonserna har öppnat) visas bara de bilder du kryssar i. Dem kan alla se. Fotografens namn ser bara inloggade medlemmar. Intyget kommer aldrig med.
 
 **Bilder på en kull** kan du lägga till när annonserna har öppnat. Du gör på samma sätt, men en kull har ingen
 profilbild. Knappen heter **Visa först**, och bilden som visas först är märkt **Först**. Öppna **Min besättning**, fliken **Kullar
@@ -1168,7 +1167,7 @@ annonsen på webben, också de som inte är medlemmar.
    som redan är med i en annan annons är grå, med texten **Finns redan i en annan annons**.
    En kanin utan intyg är också grå, med texten **Saknar intyg**.
 3. **Bilder.** Under **Visa i annonsen** kryssar du för de bilder som ska vara med. De
-   visas för vem som helst, de andra syns bara i Stamboken. Välj bara bilder som du har
+   visas för vem som helst. Välj bara bilder som du har
    tagit själv eller får använda, och där de som syns har sagt ja. Lägg inte intyget bland
    bilderna, för där kan andras namn och adresser stå.
 

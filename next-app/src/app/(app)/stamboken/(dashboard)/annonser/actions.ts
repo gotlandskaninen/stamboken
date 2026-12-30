@@ -42,10 +42,11 @@ export async function isPublished(id: number, sent: ListingFields) {
   const same = (saved: ListingFields) =>
     Object.entries(saved).every(([key, value]) => {
       const mine: unknown = sent[key as keyof ListingFields];
-      // `sent` names only the photos the seller spoke of, `saved` every one
+      // `sent` may name a photo that is gone since, `saved` only those there are
       return key === "photos"
         ? Object.entries((mine ?? {}) as Record<string, boolean>).every(
-            ([id, on]) => (value as Record<string, boolean>)[id] === on,
+            ([id, on]) =>
+              ((value as Record<string, boolean>)[id] ?? on) === on,
           )
         : comparable(value) === comparable(mine);
     });

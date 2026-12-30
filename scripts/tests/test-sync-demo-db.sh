@@ -130,6 +130,8 @@ INSERT INTO individual VALUES (1, 10, true), (2, 10, true), (3, 10, false);
 CREATE TABLE rabbit_photo (id uuid PRIMARY KEY, individual_id int, herd_id int, is_first boolean, stored boolean,
     created_at timestamptz, large boolean, photographer text);
 INSERT INTO rabbit_photo VALUES (gen_random_uuid(), 1, 10, true, true, now(), true, 'fotografen');
+CREATE TABLE ad_photo (ad_id int REFERENCES ad, photo_id uuid REFERENCES rabbit_photo);
+INSERT INTO ad_photo SELECT 1, id FROM rabbit_photo LIMIT 1;
 SQL
 
 # The dump-and-load step of sync-demo-db.sh. No inbox_*, notice or gmail_*
@@ -165,8 +167,8 @@ check "the change requests come over without rows" 0 "$(sql -d dst -c 'SELECT co
 check "the sale proposals come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_proposal')"
 check "the buyers' requests (#374) come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_request')"
 check "pending litters come over without rows" 0 "$(sql -d dst -c 'SELECT count(*) FROM pending_litter')"
-check "the rabbit ads (#60) come over without rows" "0|0|0|0" \
-  "$(sql -d dst -c 'SELECT (SELECT count(*) FROM ad), (SELECT count(*) FROM ad_rabbit), (SELECT count(*) FROM ad_message), (SELECT count(*) FROM ad_kit)')"
+check "the rabbit ads (#60) come over without rows" "0|0|0|0|0" \
+  "$(sql -d dst -c 'SELECT (SELECT count(*) FROM ad), (SELECT count(*) FROM ad_rabbit), (SELECT count(*) FROM ad_message), (SELECT count(*) FROM ad_kit), (SELECT count(*) FROM ad_photo)')"
 
 check "the report links are revoked, and the rows stay for the submissions" "2|0|1" \
   "$(sql -d dst -c 'SELECT count(*), count(*) FILTER (WHERE revoked_at IS NULL), (SELECT count(access_code_id) FROM yearly_report_submission) FROM report_access_code')"
@@ -183,7 +185,7 @@ sql -d dst -c "INSERT INTO sale_proposal VALUES (1, 1)" -c "$DROP_BUYERS_SQL" >/
 check "a sale proposal that came anyway is deleted" 0 "$(sql -d dst -c 'SELECT count(*) FROM sale_proposal')"
 sql -d dst -c "DROP TABLE herd_tracking, buyer_contact" -c "$DROP_BUYERS_SQL" >/dev/null
 check "an older schema without buyers is skipped" 0 "$?"
-sql -d dst -c "DROP TABLE rabbit_photo" -c "$BACKFILL_PHOTOS_SQL" >/dev/null
+sql -d dst -c "DROP TABLE ad_photo, rabbit_photo" -c "$BACKFILL_PHOTOS_SQL" >/dev/null
 check "an older schema without photo rows is skipped" 0 "$?"
 
 # A run stopped between the load and the rename: the trap's statement removes the copy it left.

@@ -1108,3 +1108,35 @@ describe("choosing the ad's photos (#841)", () => {
     );
   });
 });
+
+it("sends every listed photo, so that what is ticked is what is saved (#841)", async () => {
+  vi.mocked(listPhotos).mockResolvedValueOnce({
+    ok: true,
+    data: {
+      individual_id: 1,
+      may_edit: true,
+      max: 8,
+      photos: [
+        {
+          id: "p1",
+          first: true,
+          allowed: true,
+          photographer: null,
+          large: false,
+          may_tick: true,
+          may_untick: true,
+          in_ad_from_start: true,
+        },
+      ],
+    },
+  });
+  form();
+  await screen.findByRole("checkbox", { name: "Bild 1" });
+  press("Förhandsgranska");
+  await waitFor(() =>
+    expect(actions.createListing).toHaveBeenCalledWith(
+      "konto-5",
+      expect.objectContaining({ photos: { p1: true } }),
+    ),
+  );
+});

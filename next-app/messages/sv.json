@@ -2022,7 +2022,7 @@
       "uploadCertificate": "Ladda upp ett foto av intyget på kaninens sida, så kan annonsen få märket Verifierad",
       "photosChoose": "Välj bara bilder som du har tagit själv eller får använda, och där de som syns har sagt ja.",
       "photosDirect": "En bild som du tar bort försvinner direkt. Vilka bilder annonsen visar gäller när du har publicerat eller sparat den.",
-      "photosShown": "Annonsen visar bara de bilder du kryssar i, för vem som helst. De andra syns bara i Stamboken. Mor och far i en annan besättning visas med bild bara om föreningen får använda den. Lägg inte intyget bland bilderna, för där kan andras namn och adresser stå.",
+      "photosShown": "Annonsen visar bara de bilder du kryssar i, för vem som helst. Mor och far i en annan besättning visas med bild bara om föreningen får använda den. Lägg inte intyget bland bilderna, för där kan andras namn och adresser stå.",
       "about": "Berätta om {{name}}",
       "aboutMany": "Berätta om kaninerna",
       "aboutTip": "Skriv gärna hur stor kullen var och vilka egenskaper föräldrarna har. Det hjälper den som söker avelsdjur.",
@@ -2161,7 +2161,7 @@
       "about": "Berätta om ungarna",
       "price": "Pris i kronor per unge (om du vill)",
       "certificate": "Ungarna får intyg innan de säljs.",
-      "photosShown": "Annonsen visar bara de bilder du kryssar i, för vem som helst. De andra syns bara i Stamboken. Mor och far i en annan besättning visas med bild bara om föreningen får använda den. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
+      "photosShown": "Annonsen visar bara de bilder du kryssar i, för vem som helst. Mor och far i en annan besättning visas med bild bara om föreningen får använda den. Lägg inte intyg bland bilderna, för där kan andras namn och adresser stå.",
       "koharen": "Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Mor och far, när ungarna föddes, hur många de var och ungarnas namn/märkning, kön och färg trycks också. De valda bilderna, med fotografens namn, är med om föreningen får använda dem.",
       "size_one": "{{count}} född unge",
       "size_other": "{{count}} födda ungar"

@@ -629,16 +629,18 @@ def _choose(ad, had, picks):
     """
     Writes the chosen photos (#841). `had`: whose photos the ad already had a choice for (rabbit ids; None: the
     litter). Theirs keep it, so that a photo added later is not shown by itself; another's starts as
-    chosen_from_start. `picks` is what the seller says now.
+    chosen_from_start. `picks` is what the seller says now (None: nothing). In an ad that has been out, another's
+    photo the seller was not shown stays hidden.
     """
     kept = _chosen(ad)
-    chosen = [
-        photo.id
-        for photo in _own_photos(ad)
-        if picks.get(
-            str(photo.id), photo.id in kept if photo.individual_id in had else chosen_from_start(photo, ad.herd_id)
-        )
-    ]
+    unasked = picks is None or ad.published_at is None
+
+    def before(photo):
+        if photo.individual_id in had:
+            return photo.id in kept
+        return unasked and chosen_from_start(photo, ad.herd_id)
+
+    chosen = [photo.id for photo in _own_photos(ad) if (picks or {}).get(str(photo.id), before(photo))]
     AdPhoto.delete().where(AdPhoto.ad == ad.id).execute()
     for photo_id in chosen:
         AdPhoto.create(ad=ad, photo=photo_id)
@@ -665,7 +667,7 @@ def _store(ad, values, ids=None, picks=None):
         for position, individual_id in enumerate(ids):
             AdRabbit.create(ad=ad, individual=individual_id, position=position)
     if ad.kind != "sok" and (ids is not None or picks):
-        _choose(ad, had, picks or {})
+        _choose(ad, had, picks)
 
 
 def _log(ad, user, action, fields):
@@ -1183,9 +1185,14 @@ def _chosen_of(ad, photos):
 
 
 def _parent_photo(ad, parent):
-    """A parent's profile photo: in the seller's own herd as it is, elsewhere only with the association's tick."""
+    """
+    A parent's profile photo: in the seller's own herd as it is, elsewhere only with the association's tick. A parent
+    also listed in the ad shows it only when the seller chose it.
+    """
     first = rabbit_photo.photos(parent)[:1]
     if not first:
+        return None
+    if parent.id in _listed(ad) and first[0].id not in _chosen(ad):
         return None
     herd = parent.current_herd
     return first[0] if (herd is not None and herd.id == ad.herd_id) or first[0].allowed_at else None

@@ -77,6 +77,8 @@ export function RabbitPhotos({
   choice?: {
     chosen: (photo: Photo) => boolean;
     onChoose: (ids: string[], chosen: boolean) => void;
+    /** So that what is ticked here is what is saved */
+    onListed: (photos: Photo[]) => void;
   };
 }) {
   const { t } = useTranslation();
@@ -132,16 +134,8 @@ export function RabbitPhotos({
     void load();
   }, [load, version]);
 
-  // The photos there were when files were picked here: a new one after that was added from this page
-  const before = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (!before.current || !data) return;
-    const added = data.photos
-      .map((p) => p.id)
-      .filter((id) => !before.current!.has(id));
-    if (!added.length) return;
-    added.forEach((id) => before.current!.add(id));
-    choice?.onChoose(added, true);
+    if (data) choice?.onListed(data.photos);
   }, [data, choice]);
 
   const hasPhotos = !!data?.photos.length;
@@ -462,7 +456,6 @@ export function RabbitPhotos({
           event.target.value = ""; // so that the same files can be chosen again
           if (!files.length || !data) return;
           const free = Math.max(0, data.max - photos.length);
-          before.current ??= new Set(photos.map((p) => p.id));
           setMessage(null);
           setLateError(null);
           setAdding({
@@ -516,6 +509,7 @@ export function RabbitPhotos({
           individualId={individualId}
           litterId={litterId}
           files={adding.files}
+          onAdded={(id) => choice?.onChoose([id], true)}
           leftOut={adding.leftOut}
           onLate={(arrived, error) => {
             setLateError(error);

@@ -1,5 +1,6 @@
 "use client";
 
+import type { Photo } from "@/components/individual/photo-actions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -242,6 +243,7 @@ export function ListingForm({
       ...kept,
       individuals: individuals?.length ? individuals : initial.individuals,
       kits: kept.kits ?? initial.kits,
+      photos: { ...initial.photos, ...kept.photos },
     };
     latest.current = next;
     setValues(next);
@@ -340,9 +342,18 @@ export function ListingForm({
         };
   };
 
-  const photoChoice = {
-    chosen: (photo: { id: string; in_ad_from_start: boolean }) =>
-      latest.current.photos[photo.id] ?? photo.in_ad_from_start,
+  // `inAd`: the saved ad already has this rabbit or litter, so a photo it has no answer for came later
+  const photoChoice = (inAd: boolean) => ({
+    chosen: (photo: Photo) =>
+      latest.current.photos[photo.id] ?? (!inAd && photo.in_ad_from_start),
+    onListed: (photos: Photo[]) => {
+      const added = photos.filter((p) => !(p.id in latest.current.photos));
+      if (!added.length) return;
+      const next = { ...latest.current.photos };
+      for (const p of added) next[p.id] = !inAd && p.in_ad_from_start;
+      latest.current = { ...latest.current, photos: next };
+      setValues(latest.current); // not a change: no draft is kept for it
+    },
     onChoose: (ids: string[], on: boolean) =>
       change({
         photos: {
@@ -350,7 +361,7 @@ export function ListingForm({
           ...Object.fromEntries(ids.map((id) => [id, on])),
         },
       }),
-  };
+  });
 
   function refuseSave(answer: Refusal, current = saved) {
     setRefused(answer);
@@ -657,7 +668,7 @@ export function ListingForm({
               litterId={litter.id}
               mayEdit
               title={t("ads.litter.photos")}
-              choice={photoChoice}
+              choice={photoChoice(!!ad)}
             />
             <p>{t("ads.form.photosDirect")}</p>
             <p>{t("ads.litter.photosShown")}</p>
@@ -789,7 +800,11 @@ export function ListingForm({
                 individualId={rabbit.id}
                 mayEdit
                 title={t("ads.form.photosOf", { name: nameOf(rabbit) })}
-                choice={photoChoice}
+                choice={photoChoice(
+                  !!ad &&
+                    "individuals" in ad.fields &&
+                    ad.fields.individuals.includes(rabbit.id),
+                )}
               />
               {rabbit.certificate === "papper" && !rabbit.badge && (
                 <Link href={rabbitPage(rabbit)} className={styles.link}>

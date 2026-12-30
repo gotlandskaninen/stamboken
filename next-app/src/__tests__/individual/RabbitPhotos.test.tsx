@@ -1590,7 +1590,7 @@ describe("RabbitPhotos: the certificate and the ads", () => {
 describe("RabbitPhotos in the ad's form (#841)", () => {
   it("ticks what the form says, and says which photo was added from here", async () => {
     const onChoose = vi.fn();
-    const choice = { chosen: (p: Photo) => p.in_ad_from_start, onChoose };
+    const choice = { chosen: (p: Photo) => p.in_ad_from_start, onChoose, onListed: () => {} };
     serve({
       photos: [
         photo("p1", { first: true, in_ad_from_start: true }),
