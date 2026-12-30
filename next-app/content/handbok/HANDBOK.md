@@ -756,7 +756,7 @@ sina egna kaniner blir du alltså avsändare.
    rutorna följer med: rutorna täcker minst det de täckte, och ramen släpper inte in något som
    låg utanför. Den kan därför bli lite för liten. Kontrollera den mot fotot och dra ut den om
    det behövs. Får ramen inte plats vid vinkeln står det under fotot, och du kan inte bekräfta
-   förrän du har ändrat vinkeln eller lagt till en ny ram. **Hitta pappret** rätar upp fotot och lägger ramen runt pappret utom dess nedre
+   förrän du har ändrat vinkeln eller lagt till en ny ram och dragit den rätt. **Hitta pappret** rätar upp fotot och lägger ramen runt pappret utom dess nedre
    tredjedel. Inget sparas förrän du bekräftar. Visar intyget ingen säljare eller köpare tar du bort ramen och
    rutorna, kryssar i **Fotot visar inga säljar- eller köparuppgifter** och klickar
    **Bekräfta maskningen och nästa**. Har du

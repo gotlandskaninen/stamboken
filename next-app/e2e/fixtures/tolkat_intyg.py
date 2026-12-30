@@ -1,8 +1,9 @@
 """Fixture for manager-inkorg-tolka.spec.ts, run inside the Playwright API: a queue item whose certificate photo has
 been read (no model runs in CI), held by {user}; or takes it away again ({item}). With {seller} the photo has a red
 block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects} or
-{frame}: has a copy made with them), tilted {tilt} degrees; {copy: item} says how much red is left in the copy, its
-size and its angle."""
+{frame}: has a copy made with them), tilted {tilt} degrees; {size} is the photo's, {red} its red block and {angle} the
+angle it is straightened by, when they are not the usual. {copy: item} says how much red is left in the copy, its
+size, its angle and the box round what is black in it."""
 
 import json
 import os
@@ -34,16 +35,18 @@ def main(arg):
         if "copy" in arg:
             document = InboxDocument.get(InboxDocument.item == arg["copy"])
             with Image.open(inbox.private_path(document.public_path)) as copy:
-                red = sum(n for n, (r, g, b) in copy.convert("RGB").getcolors(1 << 24) if r > 120 and g < 90 and b < 90)
-                return {"red": red, "size": copy.size, "angle": document.straighten}
+                copy = copy.convert("RGB")
+                red = sum(n for n, (r, g, b) in copy.getcolors(1 << 24) if r - g > 40)  # also a faint edge of it
+                black = copy.convert("L").point(lambda v: 255 * (v < 60)).getbbox()
+                return {"red": red, "size": copy.size, "angle": document.straighten, "black": black}
         relative = f"e2e-{uuid.uuid4().hex}.jpg"
         os.makedirs(os.path.dirname(inbox.private_path(relative)), exist_ok=True)
-        image = Image.new("RGB", (1200, 1600), (235, 240, 225))
+        image = Image.new("RGB", tuple(arg.get("size", (1200, 1600))), (235, 240, 225))
         draw = ImageDraw.Draw(image)
-        for y in range(100, 1500, 80):
+        for y in () if "size" in arg else range(100, 1500, 80):
             draw.rectangle([100, y, 1100 - (y % 400), y + 20], fill=(20, 20, 30))
         if arg.get("seller"):
-            draw.rectangle([150, 1100, 1050, 1350], fill=(220, 0, 0))
+            draw.rectangle(arg.get("red", [150, 1100, 1050, 1350]), fill=(220, 0, 0))
         if arg.get("tilt"):
             image = image.rotate(-arg["tilt"], resample=Image.Resampling.BICUBIC, fillcolor=(235, 240, 225))
         image.save(inbox.private_path(relative), "JPEG")
@@ -71,6 +74,7 @@ def main(arg):
         )
         if arg.get("seller"):
             document.individual = Individual.select().where(Individual.origin_herd == herd, not_voided()).first()
+            document.straighten = arg.get("angle", 0)
             if arg.get("rects") or arg.get("frame"):
                 document.mask_rects, document.copy_frame = arg.get("rects", []), arg.get("frame")
                 document.done_at = now

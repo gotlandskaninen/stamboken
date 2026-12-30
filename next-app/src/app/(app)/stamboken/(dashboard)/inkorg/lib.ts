@@ -125,6 +125,8 @@ export interface InboxDocument {
   copy_frame: Rect | null;
   /** The frame a handwritten certificate starts from: all but its lower third. */
   frame_suggestion: Rect | null;
+  /** Which masking is stored: sent back when it is redone, so that a newer one is not replaced unseen. */
+  mask_version?: string;
   waiting_for: string[] | null;
   interpretation_status: InterpretationStatus;
   /** Turned or straightened after it was read, and "Tolka igen" can be used (#726). */

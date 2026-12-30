@@ -96,9 +96,13 @@ export const paperFrame = (paper: Rect, tight: Rect): Rect => ({
 });
 
 export type Size = { width: number; height: number };
-/** px: what the API's resampling may smear, and the rounding to four decimals, which is more on a long photo. */
+/** px: what the API's resampling may smear and its size round off, more on a long photo, which it shrinks first. */
 const spare = ({ width, height }: Size) =>
-  Math.max(2, Math.max(width, height) / 2000);
+  Math.max(4, Math.max(width, height) / 2000);
+
+/** The least the frame around the copy measures on a photo of `size`: what is sent of it keeps MIN_FRAME. */
+export const minFrame = (size: Size) =>
+  MIN_FRAME + (2 * spare(size)) / Math.min(size.width, size.height);
 
 /** The corners of `r` on a photo turned `by` degrees more, in px from the photo's middle. */
 const turnedCorners = (r: Rect, from: Size, by: number) => {
@@ -154,11 +158,8 @@ export const straightenBox = (
 ): Rect | null => {
   const box = around(r, from, by);
   const px = spare(to);
-  const grown = (by: number) =>
-    within([box[0] - by, box[1] - by, box[2] + by, box[3] + by], to);
-  const near = grown(px);
-  // grown once more, so that one that only just reaches the photo has a size as the API gets it
-  return near.w > 0 && near.h > 0 ? grown(2 * px) : null;
+  const near = within([box[0] - px, box[1] - px, box[2] + px, box[3] + px], to);
+  return near.w > 0 && near.h > 0 ? near : null;
 };
 
 /**
@@ -205,7 +206,13 @@ export const straightenFrame = (
 };
 
 /** A masking rectangle as it was drawn: on the photo turned `rotation` and straightened `straighten` degrees. */
-export type Placed = { rect: Rect; rotation: number; straighten: number };
+export type Placed = {
+  rect: Rect;
+  rotation: number;
+  straighten: number;
+  /** A frame put in the place of one that had none at this angle: it hides nothing until the handler has drawn it. */
+  undrawn?: boolean;
+};
 
 /**
  * Where it is on the photo (`photo` its size, not turned) as it is turned now. Always counted from how it was drawn,
@@ -238,7 +245,7 @@ export const degrees = (value: number) =>
 
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
 
-/** The API's form: at most 20, four decimals, and never past the edge after rounding. */
+/** A framed part of the photo in the API's form: four decimals, and never past the edge after rounding. */
 export const toApiRects = (rects: Rect[]): Rect[] =>
   rects.slice(0, MAX_RECTS).map((r) => {
     const x = round4(clamp(r.x, 0, 1));
@@ -292,6 +299,44 @@ export const toApiFrame = (r: Rect): Rect => {
   const w = Math.round((clamp(down(r.x + r.w), 0, 1) - x) * 1e4) / 1e4;
   const h = Math.round((clamp(down(r.y + r.h), 0, 1) - y) * 1e4) / 1e4;
   return { x, y, w, h };
+};
+
+/**
+ * The black boxes as the API gets them, whatever was done since they were drawn: `spare` wider on every side and
+ * rounded outwards, so that no turn, resampling or rounding brings out what they hide. `size` is that of the photo as
+ * it is turned.
+ */
+export const toMaskRects = (rects: Rect[], size: Size): Rect[] =>
+  rects.slice(0, MAX_RECTS).map((r) => {
+    const [dx, dy] = [spare(size) / size.width, spare(size) / size.height];
+    const x = clamp(down(r.x - dx), 0, 1);
+    const y = clamp(down(r.y - dy), 0, 1);
+    return {
+      x,
+      y,
+      w: round4(clamp(up(r.x + r.w + dx), 0, 1) - x),
+      h: round4(clamp(up(r.y + r.h + dy), 0, 1) - y),
+    };
+  });
+
+/**
+ * The frame as the API gets it, the same way inwards. A side at the photo's edge leaves nothing out and stays there.
+ * Null when it is then less than the API takes.
+ */
+export const toMaskFrame = (r: Rect, size: Size): Rect | null => {
+  const EDGE = 1e-6;
+  const [dx, dy] = [spare(size) / size.width, spare(size) / size.height];
+  const x = r.x <= EDGE ? 0 : r.x + dx;
+  const y = r.y <= EDGE ? 0 : r.y + dy;
+  const right = r.x + r.w;
+  const bottom = r.y + r.h;
+  const sent = toApiFrame({
+    x,
+    y,
+    w: (right >= 1 - EDGE ? 1 : right - dx) - x,
+    h: (bottom >= 1 - EDGE ? 1 : bottom - dy) - y,
+  });
+  return Math.min(sent.w, sent.h) < 0.1 ? null : sent;
 };
 
 /**

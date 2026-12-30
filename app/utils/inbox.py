@@ -1999,6 +1999,9 @@ def update_document(item, document, user, changes):
         document.interpretation_status = interpreter.initial_status(document.quality) if read else "av"
         document.attempts = 0
         drop_sale_reading(document)  # retyped: read again as a certificate, or not at all
+    if any(key in changes and changes[key] != getattr(document, key) for key in ("rotation", "straighten")):
+        # Boxes left from a copy taken off were drawn on the photo as it was turned: they would hide something else.
+        document.mask_rects = document.copy_frame = None
     for key in ("doc_type", "cert_format", "rotation", "straighten"):
         if key in changes:
             setattr(document, key, changes[key])
@@ -2230,6 +2233,12 @@ def make_copy(document):
     document.public_path, _ = store_jpeg(image, "kopia")
 
 
+def mask_version(document):
+    """Which masking is stored: another for every copy made (its file's name is new), and when the boxes are dropped."""
+    stored = [document.public_path, document.mask_rects, document.copy_frame]
+    return hashlib.sha256(json.dumps(stored, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def _whole(document_or_format):
     """May the copy be the whole photo without "no_personal_data": a new certificate (WHOLE_COPY_FORMATS)."""
     fmt = getattr(document_or_format, "cert_format", document_or_format)
@@ -2315,6 +2324,7 @@ def confirm_mask(
     seen_cert_format=...,
     seen_correction=None,
     seen_individual_id=None,
+    seen_mask_version=None,
 ):
     """
     POST …/maskning: the rotation and the straighten (None: the document's), and the rectangles covering the seller
@@ -2326,8 +2336,9 @@ def confirm_mask(
     pair. A cert_format given is stored with the copy (none given: the stored one): a new certificate's copy may be the
     whole photo, a digital one's is never made (DIGITAL_FORMATS), any other needs a frame, a box or no_personal_data.
     seen_cert_format is the format the caller's
-    view showed as stored: changed since, the masking is refused. Returns the copy it replaced, for the caller to
-    remove after the commit.
+    view showed as stored: changed since, the masking is refused. So is one that started from another masking than the
+    stored one (seen_mask_version, mask_version): a newer one is not replaced unseen. Returns the copy it replaced,
+    for the caller to remove after the commit.
     """
     if document.doc_type != "intyg" or document.individual_id is None:
         if not (document.public_path and manages(user, item.genebank_id)):
@@ -2347,6 +2358,8 @@ def confirm_mask(
         raise InboxError(409, "Kontrollera fotot mot kaninen först: Stämmer eller Rättat.")
     if seen_cert_format is not ... and seen_cert_format != document.cert_format:
         raise InboxError(409, "Intygets format har ändrats sedan sidan laddades. Ladda om sidan och maska igen.")
+    if seen_mask_version is not None and seen_mask_version != mask_version(document):
+        raise InboxError(409, "Maskningen har ändrats sedan sidan laddades. Ladda om sidan och maska igen.")
     if cert_format is not ... and cert_format not in (None, *CERT_FORMATS):
         raise InboxError(400, f"cert_format är null eller en av {', '.join(CERT_FORMATS)}.")
     fmt = document.cert_format if cert_format is ... else cert_format
@@ -2773,6 +2786,7 @@ def documents_json(documents, report=False, user=None):
             "straighten": d.straighten,
             "mask_rects": d.mask_rects,
             "copy_frame": d.copy_frame,
+            "mask_version": mask_version(d),
             "frame_suggestion": (
                 # never masked: a copy made with no boxes and nothing to hide is redone as it was made
                 HANDWRITTEN_FRAME

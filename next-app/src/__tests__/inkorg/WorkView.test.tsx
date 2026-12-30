@@ -35,6 +35,8 @@ const photo = vi.hoisted(() => ({
   drawn: true,
   /** "h" on a rectangle begins a drag; this is its next move, whatever is shown by then. */
   drag: () => {},
+  /** The same drag was the first finger of a pinch. */
+  undo: () => {},
 }));
 vi.mock(
   "@/app/(app)/stamboken/(dashboard)/inkorg/[id]/PhotoViewer",
@@ -94,8 +96,10 @@ vi.mock(
                 aria-pressed={mask.selected === i}
                 onClick={() => mask.onSelect(i)}
                 onKeyDown={(e) => {
-                  if (e.key === "h") photo.drag = () => mask.onChange(i, MOVED);
-                  else if (e.key === "Delete") mask.onRemove(i);
+                  if (e.key === "h") {
+                    photo.drag = () => mask.onChange(i, MOVED);
+                    photo.undo = mask.onUndo;
+                  } else if (e.key === "Delete") mask.onRemove(i);
                   else if (e.key === "m") mask.onChange(i, MOVED);
                 }}
               >
@@ -110,6 +114,11 @@ vi.mock(
 );
 // "m" on a rectangle moves it here: the handler's own frame.
 const MOVED = { x: 0.2, y: 0.1, w: 0.6, h: 0.5 };
+/** As it is sent of the mocked photo, turned `angle` degrees in all. */
+const boxes = (rects: Rect[], angle = 0) =>
+  toMaskRects(rects, turnedSize(3000, 4000, angle));
+const framed = (rect: Rect, angle = 0) =>
+  toMaskFrame(rect, turnedSize(3000, 4000, angle));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
   AskBreeder: ({
     documentId,
@@ -161,7 +170,9 @@ import {
   placedAt,
   straightenBox,
   straightenFrame,
-  toApiRects,
+  toMaskFrame,
+  toMaskRects,
+  turnedSize,
   UPPER_TWO_THIRDS,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/image";
 import { QueueUndoProvider } from "@/app/(app)/stamboken/(dashboard)/inkorg/QueueUndo";
@@ -902,7 +913,7 @@ describe("WorkView: masking", () => {
       31,
       0,
       0,
-      [box],
+      boxes([box]),
       null,
       "prod",
       false,
@@ -940,7 +951,7 @@ describe("WorkView: masking", () => {
       0,
       0,
       [],
-      UPPER_TWO_THIRDS,
+      framed(UPPER_TWO_THIRDS),
       "prod",
       false,
       false,
@@ -982,7 +993,7 @@ describe("WorkView: masking", () => {
       0,
       0,
       [],
-      UPPER_TWO_THIRDS,
+      framed(UPPER_TWO_THIRDS),
       "prod",
       false,
       false,
@@ -1044,8 +1055,8 @@ describe("WorkView: masking", () => {
       31,
       90,
       0,
-      [{ x: 0.45, y: 0.35, w: 0.1, h: 0.3 }],
-      { x: expect.closeTo(0.3333, 4), y: 0, w: 0.6667, h: 1 },
+      boxes([{ x: 0.45, y: 0.35, w: 0.1, h: 0.3 }], 90),
+      framed({ x: 0.3333, y: 0, w: 0.6667, h: 1 }, 90),
       "prod",
       false,
       false,
@@ -1095,7 +1106,7 @@ describe("WorkView: masking", () => {
       0,
       0,
       [],
-      UPPER_TWO_THIRDS,
+      framed(UPPER_TWO_THIRDS),
       "prod",
       false,
       false,
@@ -1163,8 +1174,8 @@ describe("WorkView: masking", () => {
       31,
       90,
       0,
-      [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }],
-      { x: 0, y: 0, w: 1, h: 0.5 },
+      boxes([{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }], 90),
+      framed({ x: 0, y: 0, w: 1, h: 0.5 }, 90),
       "prod",
       false,
       false,
@@ -1532,8 +1543,8 @@ describe("WorkView: straightening the photo", () => {
       31,
       0,
       4,
-      [{ x: 0.35, y: 0.45, w: 0.3, h: 0.1 }],
-      UPPER_TWO_THIRDS,
+      boxes([{ x: 0.35, y: 0.45, w: 0.3, h: 0.1 }], 4),
+      framed(UPPER_TWO_THIRDS, 4),
       "prod",
       false,
       false,
@@ -1582,13 +1593,11 @@ describe("WorkView: straightening the photo", () => {
       31,
       90,
       2.5,
-      [{ x: 0.45, y: 0.35, w: 0.1, h: 0.3 }],
-      {
-        x: 0.1,
-        y: 0.05,
-        w: 0.8,
-        h: expect.closeTo(0.065 + 0.87 * 0.6667 - 0.05, 6),
-      },
+      boxes([{ x: 0.45, y: 0.35, w: 0.1, h: 0.3 }], 92.5),
+      framed(
+        { x: 0.1, y: 0.05, w: 0.8, h: 0.065 + 0.87 * 0.6667 - 0.05 },
+        92.5,
+      ),
       "prod",
       false,
       false,
@@ -1631,8 +1640,8 @@ describe("WorkView: straightening the photo", () => {
       click("Nollställ");
       expect(sent()).toEqual({
         angle: 0,
-        rects: [BOX],
-        frame: UPPER_TWO_THIRDS,
+        rects: boxes([BOX]),
+        frame: framed(UPPER_TWO_THIRDS),
       });
     });
 
@@ -1707,7 +1716,7 @@ describe("WorkView: straightening the photo", () => {
       }
       angle(2);
       expect(screen.queryByText(/^Ramen får inte plats/)).toBeNull();
-      expect(sent().frame).toEqual(straight(low, 0, 2, true));
+      expect(sent().frame).toEqual(framed(straight(low, 0, 2, true)!, 2));
     });
 
     it("lets a new frame take the place of one that has none", () => {
@@ -1717,7 +1726,14 @@ describe("WorkView: straightening the photo", () => {
       angle(15);
       click("Lägg till ram");
       expect(screen.queryByText(/^Ramen får inte plats/)).toBeNull();
-      expect(sent()).toMatchObject({ angle: 15, frame: UPPER_TWO_THIRDS });
+      // where it lands it may show what the old one hid
+      expect(screen.getByText(/^Dra ramen så att/)).toBeInTheDocument();
+      expect(confirm()).toBeDisabled();
+      fireEvent.keyDown(screen.getByRole("button", { name: "Ramen" }), {
+        key: "m",
+      });
+      expect(screen.queryByText(/^Dra ramen så att/)).toBeNull();
+      expect(sent()).toMatchObject({ angle: 15, frame: framed(MOVED, 15) });
     });
 
     it("counts a frame added again from the angle it was added at", () => {
@@ -1726,7 +1742,78 @@ describe("WorkView: straightening the photo", () => {
       click("Ta bort ramen");
       click("Lägg till ram");
       angle(0);
-      expect(sent().frame).toEqual(straight(UPPER_TWO_THIRDS, 10, 0, true));
+      expect(sent().frame).toEqual(
+        framed(straight(UPPER_TWO_THIRDS, 10, 0, true)!),
+      );
+    });
+
+    it("keeps the boxes and the frame as they were drawn when a drag turns out to be a pinch", () => {
+      render(view(item({ documents: [doc()] })));
+      click("Lägg till ruta");
+      for (const name of ["Ruta 1", "Ramen"]) {
+        angle(10);
+        fireEvent.keyDown(screen.getByRole("button", { name }), { key: "h" });
+        act(() => photo.drag());
+        act(() => photo.undo());
+        expect(screen.getByText(/^Ramen och rutorna följde/)).toBeVisible();
+        angle(0);
+        expect(screen.queryByText(/följde med/)).toBeNull();
+      }
+      expect(sent()).toEqual({
+        angle: 0,
+        rects: boxes([BOX]),
+        frame: framed(UPPER_TWO_THIRDS),
+      });
+    });
+
+    it("asks if there is anything to hide under a frame round the whole photo, at every angle", () => {
+      const whole = { x: 0, y: 0, w: 1, h: 0.995 };
+      const saved = doc({ mask_rects: [], copy_frame: whole });
+      render(view(item({ documents: [saved] })));
+      for (const a of [0, 1, 5]) {
+        angle(a);
+        expect(
+          screen.getByLabelText(/^Fotot visar inga säljar/),
+        ).toBeInTheDocument();
+        expect(confirm()).toBeDisabled();
+      }
+    });
+
+    it("says which masking it started from, also when a newer one has come to the page", async () => {
+      const done = doc({
+        status: "klar",
+        has_copy: true,
+        mask_rects: [BOX],
+        mask_version: "a",
+      });
+      const seen = () => {
+        fireEvent.click(confirm());
+        return actions.confirmMask.mock.calls.at(-1)!.at(-1).seenMask;
+      };
+      const { rerender } = render(view(item({ documents: [done] })));
+      click("Gör om maskningen");
+      const newer = { ...done, mask_rects: [BOX, MOVED], mask_version: "b" };
+      rerender(view(item({ documents: [newer] })));
+      expect(seen()).toBe("a");
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Gör om maskningen" }),
+        ).toBeEnabled(),
+      );
+      click("Gör om maskningen");
+      expect(seen()).toBe("b");
+    });
+
+    it("goes on from its own turn, which may drop the boxes that were stored", async () => {
+      actions.updateDocument.mockResolvedValue({
+        ok: true,
+        data: { document: doc({ rotation: 90, mask_version: "c" }) },
+      });
+      render(view(item({ documents: [doc({ mask_version: "a" })] })));
+      click("Vrid");
+      await waitFor(() => expect(confirm()).toBeEnabled());
+      fireEvent.click(confirm());
+      expect(actions.confirmMask.mock.calls.at(-1)!.at(-1).seenMask).toBe("c");
     });
 
     it("takes the frame with it also while the format hides it", () => {
@@ -1746,7 +1833,7 @@ describe("WorkView: straightening the photo", () => {
       expect(screen.getByText(/^Ramen följde med/)).toBeInTheDocument();
       expect(sent()).toMatchObject({
         angle: 8,
-        frame: straight(MOVED, 0, 8, true),
+        frame: framed(straight(MOVED, 0, 8, true)!, 8),
       });
     });
 
@@ -1760,7 +1847,7 @@ describe("WorkView: straightening the photo", () => {
       render(view(item({ documents: [saved] })));
       angle(0);
       angle(5);
-      expect(sent().rects).toEqual([BOX, corner]);
+      expect(sent().rects).toEqual(boxes([BOX, corner], 5));
     });
 
     it.each(["added", "moved"])(
@@ -1782,8 +1869,8 @@ describe("WorkView: straightening the photo", () => {
         await waitFor(() => expect(confirm()).toBeEnabled());
         expect(sent()).toEqual({
           angle: 0,
-          rects: what === "added" ? [BOX, BOX] : [MOVED],
-          frame: UPPER_TWO_THIRDS,
+          rects: boxes(what === "added" ? [BOX, BOX] : [MOVED]),
+          frame: framed(UPPER_TWO_THIRDS),
         });
       },
     );
@@ -1796,7 +1883,7 @@ describe("WorkView: straightening the photo", () => {
       });
       angle(6);
       act(() => photo.drag());
-      expect(sent().rects).toEqual(toApiRects([straight(MOVED, 0, 6)!]));
+      expect(sent().rects).toEqual(boxes([straight(MOVED, 0, 6)!], 6));
     });
 
     it("sets the angle 'Hitta pappret' finds, with the boxes", async () => {
@@ -1819,7 +1906,9 @@ describe("WorkView: straightening the photo", () => {
       const { angle, rects, frame } = sent();
       expect(angle).toBe(4);
       expect(rects[0].h).toBeGreaterThan(BOX.h);
-      expect(frame).toMatchObject({ x: paper.x, y: paper.y });
+      expect(frame).toEqual(
+        framed({ ...paper, h: 0.065 + 0.87 * 0.6667 - 0.05 }, 4),
+      );
     });
   });
 
@@ -1853,7 +1942,7 @@ describe("WorkView: straightening the photo", () => {
       0,
       0,
       [],
-      MOVED,
+      framed(MOVED),
       "prod",
       false,
       false,
@@ -1925,7 +2014,7 @@ describe("WorkView: straightening the photo", () => {
         0,
         0,
         [],
-        MOVED,
+        framed(MOVED),
         "prod",
         false,
         false,
@@ -1962,7 +2051,7 @@ describe("WorkView: straightening the photo", () => {
         90,
         0,
         [],
-        { x: expect.closeTo(0.3333, 4), y: 0, w: 0.6667, h: 1 },
+        framed({ x: 0.3333, y: 0, w: 0.6667, h: 1 }, 90),
         "prod",
         false,
         false,

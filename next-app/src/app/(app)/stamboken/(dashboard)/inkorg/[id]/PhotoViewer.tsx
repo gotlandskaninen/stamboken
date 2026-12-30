@@ -14,7 +14,7 @@ import { useMode } from "@/lib/mode-context";
 import {
   degrees,
   enhancePencil,
-  MIN_FRAME,
+  minFrame,
   moveRect,
   resizeRect,
   turnedSize,
@@ -72,6 +72,8 @@ export type MaskLayer = {
   onSelect: (i: number) => void;
   onChange: (i: number, r: Rect) => void;
   onRemove: (i: number) => void;
+  /** The drag that began with this layer never was one: all as before it. */
+  onUndo: () => void;
 };
 
 /** "Svart ruta 2 av 3", counting the black boxes only, not the frame around the copy. */
@@ -180,6 +182,10 @@ export function PhotoViewer({
       ready(null);
     };
     img.src = src;
+    // An answer that comes when another photo is shown is not that one's.
+    return () => {
+      img.onload = img.onerror = null;
+    };
   }, [src]);
 
   // F's size, from the original's: the overlays are fractions of it.
@@ -426,7 +432,8 @@ export function PhotoViewer({
   };
 
   // The frame around the copy keeps a tenth each way (the API refuses less); boxes the default minimum.
-  const smallest = (i: number) => (i === mask?.frameAt ? MIN_FRAME : undefined);
+  const smallest = (i: number) =>
+    size && i === mask?.frameAt ? minFrame(size) : undefined;
 
   const drag = (e: React.PointerEvent, i: number, kind: "move" | "resize") => {
     const stage = stageRef.current;
@@ -470,12 +477,12 @@ export function PhotoViewer({
     const undo = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       stop();
-      mask.onChange(i, start.rect);
+      mask.onUndo();
     };
     const second = (ev: PointerEvent) => {
       if (ev.pointerType !== "touch" || e.pointerType !== "touch") return;
       stop();
-      mask.onChange(i, start.rect);
+      mask.onUndo();
     };
     dragging.current = stop;
     target.addEventListener("pointermove", move);
