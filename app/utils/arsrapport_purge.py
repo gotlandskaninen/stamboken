@@ -26,13 +26,14 @@ logger = logging.getLogger(__name__)
 # (no_proof_reason) is a choice and stays.
 TEXT_KEYS = frozenset({"message", "reason", "ej_vagd", "anteckning", "beskrivning", "alder", "namn"})
 V2_STATUSES = ("submitted", "voided")
+NO_REASON = "Skälet är borttaget"  # Ej vägd is the choice and its reason in one field: the choice stays
 
 
 def redact_data(data: dict) -> dict:
     """
-    `data` (a report's, a submission's or a draft's) with its free text as "", which every reader takes as no text: a
-    copy, equal when there was none. "" and not None, so the form still shows Ej vägd as chosen; `not_weighed` keeps
-    its rabbits.
+    `data` (a report's, a submission's or a draft's) with its free text as "", which every reader takes as no text, and
+    the reason for Ej vägd as NO_REASON, so the choice is still there when the report is sent again. A copy, equal
+    when there was no text.
     """
     if isinstance(data, list):
         return [redact_data(value) for value in data]
@@ -41,9 +42,9 @@ def redact_data(data: dict) -> dict:
     cleared = {}
     for key, value in data.items():
         if key == "not_weighed" and isinstance(value, dict):
-            cleared[key] = dict.fromkeys(value, "")
+            cleared[key] = dict.fromkeys(value, NO_REASON)
         elif key in TEXT_KEYS:
-            cleared[key] = "" if value else value
+            cleared[key] = value and (NO_REASON if key == "ej_vagd" else "")
         else:
             cleared[key] = redact_data(value)
     return cleared
@@ -52,8 +53,8 @@ def redact_data(data: dict) -> dict:
 def redact_report(round_, herd) -> int:
     """
     Clears the free text of every v2 report, submission, sale decision and draft of the herd in the round. Returns
-    the number of rows with text; 0 changes nothing. The report's revision and the draft's version move on, so a page
-    opened before gets the 409, and a mark (arsrapport.REDACTED) tells it to drop its local copy. Nothing is logged
+    the number of rows with text; 0 changes nothing. The report's revision, the draft's version and a mark
+    (arsrapport.REDACTED) move on, so a page opened before gets the 409 and drops its local copy. Nothing is logged
     with the text, no command is run and no mail queued. A caller's transaction takes no later lock of the report's
     before this one: the round, the report's lock, then the rows, as Skicka.
     """
@@ -94,19 +95,17 @@ def redact_report(round_, herd) -> int:
         )
         if not changed:
             return 0
-        at, revision = arsrapport.now().astimezone(timezone.utc), None
-        if draft:
-            at = draft.updated_at = arsrapport.next_version(draft, round_, at)
         for report in reports:
             if report.status == "submitted":  # at most one
-                revision = report.revision = report.revision + 1
+                report.revision += 1
             report.save(only=[YearlyHerdReport.data, YearlyHerdReport.void_reason, YearlyHerdReport.revision])
-        mark = {"at": at.isoformat(timespec="microseconds"), "revision": revision}
+        mark = arsrapport.now().astimezone(timezone.utc).isoformat(timespec="microseconds")
         for row in submissions[-1:] + ([draft] if draft else []):
             row.data = {**row.data, arsrapport.REDACTED: mark}
         for row in submissions:
             row.save(only=[YearlyReportSubmission.data])
         if draft:
+            draft.updated_at = arsrapport.next_version(draft)
             draft.save(only=[YearlyReportDraft.data, YearlyReportDraft.updated_at])
     return changed
 

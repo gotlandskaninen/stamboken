@@ -436,8 +436,9 @@ lås för varje utkast, så en runda som har öppnats igen behåller sina, och e
 
 - Ett utkast som sparats efter stängningen är sent arbete av genbanksansvarig eller från blankett och står kvar.
 - Serverns egna ändringar av ett gammalt utkast (Dra tillbaka, en avvisad försäljning, en rensning) ger det en ny
-  version men gör det inte till sent arbete (`next_version`).
-- Drar genbanksansvarig tillbaka en rapport efter stängningen skapas inget utkast av den.
+  version men behåller tiden då användaren sparade det (`next_version`), också om `end_date` flyttas efteråt.
+- Drar genbanksansvarig tillbaka en rapport efter stängningen skapas inget utkast av den, och rutan säger det.
+- Försvinner utkastet medan genbanksansvarig har det öppet erbjuder sidan svaren som lokal kopia.
 - Flyttas `end_date` till ett datum som har passerat går utkasten från före den dagen nästa natt. Det går inte att
   ångra.
 
@@ -448,10 +449,13 @@ vikter, id:n, `submission_key` och `request_hash` står kvar, och äldre rapport
 registret, i loggen eller i mejlkön.
 
 - Rapportens revision och utkastets version flyttas fram, så en sida som var öppen får 409.
-- Märket `rensad` (`{at, revision}`) i inskickets och utkastets JSON skrivs bara av servern. `ReportView.rensad` gör
-  att sidan kastar en lokal kopia från före rensningen i stället för att erbjuda den.
-- En vuxen väntande kanin med Ej vägd behöver ett nytt skäl om rapporten ändras efter en rensning. För de andra
-  kaninerna räcker det oförändrade svaret.
+- Tiden för rensningen (`rensad`) står i inskickets och utkastets JSON och skrivs bara av servern. Sidan skickar
+  `ReportView.rensad` med varje utkast och Skicka. Är den en annan än serverns är svaren från före rensningen: servern
+  svarar 409, och en lokal kopia kastas i stället för att erbjudas.
+- Ej vägd är val och skäl i samma fält. Skälet blir "Skälet är borttaget", så att valet står kvar när rapporten skickas
+  igen.
+- Tas ett rensat utkast bort innan något är inskickat försvinner märket med det. Öppnas rundan igen kan en webbläsare
+  som har kvar en lokal kopia från före rensningen då spara den.
 
 **Åldersregeln är inte på.** `purge_free_text` rensar 396 dagar efter besättningens första inskick i rundan, eller
 efter att utkastet senast sparades om inget är inskickat. Den körs inte i nattjobbet förrän det är beslutat när tiden

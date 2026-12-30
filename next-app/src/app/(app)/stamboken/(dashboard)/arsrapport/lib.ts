@@ -313,6 +313,7 @@ export interface DraftData {
   // data as it is). The body-shaped keys below stay for a draft the server
   // writes itself, after Dra tillbaka.
   form?: FormState & { vantande?: Record<string, Entry> };
+  rensad?: string; // ReportView.rensad the answers were read with; the server takes no other
   vantande?: Record<string, BodyEntry>;
   reason: string | null;
   rabbits: Record<string, BodyEntry>;
@@ -490,8 +491,9 @@ export interface ReportView {
     account_end: string | null;
   };
   member_details?: MemberDetailsView;
-  // #304: when the server last cleared the report's free text, and the report's revision after it; missing if never
-  rensad?: { at: string; revision: number | null };
+  // #304: when the server last cleared the report's free text; missing if never. Answers go with the one they were
+  // read with, so text from before a clearing never comes back.
+  rensad?: string;
 }
 
 export interface MyReport {

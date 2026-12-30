@@ -31,8 +31,9 @@ const WITHDRAW_TEXT =
 const WITHDRAW_SELLER_TEXT =
   "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som registrerades när rapporten skickades ångras, och de som väntar tas bort.";
 
-// Once the round has closed no draft is made of the report (#304).
+// Once the round has closed no draft is made of the report, and one from before it is deleted (#304).
 const KEPT_TEXT = " Det du fyllt i finns kvar.";
+const CLOSED_TEXT = " Rundan är stängd, så svaren sparas inte.";
 
 function summaryOf(view: ReportView): Summary {
   const s: Summary = { kvar: 0, doda: 0, salda: 0, ej_angivna: 0 };
@@ -342,7 +343,7 @@ export function Receipt({
         <DialogContent className={styles.detail}>
           <p style={{ margin: 0 }}>
             {view.can_sell ? WITHDRAW_SELLER_TEXT : WITHDRAW_TEXT}
-            {(view.round.open || view.draft) && KEPT_TEXT}
+            {view.round.open ? KEPT_TEXT : !view.draft && CLOSED_TEXT}
           </p>
           <p style={{ margin: 0 }}>
             Vill du bara rätta något? Använd Ändra i stället.

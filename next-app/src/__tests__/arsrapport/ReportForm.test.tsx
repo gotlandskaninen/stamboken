@@ -4081,6 +4081,7 @@ describe("ReportForm", () => {
     render(<ReportForm env="demo" view={closed} actions={a} />);
     fireEvent.click(screen.getByRole("button", { name: "Dra tillbaka" }));
     expect(screen.getByText(/^Rapporten dras tillbaka\./)).toBeTruthy();
+    expect(screen.getByText(/svaren sparas inte\.$/)).toBeTruthy();
     expect(screen.queryByText(/Det du fyllt i/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Varför dras rapporten tillbaka?"), {
       target: { value: "Fel besättning" },
@@ -4099,7 +4100,11 @@ describe("ReportForm", () => {
     const KEY = "arsrapport:demo:G9001:2026";
     const old = "2027-01-04T10:00:00.000000+00:00";
     const cleared = "2027-01-05T10:00:00.000000+00:00";
-    const copyAt = (updated_at: string | null, revision: number | null) => {
+    const copyAt = (
+      updated_at: string | null,
+      revision: number | null,
+      rensad?: string,
+    ) => {
       const state = fromBody({ rabbits: {} } as never);
       const data = toDraft({
         ...state,
@@ -4108,7 +4113,7 @@ describe("ReportForm", () => {
       });
       window.localStorage.setItem(
         KEY,
-        JSON.stringify({ data, updated_at, revision }),
+        JSON.stringify({ data: { ...data, rensad }, updated_at, revision }),
       );
     };
     const drafted = (updated_at: string) => ({
@@ -4124,46 +4129,72 @@ describe("ReportForm", () => {
       ["a change of a report", old, 4, 5],
       ["a report without a draft", null, 4, 5],
       ["a copy without stamps", undefined, undefined, 5],
-    ])("drops %s and never saves it again", async (_, at, rev, now) => {
+      // a report withdrawn after the closing leaves neither a report nor a draft, as before the first save
+      ["a copy with the stamps of nothing saved", null, null, null, null],
+    ])(
+      "drops %s and never saves it again",
+      async (_, at, rev, now, stamp: string | null = cleared) => {
+        vi.useFakeTimers();
+        const a = actions();
+        copyAt(at as string | null, rev as number | null);
+        const report =
+          now === null ? null : { ...submittedReport(), revision: now };
+        render(
+          <ReportForm
+            env="demo"
+            view={view({
+              report: report as never,
+              draft: stamp ? drafted(stamp) : null,
+              rensad: cleared,
+            })}
+            actions={a}
+          />,
+        );
+        const change = screen.queryByRole("button", { name: "Fortsätt ändra" });
+        if (change) fireEvent.click(change);
+        expect(
+          screen.queryByText("Osparade ändringar på den här enheten"),
+        ).toBeNull();
+        expect(screen.queryByDisplayValue("Vaktpost")).toBeNull();
+        expect(window.localStorage.getItem(KEY)).toBeNull();
+        choose(1, "Finns kvar");
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(2100);
+        });
+        expect(a.saveDraft).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(a.saveDraft.mock.calls)).not.toContain(
+          "Vaktpost",
+        );
+        const [saved] = a.saveDraft.mock.calls as unknown as [
+          [string, number, { rensad?: string }],
+        ];
+        expect(saved[2].rensad).toBe(cleared); // the server takes only answers read after the clearing
+      },
+    );
+
+    it("reads the report again when the answers here are from before the clearing", async () => {
       vi.useFakeTimers();
       const a = actions();
-      copyAt(at as string | null, rev as number | null);
-      const report =
-        now === null ? null : { ...submittedReport(), revision: now };
-      render(
-        <ReportForm
-          env="demo"
-          view={view({
-            report: report as never,
-            draft: drafted(cleared),
-            rensad: { at: cleared, revision: now },
-          })}
-          actions={a}
-        />,
+      const draft = drafted("2027-01-06T10:00:00.000000+00:00");
+      a.saveDraft.mockImplementationOnce(() =>
+        fail(409, { draft, revision: null, rensad: cleared }),
       );
-      const change = screen.queryByRole("button", { name: "Fortsätt ändra" });
-      if (change) fireEvent.click(change);
-      expect(
-        screen.queryByText("Osparade ändringar på den här enheten"),
-      ).toBeNull();
-      expect(screen.queryByDisplayValue("Vaktpost")).toBeNull();
-      expect(window.localStorage.getItem(KEY)).toBeNull();
+      render(<ReportForm env="demo" view={view()} actions={a} />);
       choose(1, "Finns kvar");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2100);
       });
-      expect(a.saveDraft).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(a.saveDraft.mock.calls)).not.toContain("Vaktpost");
+      expect(refresh).toHaveBeenCalled();
     });
 
     it("still offers a copy edited after the clearing", () => {
-      copyAt(cleared, 5);
+      copyAt(null, 1, cleared);
       render(
         <ReportForm
           env="demo"
           view={view({
             draft: drafted("2027-01-06T10:00:00.000000+00:00"),
-            rensad: { at: cleared, revision: null },
+            rensad: cleared,
           })}
           actions={actions()}
         />,
@@ -4172,6 +4203,49 @@ describe("ReportForm", () => {
         screen.getByRole("button", { name: "Använd den lokala kopian" }),
       ).toBeTruthy();
     });
+  });
+
+  // #304: the nightly job deleted the draft under a manager's open form
+  it("offers the answers again when the draft they were saved in is gone", async () => {
+    vi.useFakeTimers();
+    const a = actions();
+    a.saveDraft.mockImplementationOnce(() =>
+      fail(409, { draft: null, revision: null }),
+    );
+    const at = "2027-03-30T10:00:00.000000+00:00";
+    const data = toDraft(fromBody({ rabbits: {} } as never));
+    const { rerender } = render(
+      <ReportForm
+        env="demo"
+        view={view({
+          draft: { data, updated_at: at, submission_key: null, own: true },
+        })}
+        actions={a}
+      />,
+    );
+    choose(1, "Finns kvar");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    rerender(<ReportForm env="demo" view={view()} actions={a} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Använd den lokala kopian" }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+    expect(a.saveDraft).toHaveBeenCalledTimes(2);
+    const [, , sent, updated] = a.saveDraft.mock.calls[1] as unknown as [
+      string,
+      number,
+      { rabbits: Record<string, { val: string }> },
+      string | null,
+    ];
+    expect(sent.rabbits[1].val).toBe("kvar");
+    expect(updated).toBeNull();
   });
 
   it("waits for the refreshed view after its own Skicka and Dra tillbaka, so neither sends a stale revision", async () => {

@@ -7,6 +7,7 @@ isort:skip_file
 
 import copy
 import json
+import re
 import threading
 import time
 import uuid
@@ -62,9 +63,10 @@ def midnight(day):
 
 
 def without_text(data):
-    """`data` as JSON with the sentinel gone, and nothing else changed."""
-    text = json.dumps(data, ensure_ascii=False).replace(TEXT, "")
-    return json.loads(text.replace(arsrapport.REJECTED_KVAR, ""))  # the server's own Ej vägd reason goes too
+    """`data` as JSON with the sentinel gone, Ej vägd still chosen, and nothing else changed."""
+    text = json.dumps(data, ensure_ascii=False).replace(arsrapport.REJECTED_KVAR, TEXT)
+    text = re.sub(f'("ej_vagd"|"[0-9]+"): "{TEXT}"', rf'\1: "{arsrapport_purge.NO_REASON}"', text)
+    return json.loads(text.replace(TEXT, ""))
 
 
 class PurgeTest(ArsrapportTest):
@@ -295,8 +297,37 @@ class TestRedaction(PurgeTest):
         body = self.full_body(a, b)
         self.ok("POST", "/skicka", **body)
         self.redact()
+        weighed = list(json.loads(self.report().data)["not_weighed"])
+        self.assertTrue(weighed)
         again = without_text(body) | {"submission_key": str(uuid.uuid4()), "revision": 2}
-        self.ok("POST", "/skicka", **again)  # P39a: Ej vägd without its reason is no new refusal
+        again["rensad"] = self.view()["rensad"]
+        self.ok("POST", "/skicka", **again)
+        self.assertEqual(list(json.loads(self.report().data)["not_weighed"]), weighed)  # the choice is still there
+
+    def test_a_first_skicka_from_before_the_clearing_is_refused(self):
+        a, b = self.rabbits(self.h, 2)
+        body = self.full_body(a, b)
+        self.saved(body)
+        self.redact()
+        for claim in ({}, {"rensad": None}, {"rensad": "2020-01-01T00:00:00.000000+00:00"}, {"rensad": 1}):
+            self.assertEqual(self.api("POST", f"{PATH}/skicka", **body, **claim).status_code, 409, claim)
+        self.assertNotIn(TEXT, "".join(self.stored()))
+        self.assertFalse(db.YearlyHerdReport.select().exists())
+        self.ok("POST", "/skicka", **without_text(body), rensad=self.view()["rensad"])
+
+    def test_a_first_save_from_before_the_clearing_is_refused(self):
+        """No report and no draft stand, as when the old page was opened: only the mark tells them apart."""
+        a, b = self.rabbits(self.h, 2)
+        body = self.full_body(a, b)
+        self.ok("POST", "/skicka", **body)
+        self.redact()
+        self.ok("POST", "/dra-tillbaka", revision=2)
+        db.YearlyReportDraft.delete().execute()
+        save = {"updated_at": None, "submission_key": None, "revision": None}
+        res = self.api("PUT", f"{PATH}/utkast", data=body, **save)
+        self.assertEqual((res.status_code, res.json["draft"]), (409, None), res.json)
+        self.ok("PUT", "/utkast", data={**without_text(body), "rensad": self.view()["rensad"]}, **save)
+        self.assertNotIn(TEXT, "".join(self.stored()))
 
     def test_withdraw_and_rejection_copy_only_cleared_data(self):
         a, b, c = self.rabbits(self.h, 3)
@@ -314,25 +345,27 @@ class TestRedaction(PurgeTest):
     def test_the_mark_is_the_servers_and_outlives_new_writes(self):
         a, b = self.rabbits(self.h, 2)
         self.assertNotIn("rensad", self.view())
-        forged = {"at": "2099-01-01T00:00:00.000000+00:00", "revision": 99}
-        stamp = self.saved({**self.full_body(a, b), "rensad": forged})
+        forged = "2099-01-01T00:00:00.000000+00:00"
+        self.saved({**self.full_body(a, b), "rensad": forged})
         self.assertNotIn("rensad", self.view())
         self.assertNotIn("rensad", db.YearlyReportDraft.get().data)
         self.redact()
         view = self.view()
         mark = view["rensad"]
-        self.assertEqual(datetime.fromisoformat(mark["at"]), datetime.fromisoformat(view["draft"]["updated_at"]))
-        self.assertIsNone(mark["revision"])
-        self.assertGreater(datetime.fromisoformat(mark["at"]), datetime.fromisoformat(stamp))
-        self.saved({"message": "Nytt", "rensad": forged}, updated_at=view["draft"]["updated_at"])
+        stamp = view["draft"]["updated_at"]
+        response = self.save({"message": "Nytt", "rensad": forged}, updated_at=stamp)
+        self.assertEqual((response.status_code, response.get_json()["rensad"]), (409, mark))
+        self.saved({"message": "Nytt", "rensad": mark}, updated_at=stamp)
         self.assertEqual(self.view()["rensad"], mark)
-        self.ok("POST", "/skicka", **self.body(self.kvar(a, vikt=2.8), self.kvar(b, vikt=2.8), message="Nytt"))
+        first = self.body(self.kvar(a, vikt=2.8), self.kvar(b, vikt=2.8), message="Nytt")
+        self.ok("POST", "/skicka", **first, rensad=mark)
         self.assertEqual(self.view()["rensad"], mark)  # the draft is gone, a tab from before the clearing is not
-        self.ok("POST", "/skicka", **self.body(self.kvar(a, vikt=2.9), self.kvar(b, vikt=2.8), revision=1))
+        change = self.body(self.kvar(a, vikt=2.9), self.kvar(b, vikt=2.8), revision=1)
+        self.ok("POST", "/skicka", **change, rensad=mark)
         self.assertEqual(self.view()["rensad"], mark)
         self.at(DAY0 + timedelta(days=1))
         self.redact()  # "Nytt" is cleared too
-        self.assertEqual(self.view()["rensad"]["revision"], 3)
+        self.assertGreater(self.view()["rensad"], mark)
 
     def test_report_retention_uses_first_entry_and_is_idempotent(self):
         a, b = self.rabbits(self.h, 2)
@@ -510,6 +543,16 @@ class TestClosedDrafts(PurgeTest):
                 if write != "withdraw":
                     self.ok("POST", "/dra-tillbaka", revision=self.report().revision, reason="Fel")
                 self.assertEqual(self.drafts(), [])
+
+    def test_a_server_write_in_the_open_round_does_not_save_a_draft_from_a_shortened_one(self):
+        a, b = self.rabbits(self.h, 2)
+        self.link_submit(self.h, self.body(self.kvar(a, vikt=2.8), self.sald(b, "G9002", 2025, 12, 10)))
+        self.saved({"message": TEXT}, revision=1)
+        self.at(DAY0 + timedelta(days=20))
+        self.reject("Fel", "valj_igen")
+        self.assertEqual(self.purge(arsrapport.now()), 0)
+        db.YearlyReportRound.update(end_date=DAY0 + timedelta(days=5)).execute()
+        self.assertEqual(self.purge(), 1)
 
     def race(self, first, second):
         """`first` runs until it holds the report's locks; `second` starts, waits for them, and both finish."""
