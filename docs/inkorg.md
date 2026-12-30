@@ -1232,6 +1232,14 @@ posten och dokumentet inte pekar på samma registrerade kanin, eller när dokume
 
 ## Avstämning
 
+### Kullen bredvid pappret
+
+När mor och far är bekräftade men numret eller födelsedatumet inte passar säger både förslaget och
+avstämningen vad Stamboken har (#808): parets kullar inom `DUPLICATE_LITTER_DAYS` dagar från datumet,
+och den kull numret pekar ut, med nummer på kaninerna, och sedan vad intyget säger. Ingen slutsats dras
+och inget fylls i eller föreslås utöver det som förut. Skiljer en far- eller morförälder står vem
+intyget och Stamboken har, och om numret står i en annan sådan ruta.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 
 Avstämningstabellen i intygsformuläret: det handläggaren har skrivit av från pappret, rad för rad

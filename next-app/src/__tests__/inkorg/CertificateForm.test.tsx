@@ -56,6 +56,7 @@ import type {
   Reconciliation,
   RowStatus,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
+import { litterTold } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 afterEach(() => {
   cleanup();
@@ -379,6 +380,25 @@ describe("CertificateForm when the reading finishes while it is open", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fyll i det inlästa" }));
     expect(input("Individnummer på pappret")).toHaveValue("G9001-2511");
     expect(screen.queryByText(/Bildtolkningen har läst fotot/)).toBeNull();
+  });
+
+  it("shows the image reading's explanation while the form is still empty (#808)", () => {
+    const text = "Kullen har en annan mor än intyget.";
+    const proposal = {
+      ...PROPOSAL,
+      checks: [{ ok: false, text, explains: true }],
+    };
+    show(doc({ proposal }));
+    const list = screen.getByRole("list", {
+      name: "Bildtolkningen, kontrollera mot fotot",
+    });
+    expect(list).toHaveTextContent(text);
+    type("Individnummer på pappret", "G9001-2514");
+    expect(
+      screen.queryByRole("list", {
+        name: "Bildtolkningen, kontrollera mot fotot",
+      }),
+    ).toBeNull();
   });
 
   it("fills an untouched form with the reading at once", () => {
@@ -5561,4 +5581,51 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     expect(letter()).toBeNull();
     expect(screen.getByText(/^Mejlet stängdes/)).toHaveFocus();
   });
+});
+
+it("says a differing grandparent once (#808)", () => {
+  const sentence =
+    "Farfar skiljer sig. Insändaren skrev G9003-2012. I Stamboken har far G9003-2311 fadern G9003-2011.";
+  transcribed(
+    written(
+      {
+        farfar: {
+          value: null,
+          source: "avviker",
+          read: "G9003 2012",
+          registry: "G9003-2011",
+        },
+      },
+      [{ ok: false, text: sentence }],
+    ),
+    { ...WROTE, farfar: { genbanksnr: "G9003", ar_kull_individ: "2012" } },
+  );
+  expect(toCheck()).toEqual([sentence]);
+});
+
+it("does not list again the litter the facts above tell of (#808)", () => {
+  const above = [{ ok: false, explains: true, litters: [7], text: "Fakta." }];
+  const line = (litter?: number) => ({ ok: null, litter, text: "Kull" });
+  expect(litterTold(line(7), above)).toBe(true);
+  expect(litterTold(line(8), above)).toBe(false); // another litter born that day
+  expect(litterTold(line(), above)).toBe(false);
+});
+
+it("keeps the photo's explanation beside a transcription that does not say it (#808)", () => {
+  const explain = (text: string) => ({ ok: false, text, explains: true });
+  const photo = explain("Har kull 1. Intyget säger G9001-2514.");
+  const list = { name: "Bildtolkningen, kontrollera mot fotot" };
+  const shown = (checks: ReturnType<typeof explain>[]) =>
+    show(
+      doc({
+        proposal: { ...PROPOSAL, checks: [photo] },
+        transcription: { namn: "Bus" },
+        transcription_proposal: { fields: {}, checks },
+      }),
+    );
+  const first = shown([]);
+  expect(screen.getByRole("list", list)).toHaveTextContent(photo.text);
+  first.unmount();
+  shown([explain("Har kull 1. Insändaren skrev G9001-2514.")]);
+  expect(screen.queryByRole("list", list)).toBeNull();
 });

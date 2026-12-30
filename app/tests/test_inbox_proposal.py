@@ -258,7 +258,9 @@ class TestPedigree(ProposalTest):
         self.assertNotIn("name", proposal["fields"]["father"])
         self.assertEqual(proposal["fields"]["farfar"]["registry"], "G9002-2011")
         self.assertIn(
-            "Far: far- och morföräldrarna på intyget är inte registrets för G9002-2311.", self.texts(proposal, False)
+            "Farfar skiljer sig. På intyget står G9003-2011 Farfar på pappret."
+            " I Stamboken har far G9002-2311 Max fadern G9002-2011.",
+            self.texts(proposal, False),
         )
 
     def test_a_misread_box_does_not_lead_to_another_rabbits_litter(self):
@@ -566,7 +568,12 @@ class TestTranscriptionReasons(ProposalTest):
         self.assertEqual(self.source(proposal, "paper_number"), ("avviker", None))
         self.assertEqual(proposal["fields"]["paper_number"]["registry"], "G9001-2511")
         self.assertEqual(
-            self.texts(proposal, False), ["Individnumret stämmer inte med kullen. Stamboken ger G9001-2511."]
+            self.texts(proposal, False),
+            [
+                "Individnumret stämmer inte med kullen. Stamboken ger G9001-2511.",
+                "Mor Mira (G9001-2211) och far Max (G9003-2311) har kull 1 år 2025 i G9001, född 2025-05-10."
+                " Intyget säger G9001-2521, född 2025-05-10.",
+            ],
         )
 
     def test_two_counts_alike_are_told_apart(self):

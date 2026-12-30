@@ -636,6 +636,9 @@ sina egna kaniner blir du alltså avsändare.
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
    och "Intygsnumret är ledigt". De räknas också om medan du skriver. Skiljer en far- eller
    morförälder kan de föreslå varför, till exempel "troligen felskrivet eller felläst".
+   Passar numret eller födelsedatumet inte, och mor och far stämmer, står det vilka kullar Stamboken
+   har för dem och vad intyget säger. Jämför med fotot: Stamboken gissar inte vad som är felskrivet.
+   Innan du har fyllt i något kan det stå under "Bildtolkningen, kontrollera mot fotot".
    Har insändaren också skrivit av uppgifterna på intyget står det ovanför tabellen, och **Använd
    insändarens uppgifter** lägger in dem i fälten. Knappen försvinner sedan och rutan säger att
    formuläret har insändarens uppgifter; med **Fyll i det inlästa** byter du tillbaka. Jämför dem med fotot. Under **Det här behöver du

@@ -38,6 +38,7 @@ from utils.inbox_proposal import (
     DEVIATES,
     MAX_LISTED,
     READ,
+    _as_written,
     _check,
     _count,
     _date,
@@ -46,6 +47,8 @@ from utils.inbox_proposal import (
     _one_off,
     _Registry,
     _sex,
+    add_litter_facts,
+    litter_facts,
     number_key,
 )
 from utils.individual_commands import roles_for, state_for
@@ -467,6 +470,12 @@ def reconcile(item, document, body, user):
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
         if litter is None:
             checks.extend(_litters(view, fit))
+        mother, father = fit["mother"], fit["father"]
+        unconfirmed = typed["paper_number"] and rows["paper_number"]["status"] != MATCH
+        if mother and father and birth and (litter is None or unconfirmed):
+            number = _as_written(typed["paper_number"], paper) or None
+            facts = litter_facts("Intyget säger", mother, father, birth, number, view.genebanks)
+            add_litter_facts(checks, facts)
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
 
     theirs = (rabbit.name or None) if rabbit else None
@@ -762,7 +771,7 @@ def _litters(view, fit):
             parts.append(f"{word} {parent.number if view.sees(parent) else HIDDEN}")
         if other.litter_size is not None:
             parts.append(f"{other.litter_size} födda")
-        lines.append(_check(None, f"Kull i Stamboken: {', '.join(parts)}."))
+        lines.append({**_check(None, f"Kull i Stamboken: {', '.join(parts)}."), "litter": other.id})
     return lines
 
 

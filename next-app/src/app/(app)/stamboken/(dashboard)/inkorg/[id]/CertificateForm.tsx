@@ -56,6 +56,8 @@ import {
   type SaveMode,
   trialLines,
   transcriptionGaps,
+  litterTold,
+  sameSaid,
   type TrialSave,
 } from "../lib";
 import {
@@ -1167,6 +1169,22 @@ function NewCertificateForm({
         }
       />
     );
+  // #808: the table explains only what the form holds, so what the image reading says of the litter is shown
+  // until the table says the same or the handler has changed what it is about.
+  const fromPhoto = initialCertForm(latest);
+  const told = [
+    ...(shown?.checks ?? []),
+    ...(doc.transcription_proposal?.checks ?? []),
+  ].map((c) => sameSaid(c.text));
+  const explained =
+    latest &&
+    (["paper_number", "birth_date", "mother", "father"] as const).every(
+      (key) => !own[key] || own[key] === fromPhoto[key],
+    )
+      ? latest.checks.filter(
+          (c) => c.explains && !told.includes(sameSaid(c.text)),
+        )
+      : [];
   const header = (
     <>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
@@ -1572,16 +1590,35 @@ function NewCertificateForm({
               </fieldset>
             )}
             {compareStatus}
+            {explained.length > 0 && (
+              <div className={styles.note}>
+                <p>Bildtolkningen, kontrollera mot fotot:</p>
+                <ul aria-label="Bildtolkningen, kontrollera mot fotot">
+                  {explained.map((c) => (
+                    <li key={c.text}>{c.text}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {shown && (
               <ProposalChecks
                 // a grandparent has a field to fill only where it differs
-                checks={shown.checks.map((c) =>
-                  c.fill &&
-                  GRANDPARENTS.has(c.fill.key) &&
-                  !typedGrandparents.includes(c.fill.key)
-                    ? { ...c, fill: undefined }
-                    : c,
-                )}
+                checks={shown.checks
+                  .filter(
+                    (c) =>
+                      !litterTold(c, [
+                        ...shown.checks,
+                        ...(doc.transcription_proposal?.checks ?? []),
+                        ...explained,
+                      ]),
+                  )
+                  .map((c) =>
+                    c.fill &&
+                    GRANDPARENTS.has(c.fill.key) &&
+                    !typedGrandparents.includes(c.fill.key)
+                      ? { ...c, fill: undefined }
+                      : c,
+                  )}
                 onFill={set}
               />
             )}
