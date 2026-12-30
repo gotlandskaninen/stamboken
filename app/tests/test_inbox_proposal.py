@@ -390,6 +390,8 @@ IN_DOUBT = [
     ("Vega", "Vega", "Vera"),  # the littermate's with one letter wrong
     ("Ekuddens Max", "Ekuddens Max", "Ekuddens Mats"),  # nothing says which word is the kennel's
     ("Max Ekudden", "Max Ekudden", "Mats Ekudden"),
+    ("Ekuddens Max", "Ekuddens Max", "Ekuddens Stella"),
+    ("Ekudden Max", "Max", "Stella"),  # the register without the kennel name
 ]
 LETTERS = "abcdefghijklmnopqrstuvwxyzåäö"
 
@@ -771,6 +773,7 @@ class TestExistingRabbit(ProposalTest):
         for number, name, source in (
             ("2422", "", "osäker"),  # the name not read: Lova as likely
             ("2422", "Lisa", "läst"),
+            ("2422", "Lisa von Ekudden", "läst"),
             ("2422", "Lisa v. Ekudden", "läst"),
             ("2422", "Lova v. Ekudden", "osäker"),
             ("2422", "von Ekudden", "osäker"),
