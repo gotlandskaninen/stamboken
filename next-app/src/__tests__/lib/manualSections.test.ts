@@ -34,18 +34,21 @@ describe("manualSections (#817)", () => {
         title: "Kull",
         markdown: "Steg.\n## Första `kullen`\nMer.\n\n\n",
         anchors: ["kull", "första-kullen"],
+        screen: false,
       },
       {
         id: "årsrapport",
         title: "Årsrapport",
         markdown: `${FILM}\n`,
         anchors: ["årsrapport", "film-sa"],
+        screen: true,
       },
       {
         id: "min-profil",
         title: "Min profil",
         markdown: "Fält.\n",
         anchors: ["min-profil"],
+        screen: true,
       },
     ]);
   });

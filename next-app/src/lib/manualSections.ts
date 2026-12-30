@@ -13,6 +13,8 @@ export type ManualSection = {
   markdown: string;
   /** Every anchor that leads into the section: its headings, bold lines and films. */
   anchors: string[];
+  /** Describes a page in Stamboken, not how to do something. */
+  screen: boolean;
 };
 
 /**
@@ -45,7 +47,7 @@ export function manualSections(markdown: string): ManualSection[] {
       section = null;
     }
     if (level === 3 ? !screens : level === 4 && (screens || !section)) {
-      section = { id, title, markdown: "", anchors: [id] };
+      section = { id, title, markdown: "", anchors: [id], screen: screens };
       sections.push(section);
     } else if (section) {
       section.markdown += `## ${heading[2]}\n`;
