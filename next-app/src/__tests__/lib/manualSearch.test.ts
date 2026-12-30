@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { adSections } from "@/lib/adSections";
+import type { Films } from "@/lib/films";
 import { manualSearchPages } from "@/lib/manualQuestions";
 import { manualSearch, searchBlocks } from "@/lib/manualSearch";
 import { manualSections } from "@/lib/manualSections";
@@ -9,7 +10,7 @@ import PHRASES from "./manualSearchPhrases.json";
 
 const MANUAL = readFileSync("public/stamboken/manual/USER_MANUAL.md", "utf8");
 const searchIn = (ads: boolean) =>
-  manualSearch(manualSearchPages(manualSections(adSections(MANUAL, ads))));
+  manualSearch(manualSearchPages(manualSections(adSections(MANUAL, ads)), {}));
 const search = searchIn(true);
 const found = (q: string) =>
   search(q).map((h) => h.href.split("#")[0].split("/").at(-1)!);
@@ -22,6 +23,18 @@ describe("the search in the manual (#817)", () => {
     ["familjemedelm", "lägg-till-en-familjemedlem-eller-skötare"], // two changed places
     ["års rapport", "årsrapport"], // written apart
     ["glömt lösenord", "logga-in"],
+    // å, ä and ö are letters of their own, and may be left out
+    ["kaninen är slaktad", "rapportera-en-kanin-som-död"],
+    ["byta far", "registrera-en-kull"],
+    ["dod kanin", "rapportera-en-kanin-som-död"],
+    // words that only look alike
+    ["min dotter", "lägg-till-en-familjemedlem-eller-skötare"],
+    ["fota kaninen", "lägg-till-bilder-på-en-kanin"],
+    // two words with a meaning of their own
+    ["skriva ut", "blanketter"],
+    ["skicka in årsrapport", "årsrapport-för-en-besättning"],
+    ["kommer inte in", "logga-in"],
+    ["det funkar inte", "felmeddelanden-och-vad-de-betyder"],
   ])("%s finds %s", (query, section) => {
     expect(found(query).slice(0, 3)).toContain(section);
   });
@@ -38,13 +51,14 @@ describe("the search in the manual (#817)", () => {
         .slice(0, 3)
         .some((id) => goals.includes(id));
     });
-    // 72 of 82 when it was built; the text may change without a new count
+    // 73 of 82 when it was built; the text may change without a new count
     expect(asked.length - missed.length).toBeGreaterThanOrEqual(66);
   });
 
   it("says nothing when no word fits", () => {
     expect(search("xyzzy")).toEqual([]);
     expect(search("  ")).toEqual([]);
+    expect(search("medlemsavgift")).toEqual([]); // not in the manual
   });
 
   it("shows the paragraph that answers, with the hits marked", () => {
@@ -53,6 +67,29 @@ describe("the search in the manual (#817)", () => {
     expect(hit.href).toContain("#:~:text=");
     expect(hit.excerpt.filter((m) => m.hit).map((m) => m.text)).toContain(
       "Dödsorsak",
+    );
+  });
+
+  it("leads to the text below a heading, which the list of contents has too", () => {
+    const [hit] = search("släktträd");
+    expect(hit.excerpt.map((m) => m.text).join("")).toMatch(/^Släktträd: Välj/);
+    expect(decodeURIComponent(hit.href)).toMatch(/#:~:text=Välj en av/);
+  });
+
+  it("opens a section whose title is what was asked for from the top", () => {
+    const [hit] = search("kanin död");
+    expect(hit.title).toBe("Rapportera en kanin som död");
+    expect(hit.href).not.toContain("#");
+    expect(hit.excerpt.length).toBeGreaterThan(0);
+  });
+
+  it("leaves out a film that is not in the media library", () => {
+    const pages = (films: Films) =>
+      JSON.stringify(manualSearchPages(manualSections(MANUAL), films));
+    const film = { staende: { url: "/film.mp4" } };
+    expect(pages({})).not.toContain("Film: Så gör du");
+    expect(pages({ "sa-gor-du-arsrapporten": film })).toContain(
+      "Film: Så gör du",
     );
   });
 

@@ -175,9 +175,18 @@ for (const width of [375, 1280]) {
     await expect(field).toHaveValue("kaninen är avliden");
     await expect(answer).toBeVisible();
 
+    // An emptied field does not come back: the page reads this when it opens.
+    await field.fill("");
+    expect(
+      await page.evaluate(() => window.history.state?.manualSearch),
+    ).toBeFalsy();
+
     // No answer, or an empty field: the questions are there.
-    await field.fill("xyzzy");
+    await field.fill("xyzzy".repeat(20));
     await expect(page.getByRole("status")).toContainText("Inget svar på");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
     const questions = page.locator("#fragor-logga-in");
     await expect(questions).toBeVisible();
     await field.fill("");
@@ -201,6 +210,23 @@ test("an answer opens at its paragraph, far down the page", async ({
       hasText: "Skicka notiser per e-post en gång om dagen",
     }),
   ).toBeInViewport();
+});
+
+test("what is typed before the page is ready is searched for", async ({
+  page,
+}) => {
+  let ready = () => {};
+  const typed = new Promise<void>((resolve) => (ready = resolve));
+  await page.route("**/*.js*", async (route) => {
+    await typed;
+    await route.continue();
+  });
+  await page.goto("/stamboken-online/manual", { waitUntil: "commit" });
+  await page.getByRole("searchbox").fill("avliden");
+  ready();
+  await expect(
+    page.getByRole("link", { name: "Rapportera en kanin som död" }),
+  ).toBeVisible();
 });
 
 test("without its text the search says so and the questions stay", async ({

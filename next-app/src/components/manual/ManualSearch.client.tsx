@@ -23,6 +23,7 @@ export function ManualSearch({
   const [search, setSearch] = useState<Search | null>(null);
   const [failed, setFailed] = useState(false);
   const loading = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
   const answers = useRef<HTMLUListElement>(null);
 
   async function load() {
@@ -40,14 +41,19 @@ export function ManualSearch({
     }
   }
 
-  // Back from an answer: the same search again.
+  // Typed before the page was ready, or back from an answer: search for it.
   useEffect(() => {
-    const last: unknown = window.history.state?.manualSearch;
-    if (typeof last !== "string") return;
+    const last: unknown =
+      field.current?.value || window.history.state?.manualSearch;
+    if (typeof last !== "string" || !last) return;
     setQuery(last);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  function remember(manualSearch: string) {
+    window.history.replaceState({ ...window.history.state, manualSearch }, "");
+  }
 
   const asked = query.trim().length > 1;
   const hits = asked && search ? search(query) : null;
@@ -63,6 +69,7 @@ export function ManualSearch({
       >
         <label htmlFor="manual-search">Sök i manualen</label>
         <input
+          ref={field}
           id="manual-search"
           type="search"
           autoComplete="off"
@@ -71,6 +78,8 @@ export function ManualSearch({
           onFocus={() => void load()}
           onChange={(e) => {
             setQuery(e.target.value);
+            // an earlier search must not come back in place of this one
+            if (window.history.state?.manualSearch) remember("");
             void load();
           }}
         />
@@ -93,12 +102,7 @@ export function ManualSearch({
         <ul
           ref={answers}
           className={styles.answers}
-          onClickCapture={() =>
-            window.history.replaceState(
-              { ...window.history.state, manualSearch: query },
-              "",
-            )
-          }
+          onClickCapture={() => remember(query)}
         >
           {hits.map(({ title, href, excerpt }) => (
             <li key={href}>

@@ -32,17 +32,16 @@ const SYNONYMS = [
   "syskon släkt inavel provpara",
   "bevis kvitto försäljningsbevis",
   "foto bild fotografi kort fota fotografera",
-  "adress flyttat gatuadress postadress",
+  "adress adressändring flyttat gatuadress postadress",
   "telefon mobil mobilnummer telefonnummer",
   "mejl mail epost email e-post",
   "lösenord password inloggningsuppgifter",
   "kod engångskod",
-  "logga inloggning login in",
+  "logga inloggning login",
   "namn heter döpa",
   "ändra byta rätta korrigera redigera uppdatera",
   "fel felaktig felaktigt misstag råkade tokigt",
   "ångra radera avbryta återställa",
-  "ta bort radera",
   "kull ungar födsel fött född valpar",
   "unge ungar",
   "parning para parat betäckning betäckt",
@@ -60,23 +59,30 @@ const SYNONYMS = [
   "förening föreningen utanför sällskapsdjur sällskap gx1 mx1",
   "hjälp kontakt support fråga ringa kontakta",
   "besättning kaninstall",
-  "registrera skriva in lägga anmäla",
+  "registrera anmäla lägga",
   "medlem medlemskap konto",
   "video film",
   "sidan skärm",
+  "väga vikt väger",
   "notis meddelande avisering",
 ];
 const STOP =
-  "jag du vi man en ett den det de som och eller att i på av till från för med om min mitt mina din ditt dina sin har hade är var vara blir blev ska skall kan kunna vill hur vad när vilken vilket gör göra gjort får få inte nu då så här där också redan min någon något några man ju nog bara mig dig sig hos vid ut upp ner under efter innan står säger";
+  "jag du vi man en ett den det de som och eller att i på av till från för med om min mitt mina din ditt dina sin har hade är var vara blir blev ska skall kan kunna vill hur vad när vilken vilket gör göra gjort får få inte nu då så här där också redan min någon något några man ju nog bara mig dig sig hos vid ta tar in ut upp ner under efter innan står säger";
 
 const normal = (s: string) =>
   s
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/(?<![ao])[\u0300-\u036f]/g, "")
+    .normalize("NFC")
     .replace(/e-post/g, "epost")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+    .replace(/[^a-z0-9åäö]+/g, " ")
+    .trim()
+    // two words that mean something else together than each on its own
+    .replace(/(?<!\S)skriv\S* ut(?!\S)/g, "utskrift")
+    .replace(/(?<!\S)ta(r|git)? bort(?!\S)/g, "radera");
+/** For a reader who types without the dots. */
+const plainLetters = (s: string) => s.replace(/[åä]/g, "a").replace(/ö/g, "o");
 const words = (s: string) => normal(s).split(" ").filter(Boolean);
 
 // A rough Swedish stem: the ending goes, never so that less than three letters are left.
@@ -85,12 +91,19 @@ const ENDINGS =
     " ",
   );
 const stem = (w: string) => {
-  const ending = ENDINGS.find((e) => w.length - e.length >= 3 && w.endsWith(e));
+  const ending = ENDINGS.find(
+    (e) =>
+      w.length - e.length >= 3 &&
+      w.endsWith(e) &&
+      // "barn" is not "bar" with an ending
+      !(e === "n" && /[^aeiouyåäö]n$/.test(w)),
+  );
   return ending ? w.slice(0, -ending.length) : w;
 };
 const stems = (s: string) => words(s).map(stem);
 
 const stopWords = new Set(words(STOP));
+const plainStopWords = new Set([...stopWords].map(plainLetters));
 const synonyms = new Map<string, Set<string>>();
 for (const row of SYNONYMS) {
   const same = stems(row);
@@ -126,7 +139,13 @@ function likeness(typed: string, word: string): number {
   if (word.length > 3 && typed.length > 3 && word.startsWith(typed))
     return 0.75;
   if (typed.length > 4 && word.includes(typed)) return 0.5;
-  if (word.length > 4 && typed.startsWith(word)) return 0.5;
+  // most of it: "medlemsavgift" is not about "medlem"
+  if (
+    word.length > typed.length * 0.55 &&
+    word.length > 4 &&
+    typed.startsWith(word)
+  )
+    return 0.5;
   return 0;
 }
 
@@ -174,7 +193,12 @@ export function manualSearch(pages: SearchPage[]) {
     let best = max;
     let nearest: string[] = [];
     for (const w of new Set([...pagesWith.keys(), ...synonyms.keys()])) {
-      const d = w.length > 2 ? distance(typed, w, max) : 9;
+      const d =
+        plainLetters(w) === typed
+          ? 0
+          : w.length > 2
+            ? distance(typed, w, max)
+            : 9;
       if (d > best) continue;
       if (d < best) nearest = [];
       best = d;
@@ -188,8 +212,17 @@ export function manualSearch(pages: SearchPage[]) {
   }
 
   function termsOf(query: string): Term[] {
-    const all = words(query);
-    const said = all.filter((w) => !stopWords.has(w));
+    const all = words(
+      query
+        .replace(/(?<!\S)skriva? in(?!\S)/gi, "registrera")
+        .replace(/funkar|fungerar|krånglar/gi, "felmeddelanden")
+        .replace(/(?<!\S)komm(er|a)( inte| ej)? in(?!\S)/gi, "logga in"),
+    );
+    const said = all.filter(
+      (w) =>
+        !stopWords.has(w) &&
+        !(plainStopWords.has(w) && !pagesWith.has(stem(w))),
+    );
     const typed = said.length ? said : all;
     // written apart: "pappers intyg", "års rapport"
     for (let i = 0; i < typed.length - 1; i++)
@@ -240,7 +273,11 @@ export function manualSearch(pages: SearchPage[]) {
           (sum(each) + sum(top?.scores ?? []) * page.weight) *
           covered ** 2 *
           page.weight;
-        return { page, top, covered, score };
+        // The title says all that was asked for: the answer starts at the top.
+        const whole = terms.every((t) =>
+          [...name].some((w) => (t.get(w) ?? 0) >= 0.55),
+        );
+        return { page, top: whole ? blocks[0] : top, whole, covered, score };
       })
       .filter((p) => p.score > 0)
       .sort((a, b) => b.score - a.score);
@@ -248,18 +285,34 @@ export function manualSearch(pages: SearchPage[]) {
     return found
       .filter((p) => p.score > found[0].score * 0.12)
       .slice(0, max)
-      .map(({ page, top }) => ({
-        title: page.title,
-        href: page.href + (top ? textFragment(top.block.text) : ""),
-        excerpt: top ? excerpt(top.block.text, terms) : [],
-      }));
+      .map(({ page: { title, href, blocks }, top, whole }) => {
+        if (!top) return { title, href, excerpt: [] };
+        // A heading says little, and is in the page's list of contents too: go to the text below it.
+        let at = blocks.indexOf(top.block);
+        while (blocks[at].text === blocks[at].heading && blocks[at + 1]) at++;
+        const { text } = top.block;
+        const shown = blocks[at].text;
+        return {
+          title,
+          href: whole ? href : href + textFragment(shown, blocks.slice(0, at)),
+          excerpt: excerpt(text === shown ? text : `${text}: ${shown}`, terms),
+        };
+      });
   };
 }
 
 /** Lets the browser show the paragraph itself; one that cannot opens the page from the top. */
-function textFragment(text: string): string {
-  const start = text.split(" · ")[0].split(" ").slice(0, 8).join(" ");
-  return `#:~:text=${encodeURIComponent(start).replace(/-/g, "%2D")}`;
+function textFragment(text: string, before: Block[]): string {
+  const all = text.split(" · ")[0].split(" ");
+  const start = (length: number) => all.slice(0, length).join(" ");
+  let length = 8;
+  // the browser stops at the first place that has it
+  while (
+    length < all.length &&
+    before.some((b) => b.text.includes(start(length)))
+  )
+    length += 4;
+  return `#:~:text=${encodeURIComponent(start(length)).replace(/-/g, "%2D")}`;
 }
 
 /** Some twenty words around the first hit, with the hits marked. */
@@ -289,6 +342,7 @@ const plain = (markdown: string) =>
   markdown
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<([^<>\s]+[@:][^<>\s]+)>/g, "$1")
     .replace(/\*\*|`/g, "")
     .replace(/\s+/g, " ")
     .trim();

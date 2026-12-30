@@ -31,6 +31,7 @@
   max-width: 37rem;
   min-height: 1.5em;
   margin: 8px 0 12px;
+  overflow-wrap: anywhere; /* a long word that was typed */
   color: var(--sb-ink-2);
 }
 
