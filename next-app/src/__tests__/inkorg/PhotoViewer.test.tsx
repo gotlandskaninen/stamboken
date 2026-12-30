@@ -626,6 +626,15 @@ describe("PhotoViewer: dragging a masking rectangle", () => {
       send(on, "pointermove", 2, false, 100);
       send(on, "pointerup", 2, false, 100);
       // a mouse on the photo and a finger, which is the first of its kind
+      // again before the mouse lets go: the first tap's release was not the mouse's
+      for (const end of ["pointerup", "pointercancel", "pointerup"]) {
+        send(on, "pointerdown", 3, true, 160);
+        send(on, "pointermove", 3, true, 100);
+        send(on, end, 3, true, 100);
+      }
+      // nor does a finger on the photo take over
+      send(canvas, "pointerdown", 5, true, 200);
+      send(canvas, "pointerup", 5, true, 200);
       send(on, "pointerdown", 3, true, 160);
       send(on, "pointermove", 3, true, 100);
       send(on, "pointerup", 3, true, 100);
