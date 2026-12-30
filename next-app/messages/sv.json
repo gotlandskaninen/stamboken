@@ -553,6 +553,10 @@
       },
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
       "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
+      "paperFirst": {
+        "why": "Intyget är fel för {{rows}}. Kaninen går inte att spara förrän ett rättat intyg har kommit in.",
+        "next": "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto."
+      },
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
       "naming": "Namnet blir {{name}} när du sparar.",

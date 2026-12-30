@@ -1362,7 +1362,7 @@ describe("WorkView: why Spara is locked, beside it (#827)", () => {
       for (const [changes, why, button, over] of [
         [
           { state: "vantar_uppfodare" },
-          /Klicka på Arbeta vidare om du vill spara ändå/,
+          /Klicka på Arbeta vidare om du vill fortsätta ändå/,
           "Arbeta vidare",
           false,
         ],

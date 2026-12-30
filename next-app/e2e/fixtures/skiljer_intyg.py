@@ -5,7 +5,10 @@ a saved one.
 
 With {"new": true} the certificate is a new rabbit's: its father is in Stamboken, but has another farfar there than
 the paper. With {"new": true, "sender": true} the sender has also written the number, with another herd ("sender_herd")
-than the reading's, and the farfar was read with a space in its number."""
+than the reading's, and the farfar was read with a space in its number.
+
+With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
+photo read as that certificate. The mail's own way in is tested in test_inbox_gmail.py."""
 
 import json
 import os
@@ -24,7 +27,7 @@ def main(arg):
     ):
         raise RuntimeError("Expected a test or dev API with log-only mail, not the demo")
     from PIL import Image, ImageDraw
-    from utils import inbox
+    from utils import inbox, inbox_gmail
     from utils.database import (
         DB_PROXY,
         Breeding,
@@ -32,6 +35,7 @@ def main(arg):
         Herd,
         HerdTracking,
         InboxDocument,
+        InboxItem,
         Individual,
         Member,
         Membership,
@@ -43,6 +47,19 @@ def main(arg):
     run = uuid.uuid4().hex
     with DB_PROXY.connection_context(), DB_PROXY.atomic():
         genebank = Genebank.get(Genebank.name == "Gotlandskanin")
+        if arg.get("answer"):
+            item = inbox.lock_item(arg["answer"])
+            photo = Image.new("RGB", (1200, 1600), (238, 225, 215))
+            stored = [(*inbox.store_jpeg(photo, "original"), inbox.measure(photo))]
+            breeder = {"sender_member": inbox.herd_holder(item.herd_id).id}
+            inbox_gmail._attach_reply(item, breeder, "Rättat intyg", "Här är ett rättat intyg.", stored)
+            new = item.documents.order_by(InboxDocument.id.desc()).get()
+            InboxDocument.update(
+                doc_type="intyg",
+                interpretation_status="klar",
+                proposal=build_proposal(arg["reading"], genebank.id, item.herd_id),
+            ).where(InboxDocument.id == new.id).execute()
+            return {"state": InboxItem.get_by_id(item.id).state}
 
         def new_herd(who):
             """A herd with a holder of its own: (code, herd, user)."""
@@ -132,6 +149,7 @@ def main(arg):
             "certificate": certificate,
             "herd": code,
             "sender_herd": sender.get("genbanksnr"),
+            "reading": reading,
         }
 
 

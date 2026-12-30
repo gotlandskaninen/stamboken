@@ -1527,6 +1527,12 @@ svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen
 En förälder i kullen som användaren inte får se svarar som en som inte finns.
 En kropp utan `compared` sparas som förut. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
 
+**En ny kanin väntar på ett rättat intyg (#832).** Skiljer en rad i `paper_wrong` fortfarande svarar `…/spara` med
+`ny_kanin` 409 (`Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in. …`), och
+`…/provspara` med samma text i `problem`. Ingenting sparas. En rad som bara står i `registry_kept` (fotot lästes fel)
+hindrar inte. Formuläret låser Spara och visar skälet och knappen till mejlet vid Spara. Mejlet säger vad intyget och Stamboken har och
+ber om ett rättat intyg och ett nytt foto. Svarets foto blir ett nytt dokument i samma ärende, och det jämförs för sig.
+
 Mejlen, frågan, planen och sparandet läser samma rad: värdet, namnet och varifrån det kommer. Ett öppet mejl följer
 raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts ut, och det går inte att skicka innan dess.
 "Använd insändarens uppgifter" ersätter handläggarens nummer bara när insändaren har skrivit ett nummer på den raden.
