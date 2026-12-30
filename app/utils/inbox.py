@@ -17,6 +17,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from functools import reduce
 from operator import or_
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from peewee import JOIN, SQL, Case, Value, fn
@@ -26,7 +27,7 @@ import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
 import utils.settings as settings
 from utils.buyer_mail import sv_date
-from utils.certificate_check import SAID
+from utils.certificate_check import SAID, with_answers
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -2467,17 +2468,110 @@ def _document_status(document, report=False, dismissed=False):
     return "vantar_foralder" if document.waiting_for else "ny"
 
 
-def _proposal_shown(document, user, proposal):
-    """
-    The stored `proposal` (the reading's or the sender's transcription's), for someone who works the item's genebank;
-    for anyone else in the queue (who may see the item but not work it) only what the photo shows: each field's
-    source and what was read, no checks.
-    """
-    if user is None or not isinstance(proposal, dict) or can_handle(user, document.item.genebank_id):
+def _read_only(proposal):
+    """Only what the photo shows: each field's source and what was read, no checks."""
+    if not isinstance(proposal, dict):
         return proposal
     fields = proposal.get("fields") if isinstance(proposal.get("fields"), dict) else {}
     seen = {key: {k: f[k] for k in ("source", "read") if k in f} for key, f in fields.items() if isinstance(f, dict)}
     return {"fields": seen, "checks": []}
+
+
+def _reader(user):
+    """The user as a proposal built for them asks: what they may read."""
+    return SimpleNamespace(
+        accessible_genebanks=set(user.accessible_genebanks), is_admin=user.is_admin, is_manager=user.is_manager
+    )
+
+
+def _sees(user, rabbit):
+    return held_in(rabbit).genebank_id in user.accessible_genebanks
+
+
+def _reads_every_genebank(reader):
+    return reader.accessible_genebanks >= {genebank.id for genebank in Genebank.select(Genebank.id)}
+
+
+def _closed(document):
+    """Saved or closed: what was stored is history, and a build made now would tell of another register."""
+    return bool(document.individual_id or document.done_at or document.item.state in CLOSED_STATES)
+
+
+def _scoped(document, build):
+    """`build()`, a proposal made through the reader's access, or None when it cannot be made."""
+    try:
+        with DB_PROXY.atomic():  # a failed query must not abort the caller's transaction
+            return build()
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.exception("A reader's proposal of document %s could not be built", document.id)
+        return None
+
+
+def _image_for(document, reader):
+    """The image reading's proposal built from the reading through `reader`'s access, else what the photo shows."""
+    stored = document.proposal
+    if not isinstance(stored, dict):
+        return stored
+    item, raw = document.item, document.interpretation
+    registered = document.individual if report_photo(item) else None
+    built = None
+    if document.interpretation_status == "klar" and raw is not None:
+        # a report photo is set beside its own rabbit, whose it stays; a closed certificate's reading is history
+        over = document.done_at or item.state in CLOSED_STATES  # its rabbit is linked from the start: not _closed
+        if registered is not None and not over and _sees(reader, registered):
+            built = _scoped(
+                document,
+                lambda: build_proposal(raw, item.genebank_id, item.herd_id, registered, viewer=reader),
+            )
+        elif registered is None and not _closed(document):
+            built = _scoped(document, lambda: build_proposal(raw, item.genebank_id, item.herd_id, viewer=reader))
+    proposal = built if built is not None else _read_only(stored)
+    if "sale" in stored:  # the seller and buyer as read, set beside what this reader is handed
+        proposal["sale"] = (
+            sale_part(raw, item.genebank_id, proposal["fields"]) if stored["sale"] and raw else stored["sale"]
+        )
+    return proposal
+
+
+def _transcription_for(document, reader, image):
+    """(the sender's words, the proposal from them) as `reader` may read them."""
+    written = document.transcription
+    if not written:
+        return written, None
+    genebank = document.item.genebank_id
+    if SAID in written:  # Stamboken's answers to the sender: only those this reader would get too, never new ones
+        reading = {key: value for key, value in written.items() if key != SAID}
+        mine = _scoped(document, lambda: with_answers(reading, genebank, lambda rabbit: _sees(reader, rabbit)))
+        said = {box: answer for box, answer in written[SAID].items() if (mine or {}).get(SAID, {}).get(box) == answer}
+        written = {**reading, SAID: said} if said else reading
+    stored = document.transcription_proposal
+    if _closed(document):
+        return written, _read_only(stored)
+    photo = image if document.interpretation_status == "klar" else None
+    built = _scoped(
+        document, lambda: transcription.propose(document.transcription, document.item, photo, viewer=reader)
+    )
+    return written, built if built is not None else _read_only(stored)
+
+
+def _documents_shown(document, user):
+    """
+    What of a document's proposals and the sender's words goes out to `user`: the one place where the register's
+    part is cut to what they may read. What is stored was built from the whole register, so only a reader of every
+    genebank gets it; another worker of the item gets it built again through their access. Someone in the queue who
+    does not work the item sees what the photo shows.
+    """
+    written = document.transcription
+    if user is None:
+        return document.proposal, written, transcription_now(document)
+    if not can_handle(user, document.item.genebank_id):
+        written = {key: value for key, value in written.items() if key != SAID} if written else written
+        return _read_only(document.proposal), written, None
+    reader = _reader(user)
+    if _reads_every_genebank(reader):
+        return document.proposal, written, transcription_now(document)
+    image = _image_for(document, reader)
+    return (image, *_transcription_for(document, reader, image))
 
 
 def turned_since_reading(documents):
@@ -2507,14 +2601,6 @@ def turned_since_reading(documents):
     return turned
 
 
-def _transcription_shown(document, user):
-    """What the sender wrote; Stamboken's answers to it (#786) only for those who work the genebank."""
-    written = document.transcription
-    if not written or user is None or can_handle(user, document.item.genebank_id):
-        return written
-    return {key: value for key, value in written.items() if key != SAID}
-
-
 def _image_proposal(document):
     """The image reading's proposal, only while its reading stands (#801): for the tip beside the sender's number."""
     return document.proposal if document.interpretation_status == "klar" else None
@@ -2537,7 +2623,7 @@ def transcription_now(document):
 
 
 def documents_json(documents, report=False, user=None):
-    """The documents as the API answers them; with `user`, the proposal as that user may see it (_proposal_shown)."""
+    """The documents as the API answers them; with `user`, the proposal as that user may see it (_documents_shown)."""
     rabbits = {}
     individual_ids = {d.individual_id for d in documents if d.individual_id}
     second_ids = {d.second_individual_id for d in documents if d.second_individual_id}
@@ -2566,6 +2652,7 @@ def documents_json(documents, report=False, user=None):
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     turned = turned_since_reading(documents)
     wrong = wrong_papers(item_ids) if documents else set()  # a sale says so before the rabbit has the photo (#813)
+    shown = {d.id: _documents_shown(d, user) for d in documents}
     return [
         {
             "id": d.id,
@@ -2589,12 +2676,9 @@ def documents_json(documents, report=False, user=None):
             "waiting_for": d.waiting_for,
             "interpretation_status": d.interpretation_status,
             "turned_since_reading": d.id in turned,
-            "proposal": _proposal_shown(d, user, d.proposal),
-            # the register's part of these only for those who work the genebank: it says which rabbits exist
-            "transcription": _transcription_shown(d, user),
-            "transcription_proposal": (
-                transcription_now(d) if user is None or can_handle(user, d.item.genebank_id) else None
-            ),
+            "proposal": shown[d.id][0],
+            "transcription": shown[d.id][1],
+            "transcription_proposal": shown[d.id][2],
             "individual": rabbits[d.individual_id].number if d.individual_id in rabbits else None,
             "individual_genebank_id": genebanks.get(d.individual_id),
             "herd_tracking_id": d.herd_tracking_id,
@@ -2642,7 +2726,7 @@ def _rabbit_numbers(item, events, user):
         return []
     accessible = user.accessible_genebanks
     rabbits = Individual.select().where(Individual.number.in_(numbers) | (Individual.id == about), not_voided())
-    return sorted(r.number for r in rabbits if r.current_herd.genebank_id in accessible)
+    return sorted(r.number for r in rabbits if held_in(r).genebank_id in accessible)
 
 
 def report_photo(item):
@@ -2726,16 +2810,21 @@ def from_rabbit_page(item):
     return first, first is not None and first.detail.get("action") == "pappersintyg"
 
 
-def registered_rabbit(item):
+def registered_rabbit(item, user=None):
     """
     A report photo's rabbit as the member registered it, keyed as the certificate form's fields, for the queue to
     set beside the reading; None for any other item, or before the rabbit is saved.
     """
     rabbit = Individual.get_or_none(Individual.id == item.ref_id) if report_photo(item) and item.ref_id else None
-    if rabbit is None:
+    if rabbit is None or (user is not None and not _sees(user, rabbit)):
         return None
     litter = rabbit.breeding
+    if litter and user is not None and litter.breeding_herd_id.genebank_id not in user.accessible_genebanks:
+        litter = None
     mother, father = (litter.mother, litter.father) if litter else (None, None)
+    if user is not None:  # each parent on its own
+        mother = mother if mother and _sees(user, mother) else None
+        father = father if father and _sees(user, father) else None
     first, existing = from_rabbit_page(item)
     return {
         "existing": existing,  # sent from the page of a rabbit already in Stamboken (#532)
@@ -2853,7 +2942,7 @@ def item_detail(item, user):
             for asked_id, note in (open_asks([item]).get(item.id, {}) if handles else {}).items()
         ],
         "documents": [
-            # The suggestion may come from the register, which only those who work the genebank see (_proposal_shown).
+            # The suggestion may come from the register, which only those who work the genebank see (_documents_shown).
             {
                 **shown,
                 "individual_id": document.individual_id,
@@ -2877,7 +2966,7 @@ def item_detail(item, user):
             }
             for e in events
         ],
-        "registered": registered_rabbit(item),
+        "registered": registered_rabbit(item, user),
         "maybe_replies": maybe_replies(item),
         "answer_to": _answer_to(item, user),
         "other_cases": other_cases(item),

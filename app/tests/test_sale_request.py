@@ -290,9 +290,7 @@ class TestSaleRequest(SaleRequestCase):
         self.assertEqual((found.status_code, found.get_json()["detail"]), (409, sale_request.NO_CERTIFICATE))
 
     def test_the_handler_is_told_what_to_do_about_a_rabbit_without_certificate(self):
-        self.assertIn(
-            "Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE]
-        )
+        self.assertIn("Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE])
 
     def test_a_rabbit_dead_since_the_request(self):
         request_id = self.ask().get_json()["id"]

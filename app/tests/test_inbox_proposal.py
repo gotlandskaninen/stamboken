@@ -71,7 +71,7 @@ class ProposalTest(DatabaseTest):
         mellerud_buck = make_individual(self.h["M9005"], "M9005-2399", date(2023, 4, 1), sex="male")
         self.r[mellerud_buck.number] = mellerud_buck
 
-    def litter(self, herd, mother, father, born, rabbits, size=None, **extra):
+    def litter(self, herd, mother, father, born, rabbits, size=None, number=1, **extra):
         breeding = db.Breeding.create(
             breeding_herd_id=self.h[herd],
             mother=self.r[mother],
@@ -80,7 +80,7 @@ class ProposalTest(DatabaseTest):
             breed_date=date.fromordinal(born.toordinal() - 31),
             litter_size=size or max(len(rabbits), 1),
             litter_size6w=size or max(len(rabbits), 1),
-            litter_number=1,
+            litter_number=number,
         )
         made = []
         for number, sex, name, *rest in rabbits:
