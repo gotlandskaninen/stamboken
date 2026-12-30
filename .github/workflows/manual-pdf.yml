@@ -9,7 +9,9 @@ on:
       - .github/actions/manual-pdf/**
       - .github/workflows/manual-pdf.yml
       - next-app/scripts/manual-pdf.mjs
+      - next-app/public/stamboken/manual/**
       - next-app/src/components/manual/ManualArticle.tsx
+      - next-app/src/components/public/PageHeader.tsx
       - next-app/src/app/(app)/(public)/stamboken-online/manual/hela-manualen/**
 
 permissions:
