@@ -42,6 +42,7 @@ import type {
   CorrectionPlace,
   CorrectionPlan,
   CorrectionProblem,
+  CorrectionResult,
 } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/correction-types";
 
 type Step =
@@ -115,8 +116,18 @@ export function CorrectNumberDialog({
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
 
+  // a call that never arrives is an answer too: `busy` is cleared and the dialog can be closed (#689)
   const call = (body: CorrectionBody) =>
-    correctIndividualNumber(rabbit.id, body, env);
+    correctIndividualNumber(rabbit.id, body, env).catch(
+      (): CorrectionResult => ({
+        success: false,
+        problem: {
+          status: 502,
+          title: "unreachable",
+          detail: "Det gick inte att nå servern. Försök igen.",
+        },
+      }),
+    );
   const message = (p: CorrectionProblem) =>
     p.title === "unexpected_error" ? t(`${K}unexpected`) : p.detail;
 
