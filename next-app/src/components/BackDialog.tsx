@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogActions,
@@ -29,6 +29,13 @@ export function BackDialog({ busy, dirty, onAsk, onClose, ...props }: Props) {
   const { open } = props;
   const [asking, setAsking] = useState(false);
   if (asking && (!open || !dirty)) setAsking(false);
+  // While busy the content takes no input: an edit made then is lost when the answer closes the dialog.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current
+      ?.querySelectorAll(".MuiDialogContent-root")
+      .forEach((content) => content.toggleAttribute("inert", !!busy));
+  }, [busy, open]);
   const close: NonNullable<DialogProps["onClose"]> = (event, reason) => {
     if (busy) return;
     if (dirty) (onAsk ?? (() => setAsking(true)))();
@@ -36,7 +43,7 @@ export function BackDialog({ busy, dirty, onAsk, onClose, ...props }: Props) {
   };
   return (
     <>
-      <Dialog {...props} onClose={onClose ? close : undefined} />
+      <Dialog {...props} ref={root} onClose={onClose ? close : undefined} />
       {open && (
         <BackStep
           onBack={() => {

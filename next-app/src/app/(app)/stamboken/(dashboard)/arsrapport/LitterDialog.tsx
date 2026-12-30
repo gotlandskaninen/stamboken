@@ -870,6 +870,7 @@ function ConfirmBody({
               style={{ width: "100%", boxSizing: "border-box" }}
               inputMode="numeric"
               value={born}
+              disabled={busy}
               onChange={(e) => setBorn(e.target.value)}
             />
           </label>
@@ -883,6 +884,7 @@ function ConfirmBody({
             style={{ width: "100%", boxSizing: "border-box" }}
             inputMode="numeric"
             value={count}
+            disabled={busy}
             onChange={(e) => setCount(e.target.value)}
           />
         </label>

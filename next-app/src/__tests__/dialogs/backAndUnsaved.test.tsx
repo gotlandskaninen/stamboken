@@ -90,6 +90,13 @@ it("a litter count on its way keeps its dialog, and its answer names the litter"
   fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
   back();
   expect(onClose).not.toHaveBeenCalled();
+  // nothing typed now would reach the server: the answer closes the dialog
+  const count = screen.getByLabelText("Levande vid 6 veckor");
+  expect((count as HTMLInputElement).disabled).toBe(true);
+  // the same for every field of a saving dialog, without naming each one
+  expect(count.closest(".MuiDialogContent-root")!.hasAttribute("inert")).toBe(
+    true,
+  );
   await act(async () => answer({ ok: true, data: { litters: [] } }));
   expect(onClose).toHaveBeenCalledWith(7);
 });
