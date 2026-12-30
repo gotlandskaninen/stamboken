@@ -315,6 +315,21 @@ class TestRedaction(PurgeTest):
         self.assertFalse(db.YearlyHerdReport.select().exists())
         self.ok("POST", "/skicka", **without_text(body), rensad=self.view()["rensad"])
 
+    def test_a_view_read_during_the_clearing_never_pairs_old_text_with_the_new_mark(self):
+        a, b = self.rabbits(self.h, 2)
+        self.ok("POST", "/skicka", **self.full_body(a, b))
+        self.ok("POST", "/dra-tillbaka", revision=1)
+        real = arsrapport.report_list
+
+        def during(*args):  # after the view has read the draft
+            self.redact()
+            return real(*args)
+
+        with mock.patch.object(arsrapport, "report_list", side_effect=during):
+            view = self.view()
+        self.assertIn(TEXT, json.dumps(view["draft"]))
+        self.assertNotEqual(view.get("rensad"), self.view()["rensad"])
+
     def test_a_first_save_from_before_the_clearing_is_refused(self):
         """No report and no draft stand, as when the old page was opened: only the mark tells them apart."""
         a, b = self.rabbits(self.h, 2)

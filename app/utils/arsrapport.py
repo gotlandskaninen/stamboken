@@ -1672,6 +1672,8 @@ def report_view(herd, round_, access, user):
     first, last = date(year, 1, 1), date(year, 12, 31)
     activated = _activations(round_).where(YearlyReportRoundGenebank.genebank == herd.genebank_id).exists()
     is_open = round_open(round_, herd.genebank_id, today())
+    # before the answers: a clearing meanwhile gives them the old mark, which the next save is refused with
+    redaction = None if access.read_only else _redaction(herd, round_, _draft(herd, round_))
     report = current_report(herd, round_)
     draft = None if access.read_only else _draft(herd, round_)
     ToHerd = Herd.alias()
@@ -1820,7 +1822,6 @@ def report_view(herd, round_, access, user):
         for copy in (data, data.get("form") or {}):
             if "vantande" in copy:
                 copy["vantande"] = {key: answer for key, answer in copy["vantande"].items() if key in eligible}
-    redaction = None if access.read_only else _redaction(herd, round_, draft)
     return {
         "herd": {
             "id": herd.id,

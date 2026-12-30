@@ -18,6 +18,7 @@ import {
   type Receipt as ReceiptData,
   type ReportView,
   type Summary,
+  pastLastDay,
   todayStockholm,
 } from "./lib";
 import { ReportStatus } from "./ReportStatus";
@@ -343,7 +344,7 @@ export function Receipt({
         <DialogContent className={styles.detail}>
           <p style={{ margin: 0 }}>
             {view.can_sell ? WITHDRAW_SELLER_TEXT : WITHDRAW_TEXT}
-            {view.round.open ? KEPT_TEXT : !view.draft && CLOSED_TEXT}
+            {pastLastDay(view) ? !view.draft && CLOSED_TEXT : KEPT_TEXT}
           </p>
           <p style={{ margin: 0 }}>
             Vill du bara rätta något? Använd Ändra i stället.

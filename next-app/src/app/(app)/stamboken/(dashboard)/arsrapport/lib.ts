@@ -496,6 +496,10 @@ export interface ReportView {
   rensad?: string;
 }
 
+// Today, not as the page was read: the server makes no draft of a report withdrawn after the last day (#304).
+export const pastLastDay = ({ round }: ReportView) =>
+  !!round.end_date && round.end_date < todayStockholm();
+
 export interface MyReport {
   herd: string;
   year: number;

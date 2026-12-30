@@ -54,6 +54,7 @@ import {
   toDraft,
   withoutGoneBuyer,
   wordForm,
+  pastLastDay,
   todayStockholm,
   autosaveAnswerKept,
   saleIsProposal,
@@ -356,7 +357,7 @@ const outdated = (v: ReportView, key: string) =>
 
 // #304: a copy from before the server cleared the report's free text holds that text: it is never offered.
 const beforeClearing = (local: LocalCopy, v: ReportView) =>
-  !!v.rensad && local.data.rensad !== v.rensad;
+  !!v.rensad && (local.data.rensad ?? "") < v.rensad; // one format, in UTC
 
 // A copy the server never confirmed (closed tab, lost connection) wins while
 // the server is still at the version it was edited from; otherwise the
@@ -1091,7 +1092,8 @@ function ReportFormBody({
         if (p.status === 409 && "draft" in ext) {
           const same =
             ext.revision === baseRevision.current &&
-            (ext.rensad ?? undefined) === cleared.current;
+            // a cleared draft that was deleted took its mark with it
+            (!ext.rensad || ext.rensad === cleared.current);
           // a draft of another revision is read only with that report's view (#647)
           if (ext.draft && same) adoptDraft(ext.draft as ServerDraft);
           // the draft was deleted after the round closed (#304): the answers here are the only ones
@@ -1874,15 +1876,16 @@ function ReportFormBody({
       baseRevision.current = null; // the report is gone
       keepMissingEdits.current = false;
       const d = res.data.draft;
-      if (d) {
-        setState(fromBody(d.data, view, waiting));
-        cleared.current = res.data.rensad;
-      }
+      // without a draft the answers stay on screen as the report had them, not as typed before a clearing (#304)
+      setState(
+        fromBody(d?.data ?? view.report!.submitted ?? {}, view, waiting),
+      );
+      cleared.current = d ? res.data.rensad : view.rensad;
       updatedAt.current = d?.updated_at ?? null;
       lastDraft.set(key, d ? d.updated_at : null);
       setWithdrawn({
         date: fmtDate(new Date().toISOString()),
-        saved: !!d && view.round.open,
+        saved: !!d && !pastLastDay(view),
       });
       setReceipt(null);
       setMode("form");
@@ -2075,7 +2078,7 @@ function ReportFormBody({
           onClick={() => {
             const s = fromBody(olderCopy, view, waiting);
             baseRevision.current = view.report?.revision ?? null; // the user's choice, over the version shown
-            cleared.current = view.rensad;
+            cleared.current = olderCopy.rensad; // a clearing since it was offered: the server refuses it
             setState({ ...s, reason: state.reason || s.reason }); // the one just typed at the paper gate goes first
             setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
@@ -2280,7 +2283,7 @@ function ReportFormBody({
                           waiting,
                         );
                     baseRevision.current = view.report!.revision;
-                    cleared.current = view.rensad;
+                    if (!localCopy) cleared.current = view.rensad;
                     setState({ ...base, reason: state.reason });
                     setEntered(enteredFrom(view.rabbits, base));
                     setGate(null);
