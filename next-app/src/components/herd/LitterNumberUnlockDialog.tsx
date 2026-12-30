@@ -117,17 +117,18 @@ export function LitterNumberUnlockDialog({
     if (wanted == null) return;
     setSaving(true);
     setError(null);
-    const r = await changeLitterNumber(
-      breedingId,
-      wanted,
-      env,
-      info?.renumbered,
-    );
-    setSaving(false);
+    let r;
+    try {
+      r = await changeLitterNumber(breedingId, wanted, env, info?.renumbered);
+    } catch {
+      return setError("Det gick inte att nå servern. Försök igen.");
+    } finally {
+      setSaving(false);
+    }
     if (r.success) onChanged();
     else {
       setError(r.error);
-      await reload();
+      await reload().catch(() => {}); // the refusal stays
     }
   };
 
