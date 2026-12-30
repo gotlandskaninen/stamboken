@@ -527,11 +527,12 @@ export default function IntegritetspolicyPage() {
               exempel uppfödaren, kan vi mejla en del av fotot dit.
             </p>
             <p>
-              En bildmodell på Stambokens egen server läser av fotot och
-              föreslår uppgifterna. Någon som arbetar i inkorgen kontrollerar
-              dem alltid innan de sparas. Vi använder också fotona för att
-              kontrollera och förbättra avläsningen (berättigat intresse). Det
-              görs på samma server, och ingen modell tränas på fotona.
+              Stambokens egen server läser av fotot automatiskt, med
+              textigenkänning (OCR) eller en AI-modell, och föreslår
+              uppgifterna. Någon som arbetar i inkorgen kontrollerar dem alltid
+              innan de sparas. Vi använder också fotona för att kontrollera och
+              förbättra avläsningen (berättigat intresse). Det görs på samma
+              server, och ingen AI-modell tränas på fotona.
             </p>
             <p>
               Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
