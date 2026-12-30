@@ -490,9 +490,11 @@ sina egna kaniner blir du alltså avsändare.
    lutar och sätter vinkeln. Ingenting ändras förrän du klickar **Spara vinkeln**; kopian,
    tolkningen och utsnittet till uppfödaren görs av fotot med den sparade vinkeln. Klicka
    **Tolka igen** efteråt om fotot ska läsas om (se nedan). **Nollställ** sätter vinkeln till 0.
-   Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Med musens
-   rullhjul zoomar du in och ut där pekaren står, och på en pekskärm zoomar du med två
-   fingrar. Ange **Typ**
+   Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Hela fotot syns
+   från början. Klicka på det där du vill förstora, och dra i fotot för att flytta det. Klicka
+   en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
+   och **−**, med musens rullhjul där pekaren står och med två fingrar på en pekskärm. På en
+   bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret i tabellen. Varje rad har kolumnerna **Inläst från fotot** (det bildtolkningen läste),
@@ -716,7 +718,7 @@ sina egna kaniner blir du alltså avsändare.
    utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
    säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
    hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete
-   tar bort den). Inne i ramen flyttar du fotot som vanligt när det är inzoomat. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
+   tar bort den). Inne i ramen förstorar och flyttar du fotot som vanligt. **Ta bort ramen** tar bort den och **Lägg till ram** lägger tillbaka den; utan ram blir hela fotot kopian. Syns något mer innanför ramen täcker du det med
    en svart ruta: **Lägg till ruta**, och flytta den på samma sätt. **Ta bort vald ruta** tar bort den. Klicka **Bekräfta
    maskningen och nästa**. Ramen, rutorna och fotots vridning och vinkel skickas tillsammans, så
    kopian görs som du ser fotot. Vinkeln går inte att ändra här. **Hitta pappret** lägger
