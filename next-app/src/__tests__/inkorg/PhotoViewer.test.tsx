@@ -361,25 +361,31 @@ describe("PhotoViewer: two fingers zoom (#388)", () => {
 });
 
 describe("PhotoViewer: moved without scrollbars (#787)", () => {
-  /** A press on the photo that slides to `to` and lets go there. */
+  let now = 0;
+  /** A press on the photo that slides to `to` and lets go there, a second after the last one. */
   function press(
     from: { x: number; y: number },
     to = from,
     init: { pointerId?: number; isPrimary?: boolean; button?: number } = {},
+    after = 1000,
   ) {
+    now += after;
     const canvas = screen.getByRole("img");
     const send = (type: string, at: { x: number; y: number }) =>
       act(() => {
-        canvas.dispatchEvent(
-          Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        const event = Object.assign(
+          new Event(type, { bubbles: true, cancelable: true }),
+          {
             pointerId: 1,
             isPrimary: true,
             button: 0,
             ...init,
             clientX: at.x,
             clientY: at.y,
-          }),
+          },
         );
+        Object.defineProperty(event, "timeStamp", { value: now });
+        canvas.dispatchEvent(event);
       });
     send("pointerdown", from);
     send("pointermove", to);
@@ -395,6 +401,13 @@ describe("PhotoViewer: moved without scrollbars (#787)", () => {
     expect(region.scrollTop).toBeCloseTo(76.5);
     press({ x: 10, y: 10 });
     expect(screen.getByText("100 %")).toBeInTheDocument();
+  });
+
+  it("enlarges once on a double-click", () => {
+    setup();
+    press({ x: 100, y: 50 });
+    press({ x: 100, y: 50 }, undefined, {}, 150);
+    expect(screen.getByText("250 %")).toBeInTheDocument();
   });
 
   it("follows a drag when enlarged, which is no click", () => {
@@ -445,6 +458,11 @@ describe("PhotoViewer: moved without scrollbars (#787)", () => {
     fireEvent.keyDown(region, { key: "ArrowRight" });
     fireEvent.keyDown(region, { key: "ArrowLeft" });
     expect([region.scrollLeft, region.scrollTop]).toEqual([60, 60]);
+    // the browser's own way back
+    expect(fireEvent.keyDown(region, { key: "ArrowLeft", altKey: true })).toBe(
+      true,
+    );
+    expect(region.scrollLeft).toBe(60);
   });
 
   it("moves with a sideways swipe when enlarged, and leaves it to the page otherwise", () => {
@@ -453,10 +471,13 @@ describe("PhotoViewer: moved without scrollbars (#787)", () => {
     press({ x: 0, y: 0 });
     expect(wheel(region, 0, { deltaX: 30 }).defaultPrevented).toBe(true);
     expect(region.scrollLeft).toBe(30);
+    // Firefox counts in lines, about three a notch
+    wheel(region, 0, { deltaX: 3, deltaMode: WheelEvent.DOM_DELTA_LINE });
+    expect(region.scrollLeft).toBe(80);
   });
 
   it("offers the way back to the whole photo only when enlarged", () => {
-    setup();
+    const region = setup();
     const back = () =>
       screen.queryByRole("button", { name: "Visa hela fotot" });
     expect(back()).toBeNull();
@@ -464,6 +485,7 @@ describe("PhotoViewer: moved without scrollbars (#787)", () => {
     fireEvent.click(back()!);
     expect(screen.getByText("100 %")).toBeInTheDocument();
     expect(back()).toBeNull();
+    expect(region).toHaveFocus(); // not lost with the button
   });
 });
 

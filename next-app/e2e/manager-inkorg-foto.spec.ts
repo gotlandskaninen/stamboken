@@ -61,9 +61,11 @@ async function outside(page: Page) {
 for (const [width, height] of [
   [375, 812],
   [1280, 900],
+  [1280, 700],
+  [1366, 650],
   [1920, 1080],
 ]) {
-  test(`the photo in the working view, at ${width} px`, async ({
+  test(`the photo in the working view, at ${width} × ${height} px`, async ({
     browser,
     baseURL,
   }) => {
@@ -126,15 +128,47 @@ for (const [width, height] of [
         // far down the form the whole photo and its tools are still there, below the top bar
         const far = helper.getByLabel("Far", { exact: true });
         await far.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        const low = height < 800; // the tools go under the top bar
         for (const seen of [
           photo(helper),
-          helper.getByRole("button", { name: "Vrid vänster" }),
-          helper.getByRole("slider", { name: "Räta upp" }),
+          ...(low
+            ? []
+            : [
+                helper.getByRole("button", { name: "Vrid vänster" }),
+                helper.getByRole("slider", { name: "Räta upp" }),
+              ]),
           helper.getByRole("combobox", { name: /^Typ/ }),
           helper.getByRole("combobox", { name: /^Format/ }),
           helper.getByRole("button", { name: "Avfärda" }),
         ])
           await expect(seen).toBeInViewport({ ratio: 1 });
+        if (!low) {
+          // under the row that says there is a new version, too
+          const top = async () =>
+            (await helper.getByLabel("Fotot", { exact: true }).boundingBox())!
+              .y;
+          const before = await top();
+          await helper.evaluate(() =>
+            document.documentElement.style.setProperty(
+              "--new-version-height",
+              "62px",
+            ),
+          );
+          expect(await top()).toBeCloseTo(before + 62, 0);
+          await helper.evaluate(() =>
+            document.documentElement.style.removeProperty(
+              "--new-version-height",
+            ),
+          );
+        }
+        // an angle not saved yet puts a note under the photo: still no button outside the window
+        await helper.getByRole("slider", { name: "Räta upp" }).fill("3");
+        await far.evaluate((el) => el.scrollIntoView({ block: "center" }));
+        for (const name of ["Spara vinkeln", "Avfärda"])
+          await expect(helper.getByRole("button", { name })).toBeInViewport({
+            ratio: 1,
+          });
+        await expect(photo(helper)).toBeInViewport({ ratio: 1 });
         // and the photo at the last button of the form
         const last = helper.getByLabel("Registrering").getByRole("button");
         await last.last().scrollIntoViewIfNeeded();
@@ -146,3 +180,47 @@ for (const [width, height] of [
     }
   });
 }
+
+test("the frame to send with a message stays put when the enlarged photo is dragged inside it", async ({
+  browser,
+  baseURL,
+}) => {
+  const { item } = fixture({ user: TEST_USERS.helper.username });
+  try {
+    const helper = await signedIn(browser, baseURL!, "helper", 1280, 900);
+    await helper.goto(`/stamboken/inkorg/${item}`);
+    await helper.waitForLoadState("networkidle");
+    await expect(drawn(helper)).toBeVisible();
+    await helper
+      .getByRole("button", { name: "Fråga någon", exact: true })
+      .click();
+    await helper.getByText("Skicka med en del av fotot").click();
+    const frame = helper.getByRole("button", {
+      name: /^Ramen runt utsnittet\./,
+    });
+    const place = () => frame.getAttribute("style");
+    const drag = async () => {
+      const box = (await photo(helper).boundingBox())!;
+      const x = box.x + box.width / 2; // inside the frame, away from its edges, at 100 and at 300 %
+      const y = box.y + box.height * 0.3;
+      await helper.mouse.move(x, y);
+      await helper.mouse.down();
+      await helper.mouse.move(x - 30, y - 20, { steps: 4 });
+      await helper.mouse.up();
+    };
+    await frame.scrollIntoViewIfNeeded();
+    const first = await place();
+    await drag(); // the whole photo: the frame follows
+    expect(await place()).not.toBe(first);
+
+    for (let i = 0; i < 3; i++)
+      await helper.getByRole("button", { name: "Zooma in" }).click();
+    const [set, before] = [await place(), (await drawn(helper).boundingBox())!];
+    await drag();
+    expect(await place()).toBe(set);
+    const after = (await drawn(helper).boundingBox())!;
+    expect(Math.abs(after.x - before.x + 30)).toBeLessThan(2);
+  } finally {
+    fixture({ item });
+  }
+});

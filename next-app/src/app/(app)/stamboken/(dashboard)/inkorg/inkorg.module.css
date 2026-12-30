@@ -209,13 +209,15 @@
     grid-column: 3;
   }
 }
-/* The photo stays in view beside the form, as tall as the window leaves. In a low window it scrolls with the page. */
-@media (min-width: 1200px) and (min-height: 700px) {
+/* The photo stays in view beside the form, as tall as the window leaves. In a low window its card keeps 720px and
+   sticks by its bottom: the tools above the photo go under the top bar, Typ and Format stay. */
+@media (min-width: 1200px) and (min-height: 560px) {
   .work[data-documents="true"] > .photoCard {
-    --top: calc(var(--shell-top) + 12px);
+    --top: calc(var(--shell-top) + var(--new-version-height, 0px) + 12px);
+    --height: max(100dvh - var(--top) - 12px, 720px);
     position: sticky;
-    top: var(--top);
-    height: calc(100dvh - var(--top) - 12px);
+    top: min(var(--top), 100dvh - var(--height) - 12px);
+    height: var(--height);
     min-height: min-content;
   }
   .work[data-documents="true"] > .photoCard > * {
@@ -224,6 +226,7 @@
   .work[data-documents="true"] > .photoCard > .viewport {
     flex: 1 0 0;
     height: auto;
+    min-height: 180px; /* with a note about the angle or the reading above or below it */
   }
 }
 .mailThread {
@@ -511,7 +514,10 @@
   font-size: 13px;
   min-height: 44px;
 }
-/* few steps: narrow, so that the tools take three rows beside the form and leave the height to the photo */
+.toolbar input {
+  accent-color: var(--sb-skog);
+}
+/* set by eye: narrow, so that the tools take three rows beside the form and leave the height to the photo */
 .toolbar .contrast {
   width: 72px;
 }
@@ -533,6 +539,7 @@
 }
 /* The whole photo shows at 100 %; enlarged it is moved by dragging, never by a scrollbar. */
 .viewport {
+  --edge: 0px;
   container-type: size;
   display: grid;
   height: 60vh;
@@ -544,6 +551,10 @@
   cursor: zoom-in;
   touch-action: pan-x pan-y;
   user-select: none;
+}
+/* room for the half of a rectangle's handle that is outside the photo */
+.viewport:has(.rect) {
+  --edge: 12px;
 }
 .viewport[data-zoomed="true"] {
   cursor: grab;
@@ -561,7 +572,10 @@
   position: relative;
   /* centred while it fits, from the top left corner once it does not */
   margin: auto;
-  width: calc(min(100cqw, 100cqh * var(--ratio)) * var(--zoom));
+  width: calc(
+    min(100cqw - 2 * var(--edge), (100cqh - 2 * var(--edge)) * var(--ratio)) *
+      var(--zoom)
+  );
 }
 .photoHint {
   display: flex;
@@ -570,7 +584,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: 36px;
-  color: var(--sb-ink-3);
+  color: var(--sb-ink-2);
   font-size: 14px;
 }
 .stage canvas {
@@ -600,7 +614,12 @@
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35);
   pointer-events: none;
 }
-/* Only the frame's edge and corner take the pointer: inside it, a drag pans the photo as anywhere else. */
+.viewport[data-zoomed="true"] .rect.frame {
+  pointer-events: none;
+}
+/* Only the frame's edge and corner take the pointer: inside it, a drag pans the photo as anywhere else. The frame to
+   send with a message is dragged from its inside too, until the photo is enlarged. */
+.viewport[data-zoomed="true"] .rect.frame::before,
 .rect.copyFrame::before {
   content: "";
   position: absolute;
@@ -620,6 +639,7 @@
     18px 18px
   );
 }
+.rect.frame .handle,
 .rect.copyFrame .handle {
   pointer-events: auto;
 }
@@ -636,6 +656,9 @@
   touch-action: none;
 }
 @media (pointer: coarse) {
+  .viewport:has(.rect) {
+    --edge: 22px;
+  }
   .handle {
     right: -22px;
     bottom: -22px;

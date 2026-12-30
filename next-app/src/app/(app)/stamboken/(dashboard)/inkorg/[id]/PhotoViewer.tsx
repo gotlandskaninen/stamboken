@@ -30,6 +30,7 @@ const MIN_ZOOM = ZOOMS[0];
 const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
 const CLICK_ZOOM = 2.5; // a click on the whole photo: the writing on a certificate is readable
 const CLICK_SLACK = 5; // px a press may slide and still be a click
+const DOUBLE_CLICK = 400; // ms: the second click of a double-click does not undo the first
 const PAN_STEP = 60; // px per arrow key
 /** The next step from z, in (1) or out (-1): after a pinch, z can lie between two. */
 const stepZoom = (z: number, dir: number) =>
@@ -132,6 +133,7 @@ export function PhotoViewer({
   const anchor = useRef<Anchor | null>(null);
   const shown = useRef(MIN_ZOOM); // the zoom last laid out, for the wheel's and the pinch's listeners
   const spun = useRef(0); // wheel travel not yet a whole step
+  const clicked = useRef(-DOUBLE_CLICK); // when the photo was last clicked
   const dragging = useRef(false); // a masking rectangle follows one finger at a time
   const [contrast, setContrast] = useState(100);
   const [pencil, setPencil] = useState(false);
@@ -229,7 +231,7 @@ export function PhotoViewer({
       const last = e.deltaY > 0 ? MIN_ZOOM : MAX_ZOOM;
       if (sideways && shown.current > MIN_ZOOM) {
         e.preventDefault();
-        vp.scrollLeft += e.deltaX;
+        vp.scrollLeft += mode ? Math.sign(e.deltaX) * WHEEL_STEP : e.deltaX;
         return;
       }
       if (sideways || !stage || shown.current === last) return;
@@ -352,9 +354,10 @@ export function PhotoViewer({
   };
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary) return;
-    const clicked = pan.current && !pan.current.moved;
+    const click = pan.current && !pan.current.moved;
     pan.current = null;
-    if (!clicked) return;
+    if (!click || e.timeStamp - clicked.current < DOUBLE_CLICK) return;
+    clicked.current = e.timeStamp;
     if (zoom > MIN_ZOOM) zoomTo(MIN_ZOOM);
     else zoomTo(CLICK_ZOOM, e.clientX, e.clientY);
   };
@@ -363,6 +366,7 @@ export function PhotoViewer({
     const d = KEYS[e.key];
     // A masking rectangle in the photo has its own arrow keys; past the whole photo they scroll the page.
     if (!vp || !d || e.target !== vp || zoom <= MIN_ZOOM) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // the browser's own, as Alt+Left
     e.preventDefault();
     vp.scrollLeft += Math.sign(d[0]) * PAN_STEP;
     vp.scrollTop += Math.sign(d[1]) * PAN_STEP;
@@ -564,6 +568,29 @@ export function PhotoViewer({
         </label>
       </div>
       {note}
+      {!failed && (
+        <div className={styles.photoHint}>
+          <span>
+            {!image
+              ? "Fotot hämtas."
+              : zoom > MIN_ZOOM
+                ? "Dra för att flytta fotot."
+                : "Klicka på fotot där du vill förstora."}
+          </span>
+          {zoom > MIN_ZOOM && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => {
+                zoomTo(MIN_ZOOM);
+                viewportRef.current?.focus({ preventScroll: true }); // the button goes
+              }}
+            >
+              Visa hela fotot
+            </button>
+          )}
+        </div>
+      )}
       <div
         ref={viewportRef}
         className={styles.viewport}
@@ -624,24 +651,6 @@ export function PhotoViewer({
           </div>
         )}
       </div>
-      {!failed && (
-        <div className={styles.photoHint}>
-          <span>
-            {zoom > MIN_ZOOM
-              ? "Dra i fotot för att flytta det."
-              : "Klicka på fotot där du vill förstora."}
-          </span>
-          {zoom > MIN_ZOOM && (
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              onClick={() => zoomTo(MIN_ZOOM)}
-            >
-              Visa hela fotot
-            </button>
-          )}
-        </div>
-      )}
     </>
   );
 }
