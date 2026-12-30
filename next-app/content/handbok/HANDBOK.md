@@ -1696,7 +1696,7 @@ den som har tillgång till brevlådan. Genbanksansvariga ser bara sin genbanks u
 
 Här finns de bilder på kaniner och kullar som föreningen får använda, till exempel på hemsidan, i
 Koharen, i kalendern och i sociala medier. En bild kommer hit när den som laddade upp den har kryssat i
-**Föreningen får använda bilderna** på kaninens sida. När annonserna har öppnat går det också vid kullen. Bara administratör och genbanksansvarig ser
+**Föreningen får använda bilderna** på kaninens sida. Det går också vid kullen (när annonserna har öppnat). Bara administratör och genbanksansvarig ser
 sidan, och genbanksansvarig ser bilderna i sin genbank.
 
 - **Ladda ned** sparar bilden på datorn. Varje nedladdning loggas med vem och när. Skriv
