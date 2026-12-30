@@ -598,8 +598,8 @@ export default function IntegritetspolicyPage() {
               (berättigat intresse). Vi använder bara de uppgifter som behövs.
               Kopior som vi gör för arbetet sparar vi så länge de behövs för
               det, och minst en gång om året går vi igenom vilka som kan tas
-              bort. Vi använder dem aldrig för reklam, och vi tränar inga
-              AI-modeller på dem.
+              bort. Vi använder aldrig uppgifterna för reklam, och vi tränar
+              inga AI-modeller på dem.
             </p>
           </Section>
 
