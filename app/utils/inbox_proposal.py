@@ -197,16 +197,25 @@ def _sex(value):
     return {"eunuch": "male"}.get(value, value)
 
 
-_PARTICLES = {"VON", "V", "AV", "AF", "FRAN"}  # what a kennel name begins with: "Max von Ekudden"
+_PARTICLES = {"VON", "V", "AV", "AF", "FRAN", "FR"}  # what a kennel name begins with: "Max von Ekudden"
 
 
 def _given(name):
     """The words of a name before its kennel name; all of them when no particle says where that begins."""
-    return list(takewhile(lambda word: word not in _PARTICLES, _words(name)))
+    first, *rest = _words(name) or [""]
+    return [first, *takewhile(lambda word: word not in _PARTICLES, rest)] if first else []
 
 
 def _any_alike(words, others):
-    return any(_same_name(a, b) or _one_off(a, b) for a in words for b in others if b not in _PARTICLES)
+    """
+    A word of `words` is like one of `others`, or has the same letters: "Aron" and "Arno". A lone letter in `others`
+    is an initial, not a part of a longer word.
+    """
+    return any(
+        _one_off(a, b) or sorted(a) == sorted(b) or (_same_name(a, b) and not len(b) == 1 < len(a))
+        for a in words
+        for b in others
+    )
 
 
 def _tells_apart(read, own, other):
@@ -218,32 +227,38 @@ def _tells_apart(read, own, other):
     (test_inbox_proposal.py) first.
     """
     given, others = _given(own), _given(other)
+    if not given or given[0] in _PARTICLES or _given(read) != given:  # "von Ekudden" is no name of its own
+        return False
+    kennel, their_kennel, after = (
+        [word for word in _words(name)[len(_given(name)) :] if word not in _PARTICLES] for name in (own, other, read)
+    )
     shared = len(commonprefix([given[:-1], others[:-1]]))
-    return (
-        bool(given)
-        and _given(read) == given
-        and not _any_alike(given[shared:], _words(own)[len(given) :] + _words(other))
-        and not _any_alike(others[shared:], _words(read))
+    return not (
+        _any_alike(given[shared:], kennel + others + their_kennel)
+        or _any_alike([word for word in after if len(word) > 1], others[shared:])
     )
 
 
-def _littermate_doubt(rabbit, name):
+def _littermate_doubt(rabbit, name, sex):
     """
     Littermates share their parents and their birth date, so nothing in the pedigree tells them apart, and a
     misread individual digit lands exactly on one. A rabbit with a littermate of its sex (or of an unknown sex)
     is therefore only told apart by its name: the doubt, unless the name read is its own and no such littermate's.
+    `sex` is what the certificate says of the rabbit's; without it a littermate of either sex is as likely.
     """
     if rabbit.breeding_id is None:
         return None
     mates = Individual.select().where(
         (Individual.breeding == rabbit.breeding_id) & (Individual.id != rabbit.id) & not_voided()
     )
-    alike = [m for m in mates if not (rabbit.sex and m.sex) or _sex(m.sex) == _sex(rabbit.sex)]
+    known = _sex(rabbit.sex) if sex else None
+    alike = [m for m in mates if not (known and m.sex) or _sex(m.sex) == known]
     if not alike:
         return None
     if all(_tells_apart(name, rabbit.name or "", m.name or "") for m in alike):
         return None
-    return f"{rabbit.number} har ett kullsyskon av samma kön, och namnet på intyget skiljer dem inte åt"
+    which = "kullsyskon av samma kön" if known else "kullsyskon"
+    return f"{rabbit.number} har ett {which}, och namnet på intyget skiljer dem inte åt"
 
 
 def _genebank_of_letter(raw):
@@ -665,7 +680,7 @@ def _branch(registry, raw, struck, role, fields, checks, explained):
         doubts.append(
             f"{registry.say('namnet på intyget', 'namnet insändaren skrev')} är inte registrets ({rabbit.name})"
         )
-    elif sibling := _littermate_doubt(rabbit, name):
+    elif sibling := _littermate_doubt(rabbit, name, rabbit.sex):  # a mother or father: the box says the sex
         doubts.append(sibling)
     compared = any(result in (READ, DERIVED) for *_, result in grandparents)
     if itself:
@@ -918,7 +933,7 @@ def _existing(registry, raw, struck, rabbit, own_text, swapped, rows=True):
     if name and rabbit.name and not _same_name(name, rabbit.name):
         said = registry.say("Namnet på intyget", "Namnet som insändaren skrev")
         doubts.append(f"{said} är inte registrets för {rabbit.number} ({rabbit.name}).")
-    elif sibling := _littermate_doubt(rabbit, name):
+    elif sibling := _littermate_doubt(rabbit, name, None if "kon" in struck else sex):
         said = registry.say("namnet på intyget", "namnet insändaren skrev")
         doubts.append(f"{sibling}.".replace("namnet på intyget", said))
 
