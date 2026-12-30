@@ -18,6 +18,8 @@ import {
 import NextLink from "next/link";
 import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
+import { BuyerAddressFields } from "./BuyerAddressFields";
+import { addressErrors, joinAddress } from "@/lib/buyerAddress";
 import { useMode } from "@/lib/mode-context";
 import { useUser } from "@/lib/user-context";
 import {
@@ -32,6 +34,8 @@ interface SalesCertificateDialogProps {
   herd: string;
   /** The rabbit the dialog was opened from, chosen from the start. */
   individualNumber: string;
+  /** As SellRabbitDialog's: false for who may sell without an address in this rabbit's genebank. */
+  addressRequired?: boolean;
 }
 
 type HerdRabbit = {
@@ -52,6 +56,7 @@ export function SalesCertificateDialog({
   onClose,
   herd: herdProp,
   individualNumber,
+  addressRequired = true,
 }: SalesCertificateDialogProps) {
   // The herd at opening, for the list and the download alike: a refreshed page that moved the rabbit meanwhile
   // must not send an earlier choice with the new herd, which the server would then accept.
@@ -135,12 +140,22 @@ export function SalesCertificateDialog({
   const full = ordered.length >= MAX_RABBITS;
   // Printed ahead: what the seller knows of the buyer and the day is printed, the rest is a box to write in
   const [buyerKnown, setBuyerKnown] = React.useState<"ja" | "nej" | null>(null);
-  const [buyer, setBuyer] = React.useState({ namn: "", adress: "", nr: "" });
+  const [buyer, setBuyer] = React.useState({
+    namn: "",
+    nr: "",
+    street: "",
+    postal_code: "",
+    town: "",
+  });
+  const address = joinAddress(buyer); // one line on the paper
+  // all three, or the postort alone for who may sell without an address (buyers abroad)
+  const addressLacks = addressErrors(buyer, { strict: addressRequired });
   const [dayKnown, setDayKnown] = React.useState<"ja" | "nej" | null>(null);
   const [day, setDay] = React.useState("");
   // A Ja promises the sheet carries them (Jonas 2026-12-08): left empty, nothing is printed and the fields say why
   const buyerMissing =
-    buyerKnown === "ja" && (!buyer.namn.trim() || !buyer.adress.trim());
+    buyerKnown === "ja" &&
+    (!buyer.namn.trim() || Object.keys(addressLacks).length > 0);
   const dayMissing = dayKnown === "ja" && !day;
   const [tries, setTries] = React.useState(0);
   const tried = tries > 0;
@@ -186,7 +201,9 @@ export function SalesCertificateDialog({
           nummer: ordered,
           pa_plats: false, // printed ahead: the buyer's ticks, e-mail and phone stay for the buyer's own hand
           ...(ask && answer ? { kontakt: answer } : {}),
-          ...(buyerKnown === "ja" ? { kopare: buyer } : {}),
+          ...(buyerKnown === "ja"
+            ? { kopare: { namn: buyer.namn, nr: buyer.nr, adress: address } }
+            : {}),
           ...(dayKnown === "ja" && day ? { datum: day } : {}),
         }),
       });
@@ -430,20 +447,13 @@ export function SalesCertificateDialog({
                   }
                   slotProps={{ htmlInput: { maxLength: 200 } }}
                 />
-                <TextField
-                  label={t("individual.bevis.buyerAddress")}
-                  value={buyer.adress}
-                  onChange={(e) =>
-                    setBuyer({ ...buyer, adress: e.target.value })
+                <BuyerAddressFields
+                  value={buyer}
+                  onChange={(changes) =>
+                    setBuyer((b) => ({ ...b, ...changes }))
                   }
-                  error={tried && !buyer.adress.trim()}
-                  helperText={
-                    // the one message, at the first field still empty
-                    tried && buyer.namn.trim() && !buyer.adress.trim()
-                      ? t("individual.bevis.buyerMissing")
-                      : undefined
-                  }
-                  slotProps={{ htmlInput: { maxLength: 300 } }}
+                  strict={addressRequired}
+                  errors={tried ? addressLacks : undefined}
                 />
                 <TextField
                   label={t("individual.bevis.buyerNr")}

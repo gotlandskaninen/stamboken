@@ -1370,16 +1370,20 @@ den bort ur annonsen. Samma väg används när kaninen flyttar utan att säljas.
      den i stället **Har köparen e-post?** med **Ja** eller **Nej, såld utanför
      genbanken**.
    - **Ja** på **Fick köparen försäljningsbeviset?**: skriv
-     **Köparens namn**, **Ort** och **Postadress**. Namn och ort måste fyllas i, och
-     postadressen också om du inte är administratör eller genbanksansvarig för
-     kaninens genbank. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
+     **Köparens namn**, **Gatuadress**, **Postnummer** och **Postort**. Allt måste fyllas i.
+     Är du administratör eller genbanksansvarig för kaninens genbank räcker **Köparens
+     namn** och **Postort**, till exempel för gamla intyg. Postorten fylls i från
+     postnumret när fältet är tomt. Stämmer din postort inte med postnumret visas en
+     fråga, men du kan spara ändå. Bor köparen utomlands kan du inte registrera adressen
+     själv: hör av dig till genbanksansvarig. Kryssa i **Köparen har kryssat ja: föreningen får spara e-post och
      telefon så länge köparen har kaninen** och **Köparen har kryssat ja: föreningen får
      kontakta köparen om medlemskap** bara om köparen har sagt ja. Först då visas
      **E-post** och **Telefon**. De är frivilliga. Ge köparen försäljningsbeviset.
      Där står föreningens information till köparen.
    - **Nej, men köparen har e-post** (eller **Ja** på **Har köparen e-post?**):
-     fyll i **Köparens namn**, **Ort**, **Postadress** och **E-post**. Alla fyra måste
-     fyllas i. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
+     fyll i **Köparens namn**, **Gatuadress**, **Postnummer**, **Postort** och
+     **E-post**. Alla måste fyllas i. Är du administratör eller genbanksansvarig kan
+     gatuadressen eller postnumret lämnas tomt, men inte båda. Föreningen mejlar köparen vad som sparas och varför, och e-postadressen
      sparas inte efter det.
    - **Nej, och köparen har ingen e-post: såld utanför genbanken**: inget mer om köparen
      fylls i. Föreningen sparar inget om köparen.
@@ -1441,7 +1445,7 @@ finns när du får sälja kaninen och den inte står i GX1/MX1.
    **Ja** eller **Nej**. Är medlemmen en organisation står dess kontaktuppgifter alltid
    med. Säljer en familjemedlem från hushållets besättning avgör huvudmedlemmen.
 3. Svara på **Vet du köparens namn och adress?** Med **Ja** fyller du i **Köparens
-   namn**, **Postadress (gata, postnummer och ort)** och, om det finns, **Medl./bes.nr,
+   namn**, **Gatuadress**, **Postnummer**, **Postort** och, om det finns, **Medl./bes.nr,
    om sådant finns**. Med **Nej** blir det rutor att skriva i för hand.
 4. Svara på **Vet du säljdagen?** Med **Ja** fyller du i **Säljdatum**, med **Nej**
    skriver ni datumet för hand.
@@ -2095,7 +2099,7 @@ genbanken väljer du som är inloggad först om köparen är **Utanför förenin
 utan besättning**. En medlem söker du upp. För en köpare utanför föreningen frågar dialogen **Fick köparen försäljningsbeviset?** (för en försäljning från 2027) med
 **Ja**, **Nej, men köparen har e-post** och **Nej, och köparen har ingen e-post: såld
 utanför genbanken**; före 2027 frågar den **Har köparen e-post?**. Med e-post skriver du
-köparens namn, ort, postadress och e-post, och föreningen mejlar köparen. Utan bevis väljer
+köparens namn, adress och e-post, och föreningen mejlar köparen. Utan bevis väljer
 du från och med den 1 januari 2027 också **Varför saknas försäljningsbeviset?** (äldre intyg,
 beviset skrevs aldrig eller annan orsak); en försäljning före 2027 får inte frågan. **Köparen ville inte lämna uppgifter** finns bara när du inte fyller i
 köparens uppgifter. Har du 15

@@ -1342,6 +1342,9 @@ export function IndividualDetail({
           onClose={() => setCertificateOpen(false)}
           herd={herdId}
           individualNumber={individual.number || ""}
+          addressRequired={
+            !user.is_admin && !user.is_manager?.includes(individual.genebank_id)
+          }
         />
       )}
     </Box>

@@ -7,10 +7,8 @@ const nextConfig = {
   output: "standalone",
   // The matrikel guide and the handbook are read from disk outside public/ (they are not public).
   outputFileTracingIncludes: {
-    "/stamboken/handbok": ["./content/handbok/**/*"],
-    "/stamboken/handbok/bild/[name]": ["./content/handbok/**/*"],
-    "/medlem/guide": ["./content/matrikel-guide/**/*"],
-    "/medlem/guide/bild/[name]": ["./content/matrikel-guide/**/*"],
+    "/stamboken/handbok/**": ["./content/handbok/**/*"],
+    "/medlem/guide/**": ["./content/matrikel-guide/**/*"],
   },
   transpilePackages: ["react-easy-crop"],
   experimental: {

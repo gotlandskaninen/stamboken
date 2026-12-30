@@ -43,7 +43,8 @@ _TITLES = {
 
 @annonser_bp.before_request
 def _off():
-    if not settings.annonser.enabled and request.endpoint != "marknad.status":
+    # The town list is a static public file, and the buyer's address fields use it too (#840).
+    if not settings.annonser.enabled and request.endpoint not in ("marknad.status", "marknad.towns"):
         return problem(404, "Not Found", "Sidan finns inte.")
     return None
 

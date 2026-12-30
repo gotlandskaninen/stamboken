@@ -263,6 +263,25 @@ class KeptBuyerTest(ArsrapportTest):
         self.assertEqual(buyer_mail.erase_by_link(token), "removed")
         self.assertFalse(db.BuyerContact.select().exists())
 
+    def test_the_same_address_written_the_new_way_keeps_the_contact(self):  # #840
+        old = {**BUYER, "postal_address": "Testgatan 1, 623 55", "email": "kopare@example.org"}
+        sale = self.sald(self.a, "utanfor", 2025, 10, 10, kopare=old)
+        self.ok(self.body(sale, self.kvar(self.b, vikt=2.8)))
+        contact_id = sales(self.a, active=True)[0].holder_contact_id
+        line = f"Testgatan 1, 623 55 {old['town']}"
+        again = self.sald(self.a, "utanfor", 2025, 10, 10, kopare={**old, "postal_address": line})
+        self.ok(self.body(again, self.kvar(self.b, vikt=3.1), revision=1))
+        self.assertEqual(sales(self.a, active=True)[0].holder_contact_id, contact_id)
+
+    def test_the_address_comparison_keeps_numbers_apart(self):  # #840
+        def key(line, town="Klintehamn"):
+            return herd_tracking._address_key(line, town)
+
+        self.assertEqual(key("Testgatan 1, 62355"), key("Testgatan 1, 623 55 KLINTEHAMN"))
+        self.assertEqual(key("Testgatan 1, 623\xa055"), key("Testgatan 1, 623 55 Klintehamn"))
+        self.assertNotEqual(key("Testgatan 11, 2 tr, 623 55 Klintehamn"), key("Testgatan 1, 12 tr, 623 55 Klintehamn"))
+        self.assertEqual(key("Solås", "Ås"), key("Solås, Ås", "Ås"))
+
     def assert_erased_buyer_stays_removed(self, typed, blank, day, original=SOLD_ON):
         response = self.skicka(typed)
         self.assertEqual(response.status_code, 422, response.get_data(as_text=True))

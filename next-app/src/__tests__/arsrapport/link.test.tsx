@@ -568,8 +568,9 @@ describe("ReportForm in link mode", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
     for (const [label, value] of [
       [/Köparens namn/, "Ola Köpare"],
-      [/^Ort/, "Visby"],
-      [/^Postadress/, "Testgatan 1"],
+      [/^Postort/, "Visby"],
+      [/^Gatuadress/, "Testgatan 1"],
+      [/^Postnummer/, "623 55"],
       [/^E-post/, "ola@example.invalid"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
