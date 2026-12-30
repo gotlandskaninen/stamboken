@@ -235,5 +235,5 @@ class ContactSokTest(SokTest):
         ad = self.wanted()
         with db.DATABASE.atomic():
             annonser.lock_ads([self.buyer_member.id])
-            annonser.erase_member(self.buyer_member.id)
+            annonser.erase_member(self.buyer_member.id, ())
         self.assertIsNone(db.Ad.get_or_none(db.Ad.id == ad["id"]))

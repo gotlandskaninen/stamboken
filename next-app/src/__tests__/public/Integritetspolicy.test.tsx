@@ -24,7 +24,7 @@ describe("Integritetspolicy and the ads (#60)", () => {
     const page = await text(false);
     expect(screen.queryByRole("heading", { name: ADS })).toBeNull();
     expect(page).toContain("Det fristående forumet ska ersättas");
-    expect(page).toContain("ändrades senast den 28 december 2026");
+    expect(page).toContain("ändrades senast den 30 december 2026");
     expect(page).not.toContain("svar_kod");
     expect(page).not.toContain("Har kaninen eller kullen en annons");
   });
@@ -56,6 +56,6 @@ describe("Integritetspolicy and the ads (#60)", () => {
     );
     expect(page).toContain("Forumet är stängt för nya inlägg.");
     expect(page).not.toContain("Det fristående forumet ska ersättas");
-    expect(page).toContain("ändrades senast den 29 december 2026");
+    expect(page).toContain("ändrades senast den 30 december 2026");
   });
 });

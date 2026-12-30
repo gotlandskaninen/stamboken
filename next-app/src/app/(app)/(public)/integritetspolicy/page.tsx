@@ -624,6 +624,14 @@ export default async function IntegritetspolicyPage() {
               exempel uppfödaren, kan vi mejla en del av fotot dit.
             </p>
             <p>
+              Stambokens egen server läser av fotot automatiskt, med
+              textigenkänning (OCR) eller en lokal bildmodell (AI), och föreslår
+              uppgifterna. Någon som arbetar i inkorgen kontrollerar dem alltid
+              innan de sparas. Vi använder också fotona för att kontrollera och
+              förbättra avläsningen (berättigat intresse). Det görs på samma
+              server, och ingen modell tränas på fotona.
+            </p>
+            <p>
               Fotot i inkorgen tar vi normalt bort efter 12 månader. Tiden
               räknas från det som hände sist: att fotot kom in, att någon
               svarade i ärendet eller att vi noterade att något saknas. Hör
@@ -676,6 +684,19 @@ export default async function IntegritetspolicyPage() {
               månader. Ärendena på GitHub sparas som en del av Stambokens
               historik. Vi gör detta för att kunna rätta fel och förbättra
               Stamboken (berättigat intresse).
+            </p>
+          </Section>
+
+          <Section title="När vi rättar och förbättrar Stamboken">
+            <p>
+              Vi kan använda det du skriver in, skickar eller laddar upp i
+              Stamboken Online för att hitta och rätta fel, och för att
+              kontrollera och förbättra de funktioner där uppgifterna används
+              (berättigat intresse). Vi använder bara de uppgifter som behövs.
+              Kopior som vi gör för arbetet sparar vi så länge de behövs för
+              det, och minst en gång om året går vi igenom vilka som kan tas
+              bort. Vi använder aldrig uppgifterna för reklam, och vi tränar
+              inga AI-modeller på dem.
             </p>
           </Section>
 
@@ -768,7 +789,7 @@ export default async function IntegritetspolicyPage() {
 
           <p>
             Styrelsen antog integritetspolicyn den 22 november 2026. Texten
-            ändrades senast den {ads ? 29 : 28} december 2026.
+            ändrades senast den 30 december 2026.
           </p>
         </Box>
       </Box>
