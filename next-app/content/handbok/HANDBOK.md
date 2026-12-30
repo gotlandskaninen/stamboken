@@ -493,8 +493,9 @@ sina egna kaniner blir du alltså avsändare.
    Zoom, **Kontrast** och **Förstärk blyerts** ändrar bara hur fotot visas. Hela fotot syns
    från början. Klicka på det där du vill förstora, och dra i fotot för att flytta det. Klicka
    en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
-   och **−**, med musens rullhjul där pekaren står och med två fingrar på en pekskärm. På en
-   bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
+   och **−**, med musens rullhjul där pekaren står och genom att nypa på fotot, på styrplattan
+   eller en pekskärm. Nyper du utanför fotot förstoras hela sidan. Då är nyp på fotot också
+   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret i tabellen. Varje rad har kolumnerna **Inläst från fotot** (det bildtolkningen läste),
