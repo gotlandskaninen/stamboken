@@ -391,6 +391,44 @@ describe("PurchaseDialog", () => {
     expect(after.defaultPrevented).toBe(false); // removed with the dialog
   });
 
+  it("never sends a photo that was replaced while the close question showed (#689)", async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    const upload = vi.fn(() => new Promise((resolve) => answers.push(resolve)));
+    const sendPhotos = vi.fn(async () => ({ ok: true, data: {} }));
+    const find = vi.fn(async () => ({
+      ok: false,
+      problem: { status: 404, extensions: { code: "inte_i_stamboken" } },
+    }));
+    dialog(vi.fn(), vi.fn(), upload, sendPhotos, 2026, find);
+    fill("Kaninens nummer", "G9002-2501");
+    next();
+    await screen.findByLabelText("Foto 1");
+    const pick = (name: string) =>
+      fireEvent.change(screen.getByLabelText("Foto 1"), {
+        target: {
+          files: [new File(["x"], name, { type: "image/jpeg" })],
+        },
+      });
+    pick("a.jpg");
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Avbryt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsätt" }));
+    await screen.findByLabelText("Foto 1");
+    pick("b.jpg");
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    const done = (i: number, document_id: number) =>
+      act(async () =>
+        answers[i]({ ok: true, data: { item_id: 7, document_id } }),
+      );
+    await done(1, 32);
+    await done(0, 31);
+    fill("Säljdatum", "2026-05-14");
+    fireEvent.click(screen.getByLabelText("Utanför genbanken"));
+    click();
+    await waitFor(() => expect(sendPhotos).toHaveBeenCalled());
+    expect(JSON.stringify(sendPhotos.mock.calls[0])).toContain('"id":32');
+  });
+
   it("sends a photo of the proof or the certificate once it is uploaded, with what it shows", async () => {
     let uploaded: (v: unknown) => void = () => undefined;
     const upload = vi.fn(
