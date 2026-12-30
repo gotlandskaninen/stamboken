@@ -91,6 +91,7 @@ roles.forEach(([role, width], i) =>
       await expect(notice).toBeVisible();
       await expect(link).toBeVisible();
       await expect(page.getByText(/pappersintyget ligger på/)).toHaveCount(0);
+      await expect(page.getByText(/Bilden ligger på kaninens/)).toHaveCount(0);
       // the photo is drawn once the page has hydrated: a click before that is lost
       await expect(page.getByRole("img", { name: "Originalet" })).toBeVisible();
       const before = await shown();

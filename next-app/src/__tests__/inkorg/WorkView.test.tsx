@@ -3761,7 +3761,9 @@ describe("WorkView: the rabbit shows another copy (#859)", () => {
         screen.getByRole("link", { name: "Öppna ärende 77" }),
       ).toHaveAttribute("href", "/stamboken/inkorg/77");
       expect(screen.queryByText(/pappersintyget ligger på kaninen/)).toBeNull();
-      expect(screen.queryByText(/Kopian på kaninen ersätts/)).toBeNull();
+      // nothing on the case says this copy is the one on the rabbit
+      expect(document.body).not.toHaveTextContent(/Kopian på kaninen/);
+      expect(document.body).not.toHaveTextContent(/Bilden ligger på kaninens/);
     }
     expect(
       screen.getByRole("button", { name: "Bekräfta maskningen" }),

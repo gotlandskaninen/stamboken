@@ -1942,9 +1942,10 @@ export function WorkView({
                       </Link>
                     </>
                   )}
-                  {doc.has_copy && !doc.shown_copy
-                    ? ": pappersintyget ligger på kaninen."
-                    : ""}
+                  {doc.has_copy &&
+                    (doc.shown_copy
+                      ? ": kopian är gjord."
+                      : ": pappersintyget ligger på kaninen.")}
                   {doc.has_copy &&
                     doc.status === "klar" &&
                     left.length === 0 &&
@@ -2005,7 +2006,9 @@ export function WorkView({
                   {digital
                     ? "Foto av ett digitalt intyg"
                     : unmasked
-                      ? "Kopian på kaninen"
+                      ? other
+                        ? "Kopian"
+                        : "Kopian på kaninen"
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
                 {sold}
@@ -2030,12 +2033,13 @@ export function WorkView({
                   </p>
                 ) : (
                   <p className={styles.muted}>
-                    {doc.individual} är sparad.{replaces} Kopian på kaninen är
-                    det som syns innanför ramen; utan ram är den hela fotot. Dra
-                    ramen och dess hörn så att säljarens och köparens uppgifter
-                    hamnar utanför. Täck det som ändå syns innanför ramen med
-                    svarta rutor. Du kan också välja ramen eller en ruta och
-                    använda piltangenterna (Skift ändrar storleken).
+                    {doc.individual} är sparad.{replaces}{" "}
+                    {other ? "Kopian" : "Kopian på kaninen"} är det som syns
+                    innanför ramen; utan ram är den hela fotot. Dra ramen och
+                    dess hörn så att säljarens och köparens uppgifter hamnar
+                    utanför. Täck det som ändå syns innanför ramen med svarta
+                    rutor. Du kan också välja ramen eller en ruta och använda
+                    piltangenterna (Skift ändrar storleken).
                   </p>
                 )}
                 {checking && doc.checked && doc.status === "sparad" && (
@@ -2211,9 +2215,11 @@ export function WorkView({
                           (removing ? (
                             <>
                               <p className={styles.muted}>
-                                Kopian tas bort från kaninsidan. Fotot finns
-                                kvar i inkorgen, och uppfödaren ser att det är
-                                avfärdat.
+                                {other
+                                  ? "Kopian tas bort."
+                                  : "Kopian tas bort från kaninsidan."}{" "}
+                                Fotot finns kvar i inkorgen, och uppfödaren ser
+                                att det är avfärdat.
                               </p>
                               <button
                                 type="button"
