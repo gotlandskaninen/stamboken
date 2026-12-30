@@ -109,8 +109,8 @@ describe("GeneticsSummary", () => {
   });
 
   it.each([
-    ["A", /värd att avla på/],
-    ["B", /värd att avla på/],
+    ["A", /ovanliga gener/],
+    ["B", /ovanliga gener/],
     ["C", /mitt i avelsstammen/],
     ["D", /redan liknande gener/],
     ["E", /redan liknande gener/],
@@ -120,6 +120,12 @@ describe("GeneticsSummary", () => {
     const panel = document.querySelector("[id]")!.textContent!;
     expect(panel).toMatch(meaning);
     expect(panel).toContain("Provparning");
+    // the band is kinship only, never an advice to breed or not (#843)
+    expect(panel).not.toMatch(/värd att avla/);
+    expect(panel).toContain("D och E betyder inte att kaninen är sämre");
+    expect(
+      screen.getByRole("link", { name: "Avelsråd" }).getAttribute("href"),
+    ).toBe("/stamboken/avelsrad");
   });
 
   it("labels band C as the middle of the members, not of the breed", () => {
@@ -133,14 +139,6 @@ describe("GeneticsSummary", () => {
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
     expect(screen.getByText(/Bandet A–E/)).toBeTruthy();
     expect(screen.queryByText(/lika stora/)).toBeNull();
-  });
-
-  // The rule is the server's (advises_breeding): band and reference here still say yes.
-  it("gives the breeding advice only when the server does", () => {
-    render(<GeneticsSummary data={{ ...base, valuable: false }} />);
-    fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
-    expect(screen.getByText(/Det här kan du göra: Prova paret/)).toBeTruthy();
-    expect(screen.queryByText(/värd att avla på/)).toBeNull();
   });
 
   it.each([
@@ -186,7 +184,9 @@ describe("GeneticsSummary", () => {
     render(<GeneticsSummary data={base} breedable={false} />);
     fireEvent.click(screen.getByRole("button", { name: /Om genetiken/ }));
     expect(screen.getByText(/Bandet A–E/)).toBeTruthy();
-    expect(screen.queryByText(/föra vidare|värd att avla på/)).toBeNull();
+    expect(
+      screen.queryByText(/föra vidare|när du väljer avelsdjur/),
+    ).toBeNull();
     expect(screen.queryByText(/För ungarna/)).toBeNull();
   });
 
