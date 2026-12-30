@@ -620,7 +620,7 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
     field, given = scratch["paper_number"], scratch["paper_number"].get("registry")
     if litter is not None and certificate_quota_full(litter):
-        return {"registry": None, "status": DIFFERS, "note": "kullens intygskvot är fylld"}
+        return {"registry": None, "status": DIFFERS, "note": "kvoten är fylld"}
     if field["source"] == DEVIATES and _voided_here(registry, paper, own):
         # No live rabbit here has it (taken above), but a voided one had it: a retired number is never reissued.
         theirs = f"Stamboken ger {given}" if given and given != own else USED

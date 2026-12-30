@@ -1326,7 +1326,7 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   `registry` är då `"Stamboken ger G1-2512"`, aldrig ett nummer för sig, eftersom det läses som en
   kanin som redan finns. Ger kullen inget nummer (en full kull, eller ett kullnummer som inte går)
   är `registry` `null`. Är kullens intygskvot fylld (lika många har intyg som levde efter 6 veckor,
-  samma räkning som `certificate_quota_exceeded`) är raden `skiljer` med `"kullens intygskvot är fylld"`
+  samma räkning som `certificate_quota_exceeded`) är raden `skiljer` med `"kvoten är fylld"`
   och `registry` `null`, och en kontroll säger det. En kanin utan intyg i kullen kan ändå vara samma kanin; det säger
   kontrollerna. `"finns redan i registret"`: numret har redan en kanin, också när pappret skriver
   kullnumret med en nolla (G1-25011 hittar G1-2511). Får anroparen se kaninen, och är numret skrivet

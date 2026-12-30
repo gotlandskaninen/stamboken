@@ -1,0 +1,177 @@
+import { expect, test, type Page } from "@playwright/test";
+import { loginInline, TEST_USERS } from "../e2e-shared/auth";
+
+// #825, #826: en kull med fylld intygskvot får inget nummerförslag, och en annan stavning av en kanin som
+// finns ger inget annat nummer.
+test.setTimeout(180000);
+
+/** A light page with dark text lines, drawn in the browser (no real form). */
+async function syntheticCertificate(page: Page, width: number) {
+  const base64 = await page.evaluate((seed) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 1600;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#e8ecdf";
+    ctx.fillRect(0, 0, 1200, 1600);
+    ctx.fillStyle = "#14141e";
+    for (let line = 0; line < 40; line++)
+      ctx.fillRect(80, 120 + line * 34, 200 + ((line * seed) % 800), 12);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }, width);
+  return Buffer.from(base64, "base64");
+}
+
+for (const width of [375, 1280]) {
+  test(`fylld kvot och annan stavning, ${width} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const as = async (who: { username: string; password: string }) => {
+      await loginInline(page, page.context(), who);
+      await page
+        .context()
+        .addCookies([{ name: "sb_mode", value: "prod", url: baseURL! }]);
+    };
+    const post = async (path: string, data: object) => {
+      const response = await page.request.post(path, { data, maxRetries: 2 });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.json();
+    };
+    await as(TEST_USERS.admin);
+    await page.goto("/stamboken/registrera");
+    await page.getByRole("combobox", { name: "Besättning" }).fill("G1274");
+    await page.getByRole("option", { name: "G1274" }).first().click();
+    await page.getByTestId("inskick-files").setInputFiles({
+      name: "intyg.png",
+      mimeType: "image/png",
+      buffer: await syntheticCertificate(page, width),
+    });
+    await page.getByRole("button", { name: "Skicka", exact: true }).click();
+    const sendAnyway = page.getByRole("button", { name: "Skicka ändå" });
+    await Promise.race([
+      page.waitForURL(/\/stamboken\/inkorg\/\d+$/, { timeout: 60000 }),
+      sendAnyway.waitFor({ timeout: 60000 }),
+    ]);
+    if (await sendAnyway.isVisible()) await sendAnyway.click();
+    await page.waitForURL(/\/stamboken\/inkorg\/\d+$/, { timeout: 60000 });
+    const item = page.url().split("/").pop()!;
+
+    await as(TEST_USERS.helper);
+    await post(`/api/v2/inkorg/${item}/ta-over`, {});
+    const [{ id: doc }] = (
+      await (await page.request.get(`/api/v2/inkorg/${item}`)).json()
+    ).documents;
+    const base = `/api/v2/inkorg/${item}/dokument/${doc}`;
+    // one of two kits alive at six weeks: the first certificate fills the litter's quota
+    const paper = {
+      action: "ny_kanin",
+      mother: "G1274-2050",
+      father: "G1274-2353",
+      birth_date: width === 375 ? "2025-06-02" : "2025-09-15",
+      litter_size: 2,
+      litter_size6w: 1,
+      sex: "female",
+      color: "Viltgrå",
+      paper_certificate: `682${width}`,
+      paper_number: width === 375 ? "G1274-2521" : "G1274-2531",
+    };
+    const compare = async (number: string) => {
+      const answer = await post(`${base}/avstamning`, {
+        ...paper,
+        mode: "ny_kanin",
+        paper_certificate: "",
+        paper_number: number,
+      });
+      return answer.rows.paper_number as { registry: string; note: string };
+    };
+    // Stamboken names the number the litter gives, the paper's own when it fits
+    const given = (await compare(paper.paper_number)).registry.replace(
+      "Stamboken ger ",
+      "",
+    );
+    const saved = await post(`${base}/spara`, {
+      ...paper,
+      paper_number: given,
+    });
+    const number = saved.individual.number as string;
+    const next = number.slice(0, -1) + (number.endsWith("1") ? "2" : "1");
+    // the same number with a nought before the litter number, as registration reads it
+    const spelled = number.replace(/-(\d\d)/, "-$10");
+
+    await as(TEST_USERS.admin);
+    await page.goto("/stamboken/registrera");
+    await page.getByRole("combobox", { name: "Besättning" }).fill("G1274");
+    await page.getByRole("option", { name: "G1274" }).first().click();
+    await page.getByTestId("inskick-files").setInputFiles({
+      name: "intyg2.png",
+      mimeType: "image/png",
+      buffer: await syntheticCertificate(page, width + 7),
+    });
+    await page.getByRole("button", { name: "Skicka", exact: true }).click();
+    await Promise.race([
+      page.waitForURL(/\/stamboken\/inkorg\/\d+$/, { timeout: 60000 }),
+      sendAnyway.waitFor({ timeout: 60000 }),
+    ]);
+    if (await sendAnyway.isVisible()) await sendAnyway.click();
+    await page.waitForURL(/\/stamboken\/inkorg\/\d+$/, { timeout: 60000 });
+    const second = page.url().split("/").pop()!;
+
+    await as(TEST_USERS.helper);
+    await post(`/api/v2/inkorg/${second}/ta-over`, {});
+    await page.goto(`/stamboken/inkorg/${second}`);
+    const type = async (
+      role: "textbox" | "combobox",
+      name: string,
+      value: string,
+    ) => {
+      const box = page.getByRole(role, { name, exact: true });
+      await box.fill(value);
+      await box.press("Tab");
+    };
+    const onPaper = (value: string) =>
+      type("textbox", "Individnummer på pappret", value);
+    await onPaper(next);
+    await type("combobox", "Mor", paper.mother);
+    await type("combobox", "Far", paper.father);
+    await type("textbox", "Födelsedatum", paper.birth_date);
+    await expect(
+      page.getByText("kvoten är fylld").first(),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Kullens intygskvot är fylld: lika många/).first(),
+    ).toBeVisible();
+    await expect(page.getByText(/Stamboken ger/)).toHaveCount(0);
+    await page.screenshot({
+      path: `test-results/full-kull-${width}.png`,
+      fullPage: true,
+    });
+
+    // the first rabbit's number with a nought more
+    await onPaper(spelled);
+    await expect(
+      page.getByText("finns redan i registret").first(),
+    ).toBeVisible();
+    await expect(page.getByText(/Stamboken ger/)).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: `test-results/stavning-${width}.png`,
+      fullPage: true,
+    });
+
+    // another herd's owner has no part in the queue
+    await as(TEST_USERS.empty);
+    expect(
+      (await page.request.get(`/api/v2/inkorg/${second}`)).status(),
+    ).toBeGreaterThanOrEqual(403);
+
+    await as(TEST_USERS.admin);
+    for (const id of [item, second]) {
+      await post(`/api/v2/inkorg/${id}/ta-over`, {});
+      await post(`/api/v2/inkorg/${id}/lage`, { state: "skrap" });
+    }
+  });
+}

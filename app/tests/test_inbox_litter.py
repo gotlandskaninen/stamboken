@@ -188,7 +188,7 @@ class TestAFullQuota(LitterTest):
         self.assertIn(FULL, self.said(proposal))
         answer = self.answer(paper_number="G9001-2512", litter_size=2, litter_size6w="1")
         self.assertEqual(self.row(answer, "paper_number"), ("skiljer", None))
-        self.assertEqual(self.note(answer, "paper_number"), "kullens intygskvot är fylld")
+        self.assertEqual(self.note(answer, "paper_number"), "kvoten är fylld")
         self.assertIn(FULL, self.texts(answer))
 
     def test_a_number_that_does_not_fit_is_given_no_other(self):
