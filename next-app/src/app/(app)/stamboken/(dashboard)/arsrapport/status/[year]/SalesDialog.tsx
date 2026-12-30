@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import {
   Alert,
   Button,
@@ -39,6 +40,7 @@ export function SalesDialog({
   onDecided: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [items, setItems] = useState<SaleProposalRow[] | null>(null);
   const [version, setVersion] = useState(0); // a decision reloads the list
   const [busy, setBusy] = useState(false);
@@ -160,6 +162,11 @@ export function SalesDialog({
                   Visa anmälan
                 </Link>
               </Alert>
+            )}
+            {p.to_herd && !!p.photos && (
+              <p className={inkorg.muted} style={{ margin: "0 0 4px" }}>
+                {t("individual.sell.photosFollow", { count: p.photos })}
+              </p>
             )}
             <div className={inkorg.rowActions}>
               <Button

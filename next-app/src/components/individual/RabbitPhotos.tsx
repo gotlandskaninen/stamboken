@@ -53,6 +53,7 @@ export function RabbitPhotos({
   version,
   onRead,
   title,
+  choice,
 }: {
   /** A rabbit's number and id, or a litter's id: no certificate then, and the photos stay with the litter. */
   number?: string;
@@ -72,6 +73,11 @@ export function RabbitPhotos({
   onRead?: (hasPhotos: boolean) => void;
   /** In place of the count, where several rabbits' photos share a page */
   title?: string;
+  /** In the ad's form (#841): which of the photos the ad shows */
+  choice?: {
+    chosen: (photo: Photo) => boolean;
+    onChoose: (ids: string[], chosen: boolean) => void;
+  };
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -125,6 +131,18 @@ export function RabbitPhotos({
   useEffect(() => {
     void load();
   }, [load, version]);
+
+  // The photos there were when files were picked here: a new one after that was added from this page
+  const before = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!before.current || !data) return;
+    const added = data.photos
+      .map((p) => p.id)
+      .filter((id) => !before.current!.has(id));
+    if (!added.length) return;
+    added.forEach((id) => before.current!.add(id));
+    choice?.onChoose(added, true);
+  }, [data, choice]);
 
   const hasPhotos = !!data?.photos.length;
   useEffect(() => {
@@ -399,6 +417,23 @@ export function RabbitPhotos({
           <p className={styles.small}>{t("photos.tapHint")}</p>
         </div>
       )}
+      {choice && photos.length > 0 && (
+        <fieldset className={styles.choice}>
+          <legend>{t("photos.inAd")}</legend>
+          {photos.map((photo, i) => (
+            <label key={photo.id}>
+              <input
+                type="checkbox"
+                checked={choice.chosen(photo)}
+                onChange={(e) => choice.onChoose([photo.id], e.target.checked)}
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+              <img src={src(photo, "liten")} alt="" />
+              <span>{t("photos.inAdPhoto", { n: i + 1 })}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {/* hidden while the list is fetched: keeps its place, so the page below does not jump */}
       {(edit || (waiting && !hasPhoto && expects)) &&
         (photos.length < (data?.max ?? 1) ? (
@@ -427,6 +462,7 @@ export function RabbitPhotos({
           event.target.value = ""; // so that the same files can be chosen again
           if (!files.length || !data) return;
           const free = Math.max(0, data.max - photos.length);
+          before.current ??= new Set(photos.map((p) => p.id));
           setMessage(null);
           setLateError(null);
           setAdding({

@@ -77,6 +77,8 @@ interface Values {
   show_phone: boolean;
   show_email: boolean;
   show_number: boolean;
+  /** What the seller has said about photos, by id; one not named here starts as `in_ad_from_start` (#841). */
+  photos: Record<string, boolean>;
 }
 
 /** Kept text, with the `updated_at` of the ad it was written on. */
@@ -102,6 +104,7 @@ const EMPTY: Values = {
   show_phone: false,
   show_email: false,
   show_number: false,
+  photos: {},
 };
 
 const valuesOf = (fields: ListingFields): Values => ({
@@ -122,6 +125,7 @@ const valuesOf = (fields: ListingFields): Values => ({
               show_number: fields.show_number,
             }),
         price: fields.price === null ? "" : String(fields.price),
+        photos: fields.photos ?? {},
         // none stored: the seller has not chosen, and the form preselects as for a new ad
         audience: fields.audience ?? undefined,
       }),
@@ -257,7 +261,8 @@ export function ListingForm({
   }, [host]);
 
   const change = (patch: Partial<Values>) => {
-    const next = { ...values, ...patch };
+    // the latest, as an upload answers long after the render that started it
+    const next = { ...latest.current, ...patch };
     latest.current = next;
     setValues(next);
     keepDraft(key, { ...next, base: writtenOn.current ?? saved?.updatedAt });
@@ -324,6 +329,7 @@ export function ListingForm({
       ...shared,
       price: !price ? null : /^\d+$/.test(price) ? Number(price) : values.price,
       audience,
+      photos: values.photos,
     };
     return litter
       ? { ...sale, litter: litter.id, kits }
@@ -332,6 +338,18 @@ export function ListingForm({
           individuals: chosen.map((rabbit) => rabbit.id),
           show_number: values.show_number,
         };
+  };
+
+  const photoChoice = {
+    chosen: (photo: { id: string; in_ad_from_start: boolean }) =>
+      latest.current.photos[photo.id] ?? photo.in_ad_from_start,
+    onChoose: (ids: string[], on: boolean) =>
+      change({
+        photos: {
+          ...latest.current.photos,
+          ...Object.fromEntries(ids.map((id) => [id, on])),
+        },
+      }),
   };
 
   function refuseSave(answer: Refusal, current = saved) {
@@ -639,9 +657,11 @@ export function ListingForm({
               litterId={litter.id}
               mayEdit
               title={t("ads.litter.photos")}
+              choice={photoChoice}
             />
             <p>{t("ads.form.photosDirect")}</p>
             <p>{t("ads.litter.photosShown")}</p>
+            <p>{t("ads.form.photosChoose")}</p>
           </section>
         </>
       )}
@@ -769,6 +789,7 @@ export function ListingForm({
                 individualId={rabbit.id}
                 mayEdit
                 title={t("ads.form.photosOf", { name: nameOf(rabbit) })}
+                choice={photoChoice}
               />
               {rabbit.certificate === "papper" && !rabbit.badge && (
                 <Link href={rabbitPage(rabbit)} className={styles.link}>
@@ -779,6 +800,7 @@ export function ListingForm({
           ))}
           <p>{t("ads.form.photosDirect")}</p>
           <p>{t("ads.form.photosShown")}</p>
+          <p>{t("ads.form.photosChoose")}</p>
         </section>
       )}
 

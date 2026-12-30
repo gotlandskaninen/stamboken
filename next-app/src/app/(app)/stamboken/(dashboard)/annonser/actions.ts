@@ -40,9 +40,15 @@ export async function extendListing(id: number) {
 export async function isPublished(id: number, sent: ListingFields) {
   // as sent: another tab may have published something else
   const same = (saved: ListingFields) =>
-    (Object.keys(saved) as (keyof ListingFields)[]).every(
-      (key) => comparable(saved[key]) === comparable(sent[key]),
-    );
+    Object.entries(saved).every(([key, value]) => {
+      const mine: unknown = sent[key as keyof ListingFields];
+      // `sent` names only the photos the seller spoke of, `saved` every one
+      return key === "photos"
+        ? Object.entries((mine ?? {}) as Record<string, boolean>).every(
+            ([id, on]) => (value as Record<string, boolean>)[id] === on,
+          )
+        : comparable(value) === comparable(mine);
+    });
   return getEditView(Number(id)).then(
     ({ state, fields }) =>
       (state === "publik" || state === "vilar") && same(fields),

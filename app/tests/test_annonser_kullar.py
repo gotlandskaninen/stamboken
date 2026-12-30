@@ -451,7 +451,7 @@ class TestPictures(LitterTest):
         other = self.new_litter(born=date(2026, 3, 1))
         theirs = self.add(litter=other)
         first, second = self.add(rabbit=self.mother), self.add(rabbit=self.mother)
-        ad = self.published()
+        ad = self.published()  # the parents are in the seller's herd
         self.assertEqual(annonser.public_view(ad)["litter"]["photos"], [{"id": str(mine.id), "photographer": None}])
         self.assertEqual(annonser.public_view(ad)["litter"]["mother"]["photo"]["id"], str(first.id))
         stranger = None
