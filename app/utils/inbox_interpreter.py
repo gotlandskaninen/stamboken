@@ -144,6 +144,20 @@ def conform(value, schema):
     return None
 
 
+def flattened(channel):
+    """A grey channel divided by the paper's background, 0-255: shadows and uneven light go, the writing stays."""
+    # A closing (max, then min) wipes out the writing and a median smooths what is left. On a smaller copy,
+    # since Pillow's rank filters at full size take minutes; the sizes match the trial's at full size.
+    background = (
+        channel.reduce(_BACKGROUND_SCALE)
+        .filter(ImageFilter.MaxFilter(7))
+        .filter(ImageFilter.MinFilter(7))
+        .filter(ImageFilter.MedianFilter(7))
+        .resize(channel.size, Image.Resampling.BILINEAR)
+    )
+    return np.clip(np.asarray(channel, np.float32) / np.maximum(np.asarray(background, np.float32), 1) * 255, 0, 255)
+
+
 def prepare_image(source, rotation, straighten=0):
     """
     The photo (a path or a file) as the interpreter gets it, a greyscale JPEG: turned `rotation` + `straighten`
@@ -156,17 +170,7 @@ def prepare_image(source, rotation, straighten=0):
     with Image.open(source) as original:
         image = turned(original, rotation, straighten)
     image.thumbnail((MAX_SIDE, MAX_SIDE))
-    green = image.getchannel("G")
-    # A closing (max, then min) wipes out the writing and a median smooths what is left. On a smaller copy,
-    # since Pillow's rank filters at full size take minutes; the sizes match the trial's at full size.
-    background = (
-        green.reduce(_BACKGROUND_SCALE)
-        .filter(ImageFilter.MaxFilter(7))
-        .filter(ImageFilter.MinFilter(7))
-        .filter(ImageFilter.MedianFilter(7))
-        .resize(green.size, Image.Resampling.BILINEAR)
-    )
-    level = np.clip(np.asarray(green, np.float32) / np.maximum(np.asarray(background, np.float32), 1) * 255, 0, 255)
+    level = flattened(image.getchannel("G"))
     low = np.percentile(level, 0.5)
     level = np.clip((level - low) / max(255 - low, 1), 0, 1)
     buffer = io.BytesIO()
@@ -244,9 +248,9 @@ def initial_status(quality=None):
     return "for_litet" if quality and quality.get("short_side", MIN_READ_SIDE) < MIN_READ_SIDE else "vantar"
 
 
-def _waiting():
+def readable():
     """
-    A certificate waiting to be read, in an open item, with nothing saved from it yet and its original kept. A report
+    A certificate that may be read, in an open item, with nothing saved from it yet and its original kept. A report
     photo (4b) is read after its rabbit is saved too: the reading is compared with what the member registered (G5).
     A purchase notice's photo never is, nor one held for a purchase until it is sent, whatever its status says.
     """
@@ -254,8 +258,7 @@ def _waiting():
 
     report_photo = (InboxItem.kind == "kontroll") & (InboxItem.ref_type == "individual")
     return (
-        (InboxDocument.interpretation_status == "vantar")
-        & (InboxItem.state != WAITING_FOR_LITTER)
+        (InboxItem.state != WAITING_FOR_LITTER)
         & (InboxItem.ref_type.is_null() | (InboxItem.ref_type != "kopanmalan"))
         & (InboxItem.ref_data.is_null() | ~InboxItem.ref_data.has_key("syfte"))  # inbox.PURPOSE: held for a purchase
         & (InboxDocument.doc_type == "intyg")
@@ -264,6 +267,11 @@ def _waiting():
         & InboxDocument.original_path.is_null(False)
         & InboxItem.closed_at.is_null()
     )
+
+
+def _waiting():
+    """A certificate waiting for the image reading."""
+    return readable() & (InboxDocument.interpretation_status == "vantar")
 
 
 def _locked(document_id, item_id):
