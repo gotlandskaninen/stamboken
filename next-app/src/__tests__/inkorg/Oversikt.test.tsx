@@ -3,6 +3,7 @@ import "@/i18n";
 import { useContext, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -166,6 +167,31 @@ describe("the overview's open case", () => {
       "false",
     );
     expect(root.style.getPropertyValue("--inbox-head")).toBe("55px");
+  });
+
+  it("is beside the list again after the browser's Back", () => {
+    const { container } = render(browser(14));
+    click("whole");
+    act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(view(container)).toBe("cut");
+  });
+
+  it.each([
+    [200, true],
+    [-900, false],
+  ])("back puts focus where it shows: the row at %i px", (top, seen) => {
+    const row = document.createElement("button");
+    row.id = "case-row-14";
+    row.scrollIntoView = () => {};
+    row.getBoundingClientRect = () => ({ top, bottom: top + 70 }) as DOMRect;
+    document.body.append(row);
+    const { container } = render(browser(14));
+    click("whole");
+    click("back");
+    expect(view(container)).toBe("cut");
+    expect(document.activeElement === row).toBe(seen);
+    expect(document.activeElement).not.toBe(document.body);
+    row.remove();
   });
 
   it("has nothing to switch under 1100 px", () => {

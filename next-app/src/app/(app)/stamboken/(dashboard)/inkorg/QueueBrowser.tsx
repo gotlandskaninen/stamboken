@@ -496,11 +496,25 @@ export function QueueBrowser({
     } else if (returnTo.current.go) {
       returnTo.current.go = false;
       window.scrollTo?.(0, returnTo.current.y);
-      document
-        .getElementById(`case-row-${selected}`)
-        ?.focus({ preventScroll: true });
+      // the list may have been scrolled away from the row: then the case, which always shows
+      const row = document.getElementById(`case-row-${selected}`);
+      const at = row?.getBoundingClientRect();
+      const seen =
+        at &&
+        at.top >= (header.current?.getBoundingClientRect().bottom ?? 0) &&
+        at.bottom <= window.innerHeight;
+      (seen ? row : el)?.focus({ preventScroll: true });
     }
   }, [why, selected]);
+  // the browser's Back never leaves the list away behind the same case
+  useEffect(() => {
+    const back = () =>
+      setFull((now) =>
+        now?.why === "asked" || now?.why === "focus" ? null : now,
+      );
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
   const view = {
     open: () => show("asked"),
     back: () => {

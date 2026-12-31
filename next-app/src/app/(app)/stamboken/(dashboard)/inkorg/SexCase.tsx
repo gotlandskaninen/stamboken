@@ -70,13 +70,19 @@ function Case({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [recalled, setRecalled] = useState(false);
+  const [unsure, setUnsure] = useState(false); // the question may have been sent
   const key = caseKey(userId, mode, item.id, "kon");
   useEffect(() => {
-    const kept = recallDraft<{ open: "reject" | "ask"; text: string }>(key);
+    const kept = recallDraft<{
+      open: "reject" | "ask";
+      text: string;
+      unsure: boolean;
+    }>(key);
     if (!kept?.text || !kept.open) return;
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setOpen(kept.open);
     setText(kept.text);
+    setUnsure(kept.unsure === true);
     setRecalled(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
@@ -98,13 +104,14 @@ function Case({
     setOpen(next);
     setText("");
     setRecalled(false);
+    setUnsure(false);
     setError(null);
   };
   // One who leaves the case and comes back before the answer does not find the text there to send again, and may have
   // begun a new one, which the answer leaves alone.
-  const putBack = () => {
+  const putBack = (lost = false) => {
     if (open && text.trim() && !recallDraft(key))
-      keepDraft(key, { open, text });
+      keepDraft(key, { open, text, unsure: unsure || lost });
   };
   const decide = (approve: boolean) =>
     start(async () => {
@@ -116,11 +123,13 @@ function Case({
         approve,
         approve ? undefined : text.trim(),
         mode,
-      );
-      if (r.success) setOpen(null);
+      ).catch(() => null);
+      if (r?.success) setOpen(null);
       else {
         putBack();
-        setError(r.error === "unexpected_error" ? t("sexCase.error") : r.error);
+        setError(
+          !r || r.error === "unexpected_error" ? t("sexCase.error") : r.error,
+        );
       }
       router.refresh(); // decided by us or by someone else meanwhile: show it
     });
@@ -128,18 +137,18 @@ function Case({
     start(async () => {
       setError(null);
       forgetDraft(key);
-      try {
-        const r = await askBreeder(item.id, text, mode, null, "avsandaren");
-        if (r.ok) setOpen(null);
-        else {
-          putBack();
-          setError(r.problem.detail);
-        }
-        router.refresh();
-      } catch {
-        putBack();
-        setError(t("sexCase.error")); // the typed question stays
+      const r = await askBreeder(item.id, text, mode, null, "avsandaren").catch(
+        () => null,
+      );
+      if (r?.ok) setOpen(null);
+      else {
+        // as in AskBreeder: a lost connection says nothing of whether the mail went
+        const lost = !r || [408, 502, 504].includes(r.problem.status);
+        putBack(lost);
+        if (lost) setUnsure(true);
+        else setError(r.problem.detail);
       }
+      router.refresh();
     });
 
   return (
@@ -205,6 +214,11 @@ function Case({
           {error}
         </p>
       )}
+      {unsure && open === "ask" && (
+        <p role="alert" style={{ color: "var(--sb-danger)" }}>
+          {t("queueDetail.ask.unsure")}
+        </p>
+      )}
       {change.may_decide && open === null && (
         <>
           <div className={styles.actions}>
@@ -262,7 +276,7 @@ function Case({
               onChange={(e) => {
                 setText(e.target.value);
                 if (e.target.value.trim())
-                  keepDraft(key, { open, text: e.target.value });
+                  keepDraft(key, { open, text: e.target.value, unsure });
                 else forgetDraft(key);
               }}
               readOnly={pending}

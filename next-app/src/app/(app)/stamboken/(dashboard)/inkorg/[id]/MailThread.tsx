@@ -330,7 +330,7 @@ function messagesOf(
 /** #406: the replies that could not be put on this case, beside what it waits for: read them before asking again. */
 function MaybeReplies({ item, t }: { item: InboxDetail; t: TFunction }) {
   return item.maybe_replies?.map((r) => (
-    <p key={r.id}>
+    <p key={r.id} data-keep={r.unverified || undefined}>
       <strong>{t("queueDetail.maybeReply")}:</strong>{" "}
       <Link
         prefetch={false}
@@ -384,7 +384,7 @@ export function MailThread({
       className={`${styles.thread} ${pane ? styles.caseMail : `sb-card ${styles.card} ${styles.mailThread}`}`}
     >
       {wait && (
-        <p className={styles.waitLine}>
+        <p className={styles.waitLine} data-keep={!!wait.note || undefined}>
           <span className="sb-badge" data-tone="waits">
             {wait.badge}
           </span>{" "}
