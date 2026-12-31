@@ -41,7 +41,7 @@ export const listing = (over: Partial<Listing> = {}): Listing => ({
   price: 300,
   audience: "alla",
   published_at: "2026-12-01T10:00:00",
-  expires_at: "2027-03-01T10:00:00",
+  expires_at: "2099-03-01T10:00:00",
   rabbits: [rabbit()],
   ...over,
 });
