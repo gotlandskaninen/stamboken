@@ -1450,7 +1450,7 @@ som passar; annars ber det om ett rättat intyg och ett nytt foto. Mejlet till d
 följer inte rådet: det säger vad som är rätt, som handläggaren har svarat.
 
 Svarar handläggaren "fotot lästes fel" på en rad skickar formuläret raden i `misread` (radernas nycklar med komma
-emellan). Rådet på de andra raderna räknar då med Stambokens nummer där. Raden jämförs som förut.
+emellan). Rådet på de andra raderna, och kontrollerna, blir då som om Stambokens värde stod där. Raden jämförs som förut.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får

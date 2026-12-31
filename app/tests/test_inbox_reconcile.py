@@ -1563,6 +1563,30 @@ class TestTypoOrAnotherParent(ReconcileTest):
                     saved.rollback()
         self.assertEqual(self.advice()[0], "foralder")
 
+    def test_a_misread_row_advises_as_the_value_in_stamboken_would(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Testa")])
+        existing = {"mode": "pappersintyg", "individual": "G9001-2511"}
+        self.buck("G9001-2411", born=date(2024, 11, 11))  # 180 days before 10 May
+        for key, typed, right, more in (
+            ("birth_date", "2025-05-01", "2025-05-10", existing),
+            ("father", "G9002-2311", "G9003-2311", existing),
+            ("farmor", "G9004-2112", "G9003-2112", {}),
+        ):
+            with self.subTest(key):
+                said = self.advice(**more, **{key: typed}, misread=key)
+                self.assertEqual(said, self.advice(**more, **{key: right}))
+                self.assertEqual(said[0], "foralder")
+                self.assertNotEqual(self.advice(**more, **{key: typed}), said)
+        # voided: no lookup finds it, so there is nothing to search with
+        db.Individual.update(voided=True).where(db.Individual.number == "G9003-2112").execute()
+        self.assertEqual(self.advice(farmor="G9004-2112", misread="farmor")[0], "oklart")
+
+    def test_a_misread_box_of_close_kin_is_no_wrong_box(self):
+        # the rabbit's mother is its father's mother too
+        db.Breeding.update(mother=self.r["G9001-2211"]).where(db.Breeding.id == self.father.breeding_id).execute()
+        self.litter("G9002", "G9001-2211", "G9004-1905", date(2024, 5, 1), [("G9002-2411", "male", "Bo")])
+        self.assertEqual(self.advice(farmor="G9004-2112", misread="farmor")[0], "foralder")
+
     def test_castrated_some_day(self):
         buck = self.buck("G9001-2411")
         db.Individual.update(sex="eunuch").where(db.Individual.id == buck.id).execute()

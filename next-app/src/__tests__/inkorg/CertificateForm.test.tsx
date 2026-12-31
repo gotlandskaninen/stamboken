@@ -4458,6 +4458,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     proposal = READ,
     canSave = true,
     asked = null as number | null,
+    ask = letterStub,
   }) => (
     <CertificateForm
       itemId={12}
@@ -4465,7 +4466,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       colors={["viltgrå"]}
       canSave={canSave}
       lockNote={<p>Klicka på Arbeta vidare</p>}
-      askBreeder={letterStub}
+      askBreeder={ask}
       onSaved={() => undefined}
       onSkip={() => undefined}
     />
@@ -4566,7 +4567,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
 
   describe("#869: what is likeliest, a slip or another father or mother", () => {
     type Kind = "skrivfel" | "foralder" | "oklart";
-    const advise = async (farfar: Kind, morfar?: Kind) => {
+    const advise = async (farfar: Kind, morfar?: Kind, ask = letterStub) => {
       vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
       vi.mocked(reconcileDocument).mockImplementation(
         async (item, id, typed) => {
@@ -4599,6 +4600,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       render(
         shownForm({
           proposal: { ...READ, fields: { ...READ.fields, ...fields } } as never,
+          ask,
         }),
       );
       await wait(250);
@@ -4681,14 +4683,17 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
           CORRECT +
           "\nIntyget och Stamboken skiljer sig också åt här:\n" +
           FARFAR +
-          WHO_FATHER,
+          WHO_FATHER +
+          OR_CORRECT,
       );
       pick(UNSURE, "Farfar");
       pick(UNSURE, "Morfar");
       await wait(250);
       click("Skriv frågan till uppfödaren");
       expect(box().value).toContain(
-        WHO_FATHER + "\nVilket är rätt för morfar? Är intyget fel: rätta det",
+        WHO_FATHER +
+          OR_CORRECT +
+          "\nVilket är rätt för morfar? Är intyget fel: rätta det",
       );
     });
 
@@ -4702,6 +4707,21 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       pick(WRONG, "Morfar");
       await wait(250);
       expect(sent()).toMatchObject({ misread: "" });
+    });
+
+    it("holds the open letter until the advice counts the row said to be misread", async () => {
+      const ask = vi.fn(letterStub);
+      await advise("skrivfel", "skrivfel", ask);
+      pick(WRONG, "Farfar");
+      await wait(250);
+      click("Skriv till uppfödaren att pappret behöver rättas");
+      const blocked = () => ask.mock.lastCall?.[3];
+      expect(blocked()).toBe(false);
+      vi.mocked(reconcileDocument).mockResolvedValue(null); // the request fails
+      pick(MISREAD, "Morfar");
+      expect(blocked()).toBe(true); // before it is even sent
+      await wait(250);
+      expect(blocked()).toMatch(/\S/); // says why
     });
 
     it("asks for the father and the mother in one question", async () => {

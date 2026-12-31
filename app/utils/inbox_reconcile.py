@@ -483,11 +483,6 @@ def reconcile(item, document, body, user):
         breeder = litter.breeding_herd_id
     else:
         breeder = paper and Herd.get_or_none((Herd.herd == paper.split("-")[0]) & (Herd.genebank == genebank))
-    # #869: a row the handler says was misread has Stamboken's number on the paper: it counts so in the advice
-    for gp in str(body.get("misread") or "").split(","):
-        if gp in _GRANDPARENTS and view.rabbit(grand[gp]):
-            typed[gp] = numbers[gp] = grand[gp].number
-            found[gp] = grand[gp]
     for role in ("father", "mother"):
         if rows[role]["status"] == MATCH:  # the grandparent rows were compared through this parent
             others = _Others(registry, view, role, parents[role], numbers, found, born, breeder, rows)
@@ -558,6 +553,22 @@ def reconcile(item, document, body, user):
 
     if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
         rows["birth_date"]["tip"] = tip
+    # #869: a row the handler says was misread has Stamboken's value on the paper: the advice on the others, and the
+    # checks, are what they would be with that value typed. The rows stay compared with what is typed.
+    values = {key: row.get("value") for key, row in rows.items()}
+    values |= {gp: grand[gp].number for gp in _GRANDPARENTS if grand[gp] is not None and view.sees(grand[gp])}
+    misread = {
+        key: values[key]
+        for key in str(body.get("misread") or "").split(",")
+        if key in rows and rows[key]["status"] == DIFFERS and values.get(key) is not None
+    }
+    if misread:
+        read_right = reconcile(item, document, {**body, **misread, "misread": ""}, user)
+        checks = read_right["checks"]
+        for gp in _GRANDPARENTS:
+            rows[gp].pop("advice", None)
+            if advice := read_right["rows"][gp].get("advice"):
+                rows[gp]["advice"] = advice
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
     if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes

@@ -493,6 +493,7 @@ function NewCertificateForm({
   };
   const [answer, setAnswer] = useState<{
     version: string;
+    misread?: string;
     result: Reconciliation;
     /** Undefined when the form was not complete; null when the trial failed. */
     trial?: TrialSave | null;
@@ -1183,15 +1184,13 @@ function NewCertificateForm({
     (["far", "mor"] as const).filter((p) =>
       rows.some((r) => r.key.startsWith(p)),
     );
-  const whoIs = (rows: typeof differs, alone: boolean) => {
+  const whoIs = (rows: typeof differs) => {
     const [parent, other] = parentsOf(rows);
     const who = other
       ? "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer."
       : `Vem är ${parent} till kaninen? Svara på det här mejlet med ${parent === "far" ? "hans" : "hennes"} nummer.`;
-    // the parents may be right all the same; the rest of a mixed letter says what to do then
-    return alone
-      ? `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`
-      : who;
+    // the parents may be right all the same
+    return `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`;
   };
   const named = (rows: typeof differs) =>
     listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
@@ -1202,7 +1201,7 @@ function NewCertificateForm({
     ...askRows.map((r) =>
       withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
     ),
-    ...(askWho.length ? [whoIs(askWho, askWhat.length === 0)] : []),
+    ...(askWho.length ? [whoIs(askWho)] : []),
     ...(askWhat.length
       ? [
           `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
@@ -1252,7 +1251,7 @@ function NewCertificateForm({
             ? "Intyget och Stamboken skiljer sig också åt här:"
             : `Hej! Pappersintyget för ${subject} och Stamboken skiljer sig åt:`,
           ...differing(wrongWho),
-          whoIs(wrongWho, wrongPlain.length === 0),
+          whoIs(wrongWho),
         ]
       : []),
   ].join("\n");
@@ -1272,6 +1271,8 @@ function NewCertificateForm({
     herd: string | null;
   } | null>(null);
   if (!asking && letterNow) setLetterNow(null);
+  // #869: the advice, and so the letter, is for the rows said to be misread when it was asked for
+  const advised = !!shown && answer?.misread === misreadRows;
   if (asking && shown && !needsNumber) {
     const [text, herd] =
       asking === "ask"
@@ -1284,7 +1285,11 @@ function NewCertificateForm({
               : null,
             tellHerd,
           ];
-    if (letterNow?.text !== text || letterNow?.herd !== herd)
+    // it opens at once, held until the advice is there, and closes at once with nothing left to ask
+    if (
+      (advised || text === null || !letterNow) &&
+      (letterNow?.text !== text || letterNow?.herd !== herd)
+    )
       setLetterNow({ text, herd });
   }
   const blockedBy = locked.length
@@ -1356,7 +1361,13 @@ function NewCertificateForm({
     if (!result) setAgain(null);
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
-    if (result) setAnswer({ version: sent.version, result, trial });
+    if (result)
+      setAnswer({
+        version: sent.version,
+        misread: sent.values.misread,
+        result,
+        trial,
+      });
   }, [itemId, doc.id, env]);
   useEffect(() => {
     typed.current = {
@@ -1780,7 +1791,7 @@ function NewCertificateForm({
           },
           needsNumber
             ? t("queueDetail.ask.numberFirst")
-            : !shown && (!failed || t("queueDetail.ask.notCompared")),
+            : !advised && (!failed || t("queueDetail.ask.notCompared")),
           asking,
           setLetterOwn,
           asking === "tell" && !isNew && heldRabbit != null
