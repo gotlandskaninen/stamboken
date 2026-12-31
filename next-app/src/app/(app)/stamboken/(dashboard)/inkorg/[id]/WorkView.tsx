@@ -647,6 +647,23 @@ export function WorkView({
   }
   const format =
     formatChoice === undefined ? (doc?.cert_format ?? null) : formatChoice;
+  const boughtCard = doc?.doc_type === "intyg" &&
+    !purchase &&
+    doc.held_elsewhere &&
+    (doc.status === "sparad" || doc.status === "klar") && (
+      <SaleRequestFromItem
+        key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
+        itemId={item.id}
+        documentId={doc.id}
+        held={doc.held_elsewhere}
+        read={doc.individual ?? ""}
+        buyer={item.herd ?? null}
+        canAsk={requesting}
+        canRetract={editable}
+        signable={hasSellerBox(doc.cert_format) && hasSellerBox(format)}
+        search={false}
+      />
+    );
   // A new certificate is copied whole: no frame, and a black box only for what is not the certificate
   const unmasked = UNMASKED_FORMATS.includes(format ?? "");
   // A digital certificate's photo is never a copy (the API refuses it): it is dismissed
@@ -2663,30 +2680,22 @@ export function WorkView({
             </div>
           )}
           {/* A saved certificate of a rabbit in another herd still asks for the sale (#374). */}
-          {doc?.doc_type === "intyg" &&
-            !purchase &&
-            doc.held_elsewhere &&
-            // #701: nothing bought is assumed of a colleague's item; a request already sent is shown
-            (!doc.from_colleague || doc.held_elsewhere.waiting) &&
-            (doc.status === "sparad" || doc.status === "klar") && (
+          {boughtCard &&
+            (!doc?.from_colleague || doc.held_elsewhere?.waiting ? (
               <div className={styles.card}>
                 <h2 className={styles.cardTitle}>Köpt kanin</h2>
-                <SaleRequestFromItem
-                  key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
-                  itemId={item.id}
-                  documentId={doc.id}
-                  held={doc.held_elsewhere}
-                  read={doc.individual ?? ""}
-                  buyer={item.herd ?? null}
-                  canAsk={requesting}
-                  canRetract={editable}
-                  signable={
-                    hasSellerBox(doc.cert_format) && hasSellerBox(format)
-                  }
-                  search={false}
-                />
+                {boughtCard}
               </div>
-            )}
+            ) : (
+              // #701: nothing bought is assumed of a colleague's item, so the box is closed. A certificate that is
+              // wrong was saved before the sale could be asked for (#870).
+              doc.paper_wrong && (
+                <details className={styles.history}>
+                  <summary>Är kaninen köpt?</summary>
+                  {boughtCard}
+                </details>
+              )
+            ))}
         </section>
       </div>
     </div>

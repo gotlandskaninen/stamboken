@@ -2933,6 +2933,35 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
     ).toBeNull();
   });
 
+  it("asks whether a colleague's rabbit is bought once its certificate is saved as wrong (#870)", () => {
+    // Köpt kanin in the form saves a wrong certificate first: the sale is asked for afterwards
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "sparad",
+              paper_wrong: true,
+              from_colleague: true,
+              held_elsewhere: {
+                id: 7,
+                number: "G9002-2501",
+                name: "Kanel",
+                herd: "G9002",
+                waiting: null,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.queryByRole("heading", { name: "Köpt kanin" })).toBeNull();
+    const ask = screen.getByText("Skicka försäljningsbegäran");
+    expect(ask).not.toBeVisible(); // nothing bought is assumed (#701)
+    fireEvent.click(screen.getByText("Är kaninen köpt?"));
+    expect(ask).toBeVisible();
+  });
+
   it("still asks for the sale beside masking and once done", () => {
     const held = {
       id: 7,

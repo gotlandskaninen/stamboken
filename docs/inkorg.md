@@ -2344,7 +2344,8 @@ den är nu, så en post som flyttas eller får sin besättning senare bedöms ef
 Detaljen ger `from_colleague` per dokument (inte för ett foto som någon annan har lagt till med ett svar, om det inte
 är uppfödarens svar på mejlet om att rätta ett av kollegans intyg, `new_paper_for`): då
 är **Köpt kanin** aldrig förvalt, `sale_missing` är `null`, en ny kanin född i en annan besättning sparas utan
-**Försäljningen till**, och panelen **Köpt kanin** under maskningen visas bara för en begäran som väntar.
+**Försäljningen till**, och panelen **Köpt kanin** under maskningen visas bara för en begäran som väntar. Är intyget
+sparat som fel (#870) finns den hopfälld under **Är kaninen köpt?**, eftersom det måste sparas före försäljningen.
 **Köpt kanin** går att välja som vanligt. Ett köp anmält i årsrapporten (`ref_data.from_herd`) räknas aldrig
 så, och inte heller en försäljning som har registrerats genom dokumentet. En medlems mejl som en kollega har
 skickat vidare är medlemmens bara när adressen finns i matrikeln (#698).

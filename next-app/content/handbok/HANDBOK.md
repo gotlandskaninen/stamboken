@@ -998,6 +998,7 @@ Har en kollega som arbetar i inkorgen mejlat in eller skickat vidare fotot, elle
 för sin egen besättning, är **Köpt kanin** aldrig förvalt, ingen försäljning efterfrågas, och
 **Försäljningen till** visas inte för en ny kanin. Har kollegan ändå köpt kaninen väljer du **Köpt
 kanin** innan du sparar; efter sparandet finns **Visar intyget en försäljning?** under maskningen.
+Har du sparat intyget som fel öppnar du **Är kaninen köpt?** för att fråga säljaren.
 Laddar du upp en medlems intyg för medlemmens besättning fungerar ärendet som medlemmens eget, och
 försäljningen efterfrågas. Det gör den också för ett foto som en medlem skickar som svar i en
 kollegas ärende och för ett köp som är anmält i årsrapporten. Skickar du vidare ett mejl från en
