@@ -1579,17 +1579,22 @@ stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räkn
 | `on_paper` | numren och raderna som intyget jämfördes med, också de som stämde. Formuläret börjar där nästa gång |
 | `settled` | varje rad som var fel stämmer nu, alltså har Stamboken rättats |
 | `holder` | besättningen som mejlet går till |
-| `got` | `{"number", "digital"}` när kaninen har fått ett annat intyg under tiden, annars `null`. Fotot kan då avfärdas |
+| `got` | `{"number", "digital"}` när kaninen har fått ett intyg sedan sparningen, annars `null`. Fotot kan då avfärdas |
 | `bare` | kaninen har inget intyg alls, så ingen försäljning erbjuds |
 
 Den som inte arbetar med ärendet, eller inte får se kaninen, får bara `event` och tomma värden.
 
-Dokumentet sparas en gång till, eller avfärdas från vyn som väntar, bara med `seen_wrong` = `paper_waits.event`. En flik
-från före den senaste sparningen, eller från före Ångra, får 409. `…/spara` kräver dessutom att varje rad som var fel
-finns ifylld i `compared` (annars 400).
+Dokumentet sparas en gång till, eller avfärdas, bara med `seen_wrong` = `paper_waits.event`. En flik från före den
+senaste sparningen, eller från före Ångra, får 409. `…/spara` svarar också 409 när uppfödaren har ombetts rätta intyget
+sedan sidan laddades (`seen_new_paper_asked`), för en kanin som finns som för en ny.
 
-Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Medan kaninen väntar räknas
-det som upptaget för andra kaniner, och `PATCH /api/individual/{nummer}` svarar 409 om någon skriver in det för hand.
+Nästa intyg på kaninen prövas mot det förra, också när det är ett nytt foto. Varje rad som var fel måste vara ifylld i
+`compared` (annars 400) och gå att jämföra med Stamboken (annars 409). `…/avstamning` har raderna i `wrong_before`, och
+där jämför formuläret det som lästes på fotot, inte registrets nummer ett tecken bort.
+
+Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Så länge dokumentet väntar
+räknas det som upptaget för andra kaniner, och `PATCH /api/individual/{nummer}` svarar 409 om någon skriver in det för
+hand. Det gäller varje intyg som väntar, också när kaninen har ett annat intyg.
 Andra nummer går som förut. Stängs ärendet (också som skräp eller dubblett) väntar kaninen inte längre.
 
 Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett
@@ -1609,7 +1614,7 @@ Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som
 ändå numret som lästes, så att handläggaren svarar på om fotot lästes fel eller intyget är fel. En far- eller morförälder
 har det i `number`, som förslaget tolkade det ("G9012 20 15" är G9012-2015). Går det inte att läsa som ett nummer utan att
 gissa en bokstav eller siffra saknas `number`, och `value` jämförs. Töms fältet skiljer raden fortfarande. För en kanin
-som finns gäller `value`.
+som finns gäller `value`, utom på rader i `wrong_before`.
 
 Mejlet skickas med `new_paper_for`, dokumentets id, som sparas på händelsen `fraga`. Dokumentet har sedan
 `new_paper_asked`, händelsens id (annars `null`). En ny kanin sparas ur dokumentet bara med samma id i

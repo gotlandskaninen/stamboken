@@ -596,6 +596,7 @@
         "breeder": "Skriv till uppfödaren om ett rättat intyg",
         "holder": "Skriv till den som har kaninen om ett rättat intyg"
       },
+      "refused": "Det du sparade gick inte igenom. Intyget är redan sparat som fel. Läs det här först.",
       "compare": "Jämför intyget igen",
       "compareWhen": "Var det Stamboken som var fel? Rätta kaninen där först. Jämför sedan intyget igen.",
       "dismiss": "Avfärda fotot"

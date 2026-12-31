@@ -4945,6 +4945,28 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     });
   });
 
+  it("compares it as it was read where the rabbit's last certificate was wrong (#870)", async () => {
+    await open(nearly("G9012 2015"));
+    vi.mocked(reconcileDocument).mockImplementation(
+      async (item, id, typed) => ({
+        ...(await respond(item, id, typed)),
+        wrong_before: ["farfar", "father"],
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    type("Individnummer i Stamboken", "G9001-2411");
+    await wait(250);
+    await wait(250); // asked again with what the first answer told
+    expect(vi.mocked(reconcileDocument).mock.lastCall?.[2]).toMatchObject({
+      mode: "pappersintyg",
+      farfar: "G9012-2015",
+    });
+  });
+
   it("offers no click past the question about what was read", async () => {
     await open(nearly("G9012 2015"));
     const fill = { key: "farfar" as const, value: "G9002-2015" };

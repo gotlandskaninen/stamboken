@@ -49,6 +49,7 @@ from utils.inbox import (
     paper_certificate,
     rabbit_waiting_for,
     transcription_now,
+    wrong_before,
 )
 from utils.inbox_proposal import (
     _PARENTS,
@@ -415,7 +416,8 @@ def reconcile(item, document, body, user):
     elif paper and paper.split("-")[0] not in registry.herds:
         checks.append(_check(False, f"Besättningen {paper.split('-')[0]} finns inte i Stamboken."))
     if paper and birth and paper.split("-")[1][:2] != f"{birth:%y}":
-        checks.append(_check(False, "Årssiffrorna i individnumret stämmer inte med födelsedatumet."))
+        text = "Årssiffrorna i individnumret stämmer inte med födelsedatumet."
+        checks.append({**_check(False, text), "about": ["birth_date"]})
 
     if existing:
         if found["individual"] is not None and rabbit is None:
@@ -581,6 +583,8 @@ def reconcile(item, document, body, user):
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
     if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
         answer["holder"] = herd.herd
+    if existing and rabbit and (before := wrong_before(rabbit)):  # the form asks about these as they were read (#870)
+        answer["wrong_before"] = sorted(before)
     return answer
 
 
@@ -648,11 +652,21 @@ def held_back(body):
     return {k: typed[k].strip()[:MAX_TYPED] for k in keys if isinstance(typed.get(k), str) and typed[k].strip()}
 
 
-def require_compared(wrong, compared):
-    """#870: a certificate saved as wrong on the rows `wrong` is saved again only with each of them compared anew."""
+def require_compared(item, document, before, compared, number, user):
+    """
+    #870: with a wrong certificate waiting on the rabbit, the rows `before` that it was wrong on are each compared in
+    the next save, the same certificate's or another's. A row nothing can be said of is not one that agrees.
+    """
     typed = compared if isinstance(compared, dict) else {}
-    if missing := [key for key in DATA_ROWS if key in wrong and not str(typed.get(key) or "").strip()]:
-        raise InboxError(400, f"Skriv vad som står på intyget för {_names(missing)}. Det var fel när intyget sparades.")
+    if missing := [key for key in DATA_ROWS if key in before and not str(typed.get(key) or "").strip()]:
+        raise InboxError(400, f"Skriv vad som står på intyget för {_names(missing)}. Det var fel på det förra intyget.")
+    rows = _data_rows(item, document, typed, number, user)
+    if unknown := [k for k in DATA_ROWS if k in before and rows[k].get("status") not in (MATCH, DIFFERS)]:
+        raise InboxError(
+            409,
+            f"{_names(unknown)} var fel på intyget, och går inte att jämföra med Stamboken nu. Lämna ärendet till "
+            "genbanksansvarig, eller avfärda fotot.",
+        )
 
 
 def awaits_paper(wrong):

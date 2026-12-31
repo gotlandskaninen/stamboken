@@ -1248,6 +1248,39 @@ describe("WorkView: masking", () => {
     );
   });
 
+  it("says that Spara was refused when another has saved the certificate as wrong meanwhile (#870)", () => {
+    const wrong = (event: number) =>
+      doc({
+        paper_waits: {
+          event,
+          on_paper: {},
+          settled: false,
+          rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+          says: { farfar: "G9004-2011" },
+          holder: "G9001",
+        },
+      });
+    const props = () =>
+      certificateForm.mock.lastCall![0] as { onRefused(why: string): void };
+    const compare = () =>
+      screen.getByRole("button", { name: "Jämför intyget igen" });
+    const REFUSED = /^Det du sparade gick inte igenom/;
+    certificateForm.mockClear();
+    const { rerender } = render(
+      view(item({ documents: [doc({ status: "ny", individual: null })] })),
+    );
+    act(() => props().onRefused("Ladda om sidan."));
+    rerender(view(item({ documents: [wrong(77)] })));
+    expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+    fireEvent.click(compare());
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    // saved as wrong again by another: the card is back, and the old answers are not sent with the new event
+    act(() => props().onRefused("Ladda om sidan."));
+    rerender(view(item({ documents: [wrong(78)] })));
+    expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+    expect(compare()).toBeVisible();
+  });
+
   it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
     const saved = doc({ individual_id: 51 });
     const { rerender } = render(view(item({ documents: [saved] })));

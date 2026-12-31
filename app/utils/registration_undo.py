@@ -54,9 +54,11 @@ from utils.herd_tracking import (
     void_all_for_unpromote,
 )
 from utils.inbox import (
+    PAPER_IN_QUEUE,
     lock_item,
     note_registration_undone,
     parent_registered,
+    rabbit_waiting_for,
     rabbits_waiting_for_paper,
     registration_items,
     release_undone_registration,
@@ -530,6 +532,10 @@ def correct_registration(
             )
             if rabbits_waiting_for_paper([individual.id]):  # a correction takes the certificate's number (#870)
                 _refuse(409, "Conflict", PAPER_BEING_CORRECTED)
+            # one with a certificate, and another waiting: that one's number is held back
+            number = args.get("paper_certificate") if args.get("certificate_type") == "paper" else None
+            if number and number != individual.certificate and rabbit_waiting_for(number) is not None:
+                _refuse(409, "Conflict", PAPER_IN_QUEUE)
             previous = _form_values(individual, posts[-1])
             if previous != shown:
                 _refuse(409, "rabbit_changed", "Någon har ändrat kaninen. Ladda om sidan.")

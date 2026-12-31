@@ -338,6 +338,8 @@ interface CertificateFormProps {
   onSkip: () => void;
   /** #870: the rabbit the certificate is saved on, when it is saved again. */
   savedOn?: string;
+  /** Why Spara was refused: the refresh may have put another card here, which then says it. */
+  onRefused?: (why: string) => void;
   /** Hoppa över opens another document, so what is written here goes. */
   leavesOnSkip?: boolean;
 }
@@ -418,6 +420,7 @@ function NewCertificateForm({
   onSaved,
   onSkip,
   savedOn,
+  onRefused,
   leavesOnSkip = true,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
@@ -540,6 +543,8 @@ function NewCertificateForm({
   // The last answer to arrive, of any version, keeps the box and the question to the breeder from unmounting while
   // the next one is awaited; nothing is saved or sent on it (`waiting`).
   const last = answer?.result ?? null;
+  // #870: where the rabbit's last certificate was wrong, a number one character off is not taken for the registry's
+  const wrongBefore = `${effective === "pappersintyg" ? (last?.wrong_before ?? []).join() : ""}`;
   const letter = own.paper_number.trim().charAt(0).toUpperCase();
   const numberLetter =
     `${own.individual} ${own.paper_number}`.match(/[GM](?=\s*\d)/i)?.[0] ??
@@ -605,7 +610,14 @@ function NewCertificateForm({
   );
   const differsAsRead = (key: RowKey) => {
     if (GRANDPARENTS.has(key) || edited.includes(key)) return null;
-    if (own[key as keyof CertForm]) return null;
+    if (writes && wrongBefore.split(",").includes(key)) {
+      const near = filledWith?.fields[key];
+      if (near?.source === "härlett" && near.read)
+        return NUMBER_FIELDS.includes(key)
+          ? numberRead({ ...near, value: null }, numberLetter)
+          : takeRead(key, String(near.read), colors);
+    }
+    if (key === "paper_number" || own[key as keyof CertForm]) return null;
     const source = (senders as RowKey[]).includes(key)
       ? doc.transcription_proposal
       : filledWith; // a later one is offered, not filled in
@@ -635,9 +647,9 @@ function NewCertificateForm({
   };
   const asRead = JSON.stringify(
     Object.fromEntries(
-      DATA_ROWS.map((key) => [key, differsAsRead(key)]).filter(
-        ([, text]) => text,
-      ),
+      [...DATA_ROWS, "paper_number" as RowKey]
+        .map((key) => [key, differsAsRead(key)])
+        .filter(([, text]) => text),
     ),
   );
   const form = useMemo<CertForm>(
@@ -675,10 +687,14 @@ function NewCertificateForm({
       const all = initialGrandparents(from, comparedLetter);
       // #832: a number one character off is taken for the registry's. The paper of a new rabbit may be what is wrong,
       // so the number read is compared, and asked about.
-      if (effective === "ny_kanin")
+      const before = wrongBefore.split(",");
+      if (!buying)
         for (const key of Object.keys(all) as (keyof typeof all)[]) {
           const field = from?.fields[key];
-          if (field?.source === "härlett")
+          if (
+            field?.source === "härlett" &&
+            (effective === "ny_kanin" || before.includes(key))
+          )
             all[key] =
               numberRead({ ...field, value: null }, comparedLetter) ?? all[key];
         }
@@ -708,6 +724,7 @@ function NewCertificateForm({
     buying,
     answered,
     effective,
+    wrongBefore,
   ]);
   // An answer is for exactly what was sent: also the grandparents, which a new reading changes under a form the
   // handler has begun, the view, and the readings, which the API compares too (Codex 2026-12-29).
@@ -1046,7 +1063,6 @@ function NewCertificateForm({
         : null;
     // #832: given before the breeder was asked to correct this very paper, "the photo was misread" is asked again
     if (
-      isNew &&
       given?.answer === "misread" &&
       (given.letter ?? null) !== (doc.new_paper_asked ?? null)
     )
@@ -1967,7 +1983,10 @@ function NewCertificateForm({
             saving.current = false;
           }
           if (res.ok) onSaved(res.data.document);
-          else setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
+          else {
+            onRefused?.(res.problem.detail);
+            setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
+          }
           return res;
         }}
         header={header}

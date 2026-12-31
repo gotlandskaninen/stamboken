@@ -19,6 +19,7 @@ export function PaperWaits({
   itemId,
   doc,
   asked,
+  refused = false,
   ask,
   onCompare,
   onDismiss,
@@ -32,6 +33,8 @@ export function PaperWaits({
   };
   /** The breeder has been asked for a corrected one. */
   asked: boolean;
+  /** The handler's Spara was refused because another had saved it as wrong. */
+  refused?: boolean;
   /** The letter as a form; left out when this handler may not ask now. */
   ask?: (text: string, herd: string | null, onDone: () => void) => ReactNode;
   onCompare?: () => void;
@@ -86,6 +89,7 @@ export function PaperWaits({
       >
         {t(`queueDetail.paperWaits.title.${step}`)}
       </OutcomeHeading>
+      {refused && <p role="alert">{t("queueDetail.paperWaits.refused")}</p>}
       <p>
         <Link
           href={`/stamboken/individ/${encodeURIComponent(number)}`}

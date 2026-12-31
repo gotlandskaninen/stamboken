@@ -1763,6 +1763,8 @@ export type Reconciliation = {
   checks: (Proposal["checks"][number] & { adds?: boolean })[];
   /** #763: the herd that has the compared rabbit. */
   holder?: string;
+  /** #870: the rows that a certificate waiting on the rabbit is wrong on: compared as they are read. */
+  wrong_before?: RowKey[];
 };
 /**
  * What Spara would write, from the save itself run and rolled back

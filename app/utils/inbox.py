@@ -402,8 +402,7 @@ def new_paper_asked(events, document):
 
 def require_seen_letter(item, document, seen):
     """
-    #832: a new rabbit is saved from a certificate the breeder is asked to correct only from a view that shows the
-    letter: an answer given before it (the photo was misread) no longer stands.
+    #832: a certificate the breeder is asked to correct is saved only from a view that shows the letter: an answer given before it (the photo was misread) no longer stands.
     """
     if seen != new_paper_asked(item.events, document):
         raise InboxError(409, "Uppfödaren är ombedd att rätta intyget sedan sidan laddades. Ladda om sidan.")
@@ -1965,8 +1964,9 @@ def update_document(item, document, user, changes):
     seen = changes.pop("seen_cert_format", ...)
     if seen is not ... and seen != document.cert_format:
         raise InboxError(409, "Intygets format har ändrats sedan sidan laddades. Ladda om sidan.")
-    if "seen_wrong" in changes:  # the waiting card's "Avfärda fotot": undone or corrected since, it says no more
-        require_seen_wrong(document, changes.pop("seen_wrong"))
+    # "Avfärda fotot" of one that waits: undone, corrected or saved as wrong since, the view says something else
+    if "seen_wrong" in changes or (changes.get("dismissed") and waits_for_paper(document)):
+        require_seen_wrong(document, changes.pop("seen_wrong", None))
     if not changes or set(changes) - set(DOCUMENT_FIELDS):
         raise InboxError(400, f"Ändra något av {', '.join(DOCUMENT_FIELDS)}.")
     if document.public_path and COPY_FIELDS & set(changes):
@@ -2327,42 +2327,60 @@ def require_seen_wrong(document, seen):
     return said["paper_wrong"]
 
 
-def rabbits_waiting_for_paper(ids):
-    """
-    {rabbit id: the certificate number held back} of those of the rabbits `ids` that have no certificate and wait, in
-    an open case, for a corrected one (waits_for_paper).
-    """
-    bare = Individual.certificate.is_null() & Individual.digital_certificate.is_null() & not_voided()
+def _waiting(*where):
+    """[(document, the event that said it is wrong)] of the certificates that wait for a corrected one in open cases."""
     documents = list(
-        InboxDocument.select()
+        InboxDocument.select(InboxDocument, Individual)
         .join(Individual, on=(InboxDocument.individual == Individual.id))
         .switch(InboxDocument)
         .join(InboxItem)
-        .where(Individual.id.in_(ids), bare, InboxDocument.done_at.is_null(), InboxItem.state.not_in(CLOSED_STATES))
+        .where(*where, not_voided(), InboxDocument.done_at.is_null(), InboxItem.state.not_in(CLOSED_STATES))
         .order_by(InboxDocument.id)
     )
     wrong = wrong_decisions({d.item_id for d in documents}) if documents else {}
-    return {
-        d.individual_id: (wrong[d.id].get("on_paper") or {}).get("paper_certificate")
-        for d in documents
-        if waits_for_paper(d, wrong)
-    }
+    return [(d, wrong[d.id]) for d in documents if waits_for_paper(d, wrong)]
+
+
+def _held_number(said):
+    return (said.get("on_paper") or {}).get("paper_certificate")
+
+
+def rabbits_waiting_for_paper(ids):
+    """
+    {rabbit id: a certificate number held back} of those of the rabbits `ids` that have no certificate and wait for a
+    corrected one.
+    """
+    bare = Individual.certificate.is_null() & Individual.digital_certificate.is_null()
+    return {d.individual_id: _held_number(said) for d, said in _waiting(Individual.id.in_(ids), bare)}
 
 
 def rabbit_waiting_for(certificate):
-    """The id of the rabbit that waits with the certificate number `certificate` held back (#870), or None."""
-    held = InboxDocument.select(InboxDocument.individual).where(
-        InboxDocument.individual.is_null(False),
-        InboxDocument.done_at.is_null(),
-        InboxDocument.item.in_(
-            InboxEvent.select(InboxEvent.item).where(
-                InboxEvent.kind == "sparad",
-                fn.jsonb_extract_path_text(InboxEvent.detail, "on_paper", "paper_certificate") == certificate,
-            )
-        ),
+    """The id of the rabbit that a wrong certificate with the number `certificate` waits on (#870), or None."""
+    said = InboxEvent.select(InboxEvent.item).where(
+        InboxEvent.kind == "sparad",
+        fn.jsonb_extract_path_text(InboxEvent.detail, "on_paper", "paper_certificate") == certificate,
     )
-    waiting = rabbits_waiting_for_paper(held)
-    return next((rabbit for rabbit, number in waiting.items() if number == certificate), None)
+    waiting = _waiting(InboxDocument.item.in_(said))
+    return next((d.individual_id for d, said in waiting if _held_number(said) == certificate), None)
+
+
+def wrong_before(individual):
+    """
+    #870: the rows that a certificate waiting on the rabbit is wrong on, and "paper_number" where Stamboken's number
+    was chosen over the paper's: the next certificate is not taken to agree there unless it was read so.
+    """
+    rows = set()
+    for document, said in _waiting(InboxDocument.individual == individual.id):
+        rows |= set(said["paper_wrong"])
+        if other_number(document, individual):
+            rows.add("paper_number")
+    return rows
+
+
+def other_number(document, individual):
+    """The individual number on the document's paper, where Stamboken's was chosen over it; else None."""
+    number = document.saved_number
+    return number if number and number != individual.number.upper() else None
 
 
 def replace_wrong_papers(item, document):
@@ -2874,13 +2892,15 @@ def _still_wrong(document, said, user):
     status = {key: answer["rows"].get(key, {}).get("status") for key in wrong}
     rows = {key: answer["rows"][key] for key in wrong if status[key] == DIFFERS}
     settled = all(s == MATCH for s in status.values())
-    if document.saved_number and document.saved_number != rabbit.number.upper():
-        # Stamboken's number was chosen over the paper's: the corrected one must have it (_same_number)
+    on_paper = {**{k: v for k, v in typed.items() if k != "digital_certificate"}, **wrong}
+    if printed := other_number(document, rabbit):  # the corrected one must have Stamboken's (_same_number)
         rows["paper_number"] = {"status": DIFFERS, "registry": rabbit.number}
-        wrong, settled = {**wrong, "paper_number": document.saved_number}, False
-    if rabbit.digital_certificate is not None:
+        wrong, settled = {**wrong, "paper_number": printed}, False
+        on_paper["paper_number"] = printed
+    # one it had already when the paper was saved is no reason to stop waiting
+    if rabbit.digital_certificate is not None and str(rabbit.digital_certificate) != typed.get("digital_certificate"):
         got = {"number": str(rabbit.digital_certificate), "digital": True}
-    elif rabbit.certificate and rabbit.certificate not in (document.saved_certificate, typed.get("paper_certificate")):
+    elif rabbit.certificate and rabbit.certificate != document.saved_certificate:
         got = {"number": rabbit.certificate, "digital": False}
     else:
         got = None
@@ -2888,7 +2908,7 @@ def _still_wrong(document, said, user):
         **waits,
         "rows": rows,
         "says": {key: wrong[key] for key in rows},
-        "on_paper": {**{k: v for k, v in typed.items() if k != "paper_certificate"}, **said["paper_wrong"]},
+        "on_paper": on_paper,
         "settled": settled,
         "holder": answer.get("holder"),
         "got": got,
@@ -4331,6 +4351,8 @@ def saved(
         extra["paper_wrong"] = paper_wrong
         if on_paper:  # #870: what is held back, and what it was compared with (…_on_paper)
             extra["on_paper"] = on_paper
+            if individual.digital_certificate is not None:
+                extra["on_paper"] = {**on_paper, "digital_certificate": str(individual.digital_certificate)}
     if renamed:  # #701. Not the name before: the event is read by the whole queue, also of the other genebank
         extra["name_to"] = renamed
     if texts_written:  # #729: which, never the text

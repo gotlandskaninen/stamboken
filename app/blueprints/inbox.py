@@ -1470,6 +1470,15 @@ def _write_paper(individual, change, texts, body, user, grant):
     return Individual.get_by_id(individual.id), written
 
 
+def _require_free_number(certificate, individual):
+    """The checks AssignPaperCertificate makes of the number, for a certificate saved as wrong (#870)."""
+    if refused := inbox_reconcile.not_a_certificate(certificate):
+        raise inbox.InboxError(400, refused)
+    taken = Individual.select().where(Individual.certificate == certificate, Individual.id != individual.id).exists()
+    if taken or inbox.rabbit_waiting_for(certificate) not in (None, individual.id):
+        raise inbox.InboxError(409, f"Intygsnumret {certificate} finns redan på en annan kanin.")
+
+
 def _assign_certificate(body, user, grant, document, change=None, texts=None, wrong=None):
     """
     The paper certificate on a rabbit already in Stamboken (AssignPaperCertificate), and what _write_paper adds: only
@@ -1504,6 +1513,8 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None, wr
             raise inbox.InboxError(409, f"{individual.number} har ändrats. Öppna posten igen och spara på nytt.")
         if not inbox.may_publish(user, individual, grant):
             raise inbox.InboxError(403, f"Du får inte lägga intyg på {individual.number}.")
+        if not linked:  # wrong: its number is not put in, but is held back for this rabbit
+            _require_free_number(certificate.strip(), individual)
         if not _same_number(paper_number, individual):
             raise inbox.InboxError(
                 409,
@@ -1566,11 +1577,8 @@ def _save(item_id, document_id, body, user):
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     inbox.require_current_undo(item, document, body.get("seen_undo"))
     if again:
-        inbox_reconcile.require_compared(
-            inbox.require_seen_wrong(document, body.get("seen_wrong")), body.get("compared")
-        )
-    if action == "ny_kanin":
-        inbox.require_seen_letter(item, document, body.get("seen_new_paper_asked"))
+        inbox.require_seen_wrong(document, body.get("seen_wrong"))
+    inbox.require_seen_letter(item, document, body.get("seen_new_paper_asked"))
     grant = inbox.InboxGrant(item, user, document)
     number = body.get("individual" if action == "pappersintyg" else "paper_number")
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
@@ -1580,6 +1588,8 @@ def _save(item_id, document_id, body, user):
     if action in ("ny_kanin", "pappersintyg"):  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
         if action == "pappersintyg":
+            if before := inbox.wrong_before(_live_individual(number)):
+                inbox_reconcile.require_compared(item, document, before, compared, number, user)
             change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
             texts = inbox_reconcile.paper_texts(compared)
         else:

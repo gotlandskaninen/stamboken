@@ -464,7 +464,11 @@ export function WorkView({
     });
   };
   // #870: the certificate that was saved as wrong is compared again, once Stamboken is corrected
-  const [comparing, setComparing] = useState<number | null>(null);
+  // which one, as the save that it waits since: after another save the card is looked at first
+  const [comparing, setComparing] = useState<string | null>(null);
+  /** The document whose Spara was refused; the refresh may show that it waits instead. */
+  const [refusedSave, setRefusedSave] = useState<number | null>(null);
+  const waitsSince = doc?.paper_waits && `${doc.id}-${doc.paper_waits.event}`;
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
   const [redo, setRedo] = useState(false);
@@ -2363,7 +2367,7 @@ export function WorkView({
               </div>
               {saleOnPaper}
             </>
-          ) : doc.paper_waits && comparing !== doc.id ? (
+          ) : doc.paper_waits && comparing !== waitsSince ? (
             <PaperWaits
               key={doc.id}
               itemId={item.id}
@@ -2403,7 +2407,15 @@ export function WorkView({
                     )
                   : undefined
               }
-              onCompare={saving ? () => setComparing(doc.id) : undefined}
+              refused={refusedSave === doc.id}
+              onCompare={
+                saving
+                  ? () => {
+                      setComparing(waitsSince ?? null);
+                      setRefusedSave(null);
+                    }
+                  : undefined
+              }
               onDismiss={
                 saving
                   ? () =>
@@ -2435,7 +2447,8 @@ export function WorkView({
           ) : doc.doc_type === "intyg" ? (
             <CertificateForm
               genebankLetter={item.genebank?.[0]?.toUpperCase()}
-              key={doc.id}
+              key={waitsSince ?? doc.id}
+              onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
               itemId={item.id}
               doc={doc}
@@ -2498,9 +2511,11 @@ export function WorkView({
                 if (d.paper_waits) announce(mode, item.id, d.id, "sparad");
                 advance(d);
               }}
-              onSkip={() =>
-                doc.paper_waits ? setComparing(null) : advance(doc, true)
-              }
+              onSkip={() => {
+                setRefusedSave(null);
+                if (doc.paper_waits) setComparing(null);
+                else advance(doc, true);
+              }}
               leavesOnSkip={nextOpenDocument(docs, doc.id, true) !== null}
             />
           ) : doc.doc_type === "bevis" ? (

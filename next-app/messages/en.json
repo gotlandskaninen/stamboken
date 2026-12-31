@@ -596,6 +596,7 @@
         "breeder": "Write to the breeder for a corrected certificate",
         "holder": "Write to whoever has the rabbit for a corrected certificate"
       },
+      "refused": "Your save was not made. The certificate has already been saved as wrong. Read this first.",
       "compare": "Compare the certificate again",
       "compareWhen": "Was Stamboken wrong? Correct the rabbit there first. Then compare the certificate again.",
       "dismiss": "Dismiss the photo"
