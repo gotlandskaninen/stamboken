@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // The manual and the getting-started page are public: someone who cannot log
 // in yet is exactly who needs them.
@@ -230,16 +230,22 @@ test("what is typed before the page is ready is searched for", async ({
   ).toBeVisible();
 });
 
-test("without its text the search says so and the questions stay", async ({
-  page,
-}) => {
-  await page.route("**/manual/sokindex", (route) => route.abort());
-  await page.goto("/stamboken-online/manual");
-  await page.getByRole("searchbox").fill("död");
-  await expect(page.getByRole("status")).toContainText(
-    "Sökningen fungerar inte just nu.",
-  );
-  await expect(page.locator("#fragor-logga-in")).toBeVisible();
+test.describe(() => {
+  // The test breaks the fetch of the search text itself.
+  test.use({
+    tillatnaFel: /inget svar: net::ERR_FAILED \S+\/manual\/sokindex$/,
+  });
+  test("without its text the search says so and the questions stay", async ({
+    page,
+  }) => {
+    await page.route("**/manual/sokindex", (route) => route.abort());
+    await page.goto("/stamboken-online/manual");
+    await page.getByRole("searchbox").fill("död");
+    await expect(page.getByRole("status")).toContainText(
+      "Sökningen fungerar inte just nu.",
+    );
+    await expect(page.locator("#fragor-logga-in")).toBeVisible();
+  });
 });
 
 test("an old link to a section leads to its page", async ({ page }) => {

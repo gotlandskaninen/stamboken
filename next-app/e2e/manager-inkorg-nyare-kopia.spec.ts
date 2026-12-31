@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser } from "@playwright/test";
+import { test, expect, type Browser } from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #859: a rabbit with copies from two cases shows one of them, and the inbox says which.

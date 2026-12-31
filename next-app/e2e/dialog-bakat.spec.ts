@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "../e2e-shared/test";
 import { loginInline } from "../e2e-shared/auth";
 
 // Back closes the open dialog and keeps the page (#689). Nothing is saved: every dialog is closed again.

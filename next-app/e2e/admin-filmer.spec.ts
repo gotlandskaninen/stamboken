@@ -6,7 +6,7 @@ import {
   type APIRequestContext,
   type Browser,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // The films in the manual (#753): an editor's uploads in the CMS (as test-admin, the CMS admin), what a member

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { execFileSync } from "node:child_process";
-import { test, expect, type Browser, type Locator } from "@playwright/test";
+import { test, expect, type Browser, type Locator } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #409: a helper asks genbanksansvarig to look at a case, which stays with the helper. #410: who just opened a case

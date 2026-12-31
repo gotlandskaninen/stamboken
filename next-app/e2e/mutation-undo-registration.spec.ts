@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "../e2e-shared/test";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
 const breeding = "/stamboken/min-besattning?tab=breeding";

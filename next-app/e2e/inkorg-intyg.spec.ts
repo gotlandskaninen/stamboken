@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // #759, #762 och #763: intygsformuläret i inkorgen, i telefonens och datorns bredd. Bokstaven i numren följer

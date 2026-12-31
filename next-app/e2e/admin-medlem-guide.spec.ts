@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // The matrikel guide is for those who keep the member register: admins and
 // matrikel admins read it. Other logged-in users get a 404 for the page and

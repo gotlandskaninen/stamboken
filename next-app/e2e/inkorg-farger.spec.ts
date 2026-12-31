@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // #729 och #730: intygets ögonfärg, klofärg och färg på buken i inkorgens formulär, i telefonens och datorns bredd.

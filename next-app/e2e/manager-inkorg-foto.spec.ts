@@ -6,7 +6,7 @@ import {
   type Browser,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #787: the whole photo shows without scrollbars, stays beside the form while the page scrolls, and is enlarged where

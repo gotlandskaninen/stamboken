@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { showAllStatuses } from "../e2e-shared/explorer";
 
 // Auth is handled by storageState (gk-owner) set in playwright.config.ts.

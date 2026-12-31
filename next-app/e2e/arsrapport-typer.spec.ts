@@ -4,7 +4,7 @@ import {
   test,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import {
   changeReport,
   inboxItemsForHerd,

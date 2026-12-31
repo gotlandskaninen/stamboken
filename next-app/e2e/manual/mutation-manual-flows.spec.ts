@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../../e2e-shared/test";
 import { answerFirstLitter } from "../../e2e-shared/firstLitter";
 
 // Manualens steg som tester (next-app/public/stamboken/manual/USER_MANUAL.md, del 1 Uppfödare). Varje

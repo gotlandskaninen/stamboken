@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // #594: an ordinary member (G1274) in another member's herd (G1398).
 
