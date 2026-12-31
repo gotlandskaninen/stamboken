@@ -18,6 +18,7 @@ type Made = {
   herd: string;
   fits: string;
   sender_herd: string;
+  buyer: string;
   reading: Record<string, unknown>;
   read: string;
 };
@@ -313,6 +314,74 @@ for (const width of [375, 1280]) {
     expect((await rabbitOf(page, rabbit)).certificate).toBeTruthy();
     // the wrong photo is done by itself
     await expect(page.getByText("Väntar på rättat intyg")).toHaveCount(0);
+  });
+
+  test(`a bought rabbit is saved with its sale from a wrong paper, and its page warns, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const { item, rabbit, herd, buyer } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      bought: true,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await answer(page, "Farfar", WRONG);
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await field(page, "Färg").selectOption({ index: 1 });
+    const sold = page.getByRole("group", { name: "Säljdatum" }).last();
+    await sold.getByRole("spinbutton").first().click();
+    await page.keyboard.type("20250801");
+    await expect(page.getByText(REGISTERED)).toContainText(
+      "Försäljningen registreras också.",
+    );
+    await expect(plan(page)).toContainText(
+      `Försäljningen till ${buyer} registreras med datum 2025-08-01.`,
+    );
+    await expect(plan(page)).toContainText(
+      "Kaninens sida får en varning tills intyget är rättat.",
+    );
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("kopt.png") });
+    await page
+      .getByRole("button", { name: "Spara kaninen och försäljningen" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    expect(await rabbitOf(page, rabbit)).toMatchObject({
+      certificate: null,
+      paper_certificate_warning: "vantar",
+      herd: { herd: buyer },
+    });
+    // the breeder wrote it, whoever has the rabbit now
+    await page
+      .getByRole("button", {
+        name: "Skriv till uppfödaren om ett rättat intyg",
+      })
+      .click();
+    await expect(
+      page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${herd}`,
+      }),
+    ).toBeVisible();
+
+    await page.goto(`/stamboken/individ/${rabbit}`);
+    await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
+    await expect(
+      page.getByText(
+        "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
+      ),
+    ).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("varning.png"),
+      fullPage: true,
+    });
   });
 
   // #869: what is likeliest is said on the row, and the letter follows it
