@@ -4638,7 +4638,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       ).toHaveTextContent("Nästa steg: fråga uppfödaren vem som är far.");
       click("Fråga uppfödaren vem som är far");
       expect(box().value).toBe(
-        "Hej! Vi kan inte lägga in G9001-2511 i Stamboken än. Pappersintyget och Stamboken skiljer sig åt:\n" +
+        "Hej! Pappersintyget för G9001-2511 och Stamboken skiljer sig åt:\n" +
           FARFAR +
           WHO_FATHER,
       );

@@ -1243,7 +1243,7 @@ function NewCertificateForm({
       ? [
           wrongPlain.length
             ? "Intyget och Stamboken skiljer sig också åt här:"
-            : `Hej! Vi kan inte lägga in ${subject} i Stamboken än. Pappersintyget och Stamboken skiljer sig åt:`,
+            : `Hej! Pappersintyget för ${subject} och Stamboken skiljer sig åt:`,
           ...differing(wrongWho),
           whoIs(wrongWho),
         ]
