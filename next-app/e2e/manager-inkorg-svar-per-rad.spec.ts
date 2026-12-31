@@ -312,7 +312,7 @@ for (const width of [375, 1280]) {
         `Kan vara fel far. ${made.fits} Nils (uppfödarens besättning) har föräldrarna som står på intyget.`,
       next: "Nästa steg: fråga uppfödaren vem som är far.",
       button: "Fråga uppfödaren vem som är far",
-      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer.",
+      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
     },
   ])
     test(`${why}, at ${width} px`, async ({ page, baseURL }, info) => {

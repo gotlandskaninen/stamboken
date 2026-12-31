@@ -4613,6 +4613,8 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       "- Morfar: på intyget G9003-1912, i Stamboken G9001-2015 Sten\n";
     const WHO_FATHER =
       "Vem är far till kaninen? Svara på det här mejlet med hans nummer.";
+    const OR_CORRECT =
+      " Är något fel på intyget: rätta det och skicka med ett nytt foto.";
     const CORRECT =
       "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.";
 
@@ -4640,7 +4642,8 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       expect(box().value).toBe(
         "Hej! Pappersintyget för G9001-2511 och Stamboken skiljer sig åt:\n" +
           FARFAR +
-          WHO_FATHER,
+          WHO_FATHER +
+          OR_CORRECT, // he may be right all the same
       );
       expect(spara()).toBeDisabled(); // #832 stands
       pick(UNSURE, "Farfar");
@@ -4649,7 +4652,8 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       expect(box().value).toBe(
         "Hej! Vi lägger in pappersintyget för G9001-2511 i Stamboken. Intyget och Stamboken skiljer sig åt:\n" +
           "- Farfar: på intyget G9003-1911 Stamfar, i Stamboken G9002-2015 Gustav\n" +
-          WHO_FATHER,
+          WHO_FATHER +
+          OR_CORRECT,
       );
     });
 
@@ -4686,6 +4690,18 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       expect(box().value).toContain(
         WHO_FATHER + "\nVilket är rätt för morfar? Är intyget fel: rätta det",
       );
+    });
+
+    it("asks for the advice again, with the row that was misread", async () => {
+      await advise("foralder", "skrivfel");
+      const sent = () => vi.mocked(reconcileDocument).mock.lastCall?.[2];
+      expect(sent()).toMatchObject({ misread: "" });
+      pick(MISREAD, "Morfar");
+      await wait(250);
+      expect(sent()).toMatchObject({ misread: "morfar", morfar: "G9003-1912" });
+      pick(WRONG, "Morfar");
+      await wait(250);
+      expect(sent()).toMatchObject({ misread: "" });
     });
 
     it("asks for the father and the mother in one question", async () => {

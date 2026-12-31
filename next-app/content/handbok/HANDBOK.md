@@ -646,15 +646,15 @@ sina egna kaniner blir du alltså avsändare.
        intyget. Raden nämner högst tre, och de i uppfödarens besättning står först.
      - **Det går inte att avgöra**: något saknas, till exempel kaninens födelsedatum. Raden säger vad.
 
-     Kan det vara fel far eller mor frågar mejlet uppfödaren vem som är far eller mor. Mejlet
-     föreslår ingen, så att svaret blir uppfödarens eget. Knappen heter då **Fråga uppfödaren vem
-     som är far**.
+     Rådet gäller numren som står i rutorna. Svarar du att fotot lästes fel på en rad räknas rådet på
+     de andra raderna om.
 
      **Är intyget fel för en ny kanin** väntar kaninen på ett rättat intyg. **Spara och nästa** är
      låst, och vid knappen står vilken uppgift som är fel. Klicka **Skriv till uppfödaren att pappret
      behöver rättas** där. Mejlet är ifyllt: det säger vad som står på intyget, vad Stamboken har, och
      ber om ett rättat intyg och ett nytt foto. Klicka **Skicka mejlet**, så väntar ärendet på
-     uppfödaren. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
+     uppfödaren. Kan det vara fel far eller mor heter knappen **Fråga uppfödaren vem som är far**, och
+     mejlet frågar vem det är. Det föreslår ingen, så att svaret blir uppfödarens eget. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
      ärendet väntar. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
      fel** och sparar som vanligt.
 

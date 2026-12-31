@@ -1023,6 +1023,9 @@ function NewCertificateForm({
   const changeRows = rowsWith("change");
   const keptNow = rowsWith("misread", "wrong");
   const wrongNow = rowsWith("wrong");
+  const misreadRows = rowsWith("misread")
+    .map((r) => r.key)
+    .join(",");
   const askRows = rowsWith("ask");
   const locked = rowsWith(null, "ask");
   const nameRow = last?.rows.name;
@@ -1180,11 +1183,15 @@ function NewCertificateForm({
     (["far", "mor"] as const).filter((p) =>
       rows.some((r) => r.key.startsWith(p)),
     );
-  const whoIs = (rows: typeof differs) => {
+  const whoIs = (rows: typeof differs, alone: boolean) => {
     const [parent, other] = parentsOf(rows);
-    return other
+    const who = other
       ? "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer."
       : `Vem är ${parent} till kaninen? Svara på det här mejlet med ${parent === "far" ? "hans" : "hennes"} nummer.`;
+    // the parents may be right all the same; the rest of a mixed letter says what to do then
+    return alone
+      ? `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`
+      : who;
   };
   const named = (rows: typeof differs) =>
     listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
@@ -1195,7 +1202,7 @@ function NewCertificateForm({
     ...askRows.map((r) =>
       withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
     ),
-    ...(askWho.length ? [whoIs(askWho)] : []),
+    ...(askWho.length ? [whoIs(askWho, askWhat.length === 0)] : []),
     ...(askWhat.length
       ? [
           `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
@@ -1245,7 +1252,7 @@ function NewCertificateForm({
             ? "Intyget och Stamboken skiljer sig också åt här:"
             : `Hej! Pappersintyget för ${subject} och Stamboken skiljer sig åt:`,
           ...differing(wrongWho),
-          whoIs(wrongWho),
+          whoIs(wrongWho, wrongPlain.length === 0),
         ]
       : []),
   ].join("\n");
@@ -1359,6 +1366,7 @@ function NewCertificateForm({
         ...form,
         ...grandparents,
         ...(buying ? { buying: "true" } : {}),
+        misread: misreadRows, // #869: the advice on the other rows counts them as Stamboken has them
       },
       payload:
         complete && !buying
@@ -1379,6 +1387,7 @@ function NewCertificateForm({
     mode,
     effective,
     buying,
+    misreadRows,
     keptKeys, // skiljerBody reads these two
     changedKeys,
     form,
