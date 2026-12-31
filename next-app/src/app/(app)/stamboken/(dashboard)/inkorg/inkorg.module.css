@@ -254,22 +254,22 @@
   margin: 0;
   font-size: 24px;
 }
-.caseHead:has(~ .container > .work[data-working="true"]) > div {
+.caseHead:has(~ .container > .work[data-registering="true"]) > div {
   background: var(--sb-skog);
   border-color: var(--sb-skog);
 }
-.caseHead:has(~ .container > .work[data-working="true"]) :is(h1, div) {
+.caseHead:has(~ .container > .work[data-registering="true"]) :is(h1, div) {
   color: #fff;
 }
-.caseHead:has(~ .container > .work[data-working="true"]) a {
+.caseHead:has(~ .container > .work[data-registering="true"]) a {
   --bg: transparent;
   --bd: #fff;
   --fg: #fff;
 }
-.caseHead:has(~ .container > .work[data-working="true"]) a:hover {
+.caseHead:has(~ .container > .work[data-registering="true"]) a:hover {
   background: var(--sb-skog-deep);
 }
-.caseHead:has(~ .container > .work[data-working="true"]) :focus-visible {
+.caseHead:has(~ .container > .work[data-registering="true"]) :focus-visible {
   outline-color: #fff;
 }
 .foldLine {
@@ -354,6 +354,7 @@ dl.foldWarning:empty {
 }
 .registration {
   container: registration / inline-size;
+  scroll-margin-top: calc(var(--shell-top) + 12px);
 }
 .decide,
 .sheetPart {

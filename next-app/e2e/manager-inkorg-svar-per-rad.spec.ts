@@ -114,8 +114,12 @@ for (const width of [375, 1280]) {
     );
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath("fore.png") });
+    if (width === 1280) await page.setViewportSize({ width, height: 700 });
     await save(page).click();
-    await expect(page.getByText(/är sparad\./)).toBeVisible();
+    // the next step starts at its top, not where Spara was: below the top bar
+    const told = page.getByText(/är sparad\./);
+    await expect(told).toBeInViewport();
+    expect((await told.boundingBox())!.y).toBeGreaterThan(56);
 
     const saved = await rabbitOf(page, rabbit);
     expect(saved.name).toBe("Fårö Runa");

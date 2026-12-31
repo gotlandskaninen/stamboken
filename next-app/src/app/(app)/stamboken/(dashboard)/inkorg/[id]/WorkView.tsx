@@ -593,6 +593,17 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
+  // Saving puts the shorter masking where the form was, and the browser stays at its foot: go to its top.
+  const registrationRef = useRef<HTMLElement>(null);
+  const stepBefore = useRef({ doc: doc?.id, maskStep });
+  useEffect(() => {
+    const before = stepBefore.current;
+    stepBefore.current = { doc: doc?.id, maskStep };
+    const section = registrationRef.current;
+    if (!maskStep || before.maskStep || before.doc !== doc?.id || !section)
+      return;
+    if (section.getBoundingClientRect().top < 0) section.scrollIntoView();
+  }, [doc?.id, maskStep]);
   // undone since: the rabbit lacks its sale again
   const sold = doc?.sale_ended === "godkand" &&
     !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
@@ -1142,6 +1153,7 @@ export function WorkView({
         className={styles.work}
         data-documents={!!doc && !purchase}
         data-working={foldFacts}
+        data-registering={working}
       >
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
         {sexChange && (
@@ -1753,6 +1765,7 @@ export function WorkView({
 
         {/* Right: what the document shows */}
         <section
+          ref={registrationRef}
           className={`sb-card ${styles.card} ${doc ? styles.registration : styles.hideEmpty}`}
           aria-label="Registrering"
           hidden={
