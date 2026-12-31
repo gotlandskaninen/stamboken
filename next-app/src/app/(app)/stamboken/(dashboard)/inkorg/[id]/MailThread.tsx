@@ -352,12 +352,17 @@ export function MailThread({
   t,
   lang,
   pane,
+  folded,
+  onFold,
   children,
 }: {
   item: InboxDetail;
   userId: number;
   /** In the pane beside the list, whose heading is the subject. */
   pane?: boolean;
+  /** #787: while the certificate is worked on the latest message is one line, and `onFold` shows them all. */
+  folded?: boolean;
+  onFold?: () => void;
   children?: ReactNode;
 } & Reader) {
   const messages = messagesOf(item, userId, { t, lang });
@@ -367,9 +372,11 @@ export function MailThread({
   if (!messages.length && !wait && !children && !replies && movedTo === null)
     return null;
   const Heading = pane ? "h3" : "h2";
+  const latest = messages.at(-1);
   return (
     <section
       aria-label={t("queueDetail.messages")}
+      data-folded={folded}
       className={`${styles.thread} ${pane ? styles.caseMail : `sb-card ${styles.card} ${styles.mailThread}`}`}
     >
       {wait && (
@@ -389,7 +396,32 @@ export function MailThread({
         </p>
       )}
       <MaybeReplies item={item} t={t} />
-      {messages.map((m) => {
+      {onFold && (
+        <div className={styles.foldLine}>
+          {folded &&
+            (latest ? (
+              <p data-tyck-till="dolj">
+                <strong>{latest.title}</strong>{" "}
+                {
+                  [latest.text, latest.subject].find(
+                    (said) => typeof said === "string" && said,
+                  ) as string | undefined
+                }
+              </p>
+            ) : (
+              <p>{t("queueDetail.noMessages")}</p>
+            ))}
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-expanded={!folded}
+            onClick={onFold}
+          >
+            {t(`queueDetail.fold.${folded ? "showMessages" : "hideMessages"}`)}
+          </button>
+        </div>
+      )}
+      {(folded ? [] : messages).map((m) => {
         const Icon = ICON[m.way];
         return (
           <article key={m.id} data-way={m.way} data-tyck-till="dolj">
@@ -452,7 +484,7 @@ export function MailThread({
           . {t("queueDetail.move.undoThere")}
         </p>
       )}
-      {!messages.length && movedTo === null && (
+      {!messages.length && !folded && movedTo === null && (
         <p className={styles.muted}>{t("queueDetail.noMessages")}</p>
       )}
       {children && <div className={styles.messageActions}>{children}</div>}

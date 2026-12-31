@@ -220,6 +220,7 @@ test("a row that differs is decided before the sale is registered", async ({
     page.getByText("så det kan inte märkas som kontrollerat"),
   ).toBeVisible({ timeout: 15_000 }); // the sale is saved first
   await expect(box(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Visa ärendets uppgifter" }).click();
   await page.getByText(/^Historik/).click();
   await expect(
     page.getByText(

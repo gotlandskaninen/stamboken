@@ -400,6 +400,8 @@ export function WorkView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
+  const [messagesOpen, setMessagesOpen] = useState(false);
+  const [factsOpen, setFactsOpen] = useState(false);
   const [answer, setAnswer] = useState("");
   const [why, setWhy] = useState("");
 
@@ -1086,6 +1088,19 @@ export function WorkView({
     </button>
   );
 
+  // #787: while a certificate or a proof is worked on, the messages and what is known of the item are one line each, so
+  // that the photo and the row to settle are in view together. What must be read first is never folded.
+  const working =
+    saving &&
+    !purchase &&
+    !sexChange &&
+    !item.answer_to &&
+    !missing &&
+    (doc?.doc_type === "intyg" || doc?.doc_type === "bevis") &&
+    (fresh || masking);
+  const foldMessages = working && !messagesOpen;
+  const foldFacts = working && !factsOpen;
+
   return (
     <div className={styles.container}>
       {noRole && (
@@ -1107,14 +1122,25 @@ export function WorkView({
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
-      <div className={styles.work} data-documents={!!doc && !purchase}>
+      <div
+        className={styles.work}
+        data-documents={!!doc && !purchase}
+        data-working={foldFacts}
+      >
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
         {sexChange && (
           <div className={`sb-card ${styles.card} ${styles.mailThread}`}>
             <SexCase key={item.id} item={item} />
           </div>
         )}
-        <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
+        <MailThread
+          item={item}
+          userId={user.id}
+          t={t}
+          lang={i18n.language}
+          folded={foldMessages}
+          onFold={working ? () => setMessagesOpen((o) => !o) : undefined}
+        >
           {(asks || item.note_choices || item.answer_to) && (
             <>
               <MoveAnswer
@@ -1161,7 +1187,11 @@ export function WorkView({
           )}
         </MailThread>
         {/* Left: documents, the item and its actions */}
-        <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
+        <aside
+          className={`sb-card ${styles.card}`}
+          aria-label="Ärendet"
+          data-folded={foldFacts}
+        >
           {docs.length > 0 && (
             <>
               <h2 className={styles.cardTitle}>Dokument</h2>
@@ -1192,6 +1222,16 @@ export function WorkView({
             </>
           )}
 
+          {working && (
+            <button
+              type="button"
+              className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.foldFacts}`}
+              aria-expanded={!foldFacts}
+              onClick={() => setFactsOpen((o) => !o)}
+            >
+              {t(`queueDetail.fold.${foldFacts ? "showFacts" : "hideFacts"}`)}
+            </button>
+          )}
           <dl className={styles.facts}>
             <dt>Läge</dt>
             <dd data-tyck-till={namesSender(item) ? "dolj" : undefined}>

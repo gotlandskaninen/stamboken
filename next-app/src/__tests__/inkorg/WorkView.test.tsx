@@ -272,6 +272,59 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("WorkView: folded while a certificate is worked on (#787)", () => {
+  const written = {
+    message: "Här är intyget.",
+    note_choices: [{ type: null, label: "Ingen särskild person" }] as never,
+    events: [
+      { id: 1, kind: "inkommen", at: "2026-11-24T10:00:00Z", user: null },
+    ] as never,
+  };
+  const fold = (name: string) => screen.queryByRole("button", { name });
+
+  it("shows the latest message on one line, and all of them on a click", () => {
+    render(view(item({ ...written, documents: [doc({ status: "ny" })] })));
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByText(/Här är intyget\./)).toBeInTheDocument();
+    fireEvent.click(fold("Visa meddelandena")!);
+    expect(screen.getByRole("article")).toHaveTextContent("Här är intyget.");
+    fireEvent.click(fold("Dölj meddelandena")!);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("folds and shows the case's details", () => {
+    render(view(item({ documents: [doc({ status: "ny" })] })));
+    const facts = screen.getByRole("complementary", { name: "Ärendet" });
+    expect(facts).toHaveAttribute("data-folded", "true");
+    fireEvent.click(fold("Visa ärendets uppgifter")!);
+    expect(facts).toHaveAttribute("data-folded", "false");
+  });
+
+  it.each([
+    ["another's case", { assigned_to: other }, "ny"],
+    ["nobody's case", { assigned_to: null, state: "ny" }, "ny"],
+    ["a certificate that is done", {}, "klar"],
+    [
+      "a message that may answer another case",
+      { answer_to: { id: 7, state: "tagen" } },
+      "ny",
+    ],
+  ])("folds nothing in %s", (_, changes, status) => {
+    render(
+      view(
+        item({
+          ...written,
+          ...(changes as Partial<InboxDetail>),
+          documents: [doc({ status: status as InboxDocument["status"] })],
+        }),
+      ),
+    );
+    expect(screen.getByRole("article")).toHaveTextContent("Här är intyget.");
+    expect(fold("Visa meddelandena")).toBeNull();
+    expect(fold("Visa ärendets uppgifter")).toBeNull();
+  });
+});
+
 describe("WorkView: mail", () => {
   it("can undo a takeover started in the registration view", async () => {
     actions.takeItem.mockResolvedValue({

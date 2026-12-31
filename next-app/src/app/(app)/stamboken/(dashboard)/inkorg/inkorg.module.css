@@ -232,6 +232,180 @@
     min-height: 180px; /* with a note about the angle or the reading above or below it */
   }
 }
+/* ---- While a certificate is worked on (#787) ---- */
+/* The case's head is one line, and green while its certificate is worked on. */
+.caseHead > div {
+  padding: 8px 0;
+}
+.caseHead > div > div > div {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.caseHead > div > div > div > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+}
+.caseHead h1 {
+  margin: 0;
+  font-size: 24px;
+}
+.caseHead:has(~ .container > .work[data-working="true"]) > div {
+  background: var(--sb-skog);
+  border-color: var(--sb-skog);
+}
+.caseHead:has(~ .container > .work[data-working="true"]) :is(h1, div) {
+  color: #fff;
+}
+.caseHead:has(~ .container > .work[data-working="true"]) a {
+  --bg: transparent;
+  --bd: #fff;
+  --fg: #fff;
+}
+.caseHead:has(~ .container > .work[data-working="true"]) a:hover {
+  background: var(--sb-skog-deep);
+}
+.caseHead:has(~ .container > .work[data-working="true"]) :focus-visible {
+  outline-color: #fff;
+}
+.foldLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.foldLine p,
+.mailThread .foldLine p {
+  margin: 0;
+  max-width: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+.foldLine button,
+.foldFacts {
+  flex: none;
+  margin-left: auto;
+}
+.mailThread[data-folded="true"],
+.work > aside[data-folded="true"] {
+  padding: 6px 12px;
+  gap: 6px;
+}
+/* what is being written stays in view */
+.mailThread[data-folded="true"] > .messageActions:not(:has(textarea)) {
+  display: none;
+}
+.mailThread[data-folded="true"]:has(textarea) .foldLine button {
+  display: none;
+}
+.work > aside[data-folded="true"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+/* Ångra lies over the page and is never folded away */
+.work > aside[data-folded="true"] > :not(.docList, .foldFacts, .undoBar) {
+  display: none;
+}
+.work > aside[data-folded="true"] .docList {
+  flex: 1;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.work > aside[data-folded="true"] .docButton {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 6px;
+}
+.formHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.formHead .note p {
+  margin: 0;
+}
+.formHead .note :is(p + p, ul) {
+  margin-block: 6px 0;
+}
+.registration {
+  container: registration / inline-size;
+}
+.decide,
+.sheetPart {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+@media (min-width: 1000px) {
+  .work[data-working="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: none;
+    gap: 12px var(--sb-s-5);
+  }
+  .work[data-working="true"] > aside {
+    grid-area: 1 / 1;
+  }
+  .work[data-working="true"] > .mailThread {
+    grid-area: 1 / 2;
+  }
+  .work[data-working="true"] > .mailThread:not([data-folded="true"]),
+  .work[data-working="true"] > .mailThread:has(textarea) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .work[data-working="true"] > .registration {
+    grid-column: 2;
+  }
+}
+/* in a low window the photo ends with the form: room below the last button keeps it whole beside it */
+@media (min-width: 1200px) and (max-height: 799px) {
+  .work[data-working="true"] > .registration {
+    padding-bottom: 120px;
+  }
+}
+@media (min-width: 1700px) {
+  .work[data-working="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  }
+}
+/* The row to settle, and beside it the rest of the certificate with Spara */
+@container registration (min-width: 900px) {
+  .registration > form:has(.reconcile .raised) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    /* what the left column is taller than the right goes under the right, not between its parts */
+    grid-template-rows: repeat(19, auto) 1fr;
+    gap: 0 28px;
+    align-items: start;
+  }
+  .registration > form:has(.reconcile .raised) > .formHead {
+    grid-column: 1 / -1;
+  }
+  .registration > form:has(.reconcile .raised) > .reconcile {
+    display: contents;
+  }
+  .registration > form:has(.reconcile .raised) .decide {
+    grid-area: 2 / 1 / 21 / 2;
+  }
+  .registration > form:has(.reconcile .raised) > :not(.formHead, .reconcile),
+  .registration > form:has(.reconcile .raised) .sheetPart {
+    grid-column: 2;
+  }
+  .registration
+    > form:has(.reconcile .raised)
+    > :not(.formHead, .reconcile, :empty),
+  .registration > form:has(.reconcile .raised) :is(.decide, .sheetPart) {
+    margin-top: 12px;
+  }
+}
 .mailThread {
   padding: clamp(var(--sb-s-4), 2.5vw, var(--sb-s-6));
   overflow-wrap: anywhere;
@@ -858,7 +1032,6 @@
 }
 /* The certificate's rows (#787): those that differ first, one open at a time, then the rest as a sheet. */
 .reconcile {
-  container-type: inline-size;
   min-width: 0;
   display: flex;
   flex-direction: column;

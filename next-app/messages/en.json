@@ -355,6 +355,12 @@
     }
   },
   "queueDetail": {
+    "fold": {
+      "showMessages": "Show the messages",
+      "hideMessages": "Hide the messages",
+      "showFacts": "Show the case details",
+      "hideFacts": "Hide the case details"
+    },
     "back": "Back to list",
     "herd": "Herd {{herd}}",
     "elapsed": "Received {{age}} ago",

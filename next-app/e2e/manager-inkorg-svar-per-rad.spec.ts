@@ -471,3 +471,55 @@ for (const width of [375, 1280])
       await expect(page.getByText(/är sparad\./)).toBeVisible();
       expect((await rabbitOf(page, rabbit)).name).toBe("Runa Ändrad");
     });
+
+// #787: the photo and the row to settle are in view together, with one scroll: the page's own
+for (const [width, height] of [
+  [1366, 768],
+  [1920, 1080],
+])
+  test(`the photo and the open row are in view together, at ${width} × ${height} px`, async ({
+    page,
+    baseURL,
+  }) => {
+    await open(page, baseURL!, "helper", width);
+    await page.setViewportSize({ width, height });
+    const row = await opened(page, "Födelsedatum");
+    const photo = page.getByRole("region", { name: /^Fotot\./ });
+    await row.scrollIntoViewIfNeeded();
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect(photo).toBeInViewport({ ratio: 1 });
+    await noSideScroll(page);
+    expect(
+      await page.evaluate(
+        () =>
+          [...document.querySelectorAll("main *")].filter(
+            (el) =>
+              el.scrollHeight > el.clientHeight + 1 &&
+              /auto|scroll/.test(getComputedStyle(el).overflowY),
+          ).length,
+      ),
+    ).toBe(0);
+    const [left, middle, right] = await Promise.all(
+      [photo, row, save(page)].map(async (el) => (await el.boundingBox())!),
+    );
+    expect(middle.x).toBeGreaterThan(left.x + left.width);
+    if (width === 1920)
+      expect(right.x).toBeGreaterThan(middle.x + middle.width);
+    else expect(right.y).toBeGreaterThan(middle.y + middle.height);
+
+    // the messages and the case's details are a click away, and what is being written stays when they are folded
+    const messages = page.getByRole("region", { name: "Meddelanden" });
+    await page.getByRole("button", { name: "Visa meddelandena" }).click();
+    await messages.getByRole("button", { name: "Skriv anteckning" }).click();
+    const note = messages.getByRole("textbox", { name: "Anteckning" });
+    await note.fill("Ringde.");
+    await expect(
+      page.getByRole("button", { name: "Dölj meddelandena" }),
+    ).toBeVisible();
+    const facts = page.getByText(/^Historik/);
+    await expect(facts).toBeHidden();
+    await page.getByRole("button", { name: "Visa ärendets uppgifter" }).click();
+    await expect(facts).toBeVisible();
+    await expect(note).toHaveValue("Ringde.");
+    await noSideScroll(page);
+  });

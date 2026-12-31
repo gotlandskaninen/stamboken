@@ -355,6 +355,12 @@
     }
   },
   "queueDetail": {
+    "fold": {
+      "showMessages": "Visa meddelandena",
+      "hideMessages": "Dölj meddelandena",
+      "showFacts": "Visa ärendets uppgifter",
+      "hideFacts": "Dölj ärendets uppgifter"
+    },
     "back": "Tillbaka till listan",
     "herd": "Besättning {{herd}}",
     "elapsed": "Inkom för {{age}} sedan",
