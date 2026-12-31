@@ -1172,12 +1172,12 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
             [
                 {
                     "ok": None,
-                    "text": "Farfar: troligen felskrivet eller felläst. Stamboken har G9003-2011.",
+                    "text": "Farfar: kanske felskrivet eller felläst. Stamboken har G9003-2011.",
                     "fill": {"key": "farfar", "value": "G9003-2011"},
                 },
                 {
                     "ok": None,
-                    "text": "Farmor: troligen felskrivet eller felläst. Stamboken har G9003-2112.",
+                    "text": "Farmor: kanske felskrivet eller felläst. Stamboken har G9003-2112.",
                     "fill": {"key": "farmor", "value": "G9003-2112"},
                 },
             ],
@@ -1358,3 +1358,220 @@ class TestSameAsStamboken(ReconcileTest):
         new = self.answer(paper_certificate="77777", color="BLEIGHE")["rows"]
         for key in ("paper_number", "paper_certificate", "mother", "father", "color"):
             self.assertNotIn("value", new[key], key)
+
+
+class TestTypoOrAnotherParent(ReconcileTest):
+    """
+    #869: a grandparent that differs says what is likeliest: a slip of the pen, or another father or mother. The father
+    is G9003-2311 of G9003-2011 and G9003-2112; the paper has the buck G9004-1905 as farfar.
+    """
+
+    CANNOT = "Det går inte att avgöra om det är ett skrivfel eller fel far. "
+    NO_BUCK = "Troligen ett skrivfel. Ingen annan hane i Stamboken med föräldrarna på intyget kan vara far."
+
+    def setUp(self):
+        super().setUp()
+        self.r["G9004-1905"] = make_individual(self.h["G9004"], "G9004-1905", date(2019, 5, 1), sex="male")
+
+    def buck(self, number, name=None, born=None, sex="male", **extra):
+        """Another child of the paper's farfar and farmor, born in the herd of its number, a litter a day."""
+        herd = number.split("-")[0]
+        made = db.Breeding.select().where(db.Breeding.father == self.r["G9004-1905"]).count()
+        born = born or date(2024, 5, 1 + made)
+        return self.litter(herd, "G9003-2112", "G9004-1905", born, [(number, sex, name, extra)], number=2 + made)[0]
+
+    def advice(self, key="farfar", **changes):
+        answer = self.answer(**{"farfar": "G9004-1905", **changes})
+        found = answer["rows"][key].get("advice")
+        return found and (found["kind"], found["text"])
+
+    def test_no_other_buck_fits(self):
+        self.assertEqual(self.advice(), ("skrivfel", self.NO_BUCK))
+        self.assertIsNone(self.advice("farmor"))  # agrees
+        self.assertIsNone(self.advice(farfar="G9003-2011"))
+
+    def test_a_number_one_character_off(self):
+        slip = ("skrivfel", "Troligen ett skrivfel. Numret är ett tecken från det i Stamboken.")
+        self.assertEqual(self.advice(farfar="G9002-2011"), slip)  # another rabbit's
+        self.assertEqual(self.advice(farfar="G9003-2021"), slip)  # no rabbit's
+
+    def test_a_buck_in_the_breeders_own_herd(self):
+        self.buck("G9001-2411", "Egon")
+        text = "Kan vara fel far. G9001-2411 Egon (uppfödarens besättning) har föräldrarna som står på intyget."
+        self.assertEqual(self.advice(), ("foralder", text))
+
+    def test_a_buck_bought_by_the_breeder_before_the_mating_is_the_breeders(self):
+        buck = self.buck("G9004-2411", "Egon")
+        sold = {"from_herd": self.h["G9004"], "herd": self.h["G9001"], "individual": buck}
+        row = ht_row("TRANSFER", herd_tracking_date=date(2025, 1, 1), **sold)
+        self.assertIn("(uppfödarens besättning)", self.advice()[1])
+        db.HerdTracking.update(herd_tracking_date=date(2025, 6, 1)).where(db.HerdTracking.id == row.id).execute()
+        self.assertNotIn("(uppfödarens besättning)", self.advice()[1])
+
+    def test_a_buck_in_another_herd(self):
+        self.buck("G9002-2411", "Bo")
+        text = "Kan vara fel far. G9002-2411 Bo har föräldrarna som står på intyget."
+        self.assertEqual(self.advice(), ("foralder", text))
+
+    def test_three_are_named_the_own_herd_first(self):
+        for number in ("G9002-2425", "G9002-2426", "G9003-2425", "G9004-2425", "G9001-2425"):
+            self.buck(number)
+        text = (
+            "Kan vara fel far. G9001-2425 (uppfödarens besättning), G9002-2425, G9002-2426 och 2 till har föräldrarna "
+            "som står på intyget."
+        )
+        self.assertEqual(self.advice(), ("foralder", text))
+
+    def test_a_father_one_character_from_one_that_fits(self):
+        self.buck("G9002-2411")
+        near = self.buck("G9004-2311", "Nära")
+        text = (
+            "Kan vara fel far. G9004-2311 Nära och G9002-2411 har föräldrarna som står på intyget. Numret på fadern är "
+            "ett tecken från G9004-2311."
+        )
+        self.assertEqual(self.advice(), ("foralder", text))
+        self.assertEqual(near.number, "G9004-2311")
+
+    def test_a_buck_dead_before_the_mating(self):
+        buck = self.buck("G9001-2411")
+        for died, kind in ((date(2025, 4, 1), "skrivfel"), (date(2025, 4, 2), "foralder")):  # 39 and 38 days before
+            db.Individual.update(death_date=died).where(db.Individual.id == buck.id).execute()
+            self.assertEqual(self.advice()[0], kind, died)
+        db.Individual.update(death_date=None, castration_date=date(2025, 1, 1)).where(
+            db.Individual.id == buck.id
+        ).execute()
+        self.assertEqual(self.advice()[0], "skrivfel")
+
+    def test_a_buck_too_young(self):
+        self.buck("G9001-2411", born=date(2024, 11, 12))  # 179 days
+        self.assertEqual(self.advice(), ("skrivfel", self.NO_BUCK))
+        self.buck("G9001-2412", born=date(2024, 11, 11))
+        self.assertEqual(self.advice()[0], "foralder")
+
+    def test_a_buck_of_the_other_genebank_and_a_doe_do_not_fit(self):
+        self.buck("G9001-2411", sex="female")
+        buck = self.buck("G9002-2411")
+        self.assertEqual(self.advice()[0], "foralder")
+        moved = {"origin_herd": self.h["M9005"], "number": "M9005-2411"}
+        with db.DATABASE.atomic():  # the breeds are never mixed, so only a row the database's own guard missed
+            db.DATABASE.execute_sql("SET LOCAL session_replication_role = replica")
+            db.Individual.update(**moved).where(db.Individual.id == buck.id).execute()
+        gotland, mellerud = self.genebanks
+        self.user("bada", ("manager", gotland.id), ("manager", mellerud.id))
+        self.login("bada")
+        self.assertEqual(self.advice(), ("skrivfel", self.NO_BUCK))
+
+    def test_a_number_copied_from_another_box(self):
+        text = "Troligen avskriven från fel ruta: G9004-2011 står också som morfar."
+        self.assertEqual(self.advice(farfar="G9004-2011"), ("skrivfel", text))
+        text = "Troligen avskriven från fel ruta: G9003-2311 står också som far."
+        self.assertEqual(self.advice(farfar="G9003-2311"), ("skrivfel", text))
+        # a buck of morfar's and farmor's: the same number twice may well be right
+        self.litter("G9002", "G9003-2112", "G9004-2011", date(2024, 5, 1), [("G9002-2411", "male", "Bo")])
+        self.assertEqual(self.advice(farfar="G9004-2011")[0], "foralder")
+
+    def test_the_mothers_and_fathers_own_litter_is_no_answer(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 5, 1), [("G9001-2411", "male", "Bror")])
+        shifted = {"farfar": "G9003-2311", "farmor": "G9001-2211"}
+        self.assertEqual(self.advice(**shifted)[0], "skrivfel")
+        text = "Troligen avskriven från fel ruta: G9001-2211 står också som mor."
+        self.assertEqual(self.advice("farmor", **shifted), ("skrivfel", text))
+
+    def test_without_the_birth_date_nothing_is_guessed(self):
+        self.buck("G9001-2411")
+        self.assertEqual(self.advice(birth_date=""), ("oklart", self.CANNOT + "Kaninens födelsedatum saknas."))
+        text = "Kaninens födelsedatum saknas. G9004-2011 står också som morfar."
+        self.assertEqual(self.advice(farfar="G9004-2011", birth_date=""), ("oklart", self.CANNOT + text))
+
+    def test_a_number_that_cannot_be_looked_up(self):
+        for farmor, why in (
+            ("", "Farmors nummer saknas."),
+            ("oläsligt", "Farmors nummer går inte att läsa."),
+            ("G9003-1999", "G9003-1999 går inte att slå upp i Stamboken."),
+        ):
+            with self.subTest(farmor):
+                self.assertEqual(self.advice(farmor=farmor), ("oklart", self.CANNOT + why))
+        text = self.CANNOT + "G9001-1999 går inte att slå upp i Stamboken."
+        self.assertEqual(self.advice(farfar="G9001-1999"), ("oklart", text))
+
+    def test_a_grandparent_the_user_may_not_read_is_answered_as_one_that_is_not_there(self):
+        moved = {"from_herd": self.h["G9004"], "herd": self.h["M9005"], "individual": self.r["G9004-1905"]}
+        ht_row("TRANSFER", herd_tracking_date=date(2024, 1, 1), **moved)
+        self.buck("G9001-2411")
+        text = self.CANNOT + "G9004-1905 går inte att slå upp i Stamboken."
+        self.assertEqual(self.advice(), ("oklart", text))
+
+    def test_a_father_with_one_parent_in_stamboken(self):
+        db.Breeding.update(mother=None).where(db.Breeding.id == self.father.breeding_id).execute()
+        text = self.CANNOT + "Faderns mor går inte att jämföra med Stamboken."
+        self.assertEqual(self.advice(), ("oklart", text))
+        self.buck("G9001-2411")
+        self.assertEqual(self.advice()[0], "foralder")
+
+    def test_a_buck_stamboken_knows_too_little_of(self):
+        buck = self.buck("G9001-2411", "Egon")
+        text = (
+            self.CANNOT + "G9001-2411 Egon har föräldrarna som står på intyget, men kön, födelsedatum eller dödsdatum "
+            "saknas i Stamboken."
+        )
+        for change in ({"sex": None}, {"death_note": "Slaktad"}, {"breeding": "undated"}):
+            with self.subTest(change):
+                with db.DATABASE.atomic() as saved:
+                    if "breeding" in change:
+                        db.Breeding.update(birth_date=None).where(db.Breeding.id == buck.breeding_id).execute()
+                    else:
+                        db.Individual.update(**change).where(db.Individual.id == buck.id).execute()
+                    self.assertEqual(self.advice(), ("oklart", text))
+                    saved.rollback()
+        self.assertEqual(self.advice()[0], "foralder")
+
+    def test_a_buck_the_user_may_not_read_is_not_named(self):
+        buck = self.buck("G9002-2411", "Bo")
+        moved = {"from_herd": self.h["G9002"], "herd": self.h["M9005"], "individual": buck}
+        ht_row("TRANSFER", herd_tracking_date=date(2025, 5, 1), **moved)
+        answer = self.answer(farfar="G9004-1905")
+        text = "Kan vara fel far. En annan hane passar, men du kan inte se vilken här."
+        self.assertEqual(answer["rows"]["farfar"]["advice"], {"kind": "foralder", "text": text})
+        self.assertNotIn("G9002-2411", str(answer))
+        self.buck("G9004-2411")
+        text = "Kan vara fel far. G9004-2411 och 1 till har föräldrarna som står på intyget."
+        self.assertEqual(self.advice(), ("foralder", text))
+
+    def test_a_mother_is_looked_for_in_the_breeders_herd_only(self):
+        typed = {"farfar": "G9003-2011", "morfar": "G9004-1905"}
+        made = {}
+        for day, number in enumerate(("G9001-2411", "G9002-2411"), 1):
+            herd = number.split("-")[0]
+            made[number] = self.litter(herd, "G9004-2112", "G9004-1905", date(2024, 5, day), [(number, "female", None)])
+        text = (
+            "Kan vara fel mor. G9001-2411 har föräldrarna som står på intyget. Numret på modern är ett tecken från "
+            "G9001-2411."
+        )
+        self.assertEqual(self.advice("morfar", **typed), ("foralder", text))
+        doe = made["G9001-2411"][0]
+        sold = {"from_herd": self.h["G9001"], "herd": self.h["G9002"], "individual": doe}
+        row = ht_row("TRANSFER", herd_tracking_date=date(2025, 1, 1), **sold)
+        text = "Troligen ett skrivfel. Ingen annan hona i besättning G9001 med föräldrarna på intyget kan vara mor."
+        self.assertEqual(self.advice("morfar", **typed), ("skrivfel", text))
+        # sold between the mating and the birth, or bought pregnant: she stood in the herd
+        db.HerdTracking.update(herd_tracking_date=date(2025, 5, 1)).where(db.HerdTracking.id == row.id).execute()
+        self.assertEqual(self.advice("morfar", **typed)[0], "foralder")
+        # dead before the birth
+        db.Individual.update(death_date=date(2025, 5, 9)).where(db.Individual.id == doe.id).execute()
+        self.assertEqual(self.advice("morfar", **typed)[0], "skrivfel")
+        text = "Det går inte att avgöra om det är ett skrivfel eller fel mor. Kaninens besättning är inte känd."
+        self.assertEqual(self.advice("morfar", **typed, paper_number=""), ("oklart", text))
+
+    def test_a_rabbit_in_stamboken_has_the_advice_too(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Testa")])
+        existing = {"mode": "pappersintyg", "individual": "G9001-2511", "birth_date": ""}
+        self.assertEqual(self.advice(**existing), ("skrivfel", self.NO_BUCK))
+        self.buck("G9001-2411")
+        self.assertEqual(self.advice(**existing)[0], "foralder")
+
+    def test_the_buttons_offer_only_those_that_fit(self):
+        self.buck("G9001-2411", born=date(2024, 12, 1))
+        self.buck("G9002-2411")
+        answer = self.answer(farfar="G9004-1905")
+        fills = [c["fill"]["value"] for c in answer["checks"] if "fill" in c]
+        self.assertEqual(fills, ["G9002-2411"])
