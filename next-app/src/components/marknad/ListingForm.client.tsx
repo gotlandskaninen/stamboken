@@ -270,9 +270,16 @@ export function ListingForm({
     latest.current = next;
     setValues(next);
     keepDraft(key, { ...next, base: writtenOn.current ?? saved?.updatedAt });
-    if (refused?.field && refused.field in patch) setRefused(null);
+    // the way to be reached is Koharen's requirement too
+    const answered =
+      "show_phone" in patch || "show_email" in patch
+        ? { ...patch, koharen: true }
+        : patch;
+    if (refused?.field && refused.field in answered) setRefused(null);
     setMissing((left) =>
-      Object.fromEntries(Object.entries(left).filter(([k]) => !(k in patch))),
+      Object.fromEntries(
+        Object.entries(left).filter(([k]) => !(k in answered)),
+      ),
     );
   };
 
@@ -389,10 +396,19 @@ export function ListingForm({
   }
 
   const see = () => {
+    const byPhone = values.show_phone && !!underlag.phone?.trim();
+    const byEmail = values.show_email && !!underlag.email;
     const left = {
       ...(wanted && !values.title.trim() && { title: t("ads.form.noTitle") }),
       ...(wanted && !values.breed && { breed: t("ads.form.noBreed") }),
       ...(wanted && !values.town.trim() && { town: t("ads.form.noTown") }),
+      ...(wanted &&
+        !underlag.email &&
+        !byPhone && { show_phone: t("ads.form.noContact") }),
+      ...(wanted &&
+        values.koharen &&
+        !byPhone &&
+        !byEmail && { koharen: t("ads.form.noKoharenContact") }),
       ...(litter && !kits.length && { kits: t("ads.litter.chooseKits") }),
     };
     setMissing(left);

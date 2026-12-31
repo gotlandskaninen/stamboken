@@ -246,6 +246,7 @@ describe("the wanted form", () => {
     fireEvent.change(title(), { target: { value: "Hona" } });
     fireEvent.click(screen.getByRole("radio", { name: "Mellerudskanin" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Koharen/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Min e-post/ }));
     fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
     await waitFor(() => expect(actions.createListing).toHaveBeenCalled());
     expect(actions.createListing).toHaveBeenCalledWith("konto-5", {
@@ -256,7 +257,7 @@ describe("the wanted form", () => {
       town: "Testby",
       region: "Testlän",
       show_phone: false,
-      show_email: false,
+      show_email: true,
       koharen: true,
     });
   });
@@ -290,6 +291,47 @@ describe("the wanted form", () => {
     submit();
     expect(said()).toEqual(["Välj en ort."]);
     await waitFor(() => expect(screen.getByLabelText("Ort")).toHaveFocus());
+    expect(actions.createListing).not.toHaveBeenCalled();
+  });
+
+  it("asks for a way to be reached together with the rest", () => {
+    render(
+      <ModeProvider mode="prod">
+        <ListingForm
+          account={5}
+          host="prod"
+          underlag={underlag({
+            rabbits: [],
+            town: null,
+            region: null,
+            email: null,
+            phone: "070-000 00 00",
+          })}
+          wanted
+        />
+      </ModeProvider>,
+    );
+    const said = () =>
+      screen.queryAllByRole("alert").map((alert) => alert.textContent);
+    const noMail =
+      "Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. Numret måste finnas i dina medlemsuppgifter.";
+    const koharen =
+      "Koharens läsare behöver ditt telefonnummer eller din e-post. Kryssa för något av dem.";
+    fireEvent.click(screen.getByRole("checkbox", { name: /Koharen/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+    expect(said()).toEqual([
+      "Skriv vad du söker.",
+      "Välj en ras.",
+      "Välj en ort.",
+      noMail,
+      koharen,
+    ]);
+    fireEvent.click(screen.getByRole("checkbox", { name: /telefon/i }));
+    expect(said()).toEqual([
+      "Skriv vad du söker.",
+      "Välj en ras.",
+      "Välj en ort.",
+    ]);
     expect(actions.createListing).not.toHaveBeenCalled();
   });
 

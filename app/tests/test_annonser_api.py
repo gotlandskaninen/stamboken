@@ -8,7 +8,7 @@ import io
 import os
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 import utils.annonser as annonser
@@ -527,6 +527,15 @@ class SellerTest(ApiTest):
         self.assertEqual(sale(self.keeper_with_grant(self.herd)), "kan")
         # the old role, which gives the herd's pages but no right to advertise
         self.assertEqual(sale(self.user("gammal", ("owner", self.herd.id))), "ej_kopplad")
+        # an active member with the old role has a membership, but no right to the herd
+        keeper = self.keeper_with_grant(self.herd)
+        keeper.add_role("owner", self.herd.id)
+        self.assertEqual(sale(keeper), "kan")
+        db.HerdAccessGrant.update(valid_until=date.today() - timedelta(days=1)).where(
+            db.HerdAccessGrant.member == db.Member.get(db.Member.user == keeper.id).id
+        ).execute()
+        self.assertEqual(sale(keeper), "ingen_ratt")
+        self.assertEqual(self.rabbit_page(self.as_user(keeper))["state"], "ingen_ratt")
         self.assertIsNone(sale(self.user("framling")))
         self.assertIsNone(sale(self.user("ansvarig", ("manager", self.herd.genebank_id))))
 
@@ -713,10 +722,13 @@ class AccessRulesTest(ApiTest):
             (ad,) = self.ok(self.client.get(f"{BASE}/mina", base_url=NEW))["ads"]
             return ad["reason"]
 
-        self.assertEqual(reason(), "atkomst")
+        def sale():
+            return self.ok(self.client.get(f"{BASE}/mina", base_url=NEW))["sale"]
+
+        self.assertEqual((reason(), sale()), ("atkomst", "atkomst"))
         with mock.patch.object(settings.service, "access_rules", "off"):
             self.assertEqual(self.client.get(f"{BASE}/{self.published.id}/redigera", base_url=NEW).status_code, 200)
-            self.assertIsNone(reason())
+            self.assertEqual((reason(), sale()), (None, "kan"))
 
     def test_only_a_refused_request_is_logged(self):
         with self.assertNoLogs(legacy_compat.logger, "WARNING"):

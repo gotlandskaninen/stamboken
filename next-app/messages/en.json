@@ -1855,7 +1855,8 @@
       "see": "See the ad",
       "change": "Change the ad",
       "by": "The ad is in the name of {{name}}.",
-      "notLinked": "Your account is not linked to the member register. Email stamboken@gotlandskaninen.se."
+      "notLinked": "Your account is not linked to the member register. Email stamboken@gotlandskaninen.se.",
+      "noRight": "Your account may not advertise for the herd. Email stamboken@gotlandskaninen.se."
     },
     "remove": {
       "ask": "Remove the ad",
@@ -1931,6 +1932,8 @@
       "noTitle": "Write what you are looking for.",
       "noBreed": "Choose a breed.",
       "noTown": "Choose a town.",
+      "noContact": "We have no email address for you. Tick that your phone number is shown. The number must be in your member details.",
+      "noKoharenContact": "Koharen's readers need your phone number or your email. Tick one of them.",
       "breeds": {
         "gotlandskanin": "Gotland rabbit",
         "mellerudskanin": "Mellerud rabbit",

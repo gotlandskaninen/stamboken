@@ -11,6 +11,7 @@ import {
   type Sender,
   type Underlag,
   type Viewer,
+  type Sale,
 } from "./marknad";
 import { isTestHost } from "./mode";
 import type { UserContext } from "./user-context";
@@ -128,12 +129,10 @@ export async function callListings<T extends object>(
   }
 }
 
-/** `sale`: whether the reader may advertise a rabbit, as `state` on the rabbit's page; null without a herd. */
 export const getOwnListings = () =>
-  fetchApi<{ ads: OwnListing[]; sale: "kan" | "ej_kopplad" | null }>(
-    "/v2/marknad/mina",
-    { byHost: true },
-  );
+  fetchApi<{ ads: OwnListing[]; sale: Sale }>("/v2/marknad/mina", {
+    byHost: true,
+  });
 
 export const getEditView = (id: number) =>
   fetchApi<EditView>(`/v2/marknad/${id}/redigera`, { byHost: true });

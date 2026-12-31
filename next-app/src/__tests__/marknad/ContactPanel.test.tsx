@@ -495,6 +495,31 @@ describe("the final round", () => {
     ).toBeTruthy();
   });
 
+  it("a kept code step gives way when the last message was sent in another tab", () => {
+    const refused = "Du har redan skickat tre meddelanden om den här annonsen.";
+    const sender = { lines: [], reply_to: null };
+    const kept = JSON.stringify({
+      body: "Hej",
+      email: "a@example.com",
+      step: "code",
+      sent: { messageId: 1, replyTo: "a@example.com" },
+      until: Date.now() + 60_000,
+      codeUntil: Date.now() + 60_000,
+    });
+    const viewer = { ...signedIn, has_phone: true };
+    sessionStorage.setItem("marknad:svar:konto-5:7", kept);
+    panel(viewer, { sender, account: "konto-5" });
+    expect(screen.getByLabelText("Kod")).toBeTruthy();
+    cleanup();
+    sessionStorage.setItem("marknad:svar:konto-5:7", kept);
+    panel(viewer, { sender: { ...sender, refused }, account: "konto-5" });
+    expect(screen.getByText(refused)).toBeTruthy();
+    expect(screen.queryByLabelText("Kod")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Visa telefonnummer" }),
+    ).toBeTruthy();
+  });
+
   it("writes of several rabbits as several", () => {
     panel(
       { may_contact: false, can_message: false },

@@ -219,13 +219,22 @@ describe("Mina annonser", () => {
         "Börja på kaninens sida, eller på kullen under Kullar och parningar.",
       ),
     ).toBeInTheDocument();
-    cleanup();
     const notLinked =
       "Ditt konto är inte kopplat till medlemsregistret. Mejla stamboken@gotlandskaninen.se.";
     expect(screen.queryByText(notLinked)).toBeNull();
-    list([], { sale: "ej_kopplad" });
-    expect(screen.getByText(notLinked)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
+    for (const [sale, text] of [
+      ["ej_kopplad", notLinked],
+      [
+        "ingen_ratt",
+        "Ditt konto får inte annonsera för besättningen. Mejla stamboken@gotlandskaninen.se.",
+      ],
+      ["atkomst", "Ditt konto har inte tillgång till riktiga Stamboken än."],
+    ] as const) {
+      cleanup();
+      list([], { sale });
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
+    }
     cleanup();
     list([], { sale: null });
     expect(screen.queryByText(notLinked)).toBeNull();

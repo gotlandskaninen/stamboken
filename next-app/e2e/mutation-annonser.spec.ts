@@ -774,7 +774,7 @@ for (const width of WIDTHS) {
       expect(title).toHaveLength(80);
       const preview = writer.getByRole("button", { name: "Förhandsgranska" });
       await hydrated(preview);
-      // the server's refusals, each at its field
+      // what is left out, each at its field
       await preview.click();
       await expect(writer.locator("#falt-breed-error")).toHaveText(
         "Välj en ras.",

@@ -1997,7 +1997,8 @@
       "see": "Se annonsen",
       "change": "Ändra annonsen",
       "by": "Annonsen står på {{name}}.",
-      "notLinked": "Ditt konto är inte kopplat till medlemsregistret. Mejla stamboken@gotlandskaninen.se."
+      "notLinked": "Ditt konto är inte kopplat till medlemsregistret. Mejla stamboken@gotlandskaninen.se.",
+      "noRight": "Ditt konto får inte annonsera för besättningen. Mejla stamboken@gotlandskaninen.se."
     },
     "remove": {
       "ask": "Ta bort annonsen",
@@ -2073,6 +2074,8 @@
       "noTitle": "Skriv vad du söker.",
       "noBreed": "Välj en ras.",
       "noTown": "Välj en ort.",
+      "noContact": "Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. Numret måste finnas i dina medlemsuppgifter.",
+      "noKoharenContact": "Koharens läsare behöver ditt telefonnummer eller din e-post. Kryssa för något av dem.",
       "breeds": {
         "gotlandskanin": "Gotlandskanin",
         "mellerudskanin": "Mellerudskanin",

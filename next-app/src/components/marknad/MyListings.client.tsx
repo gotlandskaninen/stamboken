@@ -5,7 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import { extendListing } from "@/app/(app)/stamboken/(dashboard)/annonser/actions";
-import { type Answer, dayText, type OwnListing } from "@/lib/marknad";
+import {
+  type Answer,
+  dayText,
+  NOT_ALLOWED,
+  type OwnListing,
+  type Sale,
+} from "@/lib/marknad";
 import { lost } from "@/components/individual/photoText";
 import type { Mode } from "@/lib/mode";
 import { useMode } from "@/lib/mode-context";
@@ -29,14 +35,14 @@ export function MyListings({
   listings: OwnListing[];
   account: number;
   host: Mode;
-  /** Whether the reader may advertise a rabbit; null without a herd. */
-  sale?: "kan" | "ej_kopplad" | null;
+  sale?: Sale;
   /** An active member may write a wanted ad. */
   mayWrite?: boolean;
   /** How many ads are ticked for Koharen; null for who may not fetch them. */
   koharen?: number | null;
 }) {
   const { t } = useTranslation();
+  const notAllowed = sale && NOT_ALLOWED[sale];
   // the ads are the host's: on the real one they are real also in the testmiljö
   const mode = useMode();
   const real = host === "prod" && mode !== host;
@@ -73,7 +79,7 @@ export function MyListings({
       {!listings.length && (
         <>
           <p>{t("ads.mine.none")}</p>
-          {sale === "ej_kopplad" && <p>{t("ads.rabbit.notLinked")}</p>}
+          {notAllowed && <p>{t(notAllowed)}</p>}
           {sale === "kan" && (
             <>
               <p>{t("ads.mine.start")}</p>

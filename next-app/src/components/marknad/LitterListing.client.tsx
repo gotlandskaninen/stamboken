@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { RabbitPhotos } from "@/components/individual/RabbitPhotos";
 import rabbit from "@/components/individual/rabbit.module.css";
-import { dayText, type LitterListingState } from "@/lib/marknad";
+import { dayText, type LitterListingState, NOT_ALLOWED } from "@/lib/marknad";
 import { useMode } from "@/lib/mode-context";
 import { useOptionalUser } from "@/lib/user-context";
 import { draftKey, forgetDraft } from "./draft";
@@ -50,10 +50,11 @@ export function LitterListing({
   const need = lacking(saknar);
   // nothing to sell: nothing to add either, on a litter without an ad
   const sentence = state === "saknar" && !noKits && need;
-  if ((state === "saknar" || state === "ej_kopplad") && !expanded) return null;
+  const notAllowed = NOT_ALLOWED[state];
+  if ((state === "saknar" || notAllowed) && !expanded) return null;
 
   let body;
-  if (state === "ej_kopplad") body = <p>{t("ads.rabbit.notLinked")}</p>;
+  if (notAllowed) body = <p>{t(notAllowed)}</p>;
   else if (state === "saknar")
     body = sentence && <p>{t(`ads.litter.needs_${need}`)}</p>;
   else if (state === "kan")
@@ -130,7 +131,7 @@ export function LitterListing({
     // the card around it opens and closes on a click, also on one from a dialog in here
     <div className={styles.onLitter} onClick={(e) => e.stopPropagation()}>
       {body && <div className={styles.onRabbit}>{body}</div>}
-      {expanded && state !== "ej_kopplad" && (
+      {expanded && !notAllowed && (
         <RabbitPhotos
           litterId={breedingId}
           mayEdit

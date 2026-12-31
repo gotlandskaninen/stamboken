@@ -246,6 +246,9 @@ describe("the litter's card in Kullar och parningar", () => {
   it("says that the account is not linked, and offers nothing", () => {
     card({ state: "ej_kopplad" });
     expect(screen.getByText(/inte kopplat/)).toBeInTheDocument();
+    cleanup();
+    card({ state: "ingen_ratt" });
+    expect(screen.getByText(/får inte annonsera/)).toBeInTheDocument();
     expect(photos.listPhotos).not.toHaveBeenCalled();
   });
 

@@ -357,7 +357,8 @@ export function ContactPanel({
       </section>
     );
 
-  if (step === "code")
+  // a code step brought back after the last message was sent in another tab: that code would be refused
+  if (step === "code" && !sender?.refused)
     return (
       <form
         className={`${styles.stack} ${styles.panel}`}
