@@ -542,13 +542,15 @@
       "tell": {
         "holder": "Skriv till den som har kaninen att pappret behöver rättas",
         "breeder": "Skriv till uppfödaren att pappret behöver rättas",
+        "who": "Fråga uppfödaren vem som är {{parents}}",
         "seller": "Skriv till säljaren att pappret behöver rättas"
       },
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
       "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
       "paperFirst": {
         "why": "Intyget är fel för {{rows}}. Kaninen går inte att spara förrän ett rättat intyg har kommit in.",
-        "next": "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto."
+        "next": "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
+        "who": "Nästa steg: fråga uppfödaren vem som är {{parents}}."
       },
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",

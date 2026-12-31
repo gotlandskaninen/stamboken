@@ -638,11 +638,23 @@ sina egna kaniner blir du alltså avsändare.
      är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
+     **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
+
+     - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
+       fadern eller modern. Ibland står numret också i en annan ruta på intyget. Då säger raden det.
+     - **Kan vara fel far** (eller **mor**): en annan kanin har just de föräldrar som står på
+       intyget. Raden nämner högst tre, och de i uppfödarens besättning står först.
+     - **Det går inte att avgöra**: något saknas, till exempel kaninens födelsedatum. Raden säger vad.
+
+     Rådet gäller numren som står i rutorna. Svarar du att fotot lästes fel på en rad räknas rådet på
+     de andra raderna om.
+
      **Är intyget fel för en ny kanin** väntar kaninen på ett rättat intyg. **Spara och nästa** är
      låst, och vid knappen står vilken uppgift som är fel. Klicka **Skriv till uppfödaren att pappret
      behöver rättas** där. Mejlet är ifyllt: det säger vad som står på intyget, vad Stamboken har, och
      ber om ett rättat intyg och ett nytt foto. Klicka **Skicka mejlet**, så väntar ärendet på
-     uppfödaren. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
+     uppfödaren. Kan det vara fel far eller mor heter knappen **Fråga uppfödaren vem som är far**, och
+     mejlet frågar vem det är. Det föreslår ingen, så att svaret blir uppfödarens eget. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
      ärendet väntar. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
      fel** och sparar som vanligt.
 

@@ -1375,6 +1375,8 @@ säger att platshållaren ersätts. En färg stämmer bara med genbankens stavni
   bara slås upp, en dold eller makulerad kanin eller för ord som "ledigt".
 - En rad som nämner en kanin som användaren får läsa har också `link`, kaninens individnummer
   (#268): mor, far, far- och morföräldrar, kaninen själv och den som har intygsnumret.
+- En far- eller morförälder som skiljer sig har `advice`, `{"kind", "text"}`: ett råd om det troligen är ett
+  skrivfel eller fel förälder (#869, se nedan).
 - `pappersintyg`: finns `individual` i genbanken kommer varje rads `registry` från den kaninen:
   numret, intygsnumret, namnet, könet, färgen, kullens födelsedatum och antal, mor och far, och deras
   föräldrar som far- och morföräldrar. Har kaninen digitalt intyg är intygsnumrets `registry`
@@ -1413,12 +1415,10 @@ föräldrar på pappret är en annan än registrets, säger kontrollerna vilka f
 väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på raden innan kaninen sparas (#809).
 
 - Skrivfel: det inskrivna numret är ett tecken från registrets ("Farfar: troligen felskrivet eller
-  felläst. Stamboken har G2-1411."). `fill` är `{"key": "farfar", "value": "G2-1411"}`.
+  felläst. Stamboken har G2-1411."). Är rådet nedan inte `skrivfel` står "kanske" i stället för "troligen". `fill` är `{"key": "farfar", "value": "G2-1411"}`.
 - Fel förälder på pappret eller i avskriften: far- och morföräldrarna på pappret är i registret
-  föräldrar till en annan kanin med förälderns kön, född före kaninen ("Farfar och farmor på pappret
-  är föräldrar till G2-1712 Olle."). Kaninens födelsedatum är det inskrivna, annars (vid
-  `pappersintyg`) kullens; utan datum föreslås ingen. En kanin med okänt kön föreslås inte. Högst fem, de med ett
-  nummer ett tecken från det inskrivna först. Vid `ny_kanin`
+  föräldrar till en annan kanin som kan vara föräldern enligt rådet nedan ("Farfar och farmor på pappret
+  är föräldrar till G2-1712 Olle."). Högst fem. Vid `ny_kanin`
   frågar raden "Menar du G2-1712?" och har `fill` för föräldern.
 - Föräldern i fel kull: far- och morföräldrarna på pappret har en kull född samma dag som
   förälderns kull.
@@ -1428,6 +1428,29 @@ väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på rade
 - Ändringshistoriken: när registret senast ändrade den av förälderns mor och far som skiljer sig
   (farfar: kullens far), genom att ändra kullen eller flytta föräldern till en kull med en annan. Det visas bara för den som får läsa historiken (`GET /api/audit-log`):
   genbanksansvarig i genbanken, eller admin.
+
+**Skrivfel eller fel förälder (#869).** `advice` på raden räknas ut varje gång raderna jämförs och sparas inte.
+Inget väljs av det. Servern söker andra kaniner i samma genbank som har exakt den far och mor som står på
+intyget (också när bara den ena av dem skiljer sig), med förälderns kön och minst `MIN_PARENT_AGE_DAYS` gamla när kaninen
+föddes. Ingen av dem får vara kastrerad `MAX_GESTATION_DAYS` före födelsen. En far ska ha levt då; en mor ska ha levt vid
+födelsen och någon gång däremellan ha stått i uppfödarens besättning. Finns ingen rad i besättningshistoriken gäller
+besättningen i kaninens nummer. Uppfödarens besättning är kullens, annars den i numret på intyget. Bara hanar söks i andra
+besättningar, för bara de lånas.
+
+| `kind` | När | Text |
+|---|---|---|
+| `skrivfel` | ingen passar | "Troligen avskriven från fel ruta: G2-1911 står också som morfar." när numret står i en annan ruta som stämmer, annars "Troligen ett skrivfel." med skälet |
+| `foralder` | någon passar | "Kan vara fel far." och högst tre med nummer och namn, uppfödarens besättning först, sedan de vars nummer är ett tecken från förälderns, och hur många fler |
+| `oklart` | något saknas | "Det går inte att avgöra om det är ett skrivfel eller fel far." och vad som saknas: födelsedatum, ett nummer, en förälder i Stamboken, eller uppgifter om en kanin som kanske passar (kön, födelsedatum, dödsdatum, när den kastrerades, var den stod). Också när Stambokens far- eller morförälder är makulerad, och när den andra rutan har moderns eller faderns nummer |
+
+Finns numret på intyget inte i Stamboken går det inte att söka: det är `skrivfel` när det är ett tecken från
+Stambokens, annars `oklart`. En kanin som användaren inte får se nämns utan nummer ("En annan hane passar, men du kan inte
+se vilken här."). Vid `foralder` frågar mejlet till uppfödaren vem som är far eller mor och nämner ingen
+som passar; annars ber det om ett rättat intyg och ett nytt foto. Mejlet till den som har en kanin som redan finns
+följer inte rådet: det säger vad som är rätt, som handläggaren har svarat.
+
+Svarar handläggaren "fotot lästes fel" på en rad skickar formuläret raden i `misread` (radernas nycklar med komma
+emellan). Rådet på de andra raderna, och kontrollerna, blir då som om Stambokens värde stod där. Raden jämförs som förut.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får
@@ -1541,6 +1564,8 @@ hindrar inte. Formuläret låser Spara och visar skälet och knappen till mejlet
 ber om ett rättat intyg och ett nytt foto. Svarets foto blir ett nytt dokument i samma ärende, och det jämförs för sig.
 Av intyget citerar mejlet bara numret, som är det handläggaren har svarat för. Knappen finns också medan ärendet väntar på
 svar om något annat (#758), men inte när mejlet om just det här intyget är skickat.
+Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) frågar mejlet i stället vem det är, och knappen heter
+"Fråga uppfödaren vem som är far". Skiljer flera rader av olika skäl står båda delarna i samma mejl.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
 ändå numret som lästes, så att handläggaren svarar på om fotot lästes fel eller intyget är fel. En far- eller morförälder
