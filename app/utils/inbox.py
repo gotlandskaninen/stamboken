@@ -2447,19 +2447,6 @@ def registered_from(item, rabbit):
     )
 
 
-def lock_certificate(certificate):
-    """
-    Until the transaction ends: no other save takes or holds back this certificate number. Two rabbits have no lock in
-    common, and a number held back is on no rabbit, where the unique column would stop it (#870).
-    """
-    DB_PROXY.execute_sql(
-        "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_CERTIFICATE_LOCK, plain_certificate(certificate))
-    )
-
-
-_CERTIFICATE_LOCK = 0x48424345  # "HBCE": classid of the advisory lock on a paper certificate's number
-
-
 def rabbit_waiting_for(certificate):
     """The id of the rabbit that a wrong certificate with the number `certificate` waits on (#870), or None."""
     number = plain_certificate(certificate)

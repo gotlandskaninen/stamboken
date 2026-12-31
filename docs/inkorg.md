@@ -1626,8 +1626,7 @@ avfärdat klickar handläggaren Ångra avfärda först, och är ärendet stängt
 
 Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Så länge dokumentet väntar
 räknas det som upptaget för andra kaniner (`620801 A` är samma nummer som `620801a`, överallt i API:t), och `PATCH /api/individual/{nummer}` svarar 409 om någon skriver in det för
-hand. Det gäller varje intyg som väntar, också när kaninen har ett annat intyg. Två sparningar av samma nummer köar på
-ett lås (`lock_certificate`), så att de inte båda får det.
+hand. Det gäller varje intyg som väntar, också när kaninen har ett annat intyg.
 Andra nummer går som förut. Stängs ärendet (också som skräp eller dubblett) väntar kaninen inte längre.
 
 Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett

@@ -1024,7 +1024,6 @@ class AssignPaperCertificate(PolicyCommand):
             return
         if looks_like_date(value):  # #607: before the lookup, which would find another date's rabbit
             raise IndividualRefused(NOT_A_CERTIFICATE)
-        inbox.lock_certificate(value)
         another = has_certificate(value) & (Individual.id != ctx.stored.id)
         if Individual.select().where((Individual.certificate == value) | another).exists():
             logger.warning(

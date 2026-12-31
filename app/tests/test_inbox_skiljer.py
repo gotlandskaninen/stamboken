@@ -17,7 +17,6 @@ from utils.inbox_proposal import build_proposal
 from utils.individual_number_v2 import RosterActionError, number_check
 from utils.registration_undo import correct_registration, registration_status
 
-from tests.concurrency import in_thread, join_started, lock_waiter, until
 from tests.ht_helpers import ht_row
 from tests.test_inbox_proposal import ancestor, reading
 from tests.test_inbox_reconcile import TYPED, ReconcileTest
@@ -923,36 +922,6 @@ class TestNewRabbit(ReconcileTest):
         _, path = self.new_photo()
         resp = self.post(f"{path}/spara", **self.paper_of(rabbit) | {"paper_certificate": "620801A"})
         self.assertEqual(resp.status_code, 200, resp.get_json())
-
-    def test_two_saves_at_once_do_not_share_a_number(self):  # Codex 2026-12-31
-        """One holds the number back for its rabbit while another puts it on its own: no rabbit is locked by both."""
-        other = [("G9003-2415", "male", "Bo", {"certificate": None})]  # of another litter and herd: no lock in common
-        [rabbit], results = self.litter("G9003", "G9003-2112", "G9004-2011", date(2024, 5, 2), other), {}
-        colleague = self.user("man2", ("manager", self.genebanks[0].id))  # a lock on the same account would do too
-        db.User.update(v2_prod_access=True).where(db.User.id == colleague.id).execute()
-        number, url = self.body["paper_certificate"], f"/api/individual/{rabbit.number}"
-
-        def assign():
-            client = self.client.application.test_client()
-            client.post("/api/login", json={"username": "man2", "password": "pass"})
-            typed = {"certificate": number, "paper_number": rabbit.number}
-            return client.patch(url, json=typed).status_code
-
-        thread, saved = in_thread(results, "answer", assign), inbox.saved
-
-        def meanwhile(*args, **kwargs):  # the last write of the save, its transaction still open
-            saved(*args, **kwargs)
-            thread.start()
-            self.assertTrue(until(lambda: lock_waiter() or "answer" in results))
-
-        try:
-            with mock.patch.object(inbox, "saved", meanwhile):
-                self.register_without()
-        finally:
-            join_started(thread)
-        self.assertNotEqual(results["answer"], 200)
-        self.assertNotEqual(db.Individual.get_by_id(rabbit.id).certificate, number)
-        self.assertEqual(inbox.rabbit_waiting_for(number), self.born().id)
 
     def test_a_wrong_number_is_not_another_rabbits_in_capitals(self):
         for typed, stored in (("620801a", "620801A"), ("620801å", "620801å"), ("620801Å", "620801Å")):

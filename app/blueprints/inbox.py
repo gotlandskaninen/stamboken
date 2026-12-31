@@ -1475,7 +1475,6 @@ def _require_free_number(certificate, individual):
     """The checks AssignPaperCertificate makes of the number, for a certificate saved as wrong (#870)."""
     if refused := inbox_reconcile.not_a_certificate(certificate):
         raise inbox.InboxError(400, refused)
-    inbox.lock_certificate(certificate)
     taken = Individual.select().where(has_certificate(certificate), Individual.id != individual.id).exists()
     if taken or inbox.rabbit_waiting_for(certificate) not in (None, individual.id):
         raise inbox.InboxError(409, f"Intygsnumret {certificate} finns redan på en annan kanin.")

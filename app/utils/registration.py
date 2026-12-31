@@ -964,7 +964,7 @@ def register_rabbit(
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
     if certificate_type == "paper":
         # pylint: disable-next=import-outside-toplevel  # it imports us
-        from utils.inbox import lock_certificate, rabbit_waiting_for
+        from utils.inbox import rabbit_waiting_for
 
         scope.paper_outside(paper_number)
         # The report's path skips number_check's lookup: the same match here, before anything is written
@@ -1000,13 +1000,6 @@ def register_rabbit(
         hair_notes=hair_notes,
         rex=rex,
     )
-
-    def hold_certificate():
-        """After the litter's locks: another save may have held the number back, or taken it, since the checks above."""
-        lock_certificate(paper_certificate)
-        if genebank is not None and rabbit_waiting_for(paper_certificate) is not None:
-            raise scope.unusable("paper")
-
     call = (certificate_type, paper_certificate, paper_number, sex, color, traits, position, expected_number)
 
     # 2. The litter (the named row's litter, when only the row is named)
@@ -1084,7 +1077,6 @@ def register_rabbit(
                 if certificate_type == "paper":
                     # The paper's number against Stamboken's before the litter exists: a conflict writes nothing
                     parts = {key: plan[key] for key in ("herd", "birth_date", "mother", "father", "mating")}
-                    hold_certificate()
                     check = number_check(
                         actor, paper_number, paper_certificate=scope.certificate_to_check(paper_certificate), **parts
                     )
@@ -1275,7 +1267,6 @@ def register_rabbit(
                 if expected_number is not None and expected_number != shown:
                     raise RosterActionError(409, "number_changed", NUMBER_CHANGED.format(number=shown), number=shown)
             if certificate_type == "paper" and check is None and not keeping_number:
-                hold_certificate()
                 check = number_check(
                     actor,
                     paper_number,
