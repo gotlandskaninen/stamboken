@@ -3742,3 +3742,123 @@ describe("WorkView: turned after the reading (#726)", () => {
     expect(notice).toContainElement(buttons()[0]);
   });
 });
+
+describe("WorkView: the rabbit shows another copy (#859)", () => {
+  const otherCase = { item_id: 77, document_id: 88 };
+  const done = (shown_copy: InboxDocument["shown_copy"]) =>
+    doc({ status: "klar", has_copy: true, mask_rects: [], shown_copy });
+  const redo = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Gör om maskningen" }));
+  const open = (documents: InboxDocument[]) =>
+    render(view(item({ state: "klar", assigned_to: other, documents }), boss));
+
+  it("says so with a link, both on the finished document and when redoing it", () => {
+    open([done(otherCase)]);
+    for (const step of [() => {}, redo]) {
+      step();
+      expect(screen.getByText(/har en nyare kopia/)).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "Öppna ärende 77" }),
+      ).toHaveAttribute("href", "/stamboken/inkorg/77");
+      expect(screen.queryByText(/pappersintyget ligger på kaninen/)).toBeNull();
+      // nothing on the case says this copy is the one on the rabbit
+      expect(document.body).not.toHaveTextContent(/Kopian på kaninen/);
+      expect(document.body).not.toHaveTextContent(/Bilden ligger på kaninens/);
+    }
+    expect(
+      screen.getByRole("button", { name: "Bekräfta maskningen" }),
+    ).toBeInTheDocument();
+  });
+
+  it("stays on the document after the confirmation", async () => {
+    actions.confirmMask.mockResolvedValue(ok(done(otherCase)));
+    open([done(otherCase), doc({ id: 32, status: "ny", individual: null })]);
+    fireEvent.click(screen.getByRole("button", { name: /^1\. Intyg/ }));
+    redo();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Fotot visar inga/ }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Bekräfta maskningen" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Gör om maskningen" }),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/har en nyare kopia/)).toBeInTheDocument();
+  });
+
+  it("offers the other document of the same case", () => {
+    open(
+      [done({ item_id: 12, document_id: 32 }), done(null)].map((d, i) => ({
+        ...d,
+        id: 31 + i,
+      })),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Visa dokumentet med den kopian",
+      }),
+    );
+    expect(screen.queryByText(/har en nyare kopia/)).toBeNull();
+    expect(
+      screen.getByText(/pappersintyget ligger på kaninen/),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the old texts for the copy the rabbit shows", () => {
+    open([done(null)]);
+    expect(
+      screen.getByText(/pappersintyget ligger på kaninen/),
+    ).toBeInTheDocument();
+    redo();
+    expect(screen.getByText(/Kopian på kaninen ersätts/)).toBeInTheDocument();
+    expect(screen.queryByText(/har en nyare kopia/)).toBeNull();
+  });
+
+  it("claims nothing about the rabbit on the way to removing the copy", async () => {
+    actions.removeCopy.mockResolvedValue(ok(doc({ status: "avfardad" })));
+    open([done(otherCase)]);
+    redo();
+    fireEvent.change(screen.getByLabelText("Format"), {
+      target: { value: "v1_pdf" },
+    });
+    const claim =
+      /ligger på kaninen|från kaninsidan|Kopia lagd på|borttagen från/;
+    expect(document.body).not.toHaveTextContent(claim);
+    fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
+    expect(document.body).not.toHaveTextContent(claim);
+    fireEvent.click(screen.getByRole("button", { name: "Ja, ta bort kopian" }));
+    expect(await screen.findByText("Kopian är borttagen.")).toBeInTheDocument();
+  });
+
+  it("says that confirming a reopened document changes the shown copy", () => {
+    open([
+      doc({
+        has_copy: true,
+        mask_rects: [],
+        shown_copy: { ...otherCase, replaced_on_confirm: true },
+      }),
+    ]);
+    expect(screen.getByText(/visar nu en annan kopia/)).toBeInTheDocument();
+    expect(screen.queryByText(/har en nyare kopia/)).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Öppna ärende 77" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says so also while a report photo is compared again", () => {
+    render(
+      view(
+        item({
+          ref_type: "individual",
+          kind: "kontroll",
+          assigned_to: other,
+          registered: { paper_number: "G9001-2511", name: "Kulla" },
+          documents: [{ ...done(otherCase), checked: null }],
+        }),
+        boss,
+      ),
+    );
+    expect(screen.getByText(/har en nyare kopia/)).toBeInTheDocument();
+  });
+});

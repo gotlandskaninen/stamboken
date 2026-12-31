@@ -140,7 +140,7 @@ const EVENT_LABEL: Record<string, string> = {
   registrering_angrad: "Registreringen ångrad",
   dokument: "Dokument ändrat",
   sparad: "Sparat",
-  kopia: "Kopia lagd på kaninen",
+  kopia: "Kopian gjord",
   original_visat: "Originalet visat",
   foralder_inlagd: "Förälder inlagd",
   fraga: "Fråga till uppfödaren",
@@ -476,6 +476,35 @@ export function WorkView({
       ? manages(user, doc.individual_genebank_id)
       : !noRole && manages(user, item.genebank_id));
   const mayMask = editable || mayRemoveCopy;
+  // #859: the rabbit's page shows another document's copy, also after this one is redone.
+  const other = doc?.shown_copy;
+  const replaces =
+    redo && !other && " Kopian på kaninen ersätts när du bekräftar.";
+  const shownElsewhere = other && (
+    <p className={styles.note}>
+      {other.replaced_on_confirm
+        ? `${doc.individual} visar nu en annan kopia på kaninens sida. Bekräftar du maskningen visas den här i stället.`
+        : `${doc.individual} har en nyare kopia, och det är den som visas på kaninens sida, också när den här görs om.`}{" "}
+      {other.item_id === item.id ? (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          onClick={() => setSelectedId(other.document_id)}
+        >
+          Visa dokumentet med den kopian
+        </button>
+      ) : (
+        <Link
+          prefetch={false}
+          href={`/stamboken/inkorg/${other.item_id}`}
+          target="_blank"
+          rel="noopener"
+        >
+          Öppna ärende {other.item_id}
+        </Link>
+      )}
+    </p>
+  );
   const [noPersonalData, setNoPersonalData] = useState(false);
   const [removing, setRemoving] = useState(false);
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
@@ -1778,6 +1807,7 @@ export function WorkView({
             </p>
           )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
+          {shownElsewhere}
           {!doc || purchase ? null : undoneKept(doc) ? (
             <div className={styles.card}>
               <OutcomeHeading
@@ -1914,7 +1944,10 @@ export function WorkView({
                       </Link>
                     </>
                   )}
-                  {doc.has_copy ? ": pappersintyget ligger på kaninen." : ""}
+                  {doc.has_copy &&
+                    (doc.shown_copy
+                      ? ": kopian är gjord."
+                      : ": pappersintyget ligger på kaninen.")}
                   {doc.has_copy &&
                     doc.status === "klar" &&
                     left.length === 0 &&
@@ -1974,7 +2007,9 @@ export function WorkView({
                   {digital
                     ? "Foto av ett digitalt intyg"
                     : unmasked
-                      ? "Kopian på kaninen"
+                      ? other
+                        ? "Kopian"
+                        : "Kopian på kaninen"
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
                 {sold}
@@ -1985,28 +2020,26 @@ export function WorkView({
                     {!doc.has_copy
                       ? " Avfärda fotot."
                       : mayRemoveCopy
-                        ? " Ta bort kopian som redan ligger på kaninen."
-                        : " Be genbanksansvarig ta bort kopian som redan ligger på kaninen."}
+                        ? ` Ta bort kopian${other ? "" : " som redan ligger på kaninen"}.`
+                        : ` Be genbanksansvarig ta bort kopian${other ? "" : " som redan ligger på kaninen"}.`}
                   </p>
                 ) : unmasked ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad.
-                    {redo && " Kopian på kaninen ersätts när du bekräftar."} Ett
-                    nytt intyg har inga rutor för säljare och köpare, så kopian
-                    blir hela fotot. Täck med en svart ruta bara det som inte
-                    hör till intyget. Är det ett äldre intyg, välj dess format.
+                    {replaces} Ett nytt intyg har inga rutor för säljare och
+                    köpare, så kopian blir hela fotot. Täck med en svart ruta
+                    bara det som inte hör till intyget. Är det ett äldre intyg,
+                    välj dess format.
                   </p>
                 ) : (
                   <p className={styles.muted}>
-                    {doc.individual} är sparad.
-                    {redo &&
-                      " Kopian på kaninen ersätts när du bekräftar."}{" "}
-                    Kopian på kaninen är det som syns innanför ramen; utan ram
-                    är den hela fotot. Dra ramen och dess hörn så att säljarens
-                    och köparens uppgifter hamnar utanför. Täck det som ändå
-                    syns innanför ramen med svarta rutor. Du kan också välja
-                    ramen eller en ruta och använda piltangenterna (Skift ändrar
-                    storleken).
+                    {doc.individual} är sparad.{replaces}{" "}
+                    {other ? "Kopian" : "Kopian på kaninen"} är det som syns
+                    innanför ramen; utan ram är den hela fotot. Dra ramen och
+                    dess hörn så att säljarens och köparens uppgifter hamnar
+                    utanför. Täck det som ändå syns innanför ramen med svarta
+                    rutor. Du kan också välja ramen eller en ruta och använda
+                    piltangenterna (Skift ändrar storleken).
                   </p>
                 )}
                 {checking && doc.checked && doc.status === "sparad" && (
@@ -2182,9 +2215,11 @@ export function WorkView({
                           (removing ? (
                             <>
                               <p className={styles.muted}>
-                                Kopian tas bort från kaninsidan. Fotot finns
-                                kvar i inkorgen, och uppfödaren ser att det är
-                                avfärdat.
+                                {other
+                                  ? "Kopian tas bort."
+                                  : "Kopian tas bort från kaninsidan."}{" "}
+                                Fotot finns kvar i inkorgen, och uppfödaren ser
+                                att det är avfärdat.
                               </p>
                               <button
                                 type="button"
@@ -2204,7 +2239,9 @@ export function WorkView({
                                       setRemoving(false);
                                       setRedo(false);
                                       setNotice(
-                                        `Kopian är borttagen från ${doc.individual}.`,
+                                        other
+                                          ? "Kopian är borttagen."
+                                          : `Kopian är borttagen från ${doc.individual}.`,
                                       );
                                     },
                                   )
@@ -2264,14 +2301,13 @@ export function WorkView({
                                 ),
                               (d) => {
                                 setRedo(false);
-                                advance(d.document);
+                                // stays, to say whose copy is shown (#859)
+                                if (!d.document.shown_copy) advance(d.document);
                               },
                             )
                           }
                         >
-                          {unmasked
-                            ? "Bekräfta kopian och nästa"
-                            : "Bekräfta maskningen och nästa"}
+                          {`Bekräfta ${unmasked ? "kopian" : "maskningen"}${doc.shown_copy && !doc.shown_copy.replaced_on_confirm ? "" : " och nästa"}`}
                         </button>
                       )}
                       {redo && (

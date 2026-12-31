@@ -4330,7 +4330,11 @@ describe("ReportForm", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
-    expect(screen.getByText(/Antalet vid 6 veckor saknas/)).toBeTruthy();
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        /Antalet vid 6 veckor saknas/,
+      ),
+    ).toBeTruthy();
     expect(screen.queryByText(/Vi räknar just nu/)).toBeNull();
   });
 
@@ -4427,6 +4431,60 @@ describe("ReportForm", () => {
     expect(rows[2].textContent).toContain("Får nummer när ett intyg skrivs");
     expect(rows[2].textContent).toContain("(preliminärt)");
     expect(rows[1].textContent).not.toContain("preliminärt");
+  });
+
+  // #858: a count nobody filled in is said to be missing, never added as 0.
+  const counted = (
+    id: number,
+    born: number | null,
+    alive: number | null,
+    preliminary = false,
+  ) => ({
+    id,
+    litter_number: id,
+    birth_date: "2026-05-10",
+    mother: "G9001-1",
+    father: null,
+    litter_size: born,
+    litter_size6w: alive,
+    preliminary,
+  });
+  it.each([
+    [
+      "one litter without a 6-week count",
+      [counted(1, 6, null)],
+      "1 kull, 6 födda. Antalet vid 6 veckor saknas för 1 kull.",
+    ],
+    [
+      "litters with and without a 6-week count",
+      [counted(1, 6, null), counted(2, 5, 4), counted(3, 4, null)],
+      "3 kullar, 15 födda. 4 levande vid 6 veckor i 1 kull. Antalet vid 6 veckor saknas för 2 kullar.",
+    ],
+    [
+      "a preliminary count beside a missing one",
+      [counted(1, 6, null), counted(2, 5, 4, true), counted(3, 3, 3)],
+      "3 kullar, 14 födda. 7 levande vid 6 veckor i 2 kullar (preliminärt). Antalet vid 6 veckor saknas för 1 kull.",
+    ],
+    [
+      "a litter without a born count",
+      [counted(1, null, 2), counted(2, 1, 1)],
+      "2 kullar, 1 född i 1 kull. 3 levande vid 6 veckor. Antalet födda saknas för 1 kull.",
+    ],
+    [
+      "a litter without either count",
+      [counted(1, null, null)],
+      "1 kull. Antalet födda saknas för 1 kull. Antalet vid 6 veckor saknas för 1 kull.",
+    ],
+    [
+      "a count of 0",
+      [counted(1, 6, 0)],
+      "1 kull, 6 födda, 0 levande vid 6 veckor",
+    ],
+  ])("sums up %s", (_case, litters, summary) => {
+    render(
+      <ReportForm env="demo" view={view({ litters })} actions={actions()} />,
+    );
+    expect(screen.getByText(summary)).toBeTruthy();
   });
 
   it("offers no litter button without the litter actions", () => {

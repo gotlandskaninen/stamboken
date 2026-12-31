@@ -756,7 +756,12 @@ sina egna kaniner blir du alltså avsändare.
    på kaninen som pappersintyg. Därefter går vridning och typ inte att ändra. Blev maskningen
    fel klickar du **Gör om maskningen** på det klara dokumentet: handläggaren kan det medan
    ärendet är öppet, genbanksansvarig för kaninens genbank och administratör när som helst.
-   Kopian på kaninen ersätts. Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
+   Kopian i ärendet ersätts. Har kaninen en nyare kopia, till exempel av ett rättat intyg från
+   ett annat ärende, är det den som visas på kaninens sida. Då säger inkorgen det och länkar
+   dit, både före och efter att du bekräftar. Knappen heter då **Bekräfta maskningen** eller
+   **Bekräfta kopian**, utan "och nästa", och du blir kvar på dokumentet. Har ett foto från
+   årsrapporten öppnats igen säger inkorgen i stället att din kopia visas när du har bekräftat.
+   Är kaninen i en genbank där du inte är hjälpare lämnar du ärendet
    till genbanksansvarig. Har kaninen fått ett annat intygsnummer sedan fotot sparades kan du
    inte kryssa i att intyget stämmer. Har du sagt att intyget är fel och att Stamboken stämmer finns rutan inte alls, för ett sådant
    intyg kan inte märkas som kontrollerat.
@@ -796,7 +801,8 @@ sina egna kaniner blir du alltså avsändare.
    ärendet stängts måste genbanksansvarig eller administratören öppna det igen först. **Hoppa
    över** går till nästa dokument utan att spara.
 8. Rutan **Klart när** visar vad som återstår för varje dokument: för ett intyg att kaninen är
-   sparad och att bilden ligger på kaninens sida, för andra dokument att det är inlagt. Knappen
+   sparad och att bilden ligger på kaninens sida (eller, när en nyare kopia visas där, att kopian
+   är gjord), för andra dokument att det är inlagt. Knappen
    **Stäng ärendet** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
    raden under den säger vad som är kvar, till exempel "Kvar: spara kaninen, lägg bilden på
    kaninens sida." Är allt gjort står

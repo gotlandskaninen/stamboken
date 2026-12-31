@@ -1926,6 +1926,12 @@ originalet vrids, rektanglarna målas svarta, och sedan beskärs bilden till ram
 förhandsvisar kopian genom att rita ramen och rektanglarna över det vridna originalet och dämpa
 fotot utanför ramen.
 
+**Vilken kopia kaninen visar:** den vars maskning först bekräftades senast (`done_at`, sedan id). En
+omgjord maskning ändrar inte ordningen. Dokumentet i objekten har då `shown_copy`
+(`{item_id, document_id, replaced_on_confirm}`) när kaninens sida visar ett annat dokuments kopia,
+annars `null`, och inkorgen säger det före och efter bekräftelsen. `replaced_on_confirm` är sant för
+ett dokument som öppnats igen: det saknar `done_at`, så dess kopia visas när det bekräftas.
+
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/maskning`
 
 Bekräftar vridningen, upprätningen, rektanglarna och ramen tillsammans och gör kopian av just dem.
