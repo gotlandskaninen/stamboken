@@ -416,7 +416,8 @@ export function WorkView({
   const [factsChosen, setFactsOpen] = useState(false);
   // once something is saved the server refuses to choose the herd
   const choosesHerd = !item.herd && !!item.herd_choices?.length;
-  const factsOpen = factsChosen || choosesHerd;
+  const holdsFacts = choosesHerd || asking !== null; // nor is a begun reason folded away
+  const factsOpen = factsChosen || holdsFacts;
   const [answer, setAnswer] = useState("");
   const [why, setWhy] = useState("");
 
@@ -1241,7 +1242,7 @@ export function WorkView({
             </>
           )}
 
-          {working && !choosesHerd && (
+          {working && !holdsFacts && (
             <button
               type="button"
               className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.foldFacts}`}
