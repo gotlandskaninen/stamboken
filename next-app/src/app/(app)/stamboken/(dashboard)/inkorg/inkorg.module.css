@@ -1504,17 +1504,11 @@ button.source[aria-pressed="true"],
   align-items: start;
   margin-top: var(--sb-s-5);
 }
+/* only the page scrolls (#868) */
 .detailPane,
 .queueList {
-  position: sticky;
-  top: var(--sticky-top);
-  max-height: calc(100dvh - var(--sticky-top) - 12px);
-  overflow: auto;
-  overscroll-behavior: contain;
   min-width: 0;
   padding: 4px;
-  scrollbar-color: var(--sb-line) transparent;
-  scroll-padding: 5px;
 }
 .detailPane {
   scroll-margin-top: var(--sticky-top);
@@ -1637,9 +1631,6 @@ button.source[aria-pressed="true"],
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 36px;
   align-items: start;
-  position: static;
-  max-height: none;
-  overflow: visible;
 }
 .group,
 .rest > * + *,
@@ -1953,7 +1944,8 @@ button.source[aria-pressed="true"],
 .casePane h2 .caseNumber {
   font-size: 16px;
 }
-.inbox .caseBack {
+.inbox .caseBack,
+.inbox .wholeCase {
   display: none;
 }
 .caseStatus,
@@ -2184,7 +2176,151 @@ button.source[aria-pressed="true"],
   overflow-wrap: anywhere;
 }
 
+/* #868: the row on top stays, and the case stands beside the list, cut to the window, the photo beside the text.
+   QueueBrowser.tsx says when it is full instead: the list away and the page's scroll. */
 @media (width >= 1100px) {
+  .queueGrid {
+    --sticky-top: calc(
+      var(--shell-top) + var(--new-version-height, 0px) +
+        var(--inbox-head, 55px) + 12px + env(safe-area-inset-top, 0px)
+    );
+    margin-top: 12px;
+  }
+  .inbox .inboxHeader {
+    position: sticky;
+    z-index: 30;
+    top: calc(
+      var(--shell-top) + var(--new-version-height, 0px) +
+        env(safe-area-inset-top, 0px)
+    );
+    justify-content: flex-start;
+    min-height: 55px;
+    padding-block: 4px;
+    background: var(--sb-paper);
+  }
+  .inbox .inboxHeader h1 {
+    font-size: 24px;
+  }
+  .inboxHeader .jump {
+    flex: 1 1 400px;
+    min-width: 0;
+  }
+  .jump p {
+    font-size: 17px;
+  }
+  /* the root's scroll-padding (QueueBrowser.tsx) stops them under the row */
+  .queueGrid .group,
+  .queueGrid .rest,
+  .queueGrid .rest > *,
+  .queueGrid .detailPane {
+    scroll-margin-top: 0;
+  }
+  .detailPane {
+    position: sticky;
+    top: var(--sticky-top);
+  }
+  .queueGrid[data-view="cut"] .casePane {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--sticky-top) - 12px);
+    overflow: hidden;
+  }
+  .queueGrid[data-view="cut"] .casePane:has(> .caseBody[data-photo]) {
+    height: calc(100dvh - var(--sticky-top) - 12px);
+  }
+  .queueGrid[data-view="cut"] .casePane > * {
+    flex: none;
+  }
+  .queueGrid[data-view="cut"] .casePane > .caseBody {
+    flex: 0 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 8px 20px;
+    min-height: 96px;
+    margin-top: var(--sb-s-3);
+  }
+  .queueGrid[data-view="cut"] .casePane > .caseBody[data-photo] {
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    min-height: 240px;
+  }
+  .queueGrid[data-view="cut"] .caseBody > section {
+    grid-area: 1 / 1 / -1 / 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+  }
+  .queueGrid[data-view="cut"] .caseViewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  .queueGrid[data-view="cut"] .caseViewport .casePhoto {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+  }
+  .queueGrid[data-view="cut"] .caseViewport .casePhoto canvas {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    max-height: none;
+  }
+  /* clip, not hidden: focus must not scroll it */
+  .queueGrid[data-view="cut"] .caseText {
+    grid-area: 1 / -2;
+    min-height: 0;
+    overflow: clip;
+  }
+  .queueGrid[data-view="cut"] .casePane[data-cut] .caseText {
+    mask-image: linear-gradient(#000 calc(100% - 32px), transparent);
+  }
+  .queueGrid[data-view="cut"] .caseText > :first-child {
+    margin-top: 0;
+  }
+  .queueGrid[data-view="cut"] .casePane[data-cut] .wholeCase {
+    display: inline-flex;
+    grid-area: 2 / -2;
+    justify-self: start;
+  }
+
+  .queueGrid[data-view="full"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queueGrid[data-view="full"] .queueList {
+    display: none;
+  }
+  .queueGrid[data-view="full"] .detailPane {
+    position: static;
+  }
+  .queueGrid[data-view="full"] .caseBack {
+    display: inline-flex;
+    margin-bottom: var(--sb-s-4);
+  }
+  .queueGrid[data-view="full"] .caseBody[data-photo] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+    margin-top: 20px;
+  }
+  .queueGrid[data-view="full"] .caseBody[data-photo] > section,
+  .queueGrid[data-view="full"] .caseBody[data-photo] .caseText > :first-child {
+    margin-top: 0;
+  }
+  .queueGrid[data-view="full"] .caseViewport {
+    max-height: none;
+  }
+  .queueGrid[data-view="full"] .casePhoto:not([aria-pressed="true"]) canvas {
+    max-height: calc(100dvh - var(--sticky-top) - 12px);
+  }
+
   /* every group is in view already */
   .inboxHeader:has(~ [data-show-item="false"]) .jump a {
     display: none;
@@ -2211,12 +2347,6 @@ button.source[aria-pressed="true"],
   .queueGrid {
     gap: 14px;
     margin-top: var(--sb-s-4);
-  }
-  .queueList,
-  .detailPane {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
   .inboxHeader {
     flex-wrap: wrap;

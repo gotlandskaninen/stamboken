@@ -362,6 +362,7 @@
       "hideFacts": "Dölj uppgifter och åtgärder"
     },
     "back": "Tillbaka till listan",
+    "wholeCase": "Visa hela ärendet",
     "herd": "Besättning {{herd}}",
     "elapsed": "Inkom för {{age}} sedan",
     "next": "Nästa ärende",

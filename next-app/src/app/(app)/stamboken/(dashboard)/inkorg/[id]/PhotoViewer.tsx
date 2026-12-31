@@ -102,6 +102,7 @@ export function PhotoViewer({
   mask,
   onReady,
   note,
+  onOpen,
 }: {
   src: string;
   rotation: number;
@@ -119,6 +120,8 @@ export function PhotoViewer({
   onReady?: (photo: { width: number; height: number } | null) => void;
   /** Said between the controls and the photo (#726). */
   note?: React.ReactNode;
+  /** The case pane's (#868): a click shows the whole case instead, where it says it did. */
+  onOpen?: () => boolean;
 }) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -544,7 +547,9 @@ export function PhotoViewer({
               zoom > MIN_ZOOM ? "queueDetail.zoomOut" : "queueDetail.zoomIn",
             )}
             aria-pressed={zoom > MIN_ZOOM}
-            onClick={() => setZoom(zoom > MIN_ZOOM ? MIN_ZOOM : ZOOMS[1])}
+            onClick={() => {
+              if (!onOpen?.()) setZoom(zoom > MIN_ZOOM ? MIN_ZOOM : ZOOMS[1]);
+            }}
           >
             {canvas}
           </button>
@@ -738,9 +743,11 @@ export function PhotoViewer({
 export function CasePhotos({
   itemId,
   documents,
+  onOpen,
 }: {
   itemId: number;
   documents: InboxDocument[];
+  onOpen?: () => boolean;
 }) {
   const mode = useMode();
   const { t } = useTranslation();
@@ -767,6 +774,7 @@ export function CasePhotos({
           src={`${apiBase}/v2/inkorg/${itemId}/dokument/${photo.id}/original`}
           rotation={photo.rotation}
           straighten={photo.straighten}
+          onOpen={onOpen}
         />
       )}
       <div className={styles.photoNav}>

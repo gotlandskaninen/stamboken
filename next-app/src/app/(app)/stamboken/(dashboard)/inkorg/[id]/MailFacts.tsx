@@ -89,7 +89,7 @@ export function SenderUnconfirmed({ item, paneT }: MailProps) {
         {paneT?.("queueDetail.unverified") ?? "Avsändaren är inte bekräftad"}
       </strong>
       <br />
-      <span className="sb-meta">
+      <span className="sb-meta" data-keep>
         {paneT?.("queueDetail.noEmail") ?? "Inget mejl skickas till adressen."}
       </span>
     </>

@@ -100,7 +100,11 @@ function Case({
     });
 
   return (
-    <section className={styles.caseSection} aria-labelledby="sex-case-title">
+    <section
+      data-keep
+      className={styles.caseSection}
+      aria-labelledby="sex-case-title"
+    >
       <h3 id="sex-case-title" className={styles.sexTitle} data-tyck-till="dolj">
         {t("sexCase.title", { name, rabbit })}
       </h3>

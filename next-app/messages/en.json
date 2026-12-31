@@ -362,6 +362,7 @@
       "hideFacts": "Hide details and actions"
     },
     "back": "Back to list",
+    "wholeCase": "Show the whole case",
     "herd": "Herd {{herd}}",
     "elapsed": "Received {{age}} ago",
     "next": "Next case",

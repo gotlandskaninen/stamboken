@@ -1114,8 +1114,17 @@ bara för administratör.
 Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
 i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
-listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
+listan ligger kvar till vänster, med raden du klickade på kvar på samma ställe. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
+
+**På en bred skärm** rullar bara sidan. Raden med **Inkorg**, **Sök besättning** och genvägarna
+ligger kvar överst, och det öppna ärendet står kvar bredvid listan när du rullar. Fotot visas helt,
+bredvid texten. Får inte allt plats står det **Visa hela ärendet** under texten. Då får ärendet hela
+bredden och listan göms. Ett klick på fotot gör samma sak, och i det hela ärendet förstorar ett klick
+fotot. **Tillbaka till listan** visar listan igen, på samma ställe. Hela ärendet visas direkt när
+det som måste synas inte får plats, till exempel att avsändaren inte är bekräftad eller att en fil
+inte sparades, och när ett formulär är öppet. Får det då inte plats, eller är formuläret kvar
+öppet, stänger **Tillbaka till listan** ärendet.
 
 **Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 

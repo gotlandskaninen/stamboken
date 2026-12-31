@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type KeyboardEvent,
@@ -47,6 +48,7 @@ import { formatDay, formatTime } from "@/lib/inkorg";
 import { AssignItem } from "./QueueControls";
 import { QueueUndoStatus } from "./QueueUndo";
 import { JustOpened } from "./JustOpened";
+import { CaseView, fitCase, hasForm } from "./caseView";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
@@ -339,6 +341,17 @@ export function QueueBrowser({
     );
   }, [data.items, selected, user, mode]);
   const list = useRef<HTMLElement>(null);
+  const header = useRef<HTMLElement>(null);
+  // #868: the case that is full, and why; the next case is cut again
+  const [full, setFull] = useState<{
+    id: number;
+    why: "asked" | "fit" | "form";
+  } | null>(null);
+  const why = full && full.id === selected ? full.why : null;
+  // where the page stood when the whole case was shown, and whether to go back there
+  const returnTo = useRef({ y: 0, go: false });
+  // the clicked row's place in the window, for it to stay there beside the case
+  const held = useRef<{ id: string; top: number } | null>(null);
   // where the page stood when the case was opened from the list; null: it was not
   const scrolled = useRef<number | null>(null);
   const previous = useRef<{ selected: number | null; query: string } | null>(
@@ -349,16 +362,19 @@ export function QueueBrowser({
     previous.current = { selected, query };
     if (last?.selected === selected) return;
     if (last?.selected && selected !== null) scrolled.current = null; // "Nästa ärende"
+    setFull(null);
+    const clicked = held.current;
+    held.current = null;
     if (selected !== null && pane.current) {
-      pane.current.scrollTop = 0;
       if (!window.matchMedia(WIDE_LAYOUT).matches) {
         pane.current.focus({ preventScroll: true });
         pane.current.scrollIntoView?.({ block: "start" });
       } else {
         // the list has moved into its own column beside the case
-        document
-          .getElementById(`case-row-${selected}`)
-          ?.scrollIntoView?.({ block: "nearest" });
+        const row = document.getElementById(`case-row-${selected}`);
+        if (row && clicked?.id === row.id)
+          window.scrollBy?.(0, row.getBoundingClientRect().top - clicked.top);
+        else row?.scrollIntoView?.({ block: "nearest" });
       }
     } else if (last?.selected && last.query === query) {
       // the row is gone when the case was closed: then the list, where the arrows still work
@@ -369,6 +385,100 @@ export function QueueBrowser({
       if (scrolled.current !== null) window.scrollTo?.(0, scrolled.current);
     }
   }, [selected, query]);
+  const show = (reason: "asked" | "fit" | "form") => {
+    if (selected === null || why || !window.matchMedia(WIDE_LAYOUT).matches)
+      return false;
+    returnTo.current = { y: window.scrollY, go: false };
+    setFull({ id: selected, why: reason });
+    return true;
+  };
+  const measure = useEffectEvent(() => {
+    const article = pane.current?.querySelector("article");
+    if (!article || !window.matchMedia(WIDE_LAYOUT).matches) return;
+    const reason = fitCase(article);
+    if (reason) show(reason);
+  });
+  // after the effect that places the row: a case that does not fit goes full from there
+  useEffect(() => {
+    const el = pane.current;
+    if (!el || selected === null || why) return;
+    const sizes =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => measure());
+    const watch = () => {
+      el.querySelectorAll("article, article > *, [data-case-text] > *").forEach(
+        (part) => sizes?.observe(part),
+      );
+      measure();
+    };
+    const changes = new MutationObserver(watch);
+    changes.observe(el, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ["width", "height", "open", "hidden"], // not data-cut, which measuring sets
+    });
+    watch();
+    return () => {
+      changes.disconnect();
+      sizes?.disconnect();
+    };
+  }, [selected, why]);
+  useEffect(() => {
+    const el = pane.current;
+    if (why && el) {
+      const at = document.activeElement;
+      if (why === "form" && at && el.contains(at))
+        at.scrollIntoView?.({ block: "nearest" });
+      else {
+        el.scrollIntoView?.({ block: "start" });
+        if (!el.contains(at)) el.focus({ preventScroll: true });
+      }
+    } else if (returnTo.current.go) {
+      returnTo.current.go = false;
+      window.scrollTo?.(0, returnTo.current.y);
+      document
+        .getElementById(`case-row-${selected}`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [why, selected]);
+  // a case that did not fit may fit another window
+  useEffect(() => {
+    const again = () => setFull((now) => (now?.why === "fit" ? null : now));
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, []);
+  // the row on top may take two lines: what stands or stops under it follows its height
+  useEffect(() => {
+    const bar = header.current;
+    if (!bar || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const seen = new ResizeObserver(() => {
+      const stays = getComputedStyle(bar).position === "sticky";
+      root.style.setProperty("--inbox-head", `${bar.offsetHeight}px`);
+      root.style.scrollPaddingTop = stays
+        ? `${parseFloat(getComputedStyle(bar).top) + bar.offsetHeight + 12}px`
+        : "";
+    });
+    seen.observe(bar);
+    return () => {
+      seen.disconnect();
+      root.style.removeProperty("--inbox-head");
+      root.style.scrollPaddingTop = "";
+    };
+  }, []);
+  const view = {
+    open: () => show("asked"),
+    back: () => {
+      const article = pane.current?.querySelector("article");
+      // one that does not fit, or has a form open, cannot be cut: the link then closes it, as under 1100 px
+      if (!why || why === "fit" || !article || hasForm(article)) return false;
+      returnTo.current.go = true;
+      setFull(null);
+      return true;
+    },
+  };
   useEffect(() => {
     if (input.current !== document.activeElement) setSearchText(herd);
   }, [herd]);
@@ -657,10 +767,17 @@ export function QueueBrowser({
       onClickCapture={(e) => {
         if (e.target instanceof Element && e.target.closest("a"))
           cancelSearch();
-        if (selected === null) scrolled.current = window.scrollY;
+        if (selected === null) {
+          scrolled.current = window.scrollY;
+          const row =
+            e.target instanceof Element &&
+            e.target.closest('a[id^="case-row-"]');
+          if (row)
+            held.current = { id: row.id, top: row.getBoundingClientRect().top };
+        }
       }}
     >
-      <header className={styles.inboxHeader}>
+      <header ref={header} className={styles.inboxHeader}>
         <h1>{t("sidebar.inkorg")}</h1>
         <form
           className={styles.herdSearch}
@@ -729,6 +846,7 @@ export function QueueBrowser({
         className={styles.queueGrid}
         data-show-item={selected !== null}
         data-grouped={Boolean(groups)}
+        data-view={selected === null ? undefined : why ? "full" : "cut"}
       >
         <section
           ref={list}
@@ -871,10 +989,23 @@ export function QueueBrowser({
             ref={pane}
             className={styles.detailPane}
             aria-label={t("queue.caseLabel")}
+            onFocus={(event) => {
+              // the keyboard reaches what is cut away: show it
+              const box = event.target.closest("[data-case-text]");
+              if (
+                box &&
+                event.target.matches(":focus-visible") &&
+                event.target.getBoundingClientRect().bottom >
+                  box.getBoundingClientRect().bottom + 1
+              )
+                show("asked");
+            }}
           >
-            {children ?? (
-              <p className={styles.emptyPane}>{t("queue.selectCase")}</p>
-            )}
+            <CaseView.Provider value={view}>
+              {children ?? (
+                <p className={styles.emptyPane}>{t("queue.selectCase")}</p>
+              )}
+            </CaseView.Provider>
           </section>
         )}
       </div>
