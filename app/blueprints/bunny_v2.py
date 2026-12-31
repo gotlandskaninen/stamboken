@@ -11,6 +11,7 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
 from peewee import DataError, DoesNotExist, fn
+from utils import wrong_certificate
 from utils.database import (
     DATABASE,
     Breeding,
@@ -81,8 +82,7 @@ MAX_ADD_COUNT = 20
 
 
 UNKNOWN_ROSTER_COLOR = (
-    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i "
-    "Färganteckning."
+    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i Färganteckning."
 )
 
 
@@ -93,7 +93,11 @@ def _listed_colour(breeding, fields, stored=None):
         return
     name = fields["observed_color"] or None
     genebank = breeding.breeding_herd_id.genebank_id
-    if name and name != stored and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
+    if (
+        name
+        and name != stored
+        and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists()
+    ):
         raise RosterActionError(422, "unknown_color", UNKNOWN_ROSTER_COLOR, field="observed_color")
     fields["observed_color"] = name
 
@@ -373,6 +377,7 @@ def unpromote_bunny(bunny_id):
         individual.voided_at = datetime.now()
         individual.is_active = False
         individual.save()
+        wrong_certificate.forget(individual.id)
 
         try:
             void_all_for_unpromote(individual, User.get_by_id(current_user.id), files=files, items=items)

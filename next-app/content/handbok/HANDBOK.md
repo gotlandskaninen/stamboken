@@ -679,7 +679,9 @@ sina egna kaniner blir du alltså avsändare.
      försvinner när du har lagt kopian av det rättade intyget på kaninen och kryssat i att den stämmer med
      Stamboken, eller när kaninen har fått ett digitalt intyg. Fram till dess står det "Intyget kontrolleras"
      när det rättade intyget är sparat. Avfärdar
-     du fotot står varningen kvar, och likaså om någon bara skriver in ett intygsnummer för hand. Uppfödaren ser i stället
+     du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
+     för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
+     Stamboken vilken kanin som har det. Uppfödaren ser i stället
      "Rätta det och skicka in ett nytt foto" med en länk, och för en såld kanin att köparen kanske har
      pappret. Ett foto därifrån blir ett eget ärende: spara
      det först, och avfärda sedan det gamla fotot i ärendet som väntar.

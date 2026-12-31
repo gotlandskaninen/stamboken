@@ -1352,10 +1352,10 @@ def plain_certificate(number):
     return re.sub(r"\s", "", str(number)).upper()
 
 
-def has_certificate(number):
+def has_certificate(number, column=Individual.certificate):
     """The rabbits with that paper certificate, however it is written; a legacy row may hold spaces."""
     # the number as Postgres writes it too: what UPPER makes of å depends on the database's locale
-    plain = [fn.UPPER(fn.REGEXP_REPLACE(text, r"\s", "", "g")) for text in (Individual.certificate, str(number))]
+    plain = [fn.UPPER(fn.REGEXP_REPLACE(text, r"\s", "", "g")) for text in (column, str(number))]
     return plain[0] == plain[1]
 
 
@@ -1765,7 +1765,7 @@ def number_check(
             found["contactable"] = place.membership_id is not None  # reachable through the member register
         return found
 
-    import utils.inbox as inbox  # pylint: disable=import-outside-toplevel  # it imports us
+    from utils import inbox, wrong_certificate  # pylint: disable=import-outside-toplevel  # they import us
 
     others = Individual.id != individual.id if individual is not None else released.others
     conflicts = []
@@ -1808,8 +1808,8 @@ def number_check(
     if paper_certificate:
         owner = Individual.get_or_none(has_certificate(paper_certificate) & others)
         # one held back until it is corrected is taken too (#870)
-        if owner is None and (waiting := inbox.rabbit_waiting_for(paper_certificate)) is not None:
-            owner = Individual.get_or_none((Individual.id == waiting) & others)
+        held = None if owner else wrong_certificate.holder_of(paper_certificate, others)
+        owner = owner or held
         if owner is not None:
             litter = Breeding.get_or_none(Breeding.id == owner.breeding_id)
             known = mother is not None and father is not None and litter is not None
@@ -1819,7 +1819,10 @@ def number_check(
                 birth_date,
             )
             kind = "duplicate_rabbit" if same else "certificate_taken"
-            conflicts.append({"kind": kind, "paper": paper_certificate, "stamboken": None, "holder": holder(owner)})
+            found = {"kind": kind, "paper": paper_certificate, "stamboken": None, "holder": holder(owner)}
+            if held and found["holder"]:  # only for who may read the rabbit
+                found["to_correct"] = True
+            conflicts.append(found)
     if individual is None and breeding is not None and (mother is not None or father is not None):
         # A sibling registered without a certificate (and not a roster kit) may be this very rabbit; not in a
         # litter without known parents (legacy founders and imports), whose rabbits are not siblings.
@@ -1987,6 +1990,9 @@ def _action(conflict, paper, stamboken, litter):
         if kind == "duplicate_rabbit" and conflict["paper"] is None:
             text = f"{where[0].upper()}{where[1:]} har samma föräldrar och födelsedatum men inget intyg. "
             text += "Är det samma kanin: registrera intyget på den. Annars: kontakta genbanksansvarig."
+        if conflict.get("to_correct"):  # #870: nothing is registered on it but a corrected certificate, in the queue
+            text = f"Intyget hör till {where}, och ska rättas. "
+            text += "Är numret fel läst rättar genbanksansvarig det i inkorgen."
         link, claim = rabbit, f"{paper} hör till den här kaninen, inte till {held.get('number') or 'den andra'}"
     message = None
     if claim is not None:

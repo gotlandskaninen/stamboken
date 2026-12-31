@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 89
+CURRENT_SCHEMA_VERSION = 90
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2829,6 +2829,27 @@ class InboxEvent(BaseModel):
         indexes = ((("item", "at"), False),)
 
 
+class WrongCertificate(BaseModel):
+    """
+    A photo of a paper certificate that is wrong (#870), saved on its rabbit: utils/wrong_certificate.py, which alone
+    writes it. What differs, and what the paper says, is in the event that saved it.
+    """
+
+    id = AutoField()
+    # A photo with a row is never deleted, nor its case (inbox_purge.saved_items): the number stays held
+    document = ForeignKeyField(InboxDocument, unique=True, backref="+")
+    individual = ForeignKeyField(Individual, backref="+")
+    number = TextField()  # on the paper: another only when the same photo is saved again
+    had_number = TextField(null=True)  # the rabbit's certificate when the first was found wrong
+    event = ForeignKeyField(InboxEvent, backref="+")
+    corrected_by = ForeignKeyField(InboxDocument, null=True, backref="+")  # the corrected certificate's photo
+    ended_at = TimestampTZField(null=True)
+    ended_how = TextField(null=True)  # kontrollerat or digitalt
+
+    class Meta:
+        table_name = "inbox_wrong_certificate"  # inbox_*: no data in the demo (sync-demo-db.sh)
+
+
 class InboxOperation(BaseModel):
     """The trace "inlagd från foto av": a write's operation id, its handler and document. Outlives both."""
 
@@ -2896,6 +2917,7 @@ INBOX_MODELS = [
     InboxItem,
     InboxDocument,
     InboxEvent,
+    WrongCertificate,
     InboxOperation,
     Notice,
     NoticeSetting,
@@ -6585,6 +6607,15 @@ def migrate_88_to_89():
         ).execute()
 
 
+def migrate_89_to_90():
+    """inbox_wrong_certificate (#870): the paper certificates that are wrong, and what became of them. Starts empty."""
+    with DATABASE.atomic():
+        DATABASE.create_tables([WrongCertificate], safe=True)
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=90, comment="inbox_wrong_certificate", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -7145,6 +7176,7 @@ MIGRATIONS = {
     (86, 87): migrate_86_to_87,  # inbox_item.follow_up_on
     (87, 88): migrate_87_to_88,  # ad_photo
     (88, 89): migrate_88_to_89,  # inbox_document.field_frames
+    (89, 90): migrate_89_to_90,  # inbox_wrong_certificate
 }
 
 

@@ -37,6 +37,7 @@ import utils.mail as mail
 import utils.report_code as report_code
 import utils.settings as settings
 import utils.sex_request as sex_request
+from utils import wrong_certificate
 from utils.database import (
     DB_PROXY,
     OUTSIDE_GENEBANK_HERDS,
@@ -1057,7 +1058,7 @@ def _require_held(rabbit_id, herd, user, registered_in=None):
     now = rabbit.current_herd if rabbit else None
     if now is not None and now.id == herd.id:
         return
-    if rabbit and registered_in and rabbit.origin_herd_id == herd.id and inbox.registered_from(registered_in, rabbit):
+    if rabbit and registered_in and wrong_certificate.breeder_corrects(rabbit) == herd:
         return
     if now is None or not inbox.can_handle(user, now.genebank_id):
         where = f"Kaninen står inte längre i besättning {herd.herd}."

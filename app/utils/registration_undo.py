@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import annonser, number_assets, rabbit_photo
+from utils import annonser, number_assets, rabbit_photo, wrong_certificate
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -54,12 +54,9 @@ from utils.herd_tracking import (
     void_all_for_unpromote,
 )
 from utils.inbox import (
-    PAPER_IN_QUEUE,
     lock_item,
     note_registration_undone,
     parent_registered,
-    rabbit_waiting_for,
-    rabbits_waiting_for_paper,
     registration_items,
     release_undone_registration,
 )
@@ -351,9 +348,15 @@ def registration_status(user, individual, grant=None, item=None):
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
     status["can_undo"] = True
-    status["can_correct"] = not rabbits_waiting_for_paper([individual.id])  # correct_registration's rule
+    status["can_correct"] = not _paper_to_correct(individual)  # correct_registration's rule
     status["values"] = _form_values(individual, posts[-1])
     return status
+
+
+def _paper_to_correct(individual):
+    """#870: its only certificate is wrong. Dismissed or not, a corrected one is what gives it a number."""
+    bare = individual.certificate is None and individual.digital_certificate is None
+    return bare and wrong_certificate.is_wrong(individual)
 
 
 def _refuse(status, title, detail):
@@ -530,13 +533,13 @@ def correct_registration(
             user, individual, posts, note, litters, items = _locked_registration(
                 user, individual_id, "CorrectRegistration", None, reason, grant, item, target_id
             )
-            if rabbits_waiting_for_paper([individual.id]):  # a correction takes the certificate's number (#870)
+            if _paper_to_correct(individual):  # a correction takes the certificate's number (#870)
                 _refuse(409, "Conflict", PAPER_BEING_CORRECTED)
-            # one with a certificate, and another waiting: that one's number is held back
+            # one with a certificate, and another that is wrong: the number is not chosen here
             number = args.get("paper_certificate") if args.get("certificate_type") == "paper" else None
             number = number.strip() if isinstance(number, str) else None  # register_rabbit refuses anything else
-            if number and number != individual.certificate and rabbit_waiting_for(number) is not None:
-                _refuse(409, "Conflict", PAPER_IN_QUEUE)
+            if number and (refused := wrong_certificate.refused_by_hand(number, individual)):
+                _refuse(409, "Conflict", refused)
             previous = _form_values(individual, posts[-1])
             if previous != shown:
                 _refuse(409, "rabbit_changed", "Någon har ändrat kaninen. Ladda om sidan.")

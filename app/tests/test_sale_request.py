@@ -9,6 +9,7 @@ import utils.inbox as inbox
 import utils.inbox_purge as inbox_purge
 import utils.mail as mail
 import utils.sale_request as sale_request
+import utils.wrong_certificate as wrong_certificate
 
 from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import ht_row
@@ -1432,14 +1433,15 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(sold.status_code, 201, sold.get_json())
         rabbit = db.Individual.get_by_id(self.rabbit.id)
         self.assertEqual((rabbit.current_herd.id, rabbit.name), (self.queue_item.herd_id, "Kanel"))
-        self.assertEqual(inbox.paper_warning(rabbit), "vantar")
+        self.assertEqual(wrong_certificate.warning(rabbit), "vantar")
         [document] = self.detail()["documents"]
         self.assertEqual(document["paper_waits"]["says"], {"name": "Annat"})
         self.assertEqual(document["paper_waits"]["holder"], rabbit.origin_herd.herd)  # its breeder's to correct, sold
         self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "tagen")
         other = db.InboxDocument(id=-1)
-        self.assertIsNotNone(inbox.other_paper(other, rabbit, "9999"))  # and the corrected one has the same number
-        self.assertIsNone(inbox.other_paper(other, rabbit, self.rabbit.certificate))
+        # and the corrected one has the same number
+        self.assertIsNotNone(wrong_certificate.other_paper(other, rabbit, "9999"))
+        self.assertIsNone(wrong_certificate.other_paper(other, rabbit, self.rabbit.certificate))
 
     def test_an_older_tab_does_not_say_that_a_saved_paper_is_wrong(self):  # #870, Codex 2026-12-31
         """Masked and marked in another tab: its copy would stay on the rabbit."""

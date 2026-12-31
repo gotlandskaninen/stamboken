@@ -110,8 +110,9 @@ export function NumberConflictDialog({
                 : t("numberConflict.noLitter");
               // A taken certificate number with the same parents is the same rabbit;
               // a position no rabbit has belongs to a kullista row or to nobody (#454)
-              const kind =
-                c.kind === "duplicate_rabbit" && c.paper
+              const kind = c.to_correct
+                ? "certificateToCorrect"
+                : c.kind === "duplicate_rabbit" && c.paper
                   ? "duplicate_rabbit_certificate"
                   : c.kind === "position" && c.holder?.row
                     ? "positionRow"

@@ -20,7 +20,7 @@ from typing import ClassVar, Protocol
 
 from peewee import DateField, fn
 
-from utils import number_assets
+from utils import number_assets, wrong_certificate
 from utils.buyer_mail import sv_date
 from utils.certificate_lifecycle import CertState, Event, check
 from utils.database import DB_PROXY as DATABASE
@@ -1015,8 +1015,6 @@ class AssignPaperCertificate(PolicyCommand):
         return frozenset({"certificate", "digital_certificate"})
 
     def check_cert_unique(self, ctx):
-        import utils.inbox as inbox  # pylint: disable=import-outside-toplevel  # it imports us
-
         value = self.certificate
         # Raw, as today: an int echo of the stored text is a change and finds the rabbit itself (IR-49).
         # A blank number is stored as NULL (apply), so it is never taken.
@@ -1031,12 +1029,16 @@ class AssignPaperCertificate(PolicyCommand):
                 f"intyg number already exists {value}"
             )
             raise IndividualRefused("Individual certificate already exists")
-        if (waiting := inbox.rabbit_waiting_for(value)) is not None:
-            if waiting != ctx.stored.id:
+        # #870: held for the rabbit whose wrong certificate has it, and none but the corrected one goes on that rabbit
+        if holder := wrong_certificate.holder_of(value, Individual.id != ctx.stored.id):
+            why = wrong_certificate.held_by(holder, value, ctx.user)
+            if why is None:
                 raise IndividualRefused("Individual certificate already exists")
-            if not self.corrected:
-                envelope = {"status": "error", "message": inbox.PAPER_IN_QUEUE, "problem_status": 409}
-                raise IndividualRefused(envelope={**envelope, "title": "paper_waits"})
+        else:
+            why = None if self.corrected else wrong_certificate.refused_by_hand(value, ctx.stored)
+        if why:
+            envelope = {"status": "error", "message": why, "problem_status": 409, "title": "paper_waits"}
+            raise IndividualRefused(envelope=envelope)
 
     @property
     def event(self):
@@ -1405,6 +1407,7 @@ class IssueDigitalCertificate(PolicyCommand):
         number = 100000 if latest is None else latest + 1
         ind.certificate = None
         ind.digital_certificate = number
+        wrong_certificate.digital(ind)
         stamp_first_certificate(ind, before)
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
 
@@ -1429,6 +1432,7 @@ def assign_certificate_number(individual):
         nextval = max_number + 1
     individual.digital_certificate = nextval
     individual.certificate = None
+    wrong_certificate.digital(individual)
     stamp_first_certificate(individual, before)
     individual.save(
         only=[

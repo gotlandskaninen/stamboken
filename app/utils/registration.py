@@ -10,6 +10,7 @@ from typing import NamedTuple
 from peewee import DataError, DoesNotExist, IntegrityError, fn
 
 import utils.data_access as da
+from utils import wrong_certificate
 from utils.certificate_lifecycle import CertState
 from utils.database import (
     DATABASE,
@@ -963,14 +964,11 @@ def register_rabbit(
         paper_certificate = None
     certificate_choice_problem(certificate_type, paper_certificate, paper_number, resolution)
     if certificate_type == "paper":
-        # pylint: disable-next=import-outside-toplevel  # it imports us
-        from utils.inbox import rabbit_waiting_for
-
         scope.paper_outside(paper_number)
         # The report's path skips number_check's lookup: the same match here, before anything is written
         if genebank is not None and (
             Individual.select().where(has_certificate(paper_certificate)).exists()
-            or rabbit_waiting_for(paper_certificate) is not None  # held back until corrected (#870)
+            or wrong_certificate.holder_of(paper_certificate) is not None  # held back until corrected (#870)
         ):
             raise scope.unusable("paper")
     if name is not None and (not isinstance(name, str) or len(name) > 50):

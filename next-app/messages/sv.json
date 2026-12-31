@@ -1758,6 +1758,7 @@
       "prefix": "Besättningen skiljer: pappret säger {{paper}}, kullen ligger i {{stamboken}}.",
       "number_taken": "Numret {{paper}} finns redan på {{holder}}.",
       "certificate_taken": "Intygsnummer {{paper}} finns redan på {{holder}}.",
+      "certificateToCorrect": "Intygsnummer {{paper}} hör till {{holder}}, vars intyg ska rättas. Är numret fel läst rättar genbanksansvarig det i inkorgen.",
       "duplicate_rabbit": "{{holder}} har samma föräldrar och födelsedatum men inget intyg. Är det samma kanin?",
       "duplicate_rabbit_certificate": "Intygsnummer {{paper}} finns redan på {{holder}}, med samma föräldrar och födelsedatum. Är det samma kanin?",
       "duplicate_litter": "Modern har redan en kull född {{stamboken}}. Menar du den kullen?"

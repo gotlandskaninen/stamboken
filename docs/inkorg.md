@@ -1583,14 +1583,16 @@ Undantaget är ett foto av ett digitalt intyg, som aldrig sparas på kaninen: d�
 |---|---|
 | `vantar` | ett ärende väntar på ett rättat intyg |
 | `kontrolleras` | det rättade intyget är jämfört och sparat i inkorgen, men kopian är inte markerad som kontrollerad |
-| `fel` | ärendet stängdes utan rättat intyg |
+| `fel` | fotot avfärdades, eller ärendet stängdes, utan rättat intyg |
 | `null` | annars: kaninen har ett digitalt intyg eller ett kontrollerat pappersintyg |
 
 Ett intygsnummer som någon skriver in för hand tar inte bort varningen. Sparas ett intyg som fel efter att en tidigare
 kopia kontrollerades gäller varningen, och märkningen "Intyget kontrollerat" försvinner tills en kopia kontrolleras igen.
 
-Den räknas ut varje gång och lagras inte. Gallras ett stängt ärende försvinner `fel`; kaninens sida säger då "Inget
-intyg". Den som har besättningen kaninen föddes i får också en länk till Ladda upp intyg. Ett foto därifrån blir ett
+Varningen står i tabellen `inbox_wrong_certificate` (migration 90), en rad per felaktigt foto. Bara
+`app/utils/wrong_certificate.py` skriver i den, och där står reglerna. Raden är öppen tills kopian av ett rättat intyg
+är kontrollerad eller kaninen får ett digitalt intyg. Ångras registreringen tas den bort. Avfärda, stängt ärende och
+gallring ändrar den inte. Den som har besättningen kaninen föddes i får också en länk till Ladda upp intyg. Ett foto därifrån blir ett
 eget ärende; det som väntar får `got` när intyget är sparat och avfärdas då för hand.
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
@@ -1612,7 +1614,8 @@ Dokumentet sparas en gång till, eller avfärdas, bara med `seen_wrong` = `paper
 senaste sparningen, eller från före Ångra, får 409. `…/spara` svarar också 409 när uppfödaren har ombetts rätta intyget
 sedan sidan laddades (`seen_new_paper_asked`), för en kanin som finns som för en ny.
 
-Nästa intyg på kaninen prövas mot det förra, också när det är ett nytt foto. Varje rad som var fel måste vara ifylld i
+Nästa intyg på kaninen prövas mot det förra så länge raden i tabellen är öppen, också när det är ett nytt foto och
+när det förra är avfärdat eller ärendet stängt. Varje rad som var fel måste vara ifylld i
 `compared` (annars 400) och gå att jämföra med Stamboken (annars 409). `…/avstamning` har raderna i `wrong_before`, och
 där jämför formuläret det som lästes på fotot, inte registrets nummer ett tecken bort. En far- eller morförälder i
 `wrong_before` har alltid ett fält, också när fotot inte gick att läsa. Spara är låst tills det är ifyllt. `…/spara` och `…/provspara` tar raderna
@@ -1627,10 +1630,18 @@ intyg när det felaktiga sparades godtas också det numret.
 Var det numret på det felaktiga intyget som var fel läst sparas det dokumentet en gång till med rätt nummer. Är det
 avfärdat klickar handläggaren Ångra avfärda först, och är ärendet stängt öppnar genbanksansvarig det.
 
-Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Så länge dokumentet väntar
-räknas det som upptaget för andra kaniner (`620801 A` är samma nummer som `620801a`, överallt i API:t), och `PATCH /api/individual/{nummer}` svarar 409 om någon skriver in det för
-hand. Det gäller varje intyg som väntar, också när kaninen har ett annat intyg.
-Andra nummer går som förut. Stängs ärendet (också som skräp eller dubblett) väntar kaninen inte längre.
+Så länge raden är öppen, också efter Avfärda och stängt ärende:
+
+- **Andra kaniner** får inte det numret (`620801 A` är samma nummer som `620801a`, överallt i API:t). Den som får läsa
+  kaninen får veta vilken det är och att genbanksansvarig rättar en felläsning. Andra får samma svar som för ett nummer
+  som används. Nummerkontrollens konflikt har då `to_correct`.
+- **Kaninen** får inget annat nummer för hand: `PATCH /api/individual/{nummer}` svarar 409. Numret den hade före felet
+  går att skriva in, och papprets eget när ett rättat foto är sparat.
+- **Rätta registreringen** svarar 409 för en kanin utan intyg, eftersom rättelsen skriver intygsnumret.
+- **Mejlet om rättelse** går till besättningen kaninen föddes i.
+
+Bara medan ärendet väntar går kaninen att sälja utan intyg, och bara då räknas den inte som en möjlig dubblett när ett
+syskon registreras.
 
 Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett
 nytt foto. Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) varnar rutan vid Spara, och mejlet frågar
@@ -1641,8 +1652,7 @@ Svarets foto blir ett nytt dokument i samma ärende och jämförs för sig. Det 
 felaktiga dokumenten för kaninen i ärendet blir då klara. Är det Stamboken som är fel rättas den först, och sedan
 sparas samma dokument en gång till med `pappersintyg`.
 
-En kanin som väntar på ett rättat intyg räknas inte som en möjlig dubblett när ett syskon registreras. Registreringen
-kan ångras, men inte rättas (409), eftersom rättelsen skriver intygsnumret. Uppfödaren kan under tiden utfärda ett
+Registreringen kan ångras medan ärendet väntar. Uppfödaren kan under tiden utfärda ett
 digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där bara för en kanin som har ett pappersintyg.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret

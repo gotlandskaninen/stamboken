@@ -1616,6 +1616,7 @@
       "prefix": "The herd differs: the paper says {{paper}}, the litter is in {{stamboken}}.",
       "number_taken": "The number {{paper}} is already on {{holder}}.",
       "certificate_taken": "Certificate number {{paper}} is already on {{holder}}.",
+      "certificateToCorrect": "Certificate number {{paper}} belongs to {{holder}}, whose certificate is to be corrected. If the number was misread, the genebank manager corrects it in the inbox.",
       "duplicate_rabbit": "{{holder}} has the same parents and birth date but no certificate. Is it the same rabbit?",
       "duplicate_rabbit_certificate": "Certificate number {{paper}} is already on {{holder}}, with the same parents and birth date. Is it the same rabbit?",
       "duplicate_litter": "The mother already has a litter born {{stamboken}}. Do you mean that litter?"

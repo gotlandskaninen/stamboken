@@ -32,6 +32,7 @@ import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 import utils.inbox_reconcile as inbox_reconcile
 import utils.purchase_notice as purchase_notice
+from utils import wrong_certificate
 from utils.buyer_mail import sv_date
 from utils.data_access import individual_death_status
 from utils.database import (
@@ -396,7 +397,7 @@ def _paper_saved_first(rabbit, documents, searched):
     #870: until a rabbit put in from a wrong certificate has a corrected one, checked, a sale links no other photo to
     it: the certificate would not be compared, nor its number saved. `documents`: those the sale may be registered from.
     """
-    if all(uncompared_paper(d, rabbit, searched) for d in documents) and inbox.compare_first(rabbit):
+    if all(uncompared_paper(d, rabbit, searched) for d in documents) and not wrong_certificate.may_attach(rabbit):
         raise SaleRequestError(409, SAVE_PAPER_FIRST, field="number")
 
 
@@ -852,9 +853,9 @@ def _ended(request, state, user, told, note):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
-            # #870: not when a wrong certificate was saved on the rabbit since the request: the sale stands, and the
-            # photo is left for its handler to compare
-            if not inbox.compare_first(request.individual):
+            # #870: not when a wrong certificate was saved on the rabbit since the request, nor when the request says
+            # that this one is wrong: the sale stands, and the photo is left for its handler to compare
+            if wrong_certificate.may_attach(request.individual, sent.detail):
                 number = _paper_number(document, request)
                 inbox.saved(item, document, None, request.individual, "pappersintyg", number)
             inbox.drop_sale_reading(document)
@@ -1678,7 +1679,7 @@ def held_elsewhere(item, documents, user):
         if (held := sent or _held(item, document)) is None:
             continue
         # #870: a photo to be saved and compared first (_paper_saved_first) is not shown as a purchase
-        if sent or not (uncompared_paper(document, held[0], None) and inbox.compare_first(held[0])):
+        if sent or not (uncompared_paper(document, held[0], None) and not wrong_certificate.may_attach(held[0])):
             found[document.id] = _held_json(item, *held, user)
     return found
 

@@ -107,7 +107,8 @@ def _individual_v2(number):
         return problem(404, "Not Found", f"No accessible individual with number {number}")
     # Include updated_at for cache-busting photo URLs (stripped by as_dict for legacy compat)
     from utils.database import Individual as IndividualModel
-    from utils.inbox import checked_at, paper_photo_state, paper_warning
+    from utils.inbox import checked_at, paper_photo_state
+    from utils.wrong_certificate import warning
 
     individual["paper_certificate_checked"] = None
     individual["paper_certificate_warning"] = None  # its opposite (#870)
@@ -125,7 +126,7 @@ def _individual_v2(number):
         if shown and (checked := checked_at(ind)):
             individual["paper_certificate_checked"] = checked.isoformat()
         if not individual.get("digital_certificate"):
-            individual["paper_certificate_warning"] = paper_warning(ind)
+            individual["paper_certificate_warning"] = warning(ind)
         if shown:  # Ladda upp intyg (#532), for the one who keeps the rabbit and its breeder
             individual["paper_certificate_photo"] = paper_photo_state(current_user, ind)
         individual["inactive_reason"] = ind.inactive_reason

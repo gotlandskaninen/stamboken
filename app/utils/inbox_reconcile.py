@@ -29,6 +29,7 @@ import re
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
+from utils import wrong_certificate
 from utils.data_access import MAX_GESTATION_DAYS, MIN_PARENT_AGE_DAYS, get_audit_genebank_id
 from utils.database import (
     OUTSIDE_GENEBANK_HERDS,
@@ -46,10 +47,7 @@ from utils.inbox import (
     InboxError,
     can_handle,
     manages,
-    other_paper,
     paper_certificate,
-    rabbit_waiting_for,
-    registered_from,
     transcription_now,
     wrong_before,
 )
@@ -517,7 +515,7 @@ def reconcile(item, document, body, user):
             facts = litter_facts("Intyget säger", mother, father, birth, number, view.genebanks)
             add_litter_facts(checks, facts)
     saved_on = rabbit if existing and not body.get("buying") else None
-    other = other_paper(document, saved_on, typed["paper_certificate"]) if saved_on else None
+    other = wrong_certificate.other_paper(document, saved_on, typed["paper_certificate"]) if saved_on else None
     rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked, other)
 
     theirs = (rabbit.name or None) if rabbit else None
@@ -590,8 +588,8 @@ def reconcile(item, document, body, user):
                 rows[gp]["advice"] = advice
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
-    if herd and not body.get("buying") and registered_from(item, rabbit):  # its seller is who has it
-        herd = rabbit.origin_herd
+    if herd and not body.get("buying"):  # its seller is who has it
+        herd = wrong_certificate.breeder_corrects(rabbit) or herd
     if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
         answer["holder"] = herd.herd
     if existing and rabbit and (before := wrong_before(rabbit)):  # the form asks about these as they were read (#870)
@@ -665,7 +663,7 @@ def held_back(body):
 
 def require_compared(item, document, before, compared, number, user):
     """
-    #870: with a wrong certificate waiting on the rabbit, the rows `before` that it was wrong on are each compared in
+    #870: while the rabbit's certificate is wrong, the rows `before` that it was wrong on are each compared in
     the next save, the same certificate's or another's. A row nothing can be said of is not one that agrees.
     """
     typed = compared if isinstance(compared, dict) else {}
@@ -675,8 +673,8 @@ def require_compared(item, document, before, compared, number, user):
     if unknown := [k for k in DATA_ROWS if k in before and rows[k].get("status") not in (MATCH, DIFFERS)]:
         raise InboxError(
             409,
-            f"{_names(unknown)} var fel på intyget, och går inte att jämföra med Stamboken nu. Lämna ärendet till "
-            "genbanksansvarig, eller avfärda fotot.",
+            f"{_names(unknown)} var fel på intyget, och går inte att jämföra med Stamboken nu. Uppgiften ska "
+            "finnas på kaninen först. Lämna ärendet till genbanksansvarig.",
         )
 
 
@@ -1121,8 +1119,8 @@ def _certificate(view, typed, rabbit, empty, checks, marked, other=None):
         checks.append(_check(False, f"{rabbit.number} har redan intyg {own} i Stamboken."))
         return {"registry": own, "status": DIFFERS, "note": OTHER, "value": own}
     holder = Individual.get_or_none(has_certificate(value))
-    if holder is None and (waiting := rabbit_waiting_for(value)) not in (None, rabbit and rabbit.id):  # #870
-        holder = Individual.get_by_id(waiting)
+    held = None if holder else wrong_certificate.holder_of(value, *([Individual.id != rabbit.id] if rabbit else ()))
+    holder = holder or held  # #870
     if holder is None and digital:  # its check says what saving does
         return {"registry": DIGITAL, "status": DIFFERS, "note": "ersätter det digitala"}
     if holder is None:
@@ -1133,7 +1131,10 @@ def _certificate(view, typed, rabbit, empty, checks, marked, other=None):
     if not view.sees(holder):
         checks.append(_check(False, f"Intygsnumret {value} används redan."))
         return {"registry": USED, "status": DIFFERS, "note": USED}
-    checks.append({**_check(False, f"Intygsnumret {value} finns redan på {holder.number}."), "rabbit": holder.number})
+    said = f"Intygsnumret {value} finns redan på {holder.number}."
+    if held:
+        said = wrong_certificate.HELD.format(value, holder.number)
+    checks.append({**_check(False, said), "rabbit": holder.number})
     row = {"registry": holder.number, "status": DIFFERS, "note": USED}
     return row if holder.voided else {**row, "link": holder.number}
 

@@ -28,6 +28,7 @@ import utils.inbox_transcription as transcription
 import utils.purchase_notice as purchase_notice
 import utils.sale_request as sale_request
 import utils.settings as settings
+import utils.wrong_certificate as wrong_certificate
 from extensions import limiter
 from flask import Blueprint, current_app, jsonify, request, send_file
 from flask_login import current_user
@@ -1471,13 +1472,15 @@ def _write_paper(individual, change, texts, body, user, grant):
     return Individual.get_by_id(individual.id), written
 
 
-def _require_free_number(certificate, individual):
+def _require_free_number(certificate, individual, user):
     """The checks AssignPaperCertificate makes of the number, for a certificate saved as wrong (#870)."""
     if refused := inbox_reconcile.not_a_certificate(certificate):
         raise inbox.InboxError(400, refused)
     taken = Individual.select().where(has_certificate(certificate), Individual.id != individual.id).exists()
-    if taken or inbox.rabbit_waiting_for(certificate) not in (None, individual.id):
-        raise inbox.InboxError(409, f"Intygsnumret {certificate} finns redan på en annan kanin.")
+    held = wrong_certificate.holder_of(certificate, Individual.id != individual.id)
+    if taken or held:
+        said = None if taken else wrong_certificate.held_by(held, certificate, user)
+        raise inbox.InboxError(409, said or f"Intygsnumret {certificate} finns redan på en annan kanin.")
 
 
 def _assign_certificate(body, user, grant, document, change=None, texts=None, wrong=None):
@@ -1515,7 +1518,7 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None, wr
         if not inbox.may_publish(user, individual, grant):
             raise inbox.InboxError(403, f"Du får inte lägga intyg på {individual.number}.")
         if not linked:  # wrong: its number is not put in, but is held back for this rabbit
-            _require_free_number(certificate.strip(), individual)
+            _require_free_number(certificate.strip(), individual, user)
         if not _same_number(paper_number, individual):
             raise inbox.InboxError(
                 409,
@@ -1622,7 +1625,9 @@ def _save(item_id, document_id, body, user):
     # read again under the rabbit's lock: another case may have saved a wrong one meanwhile
     if action == "pappersintyg" and inbox.wrong_before(result[1]) - before:
         raise inbox.InboxError(409, inbox.SAVED_AS_WRONG)
-    if action == "pappersintyg" and (other := inbox.other_paper(document, result[1], body["paper_certificate"])):
+    if action == "pappersintyg" and (
+        other := wrong_certificate.other_paper(document, result[1], body["paper_certificate"])
+    ):
         raise inbox.InboxError(409, other)
     if wrong:  # the preview tells it (_written)
         result = {**result[0], "paper_wrong": wrong}, result[1]
@@ -1941,7 +1946,7 @@ def _written(body, result, before, grant, user, item, document):
         if "name" in written:
             compared_only = "Kön"
         rest = f"{compared_only}, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
-        warned = [WARNED] if wrong and inbox.paper_warning(rabbit) else []
+        warned = [WARNED] if wrong and wrong_certificate.warning(rabbit) else []
         return [*lines, rest, *warned, AFTER_SAVE_WRONG if wrong else AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
     father, mother = (view.number(parent) for parent in (litter.father, litter.mother))
@@ -1968,7 +1973,7 @@ def _written(body, result, before, grant, user, item, document):
         where,
         f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
-        *([WARNED] if inbox.paper_warning(rabbit) else []),
+        *([WARNED] if wrong_certificate.warning(rabbit) else []),
         AFTER_SAVE_WRONG if waits else AFTER_SAVE_SOLD if sold else AFTER_SAVE,
     ]
 
@@ -2209,7 +2214,8 @@ def transfer(item_id, document_id):
             elif document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
             if any(  # else its copy goes on uncompared (#870)
-                sale_request.uncompared_paper(document, r, r.number) and inbox.compare_first(r) for r in rabbits
+                sale_request.uncompared_paper(document, r, r.number) and not wrong_certificate.may_attach(r)
+                for r in rabbits
             ):
                 raise inbox.InboxError(409, sale_request.SAVE_PAPER_FIRST)
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
