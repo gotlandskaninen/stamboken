@@ -2336,6 +2336,10 @@ button.source[aria-pressed="true"],
   .queueGrid[data-view="cut"] .caseText [data-cut="true"] {
     --fade-end: transparent;
   }
+  /* still there for the keyboard, which opens the whole case */
+  .queueGrid[data-view="cut"] .caseText [data-cut="all"] {
+    opacity: 0;
+  }
   .queueGrid[data-view="cut"] .caseText > :first-child {
     margin-top: 0;
   }
@@ -2368,6 +2372,7 @@ button.source[aria-pressed="true"],
     z-index: 1;
     top: var(--sticky-top);
     display: inline-flex;
+    background: var(--sb-card);
     margin-bottom: var(--sb-s-4);
   }
   .queueGrid[data-view="full"] .caseBody[data-photo] {

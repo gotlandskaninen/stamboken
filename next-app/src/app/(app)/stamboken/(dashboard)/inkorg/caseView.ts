@@ -53,7 +53,9 @@ export function fitCase(article: HTMLElement): "fit" | "form" | null {
       (part) => {
         const skipped = part.dataset.cuts === "latest" && skipEarlier(part);
         const over = part.scrollHeight > part.clientHeight + 1;
-        part.dataset.cut = String(over);
+        // "all": not even a line of it shows
+        part.dataset.cut =
+          over && part.clientHeight < FADE ? "all" : String(over);
         return over || skipped;
       },
     ).length > 0;

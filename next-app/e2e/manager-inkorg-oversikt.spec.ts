@@ -195,6 +195,17 @@ for (const [width, height] of [
         text.y + text.height,
       );
 
+      // the way back stays in sight in the whole case
+      await pane.getByRole("button", { name: "Visa hela ärendet" }).click();
+      await page.mouse.wheel(0, 700);
+      const back = pane.getByRole("link", { name: "Tillbaka till listan" });
+      await expect(back).toBeInViewport({ ratio: 1 });
+      await back.click();
+      await expect(page.locator("[data-view]")).toHaveAttribute(
+        "data-view",
+        "cut",
+      );
+
       await page.evaluate(() =>
         window.scrollTo(0, document.documentElement.scrollHeight),
       );

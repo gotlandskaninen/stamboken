@@ -146,6 +146,28 @@ describe("the overview's open case", () => {
     expect(view(container)).toBe("full");
   });
 
+  it("measures the cut case under the row as high as it is beside the list", () => {
+    const { container } = render(browser(14));
+    click("whole");
+    const root = document.documentElement;
+    // the shortcuts, away while the case is full, take a line of their own
+    Object.defineProperty(container.querySelector("header"), "offsetHeight", {
+      get: () => (view(container) === "cut" ? 91 : 55),
+    });
+    const article = container.querySelector("article")!;
+    Object.defineProperty(article, "scrollHeight", { value: 600 });
+    Object.defineProperty(article, "clientHeight", {
+      get: () =>
+        root.style.getPropertyValue("--inbox-head") === "91px" ? 564 : 600,
+    });
+    click("back");
+    expect(screen.getByRole("button", { name: "back" })).toHaveAttribute(
+      "data-back",
+      "false",
+    );
+    expect(root.style.getPropertyValue("--inbox-head")).toBe("55px");
+  });
+
   it("has nothing to switch under 1100 px", () => {
     wide = false;
     const { container } = render(browser(14));
