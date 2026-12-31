@@ -1477,6 +1477,45 @@ class TestTypoOrAnotherParent(ReconcileTest):
         text = "Troligen avskriven från fel ruta: G9001-2211 står också som mor."
         self.assertEqual(self.advice("farmor", **shifted), ("skrivfel", text))
 
+    def test_a_parents_number_in_a_grandparents_box_is_never_searched_with(self):
+        # the rabbit's half-brother has the paper's farfar as father, and the mother in the farmor box as mother
+        self.litter("G9001", "G9001-2211", "G9004-1905", date(2024, 5, 1), [("G9001-2411", "male", "Halvbror")])
+        typed = {"farfar": "G9004-1905", "farmor": "G9001-2211"}
+        answer = self.answer(**typed)
+        self.assertNotIn("G9001-2411", str(answer))
+        text = "Troligen avskriven från fel ruta: G9001-2211 står också som mor."
+        self.assertEqual(self.advice("farmor", **typed), ("skrivfel", text))
+        self.assertEqual(self.advice(**typed), ("oklart", self.CANNOT + "Farmor har samma nummer som mor."))
+
+    def test_the_other_box_is_right_only_when_it_agrees(self):
+        # morfar is compared with nothing while the mother is not typed: he may be the one in the wrong box
+        text = "Troligen ett skrivfel. Numret är ett tecken från det i Stamboken."
+        self.assertEqual(self.advice(farfar="G9004-2011", mother=""), ("skrivfel", text))
+
+    def test_a_voided_grandparent_in_stamboken(self):
+        db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
+        text = self.CANNOT + "Stamboken har G9003-2011, men det numret är makulerat."
+        self.assertEqual(self.advice(), ("oklart", text))
+        self.assertEqual(self.advice(farfar="G9003-2021"), ("oklart", text))
+
+    def test_the_check_is_no_surer_than_the_advice(self):
+        def said(**changes):
+            checks = self.answer(farfar="G9002-2011", **changes)["checks"]
+            return next(c["text"] for c in checks if c["text"].startswith("Farfar: "))
+
+        self.assertIn("troligen felskrivet", said())
+        self.assertIn("kanske felskrivet", said(farmor=""))
+
+    def test_a_row_said_to_be_misread_counts_as_stamboken_has_it(self):
+        # the buck of the misread pair; without the misread farmor nobody has the parents on the paper
+        self.litter("G9002", "G9004-2112", "G9004-1905", date(2024, 5, 1), [("G9002-2411", "male", "Bo")])
+        typed = {"farmor": "G9004-2112"}
+        self.assertEqual(self.advice(**typed)[0], "foralder")
+        self.assertEqual(self.advice(**typed, misread="farmor"), ("skrivfel", self.NO_BUCK))
+        rows = self.answer(farfar="G9004-1905", **typed, misread="farmor")["rows"]
+        self.assertEqual(rows["farmor"]["status"], "skiljer")  # compared as before
+        self.assertNotIn("advice", rows["farmor"])
+
     def test_without_the_birth_date_nothing_is_guessed(self):
         self.buck("G9001-2411")
         self.assertEqual(self.advice(birth_date=""), ("oklart", self.CANNOT + "Kaninens födelsedatum saknas."))
@@ -1511,8 +1550,7 @@ class TestTypoOrAnotherParent(ReconcileTest):
     def test_a_buck_stamboken_knows_too_little_of(self):
         buck = self.buck("G9001-2411", "Egon")
         text = (
-            self.CANNOT + "G9001-2411 Egon har föräldrarna som står på intyget, men kön, födelsedatum eller dödsdatum "
-            "saknas i Stamboken."
+            self.CANNOT + "G9001-2411 Egon har föräldrarna som står på intyget, men Stamboken saknar uppgifter om den."
         )
         for change in ({"sex": None}, {"death_note": "Slaktad"}, {"breeding": "undated"}):
             with self.subTest(change):
@@ -1523,6 +1561,13 @@ class TestTypoOrAnotherParent(ReconcileTest):
                         db.Individual.update(**change).where(db.Individual.id == buck.id).execute()
                     self.assertEqual(self.advice(), ("oklart", text))
                     saved.rollback()
+        self.assertEqual(self.advice()[0], "foralder")
+
+    def test_castrated_some_day(self):
+        buck = self.buck("G9001-2411")
+        db.Individual.update(sex="eunuch").where(db.Individual.id == buck.id).execute()
+        self.assertEqual(self.advice()[0], "oklart")
+        db.Individual.update(castration_date=date(2025, 5, 1)).where(db.Individual.id == buck.id).execute()
         self.assertEqual(self.advice()[0], "foralder")
 
     def test_a_buck_the_user_may_not_read_is_not_named(self):
@@ -1556,6 +1601,22 @@ class TestTypoOrAnotherParent(ReconcileTest):
         # sold between the mating and the birth, or bought pregnant: she stood in the herd
         db.HerdTracking.update(herd_tracking_date=date(2025, 5, 1)).where(db.HerdTracking.id == row.id).execute()
         self.assertEqual(self.advice("morfar", **typed)[0], "foralder")
+        # there for some days in between only
+        db.HerdTracking.update(herd_tracking_date=date(2025, 1, 1)).where(db.HerdTracking.id == row.id).execute()
+        back = {"from_herd": self.h["G9002"], "herd": self.h["G9001"], "individual": doe}
+        away = {"from_herd": self.h["G9001"], "herd": self.h["G9002"], "individual": doe}
+        ht_row("TRANSFER", herd_tracking_date=date(2025, 4, 5), **back)
+        left = ht_row("TRANSFER", herd_tracking_date=date(2025, 4, 14), **away)
+        self.assertEqual(self.advice("morfar", **typed)[0], "foralder")
+        # nobody knows where she stood
+        db.HerdTracking.update(herd=None).where(db.HerdTracking.herd == self.h["G9001"].id).where(
+            db.HerdTracking.individual == doe.id
+        ).execute()
+        self.assertEqual(self.advice("morfar", **typed)[0], "oklart")
+        db.HerdTracking.update(herd=self.h["G9001"].id).where(db.HerdTracking.id == left.id).execute()
+        db.Individual.update(castration_date=date(2025, 1, 1)).where(db.Individual.id == doe.id).execute()
+        self.assertEqual(self.advice("morfar", **typed)[0], "skrivfel")
+        db.Individual.update(castration_date=None).where(db.Individual.id == doe.id).execute()
         # dead before the birth
         db.Individual.update(death_date=date(2025, 5, 9)).where(db.Individual.id == doe.id).execute()
         self.assertEqual(self.advice("morfar", **typed)[0], "skrivfel")
