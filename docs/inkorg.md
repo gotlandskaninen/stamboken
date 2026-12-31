@@ -369,6 +369,7 @@ se [Hos genbanksansvarig](#hos-genbanksansvarig), bara för den som arbetar post
   "straighten": 0,
   "mask_rects": null,
   "copy_frame": null,
+  "field_frames": null,
   "frame_suggestion": null,
   "waiting_for": null,
   "interpretation_status": "av",
@@ -418,6 +419,8 @@ dokumentet. Andra poster har inte nyckeln.
   [Maskning](#maskning-och-kopian-på-kaninen). `null` tills handläggaren har angett dem.
 - `copy_frame`: ramen som kopian beskärs till, en rektangel som i
   [Maskning](#maskning-och-kopian-på-kaninen), eller `null` (hela fotot). Sätts bara med `…/maskning`.
+- `field_frames`: var på fotot varje fält sitter, eller `null`. Se
+  [Var fälten sitter på fotot](#var-fälten-sitter-på-fotot).
 - `frame_suggestion`: ramen som maskningen börjar med när `cert_format` är `handskrivet` och varken
   `copy_frame` eller `mask_rects` är satta: allt utom den nedre tredjedelen, där säljaren och
   köparen skriver, `{"x": 0.0, "y": 0.0, "w": 1.0, "h": 0.6667}`. Annars `null`. Arbetsvyn börjar
@@ -2906,6 +2909,60 @@ tolkning. Ett okänt värde räknas som `av`. Tolkaren är ett gränssnitt, `int
 dict` i `app/utils/inbox_interpreter.py`, och en andra tolkare läggs till i `INTERPRETERS`. En
 tolkare som skickar foton från servern kräver styrelsens beslut och ett avtal först.
 
+### Var fälten sitter på fotot
+
+Arbetsvyn kan rita en ram på fotot runt fältet som raden gäller (#834). Servern räknar ut rutorna när
+fotot har kommit in, och dokumentet har dem i `field_frames`:
+
+```json
+{
+  "field_frames": {
+    "paper_number": [[0.0961, 0.1758], [0.5297, 0.1751], [0.5301, 0.2047], [0.0963, 0.2055]],
+    "father": [[0.0966, 0.3584], [0.5311, 0.3579], [0.5318, 0.4146], [0.0969, 0.4152]]
+  }
+}
+```
+
+- Varje ruta är fyra hörn, `[x, y]`, i läsordning på blanketten: övre vänstra, övre högra, nedre högra
+  och nedre vänstra. Fotot är sällan taget rakt uppifrån, så rutan är en fyrhörning: rita den
+  som en polygon.
+- `x` och `y` är bråkdelar av fotot som det visas med dokumentets `rotation` och `straighten` (ram F, som
+  `mask_rects`). API:t räknar om rutorna varje gång, så svaret på `PATCH` har dem för den nya
+  vridningen. Visar vyn en vridning som inte är sparad än gäller de inte: rita ingen ram förrän svaret
+  har kommit.
+- Rutorna gäller originalet (`…/original`), inte den beskurna kopian på kaninen.
+- Nycklarna är fälten i `proposal.fields`: `paper_number`, `name`, `sex`, `birth_date`, `color`,
+  `eye_color`, `claw_color`, `belly_color`, `litter_size`, `litter_size6w`, `father`, `mother`, `farfar`,
+  `farmor`, `morfar` och `mormor`. Rutan för en förälder täcker numret och namnet. Intygsnumret
+  (`paper_certificate`) har ingen ruta.
+- Ett fält utan nyckel har ingen ram: det finns inte på blanketten, syns inte på fotot eller sitter för
+  osäkert. `null` betyder att fotot visas utan ramar: det är inte läst än, inget fält gick att placera, eller
+  originalet är raderat. Vyn behöver inte skilja dem åt.
+- Den som får se originalet får se rutorna: de finns bara i svaren till dem som arbetar i kön.
+
+**Så räknas de ut** (`app/utils/inbox_frames.py`). Tesseract läser fotot på servern, och bara orden i
+blankettens tryckta etiketter ("Namn", "Kön", "Farfar") behålls. Allt annat som lästes kastas direkt, utan att
+sparas eller loggas. Blankettens karta passas in efter etiketterna och ger rutorna, som sparas i fotots egna
+bildpunkter (`inbox_document.field_frames`). Kartorna ligger i `app/utils/data/inbox_forms.json`: det gröna
+handskrivna intyget, den äldre handskrivna blanketten, som saknar ögonfärg, klofärg och färg på buken, och
+datormallen. Det nya pappersintyget och de digitala intygen har ingen karta och får inga rutor.
+
+**En ram på fel ställe är värre än ingen.** Rutor sparas bara när
+
+- minst 16 etiketter sitter rätt, och de är minst tre fjärdedelar av blankettens ord som lästes på fotot,
+- de sprider sig över minst en fjärdedel av blankettens bredd och höjd, och
+- nio av tio etiketter ligger inom 0,15 radhöjder från där de andra etiketterna säger att de ska ligga.
+
+Ett enskilt fält lämnas bort när det når utanför fotot, när ingen etikett lästes på dess egen rad (eller på
+raderna både ovanför och nedanför), och när två blanketter passar in men har fältet på olika ställen.
+
+**När.** Jobbet `inbox_interpret` läser ett foto per körning, det äldsta som väntar, före bildtolkningen och
+aldrig samtidigt med den. Det gäller samma intyg som tolkningen (`readable`), också när
+tolkningen är avstängd och när fotot är för litet för den. Ligger fotot på sidan prövas de andra
+kvartsvridningarna, högst två minuter per foto. Går läsningen fel, eller tar den för lång tid, visas fotot utan
+ramar och ärendet påverkas inte. Ett foto utan rutor läses igen när handläggaren vrider eller rätar upp det
+och vid "Tolka igen". Rutor som finns gäller i alla vridningar och räknas inte om.
+
 ## Gallring
 
 Nattjobbet `inbox_purge` (kl. 03:45 i schemaläggarens ledare, `app/utils/inbox_purge.py`) gallrar kön.
@@ -2957,6 +3014,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 - När originalet är borta har dokumentet `has_original: false`, `…/original` svarar 404 och kopian kan
   inte göras om. Kopian på kaninen visas som förut. Tolkningens svar (`interpretation`) och förslaget
   (`proposal`) är en avskrift av fotot och raderas med originalet, också vid radering på begäran.
+  Rutorna på fotot (`field_frames`) raderas samtidigt.
 
 **Inställning** (`.docker/api-variables.env`): `INLASNING_ORIGINAL_MANADER`, hela månader, minst 1,
 standard 12.

@@ -130,7 +130,7 @@ class ReconnectPostgresqlDatabase(ReconnectMixin, PostgresqlDatabase):
 # rabbit had, individual_former_number (77) + a buyer who is a member without a herd in the genebank,
 # herd_tracking.buyer_member, and a proof's second rabbit, inbox_document.second_individual (78) + each genebank's
 # limits for the verdict in Provparning, genebank.inbreeding_good_max and inbreeding_check_max (79).
-CURRENT_SCHEMA_VERSION = 88
+CURRENT_SCHEMA_VERSION = 89
 # classid half of the two-int advisory lock that serializes migration replays
 # across processes (each gunicorn worker imports the app and calls
 # check_migrations). The objid half is hashtext(current_database()) — advisory
@@ -2777,6 +2777,8 @@ class InboxDocument(BaseModel):
     straighten = FloatField(default=0)  # degrees clockwise after the rotation, -15 to 15
     mask_rects = BinaryJSONField(null=True, index=False)
     copy_frame = BinaryJSONField(null=True, index=False)  # the part of the turned photo the copy keeps
+    # Where the fields lie on the original (utils/inbox_frames.py): NULL until its labels are read, {} when none fits
+    field_frames = BinaryJSONField(null=True, index=False)
     interpretation_status = TextField(default=_initial_interpretation)  # av, vantar, klar, misslyckad or for_litet
     attempts = SmallIntegerField(default=0)
     interpreter = TextField(null=True)
@@ -6574,6 +6576,15 @@ def migrate_87_to_88():
         ).execute()
 
 
+def migrate_88_to_89():
+    """inbox_document.field_frames (#834): where the certificate's fields lie on the photo."""
+    with DATABASE.atomic():
+        DATABASE.execute_sql("ALTER TABLE inbox_document ADD COLUMN IF NOT EXISTS field_frames JSONB")
+        SchemaHistory.insert(  # pylint: disable=E1120
+            version=89, comment="inbox_document.field_frames", applied=datetime.now()
+        ).execute()
+
+
 def migrate_21_to_22():
     """Add litter_number to Breeding table and backfill from minted numbers."""
     with DATABASE.atomic():
@@ -7133,6 +7144,7 @@ MIGRATIONS = {
     (85, 86): migrate_85_to_86,  # sale_request.sale_date nullable
     (86, 87): migrate_86_to_87,  # inbox_item.follow_up_on
     (87, 88): migrate_87_to_88,  # ad_photo
+    (88, 89): migrate_88_to_89,  # inbox_document.field_frames
 }
 
 
