@@ -2312,14 +2312,29 @@ button.source[aria-pressed="true"],
     overflow: clip;
   }
   .queueGrid[data-view="cut"] .caseText .messages {
-    display: block;
+    display: flow-root;
     flex-shrink: 1;
+  }
+  .queueGrid[data-view="cut"] .caseText .messages > :first-child {
+    margin-top: calc(-1 * var(--skip, 0px));
   }
   .queueGrid[data-view="cut"] .caseText .messages:not(:empty) {
     min-height: 96px;
   }
+  .queueGrid[data-view="cut"]
+    .caseText
+    :is([data-cut="true"], [data-skipped="true"]) {
+    mask-image: linear-gradient(
+      var(--fade-top, #000),
+      #000 32px calc(100% - 32px),
+      var(--fade-end, #000)
+    );
+  }
+  .queueGrid[data-view="cut"] .caseText [data-skipped="true"] {
+    --fade-top: transparent;
+  }
   .queueGrid[data-view="cut"] .caseText [data-cut="true"] {
-    mask-image: linear-gradient(#000 calc(100% - 32px), transparent);
+    --fade-end: transparent;
   }
   .queueGrid[data-view="cut"] .caseText > :first-child {
     margin-top: 0;
@@ -2349,6 +2364,9 @@ button.source[aria-pressed="true"],
     position: static;
   }
   .queueGrid[data-view="full"] .caseBack {
+    position: sticky;
+    z-index: 1;
+    top: var(--sticky-top);
     display: inline-flex;
     margin-bottom: var(--sb-s-4);
   }

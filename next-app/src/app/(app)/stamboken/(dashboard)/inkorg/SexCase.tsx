@@ -69,6 +69,7 @@ function Case({
   const [open, setOpen] = useState<"reject" | "ask" | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [recalled, setRecalled] = useState(false);
   const key = caseKey(userId, mode, item.id, "kon");
   useEffect(() => {
     const kept = recallDraft<{ open: "reject" | "ask"; text: string }>(key);
@@ -76,6 +77,7 @@ function Case({
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setOpen(kept.open);
     setText(kept.text);
+    setRecalled(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
 
@@ -95,11 +97,19 @@ function Case({
     forgetDraft(key);
     setOpen(next);
     setText("");
+    setRecalled(false);
     setError(null);
+  };
+  // One who leaves the case and comes back before the answer does not find the text there to send again, and may have
+  // begun a new one, which the answer leaves alone.
+  const putBack = () => {
+    if (open && text.trim() && !recallDraft(key))
+      keepDraft(key, { open, text });
   };
   const decide = (approve: boolean) =>
     start(async () => {
       setError(null);
+      forgetDraft(key);
       const r = await decideSexChange(
         change.number,
         item.id,
@@ -107,22 +117,27 @@ function Case({
         approve ? undefined : text.trim(),
         mode,
       );
-      if (r.success) {
-        forgetDraft(key);
-        setOpen(null);
-      } else
+      if (r.success) setOpen(null);
+      else {
+        putBack();
         setError(r.error === "unexpected_error" ? t("sexCase.error") : r.error);
+      }
       router.refresh(); // decided by us or by someone else meanwhile: show it
     });
   const ask = () =>
     start(async () => {
       setError(null);
+      forgetDraft(key);
       try {
         const r = await askBreeder(item.id, text, mode, null, "avsandaren");
-        if (r.ok) show(null);
-        else setError(r.problem.detail);
+        if (r.ok) setOpen(null);
+        else {
+          putBack();
+          setError(r.problem.detail);
+        }
         router.refresh();
       } catch {
+        putBack();
         setError(t("sexCase.error")); // the typed question stays
       }
     });
@@ -250,7 +265,8 @@ function Case({
                   keepDraft(key, { open, text: e.target.value });
                 else forgetDraft(key);
               }}
-              autoFocus
+              readOnly={pending}
+              autoFocus={!recalled} // opening a case does not take one to an old draft
             />
           </label>
           <div className={styles.actions}>

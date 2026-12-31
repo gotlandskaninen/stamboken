@@ -18,10 +18,27 @@ export function isCutAway(el: Element) {
   const part = el.closest<HTMLElement>("[data-cuts]");
   const box = part ?? el.closest("[data-case-text]");
   if (!box) return false;
-  const end =
-    box.getBoundingClientRect().bottom -
-    (part?.dataset.cut === "true" ? FADE : 0);
-  return el.getBoundingClientRect().bottom > end + 1;
+  const { top, bottom } = box.getBoundingClientRect();
+  const at = el.getBoundingClientRect();
+  return (
+    at.bottom > bottom - (part?.dataset.cut === "true" ? FADE : 0) + 1 ||
+    (part?.dataset.skipped === "true" && at.top < top + FADE - 1)
+  );
+}
+
+/** Of several messages the latest is the one to read: the earlier are cut first, as far as its beginning. */
+function skipEarlier(part: HTMLElement) {
+  part.style.setProperty("--skip", "0px");
+  const over = part.scrollHeight - part.clientHeight;
+  const [first, last] = [part.firstElementChild, part.lastElementChild];
+  const lead =
+    first && last
+      ? last.getBoundingClientRect().top - first.getBoundingClientRect().top
+      : 0;
+  const skip = over > 1 ? Math.min(over, lead) : 0;
+  part.style.setProperty("--skip", `${skip}px`);
+  part.dataset.skipped = String(skip > 0);
+  return skip > 0;
 }
 
 /**
@@ -34,9 +51,10 @@ export function fitCase(article: HTMLElement): "fit" | "form" | null {
   const cut = () =>
     Array.from(article.querySelectorAll<HTMLElement>("[data-cuts]")).filter(
       (part) => {
+        const skipped = part.dataset.cuts === "latest" && skipEarlier(part);
         const over = part.scrollHeight > part.clientHeight + 1;
         part.dataset.cut = String(over);
-        return over;
+        return over || skipped;
       },
     ).length > 0;
   article.dataset.whole = "true"; // measured without the button

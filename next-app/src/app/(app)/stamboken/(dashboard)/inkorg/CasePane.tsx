@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatTime } from "@/lib/inkorg";
 import { AccountRef } from "./AccountRef";
@@ -83,6 +83,7 @@ export function CasePane({
 }) {
   const { t, i18n } = useTranslation();
   const view = useContext(CaseView);
+  const [trips, setTrips] = useState(0); // back from the whole case
   const arrivalSubject = item.events.find((e) => e.kind === "inkommen")?.detail
     ?.subject;
   const subject = queueSubject(
@@ -165,7 +166,9 @@ export function CasePane({
         prefetch={false}
         className={`sb-btn sb-btn-secondary ${styles.caseBack}`}
         onClick={(event) => {
-          if (view?.back()) event.preventDefault();
+          if (!view?.back()) return;
+          event.preventDefault();
+          setTrips((n) => n + 1);
         }}
       >
         {t("queueDetail.back")}
@@ -216,6 +219,11 @@ export function CasePane({
           })}
         </span>
       </div>
+      {item.sender_authenticated === false && (
+        <p className={styles.opened}>
+          <SenderUnconfirmed item={item} paneT={t} />
+        </p>
+      )}
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
@@ -253,6 +261,7 @@ export function CasePane({
             itemId={item.id}
             documents={item.documents}
             onOpen={view?.open}
+            trips={trips}
           />
         )}
         <div className={styles.caseText} data-case-text>
@@ -271,11 +280,15 @@ export function CasePane({
                 </p>
               ))}
               {event.kind === "inkommen" && canAsk && (
-                <AskForAttachment itemId={item.id} userId={user.id} />
+                <AskForAttachment
+                  key={`${user.id}-${item.id}`}
+                  itemId={item.id}
+                  userId={user.id}
+                />
               )}
             </section>
           ))}
-          <SexCase key={item.id} item={item} userId={user.id} />
+          <SexCase key={`${user.id}-${item.id}`} item={item} userId={user.id} />
           {!item.answer_to && thread}
           {mentioned.length > 0 && (
             <section className={styles.caseSection} data-cuts>
@@ -294,7 +307,6 @@ export function CasePane({
                 ) : (
                   senderText(item) || t("queue.unknownSender")
                 )}
-                <SenderUnconfirmed item={item} paneT={t} />
                 <ForwardedBy item={item} paneT={t} />
               </dd>
               <dt>{t("queueDetail.kind")}</dt>

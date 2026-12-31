@@ -392,6 +392,7 @@
     "zoomIn": "Zoom in",
     "photos": "Photos",
     "erased": "The original has been deleted.",
+    "enlarge": "Click the photo to enlarge it",
     "photoCount": "Photo {{index}} of {{total}}",
     "selectPhoto": "Choose photo",
     "photo": "Photo {{index}}",

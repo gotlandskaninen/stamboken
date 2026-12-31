@@ -106,6 +106,47 @@ describe("SexCase (#682)", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 
+  it("is not there to send again while it is being sent (#868)", async () => {
+    let answer = (_: object) => {};
+    actions.askBreeder.mockReturnValue(new Promise((r) => (answer = r)));
+    const first = show(item());
+    click("Fråga Test Person");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Vilket kön?" },
+    });
+    click("Skicka frågan");
+    await waitFor(() => expect(actions.askBreeder).toHaveBeenCalled());
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+    first.unmount();
+    show(item());
+    expect(screen.queryByRole("textbox")).toBeNull();
+    // a new one is begun before the first is answered, and stays
+    click("Avslå");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Nej" } });
+    answer({ ok: true });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(sessionStorage).toHaveLength(1);
+  });
+
+  it("puts the text back when it was not sent (#868)", async () => {
+    actions.askBreeder.mockResolvedValue({
+      ok: false,
+      problem: { detail: "Fel" },
+    });
+    const first = show(item());
+    click("Fråga Test Person");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Vilket kön?" },
+    });
+    click("Skicka frågan");
+    await screen.findByText("Fel");
+    first.unmount();
+    show(item());
+    const box = await screen.findByRole("textbox");
+    expect(box).toHaveValue("Vilket kön?");
+    expect(box).not.toHaveFocus(); // opening a case does not take one to an old draft
+  });
+
   it("says so for an old request without a reason", () => {
     show(item({ message: null }));
     expect(screen.getByText(/Ingen förklaring lämnad/)).toBeVisible();

@@ -103,6 +103,7 @@ export function PhotoViewer({
   onReady,
   note,
   onOpen,
+  trips = 0,
 }: {
   src: string;
   rotation: number;
@@ -122,6 +123,8 @@ export function PhotoViewer({
   note?: React.ReactNode;
   /** The case pane's (#868): a click shows the whole case instead, where it says it did. */
   onOpen?: () => boolean;
+  /** How many times the case has gone back from the whole of it: the photo is small again (#868). */
+  trips?: number;
 }) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -139,6 +142,11 @@ export function PhotoViewer({
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(MIN_ZOOM);
+  const [trip, setTrip] = useState(trips);
+  if (trip !== trips) {
+    setTrip(trips);
+    setZoom(MIN_ZOOM);
+  }
   // A zoom's aim: a point on screen, and the photo's point under it as fractions of the photo.
   const anchor = useRef<Anchor | null>(null);
   const shown = useRef(MIN_ZOOM); // the zoom last laid out, for the wheel's and the pinch's listeners
@@ -744,10 +752,12 @@ export function CasePhotos({
   itemId,
   documents,
   onOpen,
+  trips,
 }: {
   itemId: number;
   documents: InboxDocument[];
   onOpen?: () => boolean;
+  trips?: number;
 }) {
   const mode = useMode();
   const { t } = useTranslation();
@@ -775,6 +785,7 @@ export function CasePhotos({
           rotation={photo.rotation}
           straighten={photo.straighten}
           onOpen={onOpen}
+          trips={trips}
         />
       )}
       <div className={styles.photoNav}>
@@ -784,6 +795,9 @@ export function CasePhotos({
             total: documents.length,
           })}
         </span>
+        {photo.has_original !== false && (
+          <span>{t("queueDetail.enlarge")}</span>
+        )}
         {documents.length > 1 && (
           <div role="group" aria-label={t("queueDetail.selectPhoto")}>
             {documents.map((d, i) => (

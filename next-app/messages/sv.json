@@ -392,6 +392,7 @@
     "zoomIn": "Zooma in",
     "photos": "Foton",
     "erased": "Originalet är raderat.",
+    "enlarge": "Klicka på fotot för att förstora",
     "photoCount": "Foto {{index}} av {{total}}",
     "selectPhoto": "Välj foto",
     "photo": "Foto {{index}}",

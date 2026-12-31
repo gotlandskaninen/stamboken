@@ -131,6 +131,8 @@ type Message = {
   /** An answer moved in from a case of its own (#412), whose text is still there to move back. */
   moved?: boolean;
   movedFrom?: number;
+  /** Nobody has checked who wrote it. */
+  unverified?: boolean;
 };
 
 function messagesOf(
@@ -266,6 +268,7 @@ function messagesOf(
           moved && e.detail?.forwarded ? t("queueDetail.forwarded") : null,
         ],
         moved: moved && typeof e.detail?.text === "string",
+        unverified: moved && Boolean(e.detail?.unverified),
         movedFrom: e.detail?.moved_from as number | undefined,
         subject: e.detail?.subject,
         text: e.detail?.text,
@@ -431,7 +434,10 @@ export function MailThread({
         </div>
       )}
       {/* #868: in the pane it is the messages that are cut, not the buttons under them */}
-      <div className={styles.messages} data-cuts={pane || undefined}>
+      <div
+        className={styles.messages}
+        data-cuts={pane && !item.answer_to ? "latest" : undefined}
+      >
         {(folded ? [] : messages).map((m) => {
           const Icon = ICON[m.way];
           return (
@@ -440,7 +446,10 @@ export function MailThread({
                 <Icon aria-hidden="true" fontSize="small" />
                 {m.title}
               </Heading>
-              <p className={styles.messageAbout}>
+              <p
+                className={styles.messageAbout}
+                data-keep={m.unverified || undefined}
+              >
                 {m.movedFrom !== undefined && (
                   <>
                     {t("queueDetail.move.movedFrom")}{" "}
@@ -469,7 +478,9 @@ export function MailThread({
               {m.badge && (
                 <p
                   className={styles.messageState}
-                  data-keep={m.badge.tone === "lost" || undefined}
+                  data-keep={
+                    m.badge.tone === "lost" || !!m.badge.why || undefined
+                  }
                 >
                   <span className="sb-badge" data-tone={m.badge.tone}>
                     {m.badge.text}

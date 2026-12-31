@@ -24,6 +24,7 @@ export function AskForAttachment({
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [recalled, setRecalled] = useState(false);
   const [pending, start] = useTransition();
   const key = caseKey(userId, env, itemId, "bilaga");
   useEffect(() => {
@@ -31,13 +32,10 @@ export function AskForAttachment({
     if (!kept?.note) return;
     /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
     setNote(kept.note);
+    setRecalled(true);
     setOpen(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [key]);
-  const close = () => {
-    forgetDraft(key);
-    setOpen(false);
-  };
 
   if (!open)
     return (
@@ -46,6 +44,7 @@ export function AskForAttachment({
         className="sb-btn sb-btn-secondary"
         onClick={() => {
           setNote(t("queueDetail.requestNote"));
+          setRecalled(false);
           setError(null);
           setOpen(true);
         }}
@@ -61,11 +60,16 @@ export function AskForAttachment({
         event.preventDefault();
         setError(null);
         start(async () => {
+          // as in WriteNote: not there to send again before the answer, which leaves a newer text alone
+          forgetDraft(key);
           const result = await changeState(itemId, "ofullstandig", env, {
             note: note.trim(),
-          });
-          if (result.ok) close();
-          else setError(result.problem.detail);
+          }).catch(() => null);
+          if (result?.ok) setOpen(false);
+          else {
+            if (!recallDraft(key)) keepDraft(key, { note });
+            setError(result?.problem.detail ?? t("inboxNote.lost"));
+          }
         });
       }}
     >
@@ -80,7 +84,8 @@ export function AskForAttachment({
             setNote(event.target.value);
             keepDraft(key, { note: event.target.value });
           }}
-          autoFocus
+          readOnly={pending}
+          autoFocus={!recalled}
           required
         />
       </label>
@@ -102,7 +107,10 @@ export function AskForAttachment({
           type="button"
           className="sb-btn sb-btn-secondary"
           disabled={pending}
-          onClick={close}
+          onClick={() => {
+            forgetDraft(key);
+            setOpen(false);
+          }}
         >
           {t("common.cancel")}
         </button>

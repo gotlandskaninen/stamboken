@@ -166,7 +166,7 @@ describe("fitCase", () => {
     Object.defineProperty(el, "clientHeight", { value: client });
   };
   const bottom = (el: Element, y: number) =>
-    (el.getBoundingClientRect = () => ({ bottom: y }) as DOMRect);
+    (el.getBoundingClientRect = () => ({ top: y - 20, bottom: y }) as DOMRect);
   const thread = (inside = "", after = "") => {
     const el = article(
       `<div data-case-text><div data-cuts>${inside}</div>${after}</div>`,
@@ -207,6 +207,22 @@ describe("fitCase", () => {
     const { el } = thread("", "<div data-keep></div>");
     bottom(el.querySelector("[data-keep]")!, 420);
     expect(fitCase(el)).toBe("fit");
+  });
+
+  it("cuts the earlier messages first, to the beginning of the latest", () => {
+    const { el, cuts } = thread("<p data-keep></p><p></p>");
+    cuts.setAttribute("data-cuts", "latest");
+    size(cuts, 900, 300);
+    const [first, last] = cuts.children;
+    first.getBoundingClientRect = () => ({ top: -100, bottom: -50 }) as DOMRect;
+    last.getBoundingClientRect = () => ({ top: 100, bottom: 900 }) as DOMRect;
+    expect(fitCase(el)).toBe("fit"); // the earlier one must be seen
+    expect((cuts as HTMLElement).style.getPropertyValue("--skip")).toBe(
+      "200px",
+    );
+    first.removeAttribute("data-keep");
+    expect(fitCase(el)).toBeNull();
+    expect(cuts).toHaveAttribute("data-skipped", "true");
   });
 
   it("says when something was unfolded in what is cut", () => {

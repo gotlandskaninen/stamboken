@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import {
   answerDrafts,
   askKey,
+  caseKey,
   noteKey,
   recallDraft,
 } from "@/components/marknad/draft";
@@ -24,6 +25,7 @@ import MailOutlinedIcon from "@mui/icons-material/MailOutlined";
 import PhotoOutlinedIcon from "@mui/icons-material/PhotoOutlined";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import {
+  CLOSED_STATES,
   YOUR_GROUPS,
   accountOrLink,
   handlerSent,
@@ -52,6 +54,18 @@ import { CaseView, fitCase, hasForm, isCutAway } from "./caseView";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
+
+/** The height of the row on top, for what stands or stops under it. */
+function setHead(bar: HTMLElement | null) {
+  if (!bar) return;
+  const root = document.documentElement;
+  root.style.setProperty("--inbox-head", `${bar.offsetHeight}px`);
+  // the bars above it come and go: they are read where they are set
+  root.style.scrollPaddingTop =
+    getComputedStyle(bar).position === "sticky"
+      ? "calc(56px + var(--mode-band-height, 0px) + var(--new-version-height, 0px) + var(--inbox-head) + 12px)"
+      : "";
+}
 
 /** Why the open case is full (#868): asked for, the keyboard went into what is cut, it does not fit, a form is open. */
 type Reason = "asked" | "focus" | "fit" | "form";
@@ -334,6 +348,10 @@ export function QueueBrowser({
             (item) =>
               item.id !== selected &&
               (recallDraft(noteKey(user.id, mode, item.id)) ??
+                (CLOSED_STATES.includes(item.state)
+                  ? null
+                  : (recallDraft(caseKey(user.id, mode, item.id, "kon")) ??
+                    recallDraft(caseKey(user.id, mode, item.id, "bilaga")))) ??
                 (answerDrafts(user.id, mode, item.id).length > 0 || null) ??
                 // a mail only while its form is there to go back to
                 (mayAsk(item, user) &&
@@ -364,19 +382,11 @@ export function QueueBrowser({
   useEffect(() => {
     const bar = header.current;
     if (!bar || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const set = () => {
-      const stays = getComputedStyle(bar).position === "sticky";
-      root.style.setProperty("--inbox-head", `${bar.offsetHeight}px`);
-      // the bars above it come and go: they are read where they are set
-      root.style.scrollPaddingTop = stays
-        ? "calc(56px + var(--mode-band-height, 0px) + var(--new-version-height, 0px) + var(--inbox-head) + 12px)"
-        : "";
-    };
-    set();
-    const seen = new ResizeObserver(set);
+    setHead(header.current);
+    const seen = new ResizeObserver(() => setHead(header.current));
     seen.observe(bar);
     return () => {
+      const root = document.documentElement;
       seen.disconnect();
       root.style.removeProperty("--inbox-head");
       root.style.scrollPaddingTop = "";
@@ -410,6 +420,20 @@ export function QueueBrowser({
       if (scrolled.current !== null) window.scrollTo?.(0, scrolled.current);
     }
   }, [selected, query]);
+  // the window passed 1100 px: the other layout has its own place for the open case
+  useEffect(() => {
+    if (selected === null) return;
+    const wide = window.matchMedia(WIDE_LAYOUT);
+    const place = () => {
+      if (wide.matches)
+        document
+          .getElementById(`case-row-${selected}`)
+          ?.scrollIntoView?.({ block: "nearest" });
+      else pane.current?.scrollIntoView?.({ block: "start" });
+    };
+    wide.addEventListener?.("change", place);
+    return () => wide.removeEventListener?.("change", place);
+  }, [selected]);
   const show = (reason: Reason) => {
     if (selected === null || why || !window.matchMedia(WIDE_LAYOUT).matches)
       return false;
@@ -420,7 +444,16 @@ export function QueueBrowser({
   const measure = useEffectEvent(() => {
     const article = pane.current?.querySelector("article");
     if (!article || !window.matchMedia(WIDE_LAYOUT).matches) return;
-    const reason = fitCase(article);
+    const at = document.activeElement;
+    const reason =
+      fitCase(article) ??
+      // a lower window may have cut away what the keyboard is on
+      (at &&
+      article.contains(at) &&
+      at.matches(":focus-visible") &&
+      isCutAway(at)
+        ? "focus"
+        : null);
     if (reason) show(reason);
   });
   // after the effect that places the row: a case that does not fit goes full from there
@@ -479,9 +512,11 @@ export function QueueBrowser({
       if (!grid || hasForm(article)) return false;
       const y = window.scrollY;
       grid.dataset.view = "cut"; // to measure it, before anything is drawn
+      setHead(header.current); // the shortcuts are back, maybe on a line of their own
       const no = fitCase(article);
       grid.dataset.view = "full";
       if (no) {
+        setHead(header.current);
         window.scrollTo?.(0, y);
         return false;
       }
