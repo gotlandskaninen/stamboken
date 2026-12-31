@@ -2843,6 +2843,7 @@ class WrongCertificate(BaseModel):
     had_number = TextField(null=True)  # the rabbit's certificate when the first was found wrong
     event = ForeignKeyField(InboxEvent, backref="+")
     corrected_by = ForeignKeyField(InboxDocument, null=True, backref="+")  # the corrected certificate's photo
+    self_corrected = BooleanField(default=False)  # this photo itself was saved as right since: no longer a wrong one
     ended_at = TimestampTZField(null=True)
     ended_how = TextField(null=True)  # kontrollerat or digitalt
 

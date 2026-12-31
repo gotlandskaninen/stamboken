@@ -272,9 +272,13 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
-          // another herd that the handler has typed is asked whether it has the rabbit or not
+          // another herd that the handler has typed is asked whether it has the rabbit or not, but a certificate is
+          // corrected by the breeder alone, so the server is told which rabbit it is
           const asHolder =
-            to === "innehavaren" && chosen === breederHerd ? held : null;
+            to === "innehavaren" &&
+            (chosen === breederHerd || newPaperFor !== null)
+              ? held
+              : null;
           // a lost connection says nothing of whether the mail went: the text stays, and one looks before sending again
           const res = await askBreeder(
             itemId,

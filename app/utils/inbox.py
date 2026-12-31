@@ -4330,6 +4330,14 @@ def follow_rabbit(item, certificates=None):
         _move(item, genebank_id, None, letter=letter)
 
 
+def _name_parties(document, individual):
+    """Whom the rabbit's paper certificate shows, so that an erasure of either finds the photo (saved)."""
+    document.seller_member = herd_holder(individual.origin_herd_id) or document.seller_member
+    now_in = held_in(individual)
+    if now_in.id != individual.origin_herd_id and now_in.herd not in OUTSIDE_GENEBANK_HERDS:
+        document.buyer_member = herd_holder(now_in.id) or document.buyer_member
+
+
 def saved(
     item,
     document,
@@ -4356,10 +4364,7 @@ def saved(
     shown = re.sub(r"\s", "", paper_number).upper() if isinstance(paper_number, str) else None
     document.saved_certificate, document.saved_number = individual.certificate, shown
     if document.herd_tracking_id is None:
-        document.seller_member = herd_holder(individual.origin_herd_id) or document.seller_member
-        now_in = held_in(individual)
-        if now_in.id != individual.origin_herd_id and now_in.herd not in OUTSIDE_GENEBANK_HERDS:
-            document.buyer_member = herd_holder(now_in.id) or document.buyer_member
+        _name_parties(document, individual)
     document.save()
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
     if registry_kept:  # #617: the handler let the registry stand for these rows of the table
@@ -4401,11 +4406,14 @@ def bind_report_photo(item, document, user, individual, paper_number=None, attes
     _notify_workers(item, user)
 
 
-def queue_photo(item, user, individual, note):
+def queue_photo(item, document, user, individual, note):
     """
     The rabbit page's photo when its certificate is to be corrected (#870): not bound to the rabbit, but the queue's
-    work as any certificate sent in, so that what was wrong is compared before it counts as corrected.
+    work as any certificate sent in, so that what was wrong is compared before it counts as corrected. The people it
+    shows are recorded at once.
     """
+    _name_parties(document, individual)
+    document.save()
     item.kind, item.ref_type, item.ref_data = "upload", None, {RABBIT_PAGE: individual.id}
     item.message = f"Från kaninens sida: {individual.number}." + (f" {note[transcription.NOTE]}" if note else "")
     item.save()

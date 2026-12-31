@@ -15,12 +15,14 @@ import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_gmail as inbox_gmail
 import utils.inbox_purge as inbox_purge
+import utils.matrikel as matrikel
 import utils.sale_request as sale_request
 import utils.wrong_certificate as wrong_certificate
 from utils.individual_number_v2 import RosterActionError, number_check
 from utils.registration_undo import correct_registration, registration_status
 
 from tests.database_test import IsolatedSchemaTest, rewind_migrations
+from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import encoded, photo
 from tests.test_inbox_reconcile import TYPED
 from tests.test_inbox_skiljer import KEPT, NewRabbitCase
@@ -275,12 +277,44 @@ class Table(NewRabbitCase):
         self.assertIn("Originalet är gallrat", resp.get_json().get("detail", ""))
         return resp.status_code, self.born().certificate
 
+    def gallrat_nytt_foto(self, rabbit):
+        """15 and then 1: the original of the next photo is erased before it is saved, in another tab."""
+        _, document, path = self.other_case()
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
+        return self.saves(path, rabbit), self.born().certificate, self.warning(rabbit)
+
+    def omsparat_som_ratt_och_nytt_avfardat(self, rabbit):
+        """3 and then 1 and 13: the first photo stays corrected, with its new number, when the next is dismissed."""
+        self.reopen()
+        seen = {"seen_wrong": self.shown()["paper_waits"]["event"]}
+        self.omsparat_som_ratt(rabbit)
+        document = db.InboxDocument.select().order_by(db.InboxDocument.id.desc()).get()
+        latest = f"/api/v2/inkorg/{document.item_id}/dokument/{document.id}"
+        self.ok(self.client.patch(latest, json={"dismissed": True}))
+        self.assertNotIn("paper_waits", self.shown())
+        self.assertFalse(self.shown()["paper_wrong"])
+        again = self.post(f"{self.path}/spara", **self.right(rabbit, **seen, compared={"farfar": "G9004-2011"}))
+        said = again.status_code, self.born().certificate, self.warning(rabbit)
+        self.ok(self.masks(self.path))
+        return said, self.badge()
+
     def brev_till_annan(self, rabbit):
-        """11. An older draft to the buyer: refused, and no mail is queued."""
-        asked = {"herd": "G1", "text": "Rätta farfar.", "held_rabbit": rabbit.id, "new_paper_for": self.document.id}
-        with mock.patch.object(inbox_gmail, "enqueue_mail") as mailed:
-            said = self.post(f"/{self.queue_item.id}/fraga-besattning", **asked).get_json()
-        return "rättas av uppfödaren, besättning G9001" in said.get("detail", ""), mailed.called
+        """
+        11. To the buyer, from an older draft or because the handler typed that herd: refused, and no mail is queued.
+        The saved photo says itself which rabbit it is.
+        """
+        item, document, _ = self.other_case()
+        said = []
+        for case, photo_id, held in (
+            (self.queue_item.id, self.document.id, {"held_rabbit": rabbit.id}),
+            (self.queue_item.id, self.document.id, {}),
+            (item.id, document.id, {"held_rabbit": rabbit.id}),
+        ):
+            asked = {"herd": "G1", "text": "Rätta farfar.", "new_paper_for": photo_id, **held}
+            with mock.patch.object(inbox_gmail, "enqueue_mail") as mailed:
+                answer = self.post(f"/{case}/fraga-besattning", **asked).get_json()
+            said.append(("rättas av uppfödaren, besättning G9001" in answer.get("detail", ""), mailed.called))
+        return said
 
     def jamfort_fore_felet(self, rabbit):
         """10 and then R5: a comparison made before someone else found the certificate wrong ends no warning."""
@@ -430,7 +464,14 @@ CELLS = {
     "avfardat_och_omsparat": cells(("vantar", "sald", "overlaten"), ["nekas", "nekas", "sparas"]),
     "omsparat_som_ratt": cells(("vantar", "avfardat", "sald"), (("nekas", OTHER), "sparas")),
     "gallrat_som_ratt": {"gallrat": (409, None)},
-    "brev_till_annan": cells(("sald", "overlaten"), (True, False)),
+    "gallrat_nytt_foto": {
+        **cells(("vantar", "sald"), ("nekas", None, "vantar")),
+        "hade_avfardat": ("nekas", OWN, "fel"),
+    },
+    "omsparat_som_ratt_och_nytt_avfardat": cells(
+        ("vantar", "avfardat", "sald"), ((409, OTHER, "kontrolleras"), (True, None))
+    ),
+    "brev_till_annan": cells(("sald", "overlaten"), [(True, False)] * 3),
     "jamfort_fore_felet": cells(("vantar", "avfardat", "sald"), (409, "vantar")),
     "begaran": cells(("hade_vantar", "hade_avfardat", "hade_stangt"), ("G1", "lämnat")),
     "overlatelse": {
@@ -539,6 +580,26 @@ class TestTable(Table):
         self.assertEqual(self.warning(rabbit), "vantar")
         # its number before the first fault is still its own
         self.assertEqual(self.by_hand(self.born(), OWN), ("sparas", OWN))
+
+    def test_a_photo_from_the_rabbits_page_is_found_by_an_erasure_before_it_is_saved(self):
+        """It shows its breeder and its buyer: the one who did not send it is found too."""
+        rabbit = self.arrange("hade_avfardat")
+        people = {}
+        for herd, name in (("G9001", "Säljare"), ("G1", "Köpare")):
+            membership = db.Membership.create(member_number=900 + len(people))
+            db.Herd.update(membership=membership).where(db.Herd.herd == herd).execute()
+            person = {"email": f"{herd.lower()}@example.com", "role": "huvudmedlem", "membership": membership}
+            people[herd] = db.Member.create(first_name=name, last_name="Test", **person)
+        moved = {"herd": db.Herd.get(db.Herd.herd == "G1"), "herd_tracking_date": inbox.now()}
+        ht_row("TRANSFER", signature=self.manager, individual=rabbit, **moved)
+        self.assertEqual(self.kaninens_sida(rabbit), "sparas")
+        document = db.InboxDocument.select().order_by(db.InboxDocument.id.desc()).get()
+        self.assertEqual(
+            (document.individual_id, document.seller_member_id, document.buyer_member_id),
+            (None, people["G9001"].id, people["G1"].id),
+        )
+        matrikel.anonymize_person(people["G1"], self.manager)
+        self.assertIsNone(db.InboxDocument.get_by_id(document.id).original_path)
 
     def test_the_roster_does_not_undo_the_registration(self):
         """Its photo would stay on the voided rabbit: Ångra in the inbox releases it."""

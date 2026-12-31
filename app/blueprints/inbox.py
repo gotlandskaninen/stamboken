@@ -1613,7 +1613,8 @@ def _save(item_id, document_id, body, user):
             new=action == "ny_kanin",
         )
         wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
-        if again and not wrong and document.original_path is None:  # no one can look: only its number is corrected
+        # no one can look: a corrected certificate is never saved so, and of a wrong one only the number is corrected
+        if (again or before) and not wrong and document.original_path is None:
             raise inbox.InboxError(409, inbox.ORIGINAL_GONE)
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}

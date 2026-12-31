@@ -177,7 +177,7 @@ def upload_rabbit_certificate_photo(number):
     def bind(item, document):
         rabbit = locked["rabbit"]
         if wrong_certificate.is_wrong(rabbit):
-            inbox.queue_photo(item, current_user, rabbit, note)
+            inbox.queue_photo(item, document, current_user, rabbit, note)
             return
         document.transcription = note  # saved with the binding: the one who checks the photo reads it there
         # The paper is checked against the rows the page showed: the rabbit's number, as the badge needs

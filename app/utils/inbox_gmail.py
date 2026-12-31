@@ -1147,16 +1147,20 @@ def ask_breeder(
             )
         if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
             raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
+        to_correct = None
+        if new_paper_for is not None:
+            if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
+                raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
+            to_correct = inbox.document_of(item, new_paper_for)
+            held_rabbit = to_correct.individual_id or held_rabbit  # a new rabbit has none before it is saved
         if held_rabbit is not None:
-            _require_held(held_rabbit, chosen, user, to_correct=new_paper_for is not None)
+            _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None)
         holder = inbox.herd_holder(chosen.id)
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
         recipients, herd_id = [("member", holder.id)], chosen.id
-        if new_paper_for is not None:
-            if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
-                raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
-            detail["new_paper_for"] = inbox.document_of(item, new_paper_for).id
+        if to_correct is not None:
+            detail["new_paper_for"] = to_correct.id
         detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:

@@ -6,6 +6,8 @@ here; the rules are for the rabbit.
 |------------------------------------------------|------------------------------------------------------------------|
 | A photo is saved as wrong (mark)               | its row is open, and a certificate corrected before counts no more |
 | Another is saved as right (corrected)          | open, with that photo as the corrected one                       |
+| The same is saved as right (corrected)         | open likewise, and the photo is no longer a wrong one, whatever  |
+|                                                | is saved after it                                                |
 | Its copy is found to agree (checked)           | ended, "kontrollerat"; open again if the copy is taken off, or   |
 |                                                | made anew without that (not when Stamboken is corrected since)   |
 | A digital certificate is issued (digital)      | ended, "digitalt"                                                |
@@ -53,10 +55,15 @@ def _rows(individual_id):
     return (WrongCertificate.individual == individual_id) & WrongCertificate.ended_at.is_null()
 
 
-def is_corrected(row):
-    """A corrected certificate is saved on the rabbit, and its photo was not dismissed since."""
-    photo = row.corrected_by
-    return photo is not None and (photo.done_at is None or photo.public_path is not None)
+def corrected_photo(row):
+    """
+    The photo of the corrected certificate saved on the rabbit, not dismissed since, or None. The row's own photo,
+    saved as right, still is one when a later one is dismissed.
+    """
+    if row.corrected_by is None:
+        return None
+    photos = [row.corrected_by, *([row.document] if row.self_corrected else [])]
+    return next((photo for photo in photos if photo.done_at is None or photo.public_path is not None), None)
 
 
 # What happens
@@ -70,7 +77,7 @@ def mark(document, individual, number, event):
     if row is None:
         had = first.had_number if first else individual.certificate
         row = WrongCertificate(document=document, individual=individual, had_number=had)
-    row.number, row.event = number, event
+    row.number, row.event, row.self_corrected = number, event, False
     row.corrected_by = row.ended_at = row.ended_how = None
     row.save()
 
@@ -78,7 +85,7 @@ def mark(document, individual, number, event):
 def corrected(document, individual):
     """`document` is saved on the rabbit as its certificate: the corrected one, or the same once Stamboken was."""
     # the same photo's number may have been misread: the one it was saved with now is the paper's
-    own = WrongCertificate.update(number=individual.certificate)
+    own = WrongCertificate.update(number=individual.certificate, self_corrected=True)
     own.where(WrongCertificate.document == document.id).execute()
     WrongCertificate.update(corrected_by=document.id).where(
         _rows(individual.id) | (WrongCertificate.document == document.id)
@@ -135,7 +142,7 @@ def refused_by_hand(number, individual):
     that of the corrected certificate's photo.
     """
     rows, typed = open_rows(individual.id), plain_certificate(number)
-    own = [row.had_number for row in rows] + [row.corrected_by.saved_certificate for row in rows if is_corrected(row)]
+    own = [row.had_number for row in rows] + [p.saved_certificate for p in map(corrected_photo, rows) if p]
     if not rows or typed in (plain_certificate(n or "") for n in [*own, individual.certificate]):
         return None
     numbers = list(dict.fromkeys(row.number for row in rows))
@@ -180,7 +187,7 @@ def warning(individual):
     rows = open_rows(individual.id) if individual.digital_certificate is None else []
     if not rows:
         return None
-    if any(map(is_corrected, rows)):
+    if any(map(corrected_photo, rows)):
         return "kontrolleras"
     waits = any(row.document.done_at is None and row.document.item.state not in CLOSED_STATES for row in rows)
     return "vantar" if waits else "fel"
@@ -203,18 +210,17 @@ def decisions(where):
     corrected certificate is saved since} of the photos `where` that are of a wrong certificate, whatever the rabbit has
     now: never marked as checked, and never put on it.
     """
-    corrected_photo = InboxDocument.alias()
+    later = InboxDocument.alias()
     rows = (
-        WrongCertificate.select(WrongCertificate, InboxEvent, corrected_photo)
+        WrongCertificate.select(WrongCertificate, InboxEvent, later)
         .join(InboxEvent)
         .switch(WrongCertificate)
         .join(InboxDocument, on=(WrongCertificate.document == InboxDocument.id))
         .switch(WrongCertificate)
-        .join(corrected_photo, "LEFT JOIN", on=(WrongCertificate.corrected_by == corrected_photo.id))
-        .where(where)
+        .join(later, "LEFT JOIN", on=(WrongCertificate.corrected_by == later.id))
+        .where(where, ~WrongCertificate.self_corrected)
     )
     return {
-        row.document_id: {"event": row.event_id, "corrected": is_corrected(row), **row.event.detail}
+        row.document_id: {"event": row.event_id, "corrected": corrected_photo(row) is not None, **row.event.detail}
         for row in rows
-        if row.corrected_by_id != row.document_id
     }
