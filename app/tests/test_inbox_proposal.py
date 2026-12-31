@@ -527,6 +527,14 @@ class TestNearestMatch(ProposalTest):
                 fields = self.propose(reading(**changes))["fields"]
                 self.assertFalse([key for key in ("father", "farfar") if "number" in fields[key]])
 
+    def test_the_parents_of_a_parent_one_character_off_differ_all_the_same(self):  # #856
+        changes = {"far": ancestor("G9013", "2311", "Max"), "farfar": ancestor("G9002", "2011", "Gustav")}
+        proposal = self.propose(reading(**changes))
+        self.assertEqual(self.source(proposal, "father"), ("osäker", None))  # which rabbit it is, the handler says
+        fields = proposal["fields"]
+        self.assertEqual(fields["farfar"]["source"], "avviker")
+        self.assertEqual([fields[key]["registry"] for key in ("farfar", "farmor")], ["G9003-2011", "G9003-2112"])
+
     def test_several_or_no_near_numbers_are_unsure(self):
         # G9000 is one digit from both G9002 and G9003; G7777 is a herd nobody has.
         for herd, why in (

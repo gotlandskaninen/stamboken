@@ -26,11 +26,21 @@ of theirs); any other is "en kanin i en annan genbank", and nothing is compared 
 
 import operator
 import re
-from datetime import date
+from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
-from utils.data_access import get_audit_genebank_id
-from utils.database import OUTSIDE_GENEBANK_HERDS, AuditLog, Breeding, Genebank, Herd, Individual
+from utils.data_access import MAX_GESTATION_DAYS, MIN_PARENT_AGE_DAYS, get_audit_genebank_id
+from utils.database import (
+    OUTSIDE_GENEBANK_HERDS,
+    AuditLog,
+    Breeding,
+    Genebank,
+    Herd,
+    HerdTracking,
+    Individual,
+    current_holder_row,
+    ht_not_voided,
+)
 from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate, transcription_now
 from utils.inbox_proposal import (
     _PARENTS,
@@ -53,6 +63,7 @@ from utils.inbox_proposal import (
     litter_facts,
     number_key,
 )
+from utils.inbox_proposal import UNSURE as UNSURE_SOURCE
 from utils.individual_commands import roles_for, state_for
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
 from utils.individual_policy import allowed
@@ -83,6 +94,8 @@ DIGITAL_PHOTO = "Ett foto av ett digitalt intyg sparas inte som pappersintyg: av
 NOT_SEARCHED = (
     "Posten har ingen genbank, och individnumret pekar inte ut en genbank du arbetar i. Inget jämförs med registret."
 )
+ONE_OFF = "Troligen ett skrivfel. Numret är ett tecken från det i Stamboken."
+MAX_ADVISED = 3  # rabbits a row's advice names (#869)
 MAX_TYPED = 100  # characters of a typed value looked at; every field of the form is shorter
 # The rows in the table's order; a paper certificate on a rabbit in Stamboken also has "individual", first.
 ROWS = (
@@ -466,11 +479,15 @@ def reconcile(item, document, body, user):
             checks.append(_check(False, f"{_LABELS[gp]} har samma nummer som {_LABELS[same].lower()}."))
     # The rabbit's birth: as typed, else (a rabbit in Stamboken) its litter's.
     born = birth or (litter.birth_date if litter is not None else None)
+    if litter is not None:
+        breeder = litter.breeding_herd_id
+    else:
+        breeder = paper and Herd.get_or_none((Herd.herd == paper.split("-")[0]) & (Herd.genebank == genebank))
     for role in ("father", "mother"):
         if rows[role]["status"] == MATCH:  # the grandparent rows were compared through this parent
-            checks.extend(
-                _why_grandparents(registry, view, user, role, parents[role], typed, numbers, found, grand, rows, born)
-            )
+            others = _Others(registry, view, role, parents[role], numbers, found, born, breeder, rows)
+            _advise(view, others, typed, numbers, found, grand, rows)
+            checks.extend(_why_grandparents(view, user, others, typed, numbers, found, grand, rows))
 
     if not existing:
         rows["paper_number"] = _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user)
@@ -536,6 +553,22 @@ def reconcile(item, document, body, user):
 
     if tip := _year_tip(paper or numbers["individual"], birth, litter if existing else None):
         rows["birth_date"]["tip"] = tip
+    # #869: a row the handler says was misread has Stamboken's value on the paper: the advice on the others, and the
+    # checks, are what they would be with that value typed. The rows stay compared with what is typed.
+    values = {key: row.get("value") for key, row in rows.items()}
+    values |= {gp: grand[gp].number for gp in _GRANDPARENTS if grand[gp] is not None and view.sees(grand[gp])}
+    misread = {
+        key: values[key]
+        for key in str(body.get("misread") or "").split(",")
+        if key in rows and rows[key]["status"] == DIFFERS and values.get(key) is not None
+    }
+    if misread:
+        read_right = reconcile(item, document, {**body, **misread, "misread": ""}, user)
+        checks = read_right["checks"]
+        for gp in _GRANDPARENTS:
+            rows[gp].pop("advice", None)
+            if advice := read_right["rows"][gp].get("advice"):
+                rows[gp]["advice"] = advice
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
     if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
@@ -549,7 +582,8 @@ def _known_to_differ(proposals, gp, registered, genebank, new):
     branch is avviker when one box differs: a box read as the registry has it, or not read at all, does not. For a
     `new` rabbit a number one character off (härlett) differs too: its paper may be what is wrong (#832).
     """
-    theirs = {DEVIATES: "registry", **({DERIVED: "value"} if new else {})}
+    # osäker with a registry number: a differing branch of a parent one character off, stored before #856
+    theirs = {DEVIATES: "registry", UNSURE_SOURCE: "registry", **({DERIVED: "value"} if new else {})}
     for proposal in proposals:
         fields = proposal.get("fields") if isinstance(proposal, dict) else None
         field = fields.get(gp) if isinstance(fields, dict) else None
@@ -651,13 +685,178 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with
 
 
-def _why_grandparents(registry, view, user, role, parent, typed, numbers, found, grand, rows, birth):
+class _Others:
+    """
+    #869: the rabbits other than `parent` (the `role`, father or mother, of the rabbit born `birth`) that the paper's
+    two grandparents are the parents of, and that could be that parent: of the genebank, and of an age and alive as
+    registration asks (data_access). A buck may be borrowed, so his herd only decides the order; a doe stood in the
+    herd of the `breeder`. `named` are those the user may read, the breeder's own first; `hidden` counts the rest.
+    `unsure` are those Stamboken knows too little of. `why`: why there was nothing to search with, or None.
+    """
+
+    def __init__(self, registry, view, role, parent, numbers, found, birth, breeder, rows):
+        self.role, self.parent, self.birth, self.breeder = role, parent, birth, breeder
+        self.keys = [gp for gp, (r, _) in _GRANDPARENTS.items() if r == role]
+        self.named, self.hidden, self.unsure = [], 0, []
+        # {box: the parent whose number it has}, where it differs: a misread box, and a search with it would find the
+        # rabbit's own siblings. One that agrees is a mating of close kin.
+        self.shifted = {
+            gp: p
+            for gp in self.keys
+            for p in ("mother", "father")
+            if numbers[gp] and numbers[gp] == numbers[p] and rows[gp]["status"] != MATCH
+        }
+        self.why = None
+        if self.shifted:
+            return
+        if birth is None:
+            self.why = "Kaninens födelsedatum saknas."
+        elif role == "mother" and not breeder:
+            self.why = "Kaninens besättning är inte känd."
+        if self.why or not all(view.rabbit(found[gp]) for gp in self.keys):
+            return
+        litters = Breeding.select(Breeding.id).where(
+            (Breeding.father == found[self.keys[0]].id) & (Breeding.mother == found[self.keys[1]].id)
+        )
+        for other in registry._rabbits(Individual.breeding.in_(litters) & (Individual.id != parent.id)):
+            fits = self._fits(other)
+            if role == "mother" and fits is not False:
+                stood = self.own(other)
+                fits = fits if stood else stood
+            if fits is False:
+                continue
+            seen = view.sees(other) and view.litter(other.breeding) is not None
+            if fits is None:
+                self.unsure.append(other if seen else None)
+            elif seen:
+                self.named.append(other)
+            else:
+                self.hidden += 1
+        self.named.sort(key=lambda r: (not self.own(r), not self.near(r), r.number))
+
+    def _fits(self, other):
+        """Whether it could be the parent; None when Stamboken knows too little to tell."""
+        born, father = other.breeding.birth_date, self.role == "father"
+        if other.sex and other.sex not in _PARENTS[self.role][3]:
+            return False
+        if born and (self.birth - born).days < MIN_PARENT_AGE_DAYS:
+            return False
+        mating = self.birth - timedelta(days=MAX_GESTATION_DAYS)
+        if other.death_date and other.death_date < (mating if father else self.birth):
+            return False
+        if other.castration_date and other.castration_date < mating:
+            return False
+        some_day = other.death_date is None and (other.death_note or other.butchered)
+        some_day = some_day or (other.castration_date is None and other.sex == "eunuch")
+        return None if not other.sex or not born or some_day else True
+
+    def own(self, other):
+        """Whether it stood in the breeder's herd some day from the earliest mating to the birth; None: not known."""
+        if not self.breeder:
+            return False
+        mating = self.birth - timedelta(days=MAX_GESTATION_DAYS)
+        first = current_holder_row(other.id, as_of=mating)
+        since = HerdTracking.select(HerdTracking.herd).where(
+            HerdTracking.individual == other.id,
+            HerdTracking.herd_tracking_date > mating,
+            HerdTracking.herd_tracking_date <= self.birth,
+            ht_not_voided(),
+        )
+        herds = {first.herd_id if first else other.origin_herd_id, *(row.herd_id for row in since)}
+        return True if self.breeder.id in herds else None if None in herds else False
+
+    def near(self, other):
+        """The parent's number is one character from its: that number may be what is miswritten."""
+        return _one_off(other.number, self.parent.number)
+
+
+def _advise(view, others, typed, numbers, found, grand, rows):
+    """
+    #869: `advice` on each grandparent's row that differs, {"kind", "text"}: "skrivfel" when no other rabbit could be
+    the parent, "foralder" when one could, "oklart" when Stamboken cannot tell. Advice only: nothing is chosen by it.
+    """
+    label = "far" if others.role == "father" else "mor"
+    for gp in others.keys:
+        theirs, number = view.rabbit(grand[gp]), numbers[gp]
+        if rows[gp]["status"] != DIFFERS or theirs is None or number == theirs.number:
+            continue
+        slip = bool(number) and not theirs.voided and _one_off(number, theirs.number)
+        same = [k for k in ("father", "mother", *_GRANDPARENTS) if number and k != gp and numbers[k] == number]
+        copied = next((k for k in same if rows[k]["status"] == MATCH), None)
+        if slip and not view.rabbit(found[gp]):  # no rabbit has it, so no search could find its child
+            kind, text = "skrivfel", ONE_OFF
+        elif others.named or others.hidden:
+            kind, text = "foralder", f"Kan vara fel {label}. {_who_fits(others)}"
+        elif why := _cannot_tell(view, others, gp, copied, typed, numbers, found, grand):
+            also = f" {number} står också som {_LABELS[same[0]].lower()}." if same else ""
+            kind, text = "oklart", f"Det går inte att avgöra om det är ett skrivfel eller fel {label}. {why}{also}"
+        elif copied:
+            kind, text = (
+                "skrivfel",
+                f"Troligen avskriven från fel ruta: {number} står också som {_LABELS[copied].lower()}.",
+            )
+        elif slip:
+            kind, text = "skrivfel", ONE_OFF
+        else:
+            where = "hane i Stamboken" if label == "far" else f"hona i besättning {others.breeder.herd}"
+            kind = "skrivfel"
+            text = f"Troligen ett skrivfel. Ingen annan {where} med föräldrarna på intyget kan vara {label}."
+        rows[gp]["advice"] = {"kind": kind, "text": text}
+
+
+def _cannot_tell(view, others, gp, copied, typed, numbers, found, grand):
+    """Why it says nothing of the box `gp` that no rabbit fits: what there is not to search or compare with, or None."""
+    father = others.role == "father"
+    partner = next(key for key in others.keys if key != gp)
+    if grand[gp].voided:
+        return f"Stamboken har {grand[gp].number}, men det numret är makulerat."
+    if others.shifted:  # the box with the wrong number is the sign itself, for that box
+        box, whose = next(iter(others.shifted.items()))
+        return None if copied else f"{_LABELS[box]} har samma nummer som {_LABELS[whose].lower()}."
+    if others.why:
+        return others.why
+    for key in (gp, partner):
+        if not typed[key]:
+            return f"{_LABELS[key]}s nummer saknas."
+        if not numbers[key]:
+            return f"{_LABELS[key]}s nummer går inte att läsa."
+        if not view.rabbit(found[key]):  # one hidden is answered as one that is not there
+            return f"{numbers[key]} går inte att slå upp i Stamboken."
+    if others.unsure:
+        known = next(filter(None, others.unsure), None)
+        who = _named(known) if known else "En annan hane" if father else "En annan hona"
+        return f"{who} har föräldrarna som står på intyget, men Stamboken saknar uppgifter om den."
+    if view.rabbit(grand[partner]) is None:
+        whose, which = "Faderns" if father else "Moderns", "far" if _GRANDPARENTS[partner][1] == "father" else "mor"
+        return f"{whose} {which} går inte att jämföra med Stamboken."
+    return None
+
+
+def _who_fits(others):
+    """The rabbits that could be the parent, three at most: the rest, and those the user may not read, as a count."""
+    father = others.role == "father"
+    if not others.named:
+        return f"En annan {'hane' if father else 'hona'} passar, men du kan inte se vilken här."
+    names = [
+        f"{_named(r)} (uppfödarens besättning)" if father and others.own(r) else _named(r)
+        for r in others.named[:MAX_ADVISED]
+    ]
+    if more := len(others.named) + others.hidden - len(names):
+        names.append(f"{more} till")
+    who = " och ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+    text = f"{who} har föräldrarna som står på intyget."
+    if near := next(filter(others.near, others.named), None):
+        text += f" Numret på {'fadern' if father else 'modern'} är ett tecken från {near.number}."
+    return text
+
+
+def _why_grandparents(view, user, others, typed, numbers, found, grand, rows):
     """
     Why the paper's parents of `parent` (the mother or father the grandparent rows were compared through) are not the
     registry's (#348): a check for each explanation that fits, a button's number in `fill`, none chosen. Only what
     `user` may read is named, and a change in the history only to someone who may read the history.
     """
-    keys = [gp for gp, (r, _) in _GRANDPARENTS.items() if r == role]
+    role, parent, keys = others.role, others.parent, others.keys
     # A disagreeing grandparent typed with the mother's or father's number is a misread box, which has its own check:
     # never searched as a grandparent, or the pair search would offer the rabbit's own siblings.
     shifted = {
@@ -675,7 +874,8 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
         elif typed_number == theirs:  # the registry's own number, its rabbit found only outside the genebank
             continue
         elif _one_off(typed_number, theirs):  # a typo: one character off, the rule of "Menar du"
-            text = f"{_LABELS[gp]}: troligen felskrivet eller felläst. Stamboken har {theirs}."
+            likely = "troligen" if rows[gp].get("advice", {}).get("kind") == "skrivfel" else "kanske"
+            text = f"{_LABELS[gp]}: {likely} felskrivet eller felläst. Stamboken har {theirs}."
             checks.append({**_check(None, text), "fill": {"key": gp, "value": theirs}})
         differ.append(gp)
     if not differ:
@@ -686,22 +886,9 @@ def _why_grandparents(registry, view, user, role, parent, typed, numbers, found,
     if on_paper["father"] and on_paper["mother"]:
         same = (Breeding.father == on_paper["father"].id) & (Breeding.mother == on_paper["mother"].id)
         litters = [b for b in Breeding.select().where(same) if view.litter(b)]
-    # The wrong parent on the paper or typed: a rabbit the paper's grandparents are parents of, of the parent's sex
-    # and known to be born before the rabbit, one near the number typed first. Only in "ny kanin", where the parent
-    # typed is what is saved, does a button fill it.
-    born = {b.id: b.birth_date for b in litters}
-    children = registry._rabbits(Individual.breeding.in_(list(born))) if litters and birth else []
-    children = [
-        r
-        for r in children
-        if r.id != parent.id
-        and r.sex in _PARENTS[role][3]
-        and born[r.breeding_id] is not None
-        and born[r.breeding_id] < birth
-        and view.sees(r)
-    ]
-    children.sort(key=lambda r: (not _one_off(r.number, parent.number), r.number))
-    for child in children[:MAX_LISTED]:
+    # The wrong parent on the paper or typed: one of the others. Only in "ny kanin", where the parent typed is what is
+    # saved, does a button fill it.
+    for child in others.named[:MAX_LISTED]:
         text = f"{pair} på pappret är föräldrar till {_named(child)}."
         if rows[role].get("note") == EXISTS:
             checks.append(

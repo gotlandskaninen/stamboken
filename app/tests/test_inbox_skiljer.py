@@ -420,6 +420,15 @@ class TestNewRabbit(ReconcileTest):
                 rows = self.post(f"{self.path}/avstamning", mode="ny_kanin", buying=buying, **empty).get_json()["rows"]
                 self.assertEqual(rows["farfar"]["status"], status)
 
+    def test_a_branch_stored_as_unsure_is_asked_about_too(self):
+        # #856: a proposal stored before the change has osäker where a new one has avviker
+        fields = self.read_as(ancestor("G9004", "2011"))
+        stored = {"fields": {**fields, "farfar": {**fields["farfar"], "source": "osäker"}}, "checks": []}
+        db.InboxDocument.update(proposal=stored).where(db.InboxDocument.id == self.document.id).execute()
+        empty = {**self.compared, "farfar": ""}
+        rows = self.post(f"{self.path}/avstamning", mode="ny_kanin", **empty).get_json()["rows"]
+        self.assertEqual(rows["farfar"]["status"], "skiljer")
+
     def test_an_empty_box_passes_what_is_not_known_to_differ(self):
         # farmor is marked with its branch, but was read as Stamboken has it; the farfar is another father's
         self.read_as(ancestor("G9004", "2011"))

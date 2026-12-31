@@ -32,7 +32,10 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => ({
 }));
 
 vi.mock("@/redux/api/apiSlice", () => ({
-  useFetchIndividualsQuery: () => ({ data: undefined, isFetching: false }),
+  useFetchIndividualsQuery: () => ({
+    currentData: undefined,
+    isFetching: false,
+  }),
 }));
 
 afterEach(() => {

@@ -10,7 +10,7 @@ isort:skip_file
 # pylint: disable=too-many-statements
 
 from copy import copy
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 import utils.data_access as da
@@ -1973,3 +1973,91 @@ class TestCertificateRenameS3(DatabaseTest):
         self.assertEqual(self._number(), self.ind.number)
         self.client.copy_object.assert_not_called()
         self.client.delete_object.assert_not_called()
+
+
+class TestLitterParentChoices(DatabaseTest):
+    """#875: the choices for a litter's mother or father, the herd's own active ones first."""
+
+    def setUp(self):
+        super().setUp()
+        self.first = date(date.today().year - 1, 1, 1)
+        db.Herd.update(is_active=True).where(db.Herd.id.in_([h.id for h in self.herds[:2]])).execute()
+
+    def buck(self, name, *moves, **fields):
+        """A buck born in G1, with a certificate and then (herd, date) moves."""
+        self.count = getattr(self, "count", 0) + 1
+        fields = {"certificate": f"C{self.count}", **fields}
+        home = fields.pop("home", self.herds[0])
+        born = fields.pop("born", self.first - timedelta(days=900))
+        rabbit = db.Individual.create(
+            number=f"{home.herd}-{3000 + self.count}", name=name, sex="male", origin_herd=home, **fields
+        )
+        ht_row("BIRTH", herd=home, individual=rabbit, herd_tracking_date=born)
+        for herd, day in moves:
+            kind = "ATTESTATION" if herd == home else "TRANSFER"
+            ht_row(kind, herd=herd, individual=rabbit, herd_tracking_date=day)
+        return rabbit
+
+    def names(self, **query):
+        query = {"parents": True, "herd_id": "G1", "sex": "male", "per_page": 20, **query}
+        return [i["name"] for i in da.get_paginated_individuals(self.admin.uuid, **query)["items"] if i["name"]]
+
+    def test_active_rabbit_late_in_the_alphabet_comes_before_the_dead(self):
+        for i in range(25):
+            self.buck(f"Adam {i:02}", death_date=date.today() - timedelta(days=5))
+        self.buck("Östen", (self.herds[0], date.today()))
+        self.assertEqual(self.names()[0], "Östen")
+        self.assertNotIn("Östen", self.names(parents=False))  # the explorer's order stays as it was
+
+    def test_only_those_in_the_herd_since_last_year_are_offered_unasked(self):
+        today, long_ago = date.today(), self.first - timedelta(days=30)
+        g1, g2 = self.herds[0], self.herds[1]
+        self.buck("Active", (g1, today))
+        self.buck("Dead recently", (g1, self.first), death_date=self.first + timedelta(days=10))
+        self.buck("Sold recently", (g2, self.first + timedelta(days=10)))
+        self.buck("Dead long ago", (g1, long_ago), death_date=long_ago)
+        self.buck("Dead by a note", (g1, long_ago), death_note="Slaktad 2015")
+        self.buck("Sold long ago", (g2, long_ago), (g2, today))
+        self.buck("Not seen since", (g1, long_ago))
+        self.buck("Never here", (g2, today), home=g2)
+        self.assertEqual(self.names(), ["Active", "Dead recently", "Sold recently"])
+
+    def test_a_search_finds_them_all_active_first(self):
+        today, long_ago = date.today(), self.first - timedelta(days=30)
+        g1, g2 = self.herds[0], self.herds[1]
+        self.buck("Bo dead", (g1, long_ago), death_date=long_ago)
+        self.buck("Bo elsewhere", (g2, today), home=g2)
+        self.buck("Bo elsewhere, dead", (g2, long_ago), home=g2, death_date=long_ago)
+        self.buck("Bo here", (g1, today))
+        self.assertEqual(self.names(search="bo"), ["Bo here", "Bo elsewhere", "Bo dead", "Bo elsewhere, dead"])
+
+    def test_a_rabbit_the_register_saw_lately_is_offered(self):
+        """The annual report attests on 31 December, and a litter shows that its parents lived."""
+        g1, long_ago = self.herds[0], self.first - timedelta(days=700)
+        self.buck("Attested", (g1, self.first - timedelta(days=1)), born=long_ago)
+        father = self.buck("Father", born=long_ago)
+        self.buck("Neither", born=long_ago)
+        db.Breeding.create(birth_date=self.first + timedelta(days=60), father=father, breeding_herd_id=g1)
+        young = db.Breeding.create(birth_date=self.first + timedelta(days=60), breeding_herd_id=g1)
+        kit = {"name": "Kit", "sex": "male", "certificate": "C9", "breeding": young}  # no row and no certificate date
+        db.Individual.create(number="G1-3901", origin_herd=g1, **kit)
+        self.assertEqual(self.names(), ["Attested", "Father", "Kit"])
+
+    def test_a_doe_without_a_row_in_the_herd_is_offered_and_found(self):
+        """The mothers' list is the herd's own; the origin herd holds a rabbit without herd tracking."""
+        doe = {"name": "Doe", "sex": "female", "certificate": "C1", "certificate_date": date.today()}
+        db.Individual.create(number="G1-3900", origin_herd=self.herds[0], **doe)
+        self.assertEqual(self.names(sex="female", include_historical=True), ["Doe"])
+        self.assertEqual(self.names(sex="female", include_historical=True, search="3900"), ["Doe"])
+
+    def test_without_a_herd_of_the_genebank_the_active_come_first(self):
+        g1, today = self.herds[0], date.today()
+        self.buck("Adam", (g1, today), death_date=today)
+        self.buck("Bo", (g1, today))
+        other = next(h.herd for h in self.herds if h.genebank_id != g1.genebank_id)
+        query = {"parents": True, "sex": "male", "genebank_id": g1.genebank_id}
+        for herd_id, own in ((None, False), (other, False), (g1.herd, True)):
+            answer = da.get_paginated_individuals(self.admin.uuid, herd_id=herd_id, **query)
+            self.assertEqual(answer["herd_list"], own, herd_id)
+        for herd_id in (None, other):
+            self.assertEqual(self.names(herd_id=herd_id, genebank_id=g1.genebank_id)[:2], ["Bo", "Adam"], herd_id)

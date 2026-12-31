@@ -15,7 +15,10 @@ import { renderWithPickers as render } from "../withPickers";
 
 // the search of Mor and Far asks the server action, never the store
 vi.mock("@/redux/api/apiSlice", () => ({
-  useFetchIndividualsQuery: () => ({ data: undefined, isFetching: false }),
+  useFetchIndividualsQuery: () => ({
+    currentData: undefined,
+    isFetching: false,
+  }),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -4458,6 +4461,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     proposal = READ,
     canSave = true,
     asked = null as number | null,
+    ask = letterStub,
   }) => (
     <CertificateForm
       itemId={12}
@@ -4465,7 +4469,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       colors={["viltgrå"]}
       canSave={canSave}
       lockNote={<p>Klicka på Arbeta vidare</p>}
-      askBreeder={letterStub}
+      askBreeder={ask}
       onSaved={() => undefined}
       onSkip={() => undefined}
     />
@@ -4561,6 +4565,198 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     ).toBeNull();
     expect(screen.getByText(why)).not.toHaveTextContent("Nästa steg");
     expect(screen.queryByText("Klicka på Arbeta vidare")).toBeNull();
+    expect(spara()).toBeDisabled();
+  });
+
+  describe("#869: what is likeliest, a slip or another father or mother", () => {
+    type Kind = "skrivfel" | "foralder" | "oklart";
+    const advise = async (farfar: Kind, morfar?: Kind, ask = letterStub) => {
+      vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+      vi.mocked(reconcileDocument).mockImplementation(
+        async (item, id, typed) => {
+          const { rows, checks } = await respond(item, id, typed);
+          rows.farfar!.advice = {
+            kind: farfar,
+            text: "Kan vara fel far. G9004-2311 Nils har föräldrarna som står på intyget.",
+          };
+          if (morfar) {
+            rows.mother = { registry: "G9001-2211 Mor", status: "stammer" };
+            rows.morfar = {
+              registry: "G9001-2015 Sten",
+              known: true,
+              status: "skiljer",
+              advice: { kind: morfar, text: "Råd om morfar." },
+            };
+          }
+          return { rows, checks };
+        },
+      );
+      const fields = morfar && {
+        mother: { value: null, source: "avviker", read: "G9001 2211" },
+        morfar: {
+          value: null,
+          source: "avviker",
+          read: "G9003 1912",
+          registry: "G9001-2015",
+        },
+      };
+      render(
+        shownForm({
+          proposal: { ...READ, fields: { ...READ.fields, ...fields } } as never,
+          ask,
+        }),
+      );
+      await wait(250);
+      type("Individnummer på pappret", "G9001-2511");
+      await wait(250);
+    };
+    const click = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const FARFAR =
+      "- Farfar: på intyget G9003-1911, i Stamboken G9002-2015 Gustav\n";
+    const MORFAR =
+      "- Morfar: på intyget G9003-1912, i Stamboken G9001-2015 Sten\n";
+    const WHO_FATHER =
+      "Vem är far till kaninen? Svara på det här mejlet med hans nummer.";
+    const OR_CORRECT =
+      " Är något fel på intyget: rätta det och skicka med ett nytt foto.";
+    const CORRECT =
+      "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.";
+
+    it("is said on the row, and chooses nothing", async () => {
+      await advise("foralder");
+      expect(question("Farfar")).toHaveTextContent(
+        "Kan vara fel far. G9004-2311 Nils har föräldrarna som står på intyget.",
+      );
+      for (const answer of [WRONG, MISREAD, UNSURE])
+        expect(radio(answer, "Farfar")).toHaveAttribute(
+          "aria-pressed",
+          "false",
+        );
+      expect(spara()).toBeDisabled();
+    });
+
+    it("asks the breeder who the father is, without naming one that fits", async () => {
+      await advise("foralder");
+      pick(WRONG, "Farfar");
+      await wait(250);
+      expect(
+        screen.getByText(/^Intyget är fel för farfar\./),
+      ).toHaveTextContent("Nästa steg: fråga uppfödaren vem som är far.");
+      click("Fråga uppfödaren vem som är far");
+      expect(box().value).toBe(
+        "Hej! Pappersintyget för G9001-2511 och Stamboken skiljer sig åt:\n" +
+          FARFAR +
+          WHO_FATHER +
+          OR_CORRECT, // he may be right all the same
+      );
+      expect(spara()).toBeDisabled(); // #832 stands
+      pick(UNSURE, "Farfar");
+      await wait(250);
+      click("Skriv frågan till uppfödaren");
+      expect(box().value).toBe(
+        "Hej! Vi lägger in pappersintyget för G9001-2511 i Stamboken. Intyget och Stamboken skiljer sig åt:\n" +
+          "- Farfar: på intyget G9003-1911 Stamfar, i Stamboken G9002-2015 Gustav\n" +
+          WHO_FATHER +
+          OR_CORRECT,
+      );
+    });
+
+    it.each(["skrivfel", "oklart"] as const)(
+      "asks for a corrected certificate when the advice is %s",
+      async (kind) => {
+        await advise(kind);
+        pick(WRONG, "Farfar");
+        await wait(250);
+        click("Skriv till uppfödaren att pappret behöver rättas");
+        expect(box().value).toContain(FARFAR + CORRECT);
+        expect(box().value).not.toContain("Vem är");
+      },
+    );
+
+    it("asks for both in one letter when the father may be another and morfar is a slip", async () => {
+      await advise("foralder", "skrivfel");
+      pick(WRONG, "Farfar");
+      pick(WRONG, "Morfar");
+      await wait(250);
+      click("Skriv till uppfödaren att pappret behöver rättas");
+      expect(box().value).toBe(
+        "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n" +
+          MORFAR +
+          CORRECT +
+          "\nIntyget och Stamboken skiljer sig också åt här:\n" +
+          FARFAR +
+          WHO_FATHER +
+          OR_CORRECT,
+      );
+      pick(UNSURE, "Farfar");
+      pick(UNSURE, "Morfar");
+      await wait(250);
+      click("Skriv frågan till uppfödaren");
+      expect(box().value).toContain(
+        WHO_FATHER +
+          OR_CORRECT +
+          "\nVilket är rätt för morfar? Är intyget fel: rätta det",
+      );
+    });
+
+    it("asks for the advice again, with the row that was misread", async () => {
+      await advise("foralder", "skrivfel");
+      const sent = () => vi.mocked(reconcileDocument).mock.lastCall?.[2];
+      expect(sent()).toMatchObject({ misread: "" });
+      pick(MISREAD, "Morfar");
+      await wait(250);
+      expect(sent()).toMatchObject({ misread: "morfar", morfar: "G9003-1912" });
+      pick(WRONG, "Morfar");
+      await wait(250);
+      expect(sent()).toMatchObject({ misread: "" });
+    });
+
+    it("holds the open letter until the advice counts the row said to be misread", async () => {
+      const ask = vi.fn(letterStub);
+      await advise("skrivfel", "skrivfel", ask);
+      pick(WRONG, "Farfar");
+      await wait(250);
+      click("Skriv till uppfödaren att pappret behöver rättas");
+      const blocked = () => ask.mock.lastCall?.[3];
+      expect(blocked()).toBe(false);
+      vi.mocked(reconcileDocument).mockResolvedValue(null); // the request fails
+      pick(MISREAD, "Morfar");
+      expect(blocked()).toBe(true); // before it is even sent
+      await wait(250);
+      expect(blocked()).toMatch(/\S/); // says why
+    });
+
+    it("asks for the father and the mother in one question", async () => {
+      await advise("foralder", "foralder");
+      pick(WRONG, "Farfar");
+      pick(WRONG, "Morfar");
+      await wait(250);
+      click("Fråga uppfödaren vem som är far och mor");
+      expect(box().value).toContain(
+        FARFAR +
+          MORFAR +
+          "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer.",
+      );
+    });
+  });
+
+  it("asks about farfar once the handler has written a father whose number was one character off (#856)", async () => {
+    await open({
+      ...READ,
+      fields: {
+        ...READ.fields,
+        father: { value: null, source: "osäker", read: "G9012 2311" },
+      },
+    });
+    expect(input("Far")).toHaveValue(""); // never filled in with the rabbit it may be
+    expect(question("Farfar")).toBeNull();
+    type("Far", "G9002-2311");
+    await wait(250);
+    expect(values("Farfar")).toEqual([
+      "På intyget står: G9003-1911 Stamfar",
+      "I Stamboken står: G9002-2015 Gustav",
+    ]);
     expect(spara()).toBeDisabled();
   });
 
