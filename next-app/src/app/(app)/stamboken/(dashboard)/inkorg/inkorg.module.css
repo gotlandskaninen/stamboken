@@ -2321,6 +2321,11 @@ button.source[aria-pressed="true"],
     max-height: calc(100dvh - var(--sticky-top) - 12px);
   }
 
+  /* the list is away, so the way into it is too */
+  .inboxHeader:has(~ [data-view="full"]) .jump a {
+    display: none;
+  }
+
   /* every group is in view already */
   .inboxHeader:has(~ [data-show-item="false"]) .jump a {
     display: none;

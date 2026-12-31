@@ -138,6 +138,39 @@ for (const [width, height] of [
       await expect(row).toBeHidden();
     });
 
+    test("a shortcut lands under the row, and a draft opens in full", async ({
+      page,
+    }) => {
+      await open(page, `${inbox}&arende=${usual}&grupp=mina`);
+      const title = page.getByRole("heading", { level: 1 });
+      await page.getByRole("link", { name: /^Nya att ta \(/ }).click();
+      const group = page.locator("#grupp-nya h2");
+      await expect(group).toBeInViewport({ timeout: 20_000 }); // a long list is slow in the dev server
+      await expect
+        .poll(async () => {
+          const bar = (await title.locator("..").boundingBox())!;
+          return (await group.boundingBox())!.y - (bar.y + bar.height);
+        })
+        .toBeGreaterThanOrEqual(0);
+
+      const pane = page.locator('article[aria-labelledby="case-subject"]');
+      const view = page.locator("[data-view]");
+      const note = pane.getByRole("textbox", { name: "Anteckning" });
+      // the button may lie in the cut part: the keyboard's way to it shows the whole case
+      await pane
+        .getByRole("button", { name: "Skriv anteckning" })
+        .press("Enter");
+      await note.fill("Ring upp uppfödaren.");
+      await expect(view).toHaveAttribute("data-view", "full");
+      // the list is away, and the shortcuts into it
+      await expect(
+        page.getByRole("link", { name: /^Nya att ta \(/ }),
+      ).toBeHidden();
+      await page.reload();
+      await expect(note).toHaveValue("Ring upp uppfödaren.");
+      await expect(view).toHaveAttribute("data-view", "full");
+    });
+
     test("a usual photo and no photo", async ({ page }) => {
       for (const id of [usual, bare]) {
         await open(page, `${inbox}&arende=${id}&grupp=mina`);
