@@ -288,9 +288,16 @@ class NewRabbitCase(ReconcileTest):
         finally:
             self.login("man")
 
+    def seen_correction(self, path):
+        """What the view of the photo has now, sent with a comparison made there."""
+        _, item, _, document = path.split("/")
+        documents = self.client.get(f"/api/v2/inkorg/{item}").get_json()["documents"]
+        return next(d.get("seen_correction") for d in documents if d["id"] == int(document))
+
     def masks(self, path):
         """The copy is made, and "Stämmer med Stamboken" ticked."""
         mask = {"rotation": 0, "mask_rects": [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}], "matches_registry": True}
+        mask["seen_correction"] = self.seen_correction(path)
         with mock.patch.object(inbox, "make_copy", lambda d: setattr(d, "public_path", f"{d.id}.jpg")):
             return self.post(f"{path}/maskning", **mask)
 
@@ -686,7 +693,7 @@ class TestNewRabbit(NewRabbitCase):
         values = {**status["values"], "paper_certificate": "620801"}
         with self.assertRaises(RosterActionError) as refused:
             correct_registration(self.manager, rabbit.id, values, shown=status["values"], reason="Fel far")
-        self.assertIn("väntar på ett rättat intyg", refused.exception.detail)
+        self.assertIn("ska rättas i inkorgen", refused.exception.detail)
         with mock.patch("os.path.isfile", return_value=True):
             resp = self.post(f"{self.path}/angra", individual_id=rabbit.id, number=rabbit.number, reason="Fel far")
         self.assertEqual(resp.status_code, 200, resp.get_json())

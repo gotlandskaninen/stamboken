@@ -336,7 +336,11 @@ export function WorkView({
   reportYears?: number[];
   item: Omit<InboxDetail, "documents"> & {
     documents: (InboxDocument & {
-      registration?: { individual_id: number; values: CorrectionValues };
+      registration?: {
+        individual_id: number;
+        values: CorrectionValues;
+        can_correct?: boolean;
+      };
     })[];
   };
   user: QueueUser;
@@ -1860,8 +1864,8 @@ export function WorkView({
               >
                 {t("individual.registration.undo")}
               </button>
-              {/* a correction takes the certificate's number, which waits (#870) */}
-              {!doc?.paper_waits && (
+              {/* a correction takes the certificate's number, and that one is wrong (#870) */}
+              {doc?.registration?.can_correct !== false && (
                 <button
                   type="button"
                   className="sb-btn sb-btn-secondary"

@@ -82,7 +82,8 @@ MAX_ADD_COUNT = 20
 
 
 UNKNOWN_ROSTER_COLOR = (
-    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i Färganteckning."
+    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i "
+    "Färganteckning."
 )
 
 
@@ -93,11 +94,7 @@ def _listed_colour(breeding, fields, stored=None):
         return
     name = fields["observed_color"] or None
     genebank = breeding.breeding_herd_id.genebank_id
-    if (
-        name
-        and name != stored
-        and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists()
-    ):
+    if name and name != stored and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
         raise RosterActionError(422, "unknown_color", UNKNOWN_ROSTER_COLOR, field="observed_color")
     fields["observed_color"] = name
 
@@ -355,6 +352,8 @@ def unpromote_bunny(bunny_id):
         )
         if individual.certificate or individual.digital_certificate or current_pdf.exists():
             raise RosterActionError(409, "certificate_issued", "Cannot unpromote an individual with a certificate")
+        if wrong_certificate.is_wrong(individual):  # #870: its photo would stay on the voided rabbit
+            raise RosterActionError(409, "certificate_issued", "Kaninens intyg rättas i inkorgen. Ångra den därifrån.")
         # A rabbit whose first signing failed has no certificate and can be sold: voiding it would void the sale
         if sold_before_certificate(individual):
             raise RosterActionError(
@@ -377,7 +376,6 @@ def unpromote_bunny(bunny_id):
         individual.voided_at = datetime.now()
         individual.is_active = False
         individual.save()
-        wrong_certificate.forget(individual.id)
 
         try:
             void_all_for_unpromote(individual, User.get_by_id(current_user.id), files=files, items=items)

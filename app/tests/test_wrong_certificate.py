@@ -190,8 +190,8 @@ class Table(NewRabbitCase):
         new = {**self.body, "paper_number": number, "compared": self.compared, "registry_kept": KEPT}
         resp = self.post(f"{path}/spara", **new)
         said.append("sparas" if resp.status_code == 201 else "nekas")
-        kinds = {c["kind"] for c in resp.get_json().get("conflicts", ())}
-        self.assertTrue(rabbit is None or kinds <= {"certificate_taken", "duplicate_rabbit"}, resp.get_json())
+        held = [c for c in resp.get_json().get("conflicts", ()) if c["paper"] == PAPER and c.get("to_correct")]
+        self.assertEqual(bool(held), rabbit is not None, resp.get_json())
         return said
 
     def ratta_registreringen(self, rabbit, number="620999"):
@@ -219,6 +219,78 @@ class Table(NewRabbitCase):
         self.login("man")
         self.assertIn(resp.status_code, (201, 409), resp.get_json())
         return "sparas" if resp.status_code == 201 else "nekas"
+
+    def kaninens_sida_till_markt(self, rabbit):
+        """7 and then 10: the photo is compared as any other, and only then is the certificate corrected."""
+        if self.kaninens_sida(rabbit) == "nekas":
+            return "nekas"
+        self.assertEqual(self.warning(rabbit), "fel")
+        self.assertEqual(self.kaninens_sida(rabbit), "nekas")  # the first one waits
+        document = db.InboxDocument.select().order_by(db.InboxDocument.id.desc()).get()
+        path = f"/{document.item_id}/dokument/{document.id}"
+        self.assertEqual((document.individual_id, document.item.kind, document.item.ref_type), (None, "upload", None))
+        inbox.take(document.item, self.manager, over=False)
+        self.assertEqual(self.post(f"{path}/kontrollerad", outcome="stammer").status_code, 409)
+        self.assertEqual(self.masks(path).status_code, 409)
+        unanswered = self.post(f"{path}/spara", **self.right(rabbit, compared={}))
+        self.assertEqual(unanswered.status_code, 400, unanswered.get_json())  # farfar was wrong
+        self.assertEqual((self.saves(path, rabbit), self.warning(rabbit)), ("sparas", "kontrolleras"))
+        self.ok(self.masks(path))
+        return self.badge()
+
+    def eget_papper_sedan_for_hand(self, rabbit):
+        """2 and then 4b: a photo of the certificate it had says nothing of the other paper."""
+        self.assertEqual(self.eget_papper(rabbit)[0], "sparas")
+        return self.by_hand(rabbit, PAPER)
+
+    def avfardat_och_omsparat(self, rabbit):
+        """3, by the buttons of the case: dismissed says so, sold or not, so that it can be taken back."""
+        self.dismiss()
+        if db.InboxItem.get_by_id(self.queue_item.id).state == "klar":  # sold: nothing more was left in the case
+            self.state("tagen")
+        self.assertEqual(self.shown()["status"], "avfardad")
+        if rabbit.current_herd == rabbit.origin_herd:  # one sold has no registration to correct or undo
+            self.assertIs(self.shown()["registration"]["can_correct"], False)
+        return self.omsparat(rabbit)
+
+    def omsparat_som_ratt(self, rabbit):
+        """3, when Stamboken was wrong and the number misread too: the number read first is nobody's any more."""
+        self.reopen()
+        seen = {"seen_wrong": self.shown()["paper_waits"]["event"]}
+        db.Breeding.update(father=self.r["G9004-2011"]).where(db.Breeding.id == self.father.breeding_id).execute()
+        right = {**self.right(rabbit, **seen), "compared": {"farfar": "G9004-2011"}, "paper_certificate": OTHER}
+        self.ok(self.post(f"{self.path}/spara", **right))
+        _, _, path = self.other_case()
+        again = {**self.right(rabbit), "compared": {"farfar": "G9004-2011"}, "paper_certificate": OTHER}
+        self.ok(self.post(f"{path}/spara", **again))
+        return self.by_hand(rabbit, PAPER), self.by_hand(self.other_rabbit(), PAPER)[0]
+
+    def gallrat_som_ratt(self, rabbit):
+        """15 and then 3: no one can see that a photo whose original is purged is right."""
+        self.reopen()
+        seen = {"seen_wrong": self.shown()["paper_waits"]["event"]}
+        db.Breeding.update(father=self.r["G9004-2011"]).where(db.Breeding.id == self.father.breeding_id).execute()
+        right = {**self.right(rabbit, **seen), "compared": {"farfar": "G9004-2011"}}
+        resp = self.post(f"{self.path}/spara", **right)
+        self.assertIn("Originalet är gallrat", resp.get_json().get("detail", ""))
+        return resp.status_code, self.born().certificate
+
+    def brev_till_annan(self, rabbit):
+        """11. An older draft to the buyer: refused, and no mail is queued."""
+        asked = {"herd": "G1", "text": "Rätta farfar.", "held_rabbit": rabbit.id, "new_paper_for": self.document.id}
+        with mock.patch.object(inbox_gmail, "enqueue_mail") as mailed:
+            said = self.post(f"/{self.queue_item.id}/fraga-besattning", **asked).get_json()
+        return "rättas av uppfödaren, besättning G9001" in said.get("detail", ""), mailed.called
+
+    def jamfort_fore_felet(self, rabbit):
+        """10 and then R5: a comparison made before someone else found the certificate wrong ends no warning."""
+        _, _, path = self.other_case()
+        self.assertEqual(self.saves(path, rabbit), "sparas")
+        seen = {"seen_correction": self.seen_correction(path), "matches_registry": True}
+        _, _, other = self.other_case()
+        self.ok(self.post(f"{other}/spara", **self.paper_of(rabbit), **self.wrong()))
+        with mock.patch.object(inbox, "make_copy"):
+            return self.post(f"{path}/maskning", **MASK, **seen).status_code, self.warning(rabbit)
 
     def asks(self, rabbit, **extra):
         """A sale asked for through the photo in a case of its own: its document."""
@@ -279,10 +351,12 @@ class Table(NewRabbitCase):
     def brev(self, rabbit):
         """11. Whom the case, and the form with the next photo, write to; and who may be sent it."""
         waits = (self.shown().get("paper_waits") or {}).get("holder")
-        item, _, path = self.other_case()
+        _, _, path = self.other_case()
         asked = {"mode": "pappersintyg", "individual": rabbit.number}
         holder = self.ok(self.post(f"{path}/avstamning", **asked)).get("holder")
-        inbox_gmail._require_held(rabbit.id, db.Herd.get(db.Herd.herd == holder), self.manager, item)  # pylint: disable=protected-access
+        inbox_gmail._require_held(  # pylint: disable=protected-access
+            rabbit.id, db.Herd.get(db.Herd.herd == holder), self.manager, to_correct=True
+        )
         return waits, holder
 
     def varning(self, rabbit):
@@ -351,6 +425,13 @@ CELLS = {
     },
     "ratta_med_eget": cells(("hade_vantar", "hade_avfardat"), ("sparas", True)),
     "kaninens_sida": {**cells((*THREE, "hade_vantar"), "nekas"), "hade_avfardat": "sparas"},
+    "kaninens_sida_till_markt": {"hade_vantar": "nekas", **cells(("hade_avfardat", "samma_avfardat"), (True, None))},
+    "eget_papper_sedan_for_hand": cells(("hade_vantar", "hade_avfardat"), ("nekas", OWN)),
+    "avfardat_och_omsparat": cells(("vantar", "sald", "overlaten"), ["nekas", "nekas", "sparas"]),
+    "omsparat_som_ratt": cells(("vantar", "avfardat", "sald"), (("nekas", OTHER), "sparas")),
+    "gallrat_som_ratt": {"gallrat": (409, None)},
+    "brev_till_annan": cells(("sald", "overlaten"), (True, False)),
+    "jamfort_fore_felet": cells(("vantar", "avfardat", "sald"), (409, "vantar")),
     "begaran": cells(("hade_vantar", "hade_avfardat", "hade_stangt"), ("G1", "lämnat")),
     "overlatelse": {
         "vantar": ("G1", "vantar"),
@@ -435,7 +516,8 @@ class TestTable(Table):
                 if body is None:
                     self.ok(self.client.delete(f"/api/v2/inkorg{path}/kopia"))
                 else:
-                    self.ok(self.post(f"{path}/maskning", **MASK, **body))
+                    seen = {"seen_correction": self.seen_correction(path)}
+                    self.ok(self.post(f"{path}/maskning", **MASK, **body, **seen))
                 self.assertEqual(self.badge(), (body == {"matches_registry": True}, warning))
         self.assertEqual(self.by_hand(self.born(), "620999")[0], "nekas")
 
@@ -457,6 +539,14 @@ class TestTable(Table):
         self.assertEqual(self.warning(rabbit), "vantar")
         # its number before the first fault is still its own
         self.assertEqual(self.by_hand(self.born(), OWN), ("sparas", OWN))
+
+    def test_the_roster_does_not_undo_the_registration(self):
+        """Its photo would stay on the voided rabbit: Ångra in the inbox releases it."""
+        rabbit = self.arrange("avfardat")
+        bunny = db.Bunny.create(breeding=rabbit.breeding_id, slot_order=9, fate="registered", individual=rabbit)
+        resp = self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote")
+        self.assertEqual((resp.status_code, resp.get_json()["title"]), (409, "certificate_issued"))
+        self.assertFalse(db.Individual.get_by_id(rabbit.id).voided)
 
     def test_whose_the_number_is_is_told_only_to_one_who_reads_the_rabbit(self):
         """The other genebank's genbanksansvarig, and everyone for a number in use, get the answer they always had."""

@@ -1341,7 +1341,9 @@ describe("WorkView: masking", () => {
 
   it("a certificate that waits for a corrected one has no masking, and is compared again or dismissed (#870)", async () => {
     const waits = doc({
-      ...({ registration: { individual_id: 7, values: {} } } as object),
+      ...({
+        registration: { individual_id: 7, values: {}, can_correct: false },
+      } as object),
       paper_waits: {
         event: 77,
         on_paper: { farfar: "G9004-2011" },

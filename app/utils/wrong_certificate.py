@@ -6,7 +6,8 @@ here; the rules are for the rabbit.
 |------------------------------------------------|------------------------------------------------------------------|
 | A photo is saved as wrong (mark)               | its row is open, and a certificate corrected before counts no more |
 | Another is saved as right (corrected)          | open, with that photo as the corrected one                       |
-| Its copy is found to agree (checked)           | ended, "kontrollerat"; open again if that is taken back          |
+| Its copy is found to agree (checked)           | ended, "kontrollerat"; open again if the copy is taken off, or   |
+|                                                | made anew without that (not when Stamboken is corrected since)   |
 | A digital certificate is issued (digital)      | ended, "digitalt"                                                |
 | The registration is undone (forget)            | gone                                                             |
 
@@ -18,6 +19,7 @@ never changes (Jonas 2026-12-31).
 
 from datetime import datetime, timezone
 
+from peewee import fn
 from utils.database import InboxDocument, InboxEvent, InboxItem, Individual, WrongCertificate
 from utils.individual_number_v2 import has_certificate, not_voided, plain_certificate
 
@@ -75,6 +77,9 @@ def mark(document, individual, number, event):
 
 def corrected(document, individual):
     """`document` is saved on the rabbit as its certificate: the corrected one, or the same once Stamboken was."""
+    # the same photo's number may have been misread: the one it was saved with now is the paper's
+    own = WrongCertificate.update(number=individual.certificate)
+    own.where(WrongCertificate.document == document.id).execute()
     WrongCertificate.update(corrected_by=document.id).where(
         _rows(individual.id) | (WrongCertificate.document == document.id)
     ).execute()
@@ -125,10 +130,13 @@ def held_by(holder, number, user):
 
 
 def refused_by_hand(number, individual):
-    """Why the certificate number is not typed on the rabbit, or None. The number it had before the fault may be."""
+    """
+    Why the certificate number is not typed on the rabbit, or None. The number it had before the fault may be, and
+    that of the corrected certificate's photo.
+    """
     rows, typed = open_rows(individual.id), plain_certificate(number)
-    own = [n for row in rows for n in (row.had_number, row.number if is_corrected(row) else None) if n]
-    if not rows or typed in map(plain_certificate, [*own, individual.certificate or ""]):
+    own = [row.had_number for row in rows] + [row.corrected_by.saved_certificate for row in rows if is_corrected(row)]
+    if not rows or typed in (plain_certificate(n or "") for n in [*own, individual.certificate]):
         return None
     numbers = list(dict.fromkeys(row.number for row in rows))
     if typed in map(plain_certificate, numbers):
@@ -157,11 +165,6 @@ def may_attach(individual, said=None):
     return not (said or {}).get("paper_wrong") and not is_wrong(individual)
 
 
-def breeder_corrects(individual):
-    """The herd that the letter about the certificate goes to while it is wrong: its breeder's; else None."""
-    return individual.origin_herd if is_wrong(individual) else None
-
-
 def is_wrong(individual):
     """The rabbit's certificate is wrong and not corrected yet, or not checked since."""
     return WrongCertificate.select().where(_rows(individual.id)).exists()
@@ -181,6 +184,17 @@ def warning(individual):
         return "kontrolleras"
     waits = any(row.document.done_at is None and row.document.item.state not in CLOSED_STATES for row in rows)
     return "vantar" if waits else "fel"
+
+
+def last_marks(item_ids):
+    """(item, rabbit, the last save in any case that said its certificate is wrong) of the rabbits in these cases."""
+    return (
+        InboxDocument.select(InboxDocument.item, InboxDocument.individual, fn.MAX(WrongCertificate.event))
+        .join(WrongCertificate, on=(WrongCertificate.individual == InboxDocument.individual))
+        .where(InboxDocument.item.in_(list(item_ids)))
+        .group_by(InboxDocument.item, InboxDocument.individual)
+        .tuples()
+    )
 
 
 def decisions(where):

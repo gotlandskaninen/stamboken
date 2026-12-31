@@ -200,7 +200,7 @@ NOT_ALLOWED = "Du får inte ångra den här registreringen."
 CHANGED = "Kaninen har ändrats sedan du öppnade registreringen. Ladda om sidan och försök igen."
 UNDONE = "Registreringen är redan ångrad."
 PAPER_BEING_CORRECTED = (
-    "Kaninen väntar på ett rättat intyg i inkorgen. Är något fel i Stamboken: ångra registreringen och registrera "
+    "Kaninens intyg är fel och ska rättas i inkorgen. Är något fel i Stamboken: ångra registreringen och registrera "
     "kaninen igen."
 )
 SOLD = "Kaninen är såld. Registreringen kan inte ångras."

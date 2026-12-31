@@ -683,7 +683,7 @@ sina egna kaniner blir du alltså avsändare.
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
      "Rätta det och skicka in ett nytt foto" med en länk, och för en såld kanin att köparen kanske har
-     pappret. Ett foto därifrån blir ett eget ärende: spara
+     pappret. Ett foto därifrån blir ett eget ärende som börjar med "Från kaninens sida" och numret: spara
      det först, och avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
@@ -696,7 +696,8 @@ sina egna kaniner blir du alltså avsändare.
         spara, inte heller när det gamla fotot är avfärdat.
         Lästes numret fel på det första fotot väljer du det fotot, klickar **Jämför
         intyget igen**, rättar numret och sparar det som fel igen. Är fotot avfärdat klickar du
-        **Ångra avfärda** först.
+        **Ångra avfärda** först. Är originalet gallrat går det fortfarande att rätta numret, men inte att
+        spara intyget som rättat. Be då om ett nytt foto.
      3. Klicka **Spara och nästa**. Intyget läggs på kaninen, och det gamla fotot blir klart av sig
         självt.
      4. Lägg bilden på kaninens sida som vanligt.

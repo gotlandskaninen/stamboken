@@ -182,6 +182,7 @@ PURPOSE = "syfte"  # ref_data's key on a report photo held for a purchase: "kop"
 PENDING_LITTER = "vantande_kull"
 WAITING_KIT = "vantande_unge"
 WAITING_FOR_LITTER = "vantar_kull"
+RABBIT_PAGE = "kaninens_sida"  # ref_data's key on a photo sent from the page of a rabbit (#870): its id
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 HELP = "hjalp"  # ref_data's key on a report's "Få hjälp" question (#473): year, page
 REGISTRATION_HELP = "registreringshjalp"  # "Få hjälp" at registration (#484): the litter's mother, father, born
@@ -2265,17 +2266,23 @@ def _whole(document_or_format):
 
 
 def _paper_corrections(item_ids):
-    """Last correction of fields on the paper, per item and rabbit (an item may have several certificates)."""
+    """
+    Last correction of fields on the paper, per item and rabbit (an item may have several certificates), or the last
+    save, in any case, that said the rabbit's certificate is wrong (#870): a comparison made before it does not count.
+    """
     events = (
         InboxEvent.select(InboxEvent.id, InboxEvent.item, InboxEvent.detail)
         .where(InboxEvent.item.in_(item_ids), InboxEvent.kind == "kanin_rattad")
         .order_by(InboxEvent.id)
     )
-    return {
+    last = {
         (event.item_id, event.detail["individual"]): event.id
         for event in events
         if (event.detail or {}).get("individual")
     }
+    for item_id, individual_id, event_id in wrong_certificate.last_marks(item_ids):
+        last[item_id, individual_id] = max(event_id, last.get((item_id, individual_id), 0))
+    return last
 
 
 PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontrollerat."
@@ -2308,6 +2315,7 @@ def waits_for_paper(document, wrong=None):
     return not document.individual.voided  # undone, with its original erased: nothing waits (release_undone_…)
 
 
+ORIGINAL_GONE = "Originalet är gallrat, så intyget kan inte sparas som rättat härifrån. Be om ett nytt foto av intyget."
 SAVED_AS_WRONG = "Intyget är sparat som fel sedan sidan laddades. Ladda om sidan och jämför det igen."
 
 
@@ -2381,6 +2389,12 @@ def replace_wrong_papers(item, document):
 OTHER_RABBIT = "Dokumentet gäller en annan kanin. Ladda om sidan och kontrollera uppgifterna igen."
 
 
+CHANGED_SINCE = (
+    "Kaninen har rättats, eller ett intyg har sparats som fel, sedan sidan laddades. Ladda om sidan och kontrollera "
+    "uppgifterna mot fotot igen."
+)
+
+
 def _require_current_comparison(item, document, seen_correction, seen_individual_id):
     if seen_individual_id is None:
         # Older tabs omitted the id. Their comparison is safe only while the original binding still holds.
@@ -2401,7 +2415,7 @@ def _require_current_comparison(item, document, seen_correction, seen_individual
         raise InboxError(409, OTHER_RABBIT)
     current = _paper_corrections([item.id]).get((item.id, document.individual_id))
     if current != seen_correction:
-        raise InboxError(409, "Kaninen har rättats. Ladda om sidan och kontrollera uppgifterna mot fotot igen.")
+        raise InboxError(409, CHANGED_SINCE)
 
 
 def confirm_mask(
@@ -2609,12 +2623,16 @@ def photo_herd(user, individual):
 
 
 def photo_waiting(individual_id):
-    """A photo of the rabbit's paper certificate saved on it that the queue has not finished (no copy yet)."""
+    """
+    A photo of the rabbit's paper certificate that the queue has not finished: saved on it (no copy yet), or sent from
+    its page and not saved (queue_photo).
+    """
+    sent = InboxDocument.individual.is_null() & InboxItem.ref_data.contains({RABBIT_PAGE: individual_id})
     return (
         InboxDocument.select()
         .join(InboxItem)
         .where(
-            (InboxDocument.individual == individual_id)
+            ((InboxDocument.individual == individual_id) | sent)
             & (InboxDocument.doc_type == "intyg")
             & InboxDocument.done_at.is_null()
             & InboxDocument.original_path.is_null(False)  # erased or purged: it can never be copied
@@ -2630,9 +2648,7 @@ def paper_photo_refusal(individual):
         return NO_PAPER_CERTIFICATE
     if checked_at(individual):
         return ALREADY_CHECKED
-    if photo_waiting(individual.id):
-        return PHOTO_WAITING
-    return wrong_certificate.refused_by_hand(individual.certificate, individual)
+    return PHOTO_WAITING if photo_waiting(individual.id) else None
 
 
 def paper_photo_state(user, individual):
@@ -2933,16 +2949,18 @@ def documents_json(documents, report=False, user=None):
     item_ids = {d.item_id for d in documents}
     corrections = _paper_corrections(item_ids) if individual_ids else {}
     checked = report_checks(item_ids) if report and documents else {}
-    dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
+    dismissed = dismissed_documents(item_ids) if report and documents else set()
     turned = turned_since_reading(documents)
     wrong = wrong_decisions(item_ids) if documents else {}
     left = [d for d in documents if d.id in wrong and d.individual_id and d.done_at and not d.public_path]
-    replaced = {d.id for d in left} - (dismissed_documents({d.item_id for d in left}) if left else set())
+    by_hand = {d.id for d in left} & (dismissed_documents({d.item_id for d in left}) if left else set())
+    replaced = {d.id for d in left} - by_hand
     shown = {d.id: _documents_shown(d, user) for d in documents}
     return [
         {
             "id": d.id,
-            "status": _document_status(d, report, d.id in dismissed),
+            # a wrong certificate dismissed says so when the rabbit is sold too: it may wait again (#870)
+            "status": "avfardad" if d.id in by_hand else _document_status(d, report, d.id in dismissed),
             "mime": d.mime,
             "quality": d.quality,
             "warnings": warnings(d.quality),
@@ -3179,7 +3197,8 @@ def _document_registration(item, document, user):
         or not document.individual_id
     ):
         return {}
-    from utils.registration_undo import _form_values, _window_open, undo_block  # it imports this module
+    # it imports this module
+    from utils.registration_undo import _form_values, _paper_to_correct, _window_open, undo_block
 
     rabbit = document.individual
     if rabbit.origin_herd.genebank_id not in user.accessible_genebanks:
@@ -3189,7 +3208,13 @@ def _document_registration(item, document, user):
         return {}
     if not _window_open(posts) and not manages(user, rabbit.origin_herd.genebank_id):
         return {}
-    return {"registration": {"individual_id": rabbit.id, "values": _form_values(rabbit, posts[-1])}}
+    return {
+        "registration": {
+            "individual_id": rabbit.id,
+            "values": _form_values(rabbit, posts[-1]),
+            "can_correct": not _paper_to_correct(rabbit),  # the photo dismissed or not (#870)
+        }
+    }
 
 
 def item_detail(item, user):
@@ -4373,6 +4398,17 @@ def bind_report_photo(item, document, user, individual, paper_number=None, attes
     if document.interpretation_status == "klar" and document.interpretation is not None:
         document.proposal = build_proposal(document.interpretation, item.genebank_id, item.herd_id, individual)
         document.save()
+    _notify_workers(item, user)
+
+
+def queue_photo(item, user, individual, note):
+    """
+    The rabbit page's photo when its certificate is to be corrected (#870): not bound to the rabbit, but the queue's
+    work as any certificate sent in, so that what was wrong is compared before it counts as corrected.
+    """
+    item.kind, item.ref_type, item.ref_data = "upload", None, {RABBIT_PAGE: individual.id}
+    item.message = f"Från kaninens sida: {individual.number}." + (f" {note[transcription.NOTE]}" if note else "")
+    item.save()
     _notify_workers(item, user)
 
 

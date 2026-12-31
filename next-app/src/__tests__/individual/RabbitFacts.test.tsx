@@ -106,6 +106,16 @@ describe("RabbitFacts", () => {
     screen.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det.");
     expect(screen.queryByRole("link")).toBeNull();
     cleanup();
+    // sent from this page, and not compared yet: nothing more to send
+    const waits = {
+      ...rabbit,
+      paper_certificate_warning: "fel",
+      paper_certificate_photo: "vantar",
+    } as Individual;
+    render(<RabbitFacts rabbit={waits} certificate={null} breederHerd="G2" />);
+    screen.getByText("Pappersintyget var fel och är inte rättat.");
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
     render(<RabbitFacts rabbit={rabbit} certificate={null} breederHerd="G2" />);
     expect(screen.queryByRole("link")).toBeNull();
   });

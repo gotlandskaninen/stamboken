@@ -726,6 +726,10 @@ pappersintyget är redan kontrollerat, eller ett foto av det väntar redan på k
 inte är klart och har kvar sitt original, i en post som inte är stängd). Kontrollen görs om under kaninens lås innan
 posten skapas. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
 
+Är kaninens intyg fel och ska rättas (`paper_certificate_warning`) kopplas fotot inte till kaninen. Posten blir en
+vanlig `upload` med `ref_data` `{"kaninens_sida": kaninens id}`, numret och anteckningen i `message`, och fotot jämförs och
+sparas som alla andra intyg i kön (#870). Medan det väntar är `paper_certificate_photo` `vantar`.
+
 Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
 efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren
 tas en äldre kontroll bort (`verified_at`), så att märket kommer först med maskningen av det här fotot.
@@ -1628,7 +1632,9 @@ borta rättas en kopia med samma nummer: genbanksansvarigs blad, uppfödarens bl
 intyg när det felaktiga sparades godtas också det numret.
 
 Var det numret på det felaktiga intyget som var fel läst sparas det dokumentet en gång till med rätt nummer. Är det
-avfärdat klickar handläggaren Ångra avfärda först, och är ärendet stängt öppnar genbanksansvarig det.
+avfärdat klickar handläggaren Ångra avfärda först, också när kaninen är såld, och är ärendet stängt öppnar
+genbanksansvarig det. Är originalet gallrat går det bara att spara som fel igen: som rättat ger det 409, eftersom ingen
+kan se fotot.
 
 Så länge raden är öppen, också efter Avfärda och stängt ärende:
 
@@ -1636,9 +1642,13 @@ Så länge raden är öppen, också efter Avfärda och stängt ärende:
   kaninen får veta vilken det är och att genbanksansvarig rättar en felläsning. Andra får samma svar som för ett nummer
   som används. Nummerkontrollens konflikt har då `to_correct`.
 - **Kaninen** får inget annat nummer för hand: `PATCH /api/individual/{nummer}` svarar 409. Numret den hade före felet
-  går att skriva in, och papprets eget när ett rättat foto är sparat.
+  går att skriva in, och numret på det rättade fotot när ett sådant är sparat.
 - **Rätta registreringen** svarar 409 för en kanin utan intyg, eftersom rättelsen skriver intygsnumret.
-- **Mejlet om rättelse** går till besättningen kaninen föddes i.
+- **Mejlet om rättelse** (`new_paper_for`) går till besättningen kaninen föddes i, och ingen annan: `held_rabbit` med en
+  annan `herd` ger 409.
+- **Märkningen** "Stämmer med Stamboken" kräver en jämförelse gjord efter att intyget senast sparades som fel, i vilket
+  ärende som helst: `seen_correction` är då den sparningen, och ett äldre värde ger 409.
+- **Kullistans ångra** (`…/unpromote`) svarar 409 `certificate_issued`. Ångra registreringen från ärendet.
 
 Bara medan ärendet väntar går kaninen att sälja utan intyg, och bara då räknas den inte som en möjlig dubblett när ett
 syskon registreras.
@@ -1678,11 +1688,12 @@ försäljningen låst till dess. Har handläggaren skrivit i det går det inte a
 frågar innan texten tas bort.
 
 Båda mejlen går genom `…/fraga-besattning`. Frågan går till besättningen i kaninens nummer. Mejlet om att pappret
-behöver rättas går till `holder` (i Köpt kanin säljaren: visar Sök en annan besättning jämförs raderna om först), och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
+behöver rättas går till `holder`, kaninens uppfödare, och för en ny kanin till besättningen i numret på pappret. Ett svar med ett
 nytt foto blir ett nytt dokument i samma ärende, se
 [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 
-`…/avstamning` svarar också med `holder`, den jämförda kaninens nuvarande besättning, och raden
+`…/avstamning` svarar också med `holder`, besättningen som den jämförda kaninen föddes i (i Köpt kanin den som har
+kaninen), och raden
 `birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
 inskrivna. Tipset ges bara för ett nummer i formen besättning-ÅÅ, kullnummer och plats, med ett år
 till och med i år, och inte när kaninens kull i Stamboken har ett annat år.
@@ -2172,7 +2183,7 @@ Alla tar samma fält:
 | `text` | krävs, högst 2000 tecken |
 | `to` | valfritt; finns det måste det vara `innehavaren` på `…/fraga-besattning`, `avsandaren` på `…/svara` och `genbanksansvarig` på `…/fraga-genbanksansvarig` |
 | `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker avvisas, eftersom formuläret inte kan säga vilken |
-| `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet går till `herd` för att den har kaninen (mejlet om att pappret behöver rättas). Under lås prövas att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan fältet prövas inget |
+| `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet handlar om en kanin i Stamboken. Med `new_paper_for` ska `herd` vara besättningen kaninen föddes i, annars 409 (#870). Utan det prövas under lås att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan `held_rabbit` prövas inget |
 | `new_paper_for` | valfritt på `…/fraga-besattning`: id för intyget som uppfödaren ombeds rätta (#832), se [Spara det intyget visar](#spara-det-intyget-visar). 404 när dokumentet inte hör till posten |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |

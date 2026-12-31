@@ -922,6 +922,9 @@ köparens uppgifter hamnar kopian på kaninen. Stämmer intyget får kaninen mä
 **Intyget kontrollerat**, och då försvinner knappen. Har kaninen ett digitalt intyg, eller
 inget intygsnummer, finns ingen knapp.
 
+Står det **Intyget behöver rättas** på raden jämför genbanksansvarig hela det nya fotot med
+Stamboken innan det räknas som rättat.
+
 ### Ladda upp intyg
 
 Har du pappersintyg för kaniner som inte finns i Stamboken än, till exempel köpta

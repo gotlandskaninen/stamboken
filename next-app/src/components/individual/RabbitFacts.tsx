@@ -83,9 +83,13 @@ export function RabbitFacts({
   // sold within the genebank although it has no certificate yet (#870); outside it needs none
   const soldWithout =
     !rabbit.certificate && sold && !isOutsideGenebankHerd(holder);
-  // nothing left for the breeder to do once the corrected one is in
+  // nothing left for the breeder to do once the corrected one is in, or its photo waits for the queue
   const toCorrect =
-    rabbit.paper_certificate_warning === "kontrolleras" ? null : breederHerd;
+    rabbit.paper_certificate_warning === "kontrolleras" ||
+    (rabbit.paper_certificate_warning === "fel" &&
+      rabbit.paper_certificate_photo === "vantar")
+      ? null
+      : breederHerd;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
