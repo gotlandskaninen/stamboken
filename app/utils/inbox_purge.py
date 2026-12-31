@@ -97,6 +97,7 @@ def _null_originals(where):
             proposal=None,
             transcription=None,
             transcription_proposal=None,
+            field_frames=None,
         )
         query.where(InboxDocument.id.in_([document_id for document_id, _ in rows])).execute()
     return [path for _, path in rows]

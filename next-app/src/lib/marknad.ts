@@ -192,6 +192,8 @@ export interface Sender {
   /** The matrikel's address; null when the reply needs a typed one and a code. */
   reply_to: string | null;
   note?: string;
+  /** Why no message more is taken, in the form's place. */
+  refused?: string;
 }
 
 /** An action's answer: a refusal carries the server's own words and, when it names one, the field. */
@@ -341,9 +343,22 @@ export interface OwnListing {
   mine: boolean;
 }
 
+/** Has a herd by the old role: the account has no active membership, or has one but no right to the herd. */
+export type NoRight = "ej_kopplad" | "ingen_ratt";
+
+/** What the reader who may not advertise is told; "atkomst": the access rules refuse the account the form. */
+export const NOT_ALLOWED: Partial<Record<string, string>> = {
+  ej_kopplad: "ads.rabbit.notLinked",
+  ingen_ratt: "ads.rabbit.noRight",
+  atkomst: "ads.mine.reason.atkomst",
+} satisfies Record<NoRight | "atkomst", string>;
+
+/** Whether the reader may advertise a rabbit, as `state` on the rabbit's page; null without a herd. */
+export type Sale = "kan" | "atkomst" | NoRight | null;
+
 /** The `ad` field of the rabbit's page. */
 export interface RabbitListingState {
-  state: "kan" | "utan_intyg" | "utkast" | "publik" | "ej_kopplad";
+  state: "kan" | "utan_intyg" | "utkast" | "publik" | NoRight;
   id: number | null;
   expires_at: string | null;
   mine: boolean;
@@ -352,7 +367,7 @@ export interface RabbitListingState {
 
 /** A litter's `ad` in GET /v2/marknad/kullar. "vilar": published, but does not apply now. */
 export interface LitterListingState extends Omit<RabbitListingState, "state"> {
-  state: "kan" | "saknar" | "utkast" | "publik" | "vilar" | "ej_kopplad";
+  state: "kan" | "saknar" | "utkast" | "publik" | "vilar" | NoRight;
   saknar?: ("mother" | "father" | "born" | "kits")[];
 }
 

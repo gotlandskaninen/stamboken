@@ -91,6 +91,7 @@ from utils import data_checks  # isort:skip
 from utils import tyck_till  # isort:skip
 from utils import rabbit_photo  # isort:skip
 from utils import annonser_kontakt  # isort:skip
+from utils.inbox_frames import frame_next  # isort:skip
 from utils.inbox_interpreter import interpret_next  # isort:skip
 from utils.members import try_auto_link_member  # isort:skip
 from utils.matrikel import anonymize_ended_persons  # isort:skip
@@ -507,9 +508,11 @@ def _tell_of_register_address():
 def _interpret_document():
     """Leader job every minute (docs/inkorg.md, "Tolkning"), built as _send_mail: it closes its thread's connection."""
     try:
-        interpret_next()
-    except Exception:  # pylint: disable=broad-except
-        APP.logger.exception("Interpreting an inbox document failed")
+        for step in (frame_next, interpret_next):  # one at a time: both read a photo, and the model takes minutes
+            try:
+                step()
+            except Exception:  # pylint: disable=broad-except
+                APP.logger.exception("Interpreting an inbox document failed")
     finally:
         genetics.ps._close_db_connection()  # pylint: disable=protected-access
 

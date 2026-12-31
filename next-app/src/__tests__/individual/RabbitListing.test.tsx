@@ -336,7 +336,7 @@ describe("the rabbit's page", () => {
     render(ui({ ...saga, ad: listing({ state: "ej_kopplad" }) }));
     expect(
       screen.getByText(
-        "Ditt konto är inte kopplat till medlemsregistret. Mejla stamboken@gotlandskaninen.se.",
+        "Ditt konto hör inte till ett aktivt medlemskap. Mejla stamboken@gotlandskaninen.se.",
       ),
     ).toBeInTheDocument();
     expect(advertise()).toBeNull();

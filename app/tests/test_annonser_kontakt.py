@@ -226,6 +226,25 @@ class MemberReplyTest(ContactTest):
             },
         )
         self.assertEqual(shown(None), {"lines": NOT_A_MEMBER, "reply_to": None})
+        # nothing about a code before there is one
+        self.assertEqual(
+            shown(self.user("utan")),
+            {"lines": [], "reply_to": None, "note": "Ditt konto hör inte till ett aktivt medlemskap."},
+        )
+        self.assertEqual(shown(self.manager), {"lines": ["Genbanksansvarig för gotlandskanin."], "reply_to": None})
+        self.assertEqual(shown(self.admin), {"lines": ["Administratör."], "reply_to": None})
+
+    def test_the_form_says_that_three_messages_are_sent(self):
+        def refused(user, ad):
+            return self.ok(self.client_of(user).get(f"{BASE}/{ad.id}/avsandare")).get("refused")
+
+        for n in range(3):
+            self.assertIsNone(refused(self.buyer, self.listing))
+            self.reply(self.listing, self.buyer, f"Fråga {n}")
+        said = self.reply(self.listing, self.buyer, "En till", status=429)["detail"]
+        self.assertEqual(refused(self.buyer, self.listing), said)
+        self.assertIsNone(refused(self.buyer, self.ad()))
+        self.assertIsNone(refused(self.manager, self.listing))
 
     def test_a_lost_membership_claims_no_code(self):
         answer = self.reply(self.listing, self.buyer)

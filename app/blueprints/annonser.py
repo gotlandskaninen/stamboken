@@ -140,7 +140,7 @@ def mine():
     user = _user()
     # this list is open to every account; the form and the extension are the access rules' to close
     closed = settings.service.access_rules == "enforce" and refusal("marknad.edit", "GET", user, log=False) is not None
-    return jsonify(ads=annonser.own_ads(user, closed))
+    return jsonify(ads=annonser.own_ads(user, closed), sale=annonser.sale_state(user, closed))
 
 
 @annonser_bp.route("/underlag", methods=["GET"])  # [Next.js]
@@ -281,8 +281,7 @@ def reply_code(ad_id):
 
 @annonser_bp.route("/<int:ad_id>/avsandare", methods=["GET"])  # [Next.js]
 def sender(ad_id):
-    annonser.live_or_error(ad_id)
-    return jsonify(kontakt.sender_view(_user()))
+    return jsonify(kontakt.sender_view(_user(), annonser.live_or_error(ad_id)))
 
 
 @annonser_bp.route("/<int:ad_id>/kontaktuppgifter", methods=["POST"])  # [Next.js]

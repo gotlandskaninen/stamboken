@@ -58,17 +58,16 @@ const list = (
   {
     mode = "prod",
     host = "prod",
-    hasHerd = true,
-  }: { mode?: Mode; host?: Mode; hasHerd?: boolean } = {},
+    sale = "kan",
+  }: {
+    mode?: Mode;
+    host?: Mode;
+    sale?: React.ComponentProps<typeof MyListings>["sale"];
+  } = {},
 ) =>
   render(
     <ModeProvider mode={mode}>
-      <MyListings
-        listings={listings}
-        account={5}
-        host={host}
-        hasHerd={hasHerd}
-      />
+      <MyListings listings={listings} account={5} host={host} sale={sale} />
     </ModeProvider>,
   );
 const show = (over: Partial<OwnListing> = {}) => list([row(over)]);
@@ -213,15 +212,32 @@ describe("Mina annonser", () => {
     expect(screen.queryByText(/Tidigare annonser/)).toBeNull();
   });
 
-  it("sends only a member with a herd to the rabbit's page", () => {
+  it("sends only who may advertise a rabbit to its page", () => {
     list([]);
     expect(
       screen.getByText(
         "Börja på kaninens sida, eller på kullen under Kullar och parningar.",
       ),
     ).toBeInTheDocument();
+    const notLinked =
+      "Ditt konto hör inte till ett aktivt medlemskap. Mejla stamboken@gotlandskaninen.se.";
+    expect(screen.queryByText(notLinked)).toBeNull();
+    for (const [sale, text] of [
+      ["ej_kopplad", notLinked],
+      [
+        "ingen_ratt",
+        "Ditt konto får inte annonsera för besättningen. Mejla stamboken@gotlandskaninen.se.",
+      ],
+      ["atkomst", "Ditt konto har inte tillgång till riktiga Stamboken än."],
+    ] as const) {
+      cleanup();
+      list([], { sale });
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Min besättning" })).toBeNull();
+    }
     cleanup();
-    list([], { hasHerd: false });
+    list([], { sale: null });
+    expect(screen.queryByText(notLinked)).toBeNull();
     expect(screen.getByText("Du har inga annonser.")).toBeInTheDocument();
     expect(
       screen.queryByText(
@@ -286,7 +302,7 @@ describe("Mina annonser", () => {
     vi.mocked(fetchApi).mockImplementation((async (path: string) => {
       if (path === "/v2/marknad/status") return { enabled: true };
       if (path === "/user") return { id: 5 };
-      return { ads: [row()] };
+      return { ads: [row()], sale: "kan" };
     }) as typeof fetchApi);
     removeListing.mockResolvedValue({ ok: true });
     sessionStorage.setItem("marknad:5:prod:7", "{}");

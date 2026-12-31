@@ -1,9 +1,10 @@
 """Fixture for mutation-annonser.spec.ts, run inside the Playwright API: reads the queued mails of the public ads (#60)
-as they would be sent, and gives a rabbit a paper certificate or takes it away."""
+as they would be sent, gives a rabbit a paper certificate or takes it away, and lets an ad come to its last days."""
 
 import json
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 
 
 def rendered(mail, queued):
@@ -19,12 +20,18 @@ def main(arg):
     ):
         raise RuntimeError("Expected a test or dev API with log-only mail, not the demo")
     from utils import annonser_kontakt, mail  # noqa: F401  annonser_kontakt registers the mails of the ads
-    from utils.database import DB_PROXY, AdMessage, Individual, MailMessage
+    from utils.database import DB_PROXY, Ad, AdMessage, Individual, MailMessage
 
     with DB_PROXY.connection_context():
         if "certificate" in arg:
             Individual.update(certificate=arg["certificate"]).where(Individual.number == arg["number"]).execute()
             return {}
+        if "remind" in arg:
+            now = datetime.now(timezone.utc)
+            Ad.update(expires_at=now + timedelta(days=5)).where(Ad.id == arg["remind"]).execute()
+            annonser_kontakt.remind(now)
+            queued = MailMessage.get(MailMessage.kind == "annons.paminnelse", MailMessage.ref_id == arg["remind"])
+            return {"text": rendered(mail, queued)}
         if "removed" in arg:
             removed = MailMessage.kind == "annons.borttagen"
             queued = MailMessage.get_or_none(removed, MailMessage.ref_id == arg["removed"])

@@ -1339,7 +1339,8 @@ meddelande, som i stegen nedan.
 
 Koden loggar inte in dig. Den visar bara att adressen är din.
 
-Du kan skicka högst tre meddelanden om samma annons. Vill säljaren visa telefon eller
+Du kan skicka högst tre meddelanden om samma annons. När du är inloggad och har skickat tre
+står det i stället för formuläret. Vill säljaren visa telefon eller
 e-post finns en knapp, till exempel **Visa telefonnummer**. Säljer säljaren bara till
 medlemmar eller besättningar står det i stället för formuläret.
 
@@ -2442,7 +2443,7 @@ Blir det fel på vägen står det "Något gick fel. Försök igen om en stund."
 | Kullarnas genomsnitt gick inte att hämta. Försök igen om en stund. | Genetik, Inavelsgränser | Tillfälligt fel. Gränserna går ändå att ändra. Klicka **Försök igen** om en stund. |
 | Utred närmare upp till kan inte vara lägre än Bra upp till. | Genetik, Inavelsgränser | Den andra gränsen är lägre än den första. Inget är sparat. Höj den andra eller lämna den tom. |
 | Gränserna har ändrats sedan sidan öppnades. Ladda om sidan och försök igen. | Genetik, Inavelsgränser | Någon annan ändrade gränserna medan du hade sidan öppen. Inget är sparat. Ladda om sidan och se de nya gränserna innan du ändrar. |
-| Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. … | Annons | Ta bort numret eller adressen ur texten. Telefon och e-post visar du med kryssen. |
+| Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. … | Annons | Ta bort numret eller adressen ur texten. Vill du visa telefon eller e-post kryssar du i rutan längre ned. |
 | Välj en ort. / Orten finns inte i listan. Välj en ort i listan. | Annons | Skriv orten eller postnumret och välj i listan. |
 | Välj vem du vill sälja till. | Annons | Välj ett av de tre alternativen. |
 | … saknar intyg. Bara kaniner med intyg får annonseras. | Annons | Klicka på **Utfärda digitalt intyg** på kaninens sida, eller ta bort kaninen ur annonsen. Finns inte knappen hjälper genbanksansvarig dig. |

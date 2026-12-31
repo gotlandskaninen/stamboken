@@ -56,6 +56,7 @@ from utils.database import (
     not_voided,
 )
 from utils.herd_tracking import HerdTrackingError, _buyer_key
+from utils.inbox_frames import frames
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, _genebank_of_letter, build_proposal, sale_part
 from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
@@ -2002,6 +2003,7 @@ def update_document(item, document, user, changes):
     if any(key in changes and changes[key] != getattr(document, key) for key in ("rotation", "straighten")):
         # Boxes left from a copy taken off were drawn on the photo as it was turned: they would hide something else.
         document.mask_rects = document.copy_frame = None
+        document.field_frames = document.field_frames or None  # none found as it lay: the labels are read again
     for key in ("doc_type", "cert_format", "rotation", "straighten"):
         if key in changes:
             setattr(document, key, changes[key])
@@ -2199,6 +2201,7 @@ def reinterpret(item, document, user):
         raise InboxError(409, "Originalet är raderat.")
     document.interpretation_status, document.attempts = "vantar", 0
     document.interpretation = document.proposal = document.interpreter = document.interpreted_at = None
+    document.field_frames = document.field_frames or None
     document.save()
     log_event(item, user, "tolka_igen", document=document.id)
 
@@ -2800,6 +2803,7 @@ def documents_json(documents, report=False, user=None):
             "straighten": d.straighten,
             "mask_rects": d.mask_rects,
             "copy_frame": d.copy_frame,
+            "field_frames": frames(d),
             "mask_version": mask_version(d),
             "frame_suggestion": (
                 # never masked: a copy made with no boxes and nothing to hide is redone as it was made
