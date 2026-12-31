@@ -24,7 +24,7 @@ import utils.report_code as report_code
 from utils import settings
 from utils.arsrapport_statistik import SEXES, Kanin, innehav, statistik
 from utils.buyer_mail import lock_buyer_addresses, sv_date
-from utils.data_access import MAX_GESTATION_DAYS
+from utils.data_access import MAX_GESTATION_DAYS, in_herd_during
 from utils.database import (
     DB_PROXY,
     LIFE_SIGN_KINDS,
@@ -6202,18 +6202,6 @@ def report_mothers(herd, year, *, include_waiting):
     date.
     """
     first, last = date(year, 1, 1), date(year, 12, 31)
-    rows = HerdTracking.select(HerdTracking.individual).where(ht_not_voided())
-    # in the herd at some time in the year: a row here during it, or the herd as holder on 1 January
-    during = rows.where(HerdTracking.herd == herd.id, HerdTracking.herd_tracking_date.between(first, last))
-    ever_here = rows.where(HerdTracking.herd == herd.id)
-    holder = latest_ht_per_individual(as_of=first).where(HerdTracking.individual.in_(ever_here)).alias("holder")
-    on_first = Individual.select(Individual.id).join(
-        holder, on=((holder.c.i_id == Individual.id) & (holder.c.rank == 1))
-    )
-    on_first = on_first.where(holder.c.herd == herd.id)
-    # no row by 1 January: the origin herd holds her then, and until her first row, as the command's fallback
-    tracked = rows.where(HerdTracking.individual == Individual.id, HerdTracking.herd_tracking_date <= first)
-    untracked = (Individual.origin_herd == herd.id) & ~fn.EXISTS(tracked)
     does = (
         Individual.select(
             Individual.id, Individual.number, Individual.name, Individual.death_date, Individual.death_note
@@ -6223,7 +6211,7 @@ def report_mothers(herd, year, *, include_waiting):
         .where(
             Individual.sex == "female",
             not_voided(),
-            Individual.id.in_(during) | Individual.id.in_(on_first) | untracked,
+            in_herd_during(herd, first, last),
             Individual.death_date.is_null(True) | (Individual.death_date >= first),
             Breeding.birth_date.is_null(True) | (Breeding.birth_date <= last),
             _seen_since_year_before(year) | _young_enough(year),  # #541: as the list's optional part
