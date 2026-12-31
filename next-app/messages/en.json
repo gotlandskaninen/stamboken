@@ -1114,7 +1114,9 @@
       "paperWarning": {
         "vantar": "The paper certificate is wrong. We are waiting for a corrected certificate from the breeder.",
         "fel": "The paper certificate was wrong and has not been corrected.",
-        "sold": "The sale is registered, but not verified until the certificate is corrected."
+        "sold": "The sale is registered, but not verified until the certificate is corrected.",
+        "correct": "Correct the certificate and send in a new photo.",
+        "upload": "Upload certificate"
       },
       "noCertificate": "No certificate",
       "weight": "Weight",

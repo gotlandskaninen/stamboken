@@ -57,6 +57,24 @@ describe("RabbitFacts", () => {
     expect(facts(sold)).toBe("Intyg: Inget intyg");
   });
 
+  it("säger åt uppfödaren, och bara uppfödaren, att skicka in ett rättat intyg (#870)", () => {
+    const wrong = { ...rabbit, paper_certificate_warning: "vantar" } as const;
+    render(<RabbitFacts rabbit={wrong} certificate={null} />);
+    expect(screen.queryByText(/Rätta intyget/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    render(<RabbitFacts rabbit={wrong} certificate={null} breederHerd="G2" />);
+    screen.getByText(/Rätta intyget och skicka in ett nytt foto\./);
+    expect(
+      screen
+        .getByRole("link", { name: "Ladda upp intyg" })
+        .getAttribute("href"),
+    ).toBe("/stamboken/inskick/ny?herd=G2");
+    cleanup();
+    render(<RabbitFacts rabbit={rabbit} certificate={null} breederHerd="G2" />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("visar bara det som är ifyllt, inga tomma rader", () => {
     render(<RabbitFacts rabbit={rabbit} certificate={null} />);
     expect(rows()).toEqual(["Intyg: Inget intyg"]);

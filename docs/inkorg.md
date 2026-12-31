@@ -1579,7 +1579,8 @@ står i `registry_kept` (fotot lästes fel) hindrar inget.
 | `null` | annars, alltid när kaninen har ett digitalt intyg eller ett kontrollerat pappersintyg |
 
 Den räknas ut varje gång och lagras inte. Gallras ett stängt ärende försvinner `fel`; kaninens sida säger då "Inget
-intyg".
+intyg". Den som har besättningen kaninen föddes i får också en länk till Ladda upp intyg. Ett foto därifrån blir ett
+eget ärende; det som väntar får `got` när intyget är sparat och avfärdas då för hand.
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
 stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räknas om varje gång ärendet läses:

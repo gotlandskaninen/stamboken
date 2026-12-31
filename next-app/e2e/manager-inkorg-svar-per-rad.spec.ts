@@ -19,6 +19,7 @@ type Made = {
   fits: string;
   sender_herd: string;
   buyer: string;
+  logins: string[];
   reading: Record<string, unknown>;
   read: string;
 };
@@ -320,10 +321,11 @@ for (const width of [375, 1280]) {
     page,
     baseURL,
   }, info) => {
-    const { item, rabbit, herd, buyer } = fixture(TEST_USERS.manager.username, {
-      new: true,
-      bought: true,
-    });
+    const password = `pw-${Date.now()}`;
+    const { item, rabbit, herd, buyer, logins } = fixture(
+      TEST_USERS.manager.username,
+      { new: true, bought: true, password },
+    );
     await page.setViewportSize({ width, height: 900 });
     await loginInline(page, page.context(), TEST_USERS.manager);
     await page
@@ -370,18 +372,42 @@ for (const width of [375, 1280]) {
       }),
     ).toBeVisible();
 
-    await page.goto(`/stamboken/individ/${rabbit}`);
-    await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
-    await expect(
-      page.getByText(
-        "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
-      ),
-    ).toBeVisible();
-    await noSideScroll(page);
-    await page.screenshot({
-      path: info.outputPath("varning.png"),
-      fullPage: true,
+    // everyone who sees the rabbit is warned; only the breeder is told to correct the certificate
+    const upload = page.getByRole("main").getByRole("link", {
+      name: "Ladda upp intyg",
     });
+    for (const [who, username] of [
+      ["handlaggare", null],
+      ["kopare", logins[1]],
+      ["uppfodare", logins[0]],
+    ] as const) {
+      if (username) {
+        await loginInline(page, page.context(), { username, password });
+        await page
+          .context()
+          .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+      }
+      await page.goto(`/stamboken/individ/${rabbit}`);
+      await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
+      await expect(
+        page.getByText(
+          "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
+        ),
+      ).toBeVisible();
+      await expect(upload).toHaveCount(who === "uppfodare" ? 1 : 0);
+      await noSideScroll(page);
+      await page.screenshot({
+        path: info.outputPath(`varning-${who}.png`),
+        fullPage: true,
+      });
+    }
+    await expect(
+      page.getByText(/Rätta intyget och skicka in ett nytt foto\./),
+    ).toBeVisible();
+    await upload.click();
+    await expect(
+      page.getByRole("heading", { name: "Ladda upp intyg", level: 1 }),
+    ).toBeVisible();
   });
 
   // #869: what is likeliest is said on the row, and the letter follows it

@@ -675,7 +675,9 @@ sina egna kaniner blir du alltså avsändare.
 
      **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
      försvinner när det rättade intyget är inlagt eller kaninen har fått ett digitalt intyg. Avfärdar
-     du fotot och kaninen saknar intyg står varningen kvar.
+     du fotot och kaninen saknar intyg står varningen kvar. Uppfödaren ser också "Rätta
+     intyget och skicka in ett nytt foto" med en länk. Ett foto därifrån blir ett eget ärende: spara
+     det först, och avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
 

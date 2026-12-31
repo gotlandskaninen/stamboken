@@ -62,12 +62,15 @@ export function RabbitFacts({
   rabbit,
   certificate,
   onFillIn,
+  breederHerd,
 }: {
   rabbit: Individual;
   /** The certificate's picture and actions */
   certificate: React.ReactNode;
   /** Opens the form at the first field that is missing; undefined for someone who may not edit */
   onFillIn?: (field: FormField) => void;
+  /** The herd the rabbit was born in, when it is the reader's: only they can correct the certificate (#870) */
+  breederHerd?: string;
 }) {
   const { t } = useTranslation();
   const missing = EXPECTED.filter((field) => !rabbit[field]);
@@ -106,11 +109,23 @@ export function RabbitFacts({
             </div>
           )}
           {rabbit.paper_certificate_warning && (
-            <div className="sb-meta">
+            <div>
               {t(
                 `individual.view.paperWarning.${rabbit.paper_certificate_warning}`,
               )}
               {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
+              {breederHerd && (
+                <>
+                  {` ${t("individual.view.paperWarning.correct")}`}
+                  <br />
+                  <NextLink
+                    className={`${styles.textButton} ${styles.paperLink}`}
+                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(breederHerd)}`}
+                  >
+                    {t("individual.view.paperWarning.upload")}
+                  </NextLink>
+                </>
+              )}
             </div>
           )}
           {certificate}

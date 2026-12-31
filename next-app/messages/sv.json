@@ -1252,7 +1252,9 @@
       "paperWarning": {
         "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.",
         "fel": "Pappersintyget var fel och är inte rättat.",
-        "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat."
+        "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
+        "correct": "Rätta intyget och skicka in ett nytt foto.",
+        "upload": "Ladda upp intyg"
       },
       "noCertificate": "Inget intyg",
       "weight": "Vikt",

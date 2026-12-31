@@ -12,7 +12,8 @@ buck of the herd ("fits") has the farfar and farmor the paper says.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
 nothing else differs.
 
-With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo.
+With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo. With {"password": …} the
+herds' holders ("logins": breeder, buyer) can log in.
 
 With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
 photo read as that certificate. The mail's own way in is tested in test_inbox_gmail.py."""
@@ -37,6 +38,7 @@ def main(arg):
     from utils import inbox, inbox_gmail
     from utils.database import (
         DB_PROXY,
+        Authenticators,
         Breeding,
         Genebank,
         Herd,
@@ -50,6 +52,7 @@ def main(arg):
         User,
     )
     from utils.inbox_proposal import build_proposal
+    from werkzeug.security import generate_password_hash
 
     born = date(2022, 6, 1)
     run = uuid.uuid4().hex
@@ -82,6 +85,8 @@ def main(arg):
             name = f"{who}-{run}"
             owner = User.create(uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True)
             owner.add_role("owner", herd.id)
+            if arg.get("password"):
+                Authenticators.create(user=owner, auth="password", auth_data=generate_password_hash(arg["password"]))
             Member.create(
                 first_name="Test", last_name="Uppfödare", email=owner.email, user=owner.id, membership=membership.id
             )
@@ -171,6 +176,7 @@ def main(arg):
             "certificate": certificate,
             "herd": code,
             "buyer": buyer,
+            "logins": [owner.username, by.username],
             "sender_herd": sender.get("genbanksnr"),
             "father": f"{code}-2211",
             "fits": f"{code}-2109",
