@@ -346,6 +346,11 @@ class TestNewRabbit(ReconcileTest):
         )
         return new, f"/{self.queue_item.id}/dokument/{new.id}"
 
+    def shown(self):
+        """The document as the case shows it now."""
+        documents = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}").get_json()["documents"]
+        return next(d for d in documents if d["id"] == self.document.id)
+
     def paper_of(self, rabbit):
         """The corrected certificate saved on the rabbit that waits for it."""
         return {
@@ -404,25 +409,109 @@ class TestNewRabbit(ReconcileTest):
         self.assertNotIn("paper_waits", resp.get_json()["document"])
         for old in (self.document, new):  # nothing left to do with them
             self.assertIsNotNone(db.InboxDocument.get_by_id(old.id).done_at)
+        self.assertTrue(self.shown()["replaced"])  # not dismissed by anyone
         self.assertIsNone(db.InboxDocument.get_by_id(newer.id).done_at)  # its copy is still to be made
         with mock.patch.object(inbox, "make_copy"):
             resp = self.post(f"{path}/maskning", rotation=0, mask_rects=[{"x": 0, "y": 0.5, "w": 1, "h": 0.5}])
         self.assertEqual(resp.status_code, 200, resp.get_json())
 
     def test_the_same_paper_is_saved_once_stamboken_is_corrected(self):  # #870: the paper was right
-        rabbit, _ = self.register_without()
-        again = {**self.paper_of(rabbit), "compared": {"farfar": "G9004-2011"}}
+        rabbit, shown = self.register_without()
+        seen = {"seen_wrong": shown["paper_waits"]["event"]}
+        again = {**self.paper_of(rabbit), "compared": {"farfar": "G9004-2011"}, **seen}
         self.assertEqual(self.post(f"{self.path}/spara", **again).status_code, 409)
         other = self.r["G9004-2011"]
         db.Breeding.update(father=other).where(db.Breeding.id == self.father.breeding_id).execute()
-        detail = self.client.get(f"/api/v2/inkorg/{self.queue_item.id}").get_json()
-        self.assertEqual(detail["documents"][0]["paper_waits"]["rows"], {})
+        waits = self.shown()["paper_waits"]
+        self.assertEqual((waits["rows"], waits["settled"]), ({}, True))
         resp = self.post(f"{self.path}/spara", **again)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.born().certificate, self.body["paper_certificate"])
         self.assertFalse(resp.get_json()["document"]["paper_wrong"])
         # saved right: it is not saved a third time, nor as another rabbit
         self.assertEqual(self.post(f"{self.path}/spara", **again).status_code, 409)
+
+    def test_a_waiting_paper_is_saved_again_only_with_its_wrong_rows_compared(self):  # #870, Codex 2026-12-31
+        rabbit, shown = self.register_without()
+        seen = shown["paper_waits"]["event"]
+        self.assertEqual(shown["paper_waits"]["on_paper"]["farfar"], "G9004-2011")  # what the form is filled with
+        self.assertEqual(shown["paper_waits"]["on_paper"]["farmor"], TYPED["farmor"])
+        body = {k: v for k, v in self.paper_of(rabbit).items() if k != "compared"}
+        misread = {"compared": {"farfar": "G9004-2011"}, "registry_kept": KEPT}
+        for name, extra, status in (
+            ("a page from before the wrong save", misread, 409),
+            ("one that saw another save", {**misread, "seen_wrong": seen - 1}, 409),
+            ("nothing compared", {"seen_wrong": seen}, 400),
+            ("the wrong row left out", {"seen_wrong": seen, "compared": {"farmor": TYPED["farmor"]}}, 400),
+            ("the wrong row emptied", {"seen_wrong": seen, "compared": {"farfar": " "}}, 400),
+        ):
+            with self.subTest(name):
+                resp = self.post(f"{self.path}/spara", **body, **extra)
+                self.assertEqual(resp.status_code, status, resp.get_json())
+                self.assertIsNone(self.born().certificate)
+        self.assertIn("paper_waits", self.shown())
+        # the photo was misread after all: said of the row, by someone who saw it
+        resp = self.post(f"{self.path}/spara", **body, **misread, seen_wrong=seen)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.born().certificate, self.body["paper_certificate"])
+
+    def test_the_photo_is_dismissed_only_while_it_waits_as_shown(self):  # #870, Codex 2026-12-31
+        rabbit, shown = self.register_without()
+        path = f"/api/v2/inkorg{self.path}"
+        dismiss = {"dismissed": True, "seen_wrong": shown["paper_waits"]["event"]}
+        with mock.patch("os.path.isfile", return_value=True):
+            resp = self.post(f"{self.path}/angra", individual_id=rabbit.id, number=rabbit.number, reason="Fel far")
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.client.patch(path, json=dismiss).status_code, 409)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+
+    def test_the_number_held_back_is_no_other_rabbits_and_not_typed_by_hand(self):  # #870
+        rabbit, _ = self.register_without()
+        held = self.body["paper_certificate"]
+        # the same paper read under a free number is the same rabbit
+        check = number_check(self.manager, "G9001-2512", breeding=rabbit.breeding, paper_certificate=held)
+        self.assertEqual([c["kind"] for c in check["conflicts"]], ["duplicate_rabbit"])
+        rows = {"mode": "ny_kanin", "paper_number": "G9001-2512", "paper_certificate": held}
+        row = self.post(f"{self.path}/avstamning", **rows).get_json()["rows"]["paper_certificate"]
+        self.assertEqual((row["status"], row["registry"]), ("skiljer", rabbit.number))
+        # neither on the rabbit's page nor on another rabbit; another number is the rabbit's own
+        own = f"/api/individual/{rabbit.number}"
+        typed = {"paper_number": rabbit.number}
+        resp = self.client.patch(own, json={"certificate": held, **typed})
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, inbox.PAPER_IN_QUEUE), resp.data)
+        self.assertIsNone(self.born().certificate)
+        resp = self.client.patch(own, json={"certificate": "620999", **typed})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_only_who_works_the_case_and_reads_the_rabbit_is_told_more(self):  # #870, Codex and Opus 2026-12-31
+        rabbit, _ = self.register_without()
+        db.Individual.update(digital_certificate=4711).where(db.Individual.id == rabbit.id).execute()
+        document = db.InboxDocument.get_by_id(self.document.id)
+        told = lambda: inbox.documents_json([document], user=self.manager)[0]["paper_waits"]  # noqa: E731
+        self.assertEqual(told()["got"], {"number": "4711", "digital": True})
+        for gate in ("can_handle", "_sees"):
+            with self.subTest(gate), mock.patch.object(inbox, gate, return_value=False):
+                waits = told()
+                self.assertEqual((waits["got"], waits["rows"], waits["says"], waits["on_paper"]), (None, {}, {}, {}))
+                self.assertFalse(waits["settled"])  # not "the certificate agrees now"
+
+    def test_a_number_stamboken_overrode_is_corrected_too(self):  # #870, Opus 2026-12-31
+        born = date.fromisoformat(TYPED["birth_date"])
+        self.litter("G9001", TYPED["mother"], TYPED["father"], born, [], size=5)
+        choice = {"expected_number": "G9001-2511", "choice": "use_stamboken_number"}
+        body = {**self.body, "paper_number": "G9001-2521", "litter_size6w": 5, "resolution": choice}
+        resp = self.post(f"{self.path}/spara", **body, **self.answers())
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        waits = resp.get_json()["document"]["paper_waits"]
+        self.assertEqual(waits["says"], {"farfar": "G9004-2011", "paper_number": "G9001-2521"})
+        self.assertEqual(waits["rows"]["paper_number"]["registry"], "G9001-2511")
+
+    def test_a_closed_case_waits_no_more(self):  # #870, Opus 2026-12-31
+        rabbit, _ = self.register_without()
+        item = inbox.lock_item(self.queue_item.id)
+        inbox.change_state(item, self.manager, "skrap")
+        self.assertEqual(inbox.rabbits_waiting_for_paper([rabbit.id]), {})
+        self.assertTrue(registration_status(self.manager, rabbit)["can_correct"])
 
     def test_a_waiting_rabbit_is_not_registered_twice(self):  # #870
         rabbit, _ = self.register_without()

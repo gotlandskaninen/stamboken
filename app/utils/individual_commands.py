@@ -1003,6 +1003,7 @@ class AssignPaperCertificate(PolicyCommand):
 
     certificate: str | None
     paper_number: str | None = None
+    corrected: bool = False  # from the queue, which has compared the certificate with the rabbit
     apply_rank = 20
     policy_stage = Stage.CERT_AUTH
 
@@ -1013,6 +1014,8 @@ class AssignPaperCertificate(PolicyCommand):
         return frozenset({"certificate", "digital_certificate"})
 
     def check_cert_unique(self, ctx):
+        import utils.inbox as inbox  # pylint: disable=import-outside-toplevel  # it imports us
+
         value = self.certificate
         # Raw, as today: an int echo of the stored text is a change and finds the rabbit itself (IR-49).
         # A blank number is stored as NULL (apply), so it is never taken.
@@ -1026,6 +1029,12 @@ class AssignPaperCertificate(PolicyCommand):
                 f"intyg number already exists {value}"
             )
             raise IndividualRefused("Individual certificate already exists")
+        if (waiting := inbox.rabbit_waiting_for(str(value).strip())) is not None:
+            if waiting != ctx.stored.id:
+                raise IndividualRefused("Individual certificate already exists")
+            if not self.corrected:
+                envelope = {"status": "error", "message": inbox.PAPER_IN_QUEUE, "problem_status": 409}
+                raise IndividualRefused(envelope={**envelope, "title": "paper_waits"})
 
     @property
     def event(self):

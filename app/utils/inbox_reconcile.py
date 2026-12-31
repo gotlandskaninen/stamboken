@@ -41,7 +41,15 @@ from utils.database import (
     current_holder_row,
     ht_not_voided,
 )
-from utils.inbox import DIGITAL_FORMATS, InboxError, can_handle, manages, paper_certificate, transcription_now
+from utils.inbox import (
+    DIGITAL_FORMATS,
+    InboxError,
+    can_handle,
+    manages,
+    paper_certificate,
+    rabbit_waiting_for,
+    transcription_now,
+)
 from utils.inbox_proposal import (
     _PARENTS,
     _SEXES,
@@ -630,6 +638,23 @@ def paper_wrong(compared, wrong, kept, body_kept):
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
 
+def held_back(body):
+    """
+    #870: the numbers on a certificate saved as wrong, for the event: its own, which the rabbit does not get, and those
+    of the parents and grandparents it was compared with, also where they agreed.
+    """
+    typed = {**(body.get("compared") or {}), "paper_certificate": body.get("paper_certificate")}
+    keys = ("paper_certificate", *(key for key in _RABBITS if key != "individual"))
+    return {k: typed[k].strip()[:MAX_TYPED] for k in keys if isinstance(typed.get(k), str) and typed[k].strip()}
+
+
+def require_compared(wrong, compared):
+    """#870: a certificate saved as wrong on the rows `wrong` is saved again only with each of them compared anew."""
+    typed = compared if isinstance(compared, dict) else {}
+    if missing := [key for key in DATA_ROWS if key in wrong and not str(typed.get(key) or "").strip()]:
+        raise InboxError(400, f"Skriv vad som står på intyget för {_names(missing)}. Det var fel när intyget sparades.")
+
+
 def awaits_paper(wrong):
     """#832: why a bought rabbit is not saved from a paper with these rows wrong, and what to do."""
     return (
@@ -924,6 +949,7 @@ def _why_grandparents(view, user, others, typed, numbers, found, grand, rows):
                 "ärendet till genbanksansvarig.",
             )
         )
+    checks = [{**check, "about": differ} for check in checks]  # answered once the paper is said to be wrong there
     # The copy on the parent's page shows its parents, to compare; only to someone who may open it.
     if user.can_view_certificate(parent) and paper_certificate(parent) is not None:
         whose = "hennes" if role == "mother" else "hans"
@@ -1074,6 +1100,8 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         checks.append(_check(False, f"{rabbit.number} har redan intyg {own} i Stamboken."))
         return {"registry": own, "status": DIFFERS, "note": OTHER, "value": own}
     holder = Individual.get_or_none(Individual.certificate == value)
+    if holder is None and (waiting := rabbit_waiting_for(value)) not in (None, rabbit and rabbit.id):  # #870
+        holder = Individual.get_by_id(waiting)
     if holder is None and digital:  # its check says what saving does
         return {"registry": DIGITAL, "status": DIFFERS, "note": "ersätter det digitala"}
     if holder is None:

@@ -1518,7 +1518,10 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None, wr
     confirmed = _confirm_counts(body, individual, user, grant)
     try:
         execute(
-            user, individual.id, lambda ctx: [AssignPaperCertificate(certificate.strip(), paper_number)], grant=grant
+            user,
+            individual.id,
+            lambda ctx: [AssignPaperCertificate(certificate.strip(), paper_number, corrected=True)],
+            grant=grant,
         )
     except (IndividualRefused, HerdTrackingError, ValueError) as exc:
         raise _Refused(_command_problem(exc)) from None
@@ -1562,6 +1565,10 @@ def _save(item_id, document_id, body, user):
     if document.doc_type != "intyg" or (document.individual_id is not None and not again):
         raise inbox.InboxError(409, "Bara ett intyg som inte är sparat än kan sparas.")
     inbox.require_current_undo(item, document, body.get("seen_undo"))
+    if again:
+        inbox_reconcile.require_compared(
+            inbox.require_seen_wrong(document, body.get("seen_wrong")), body.get("compared")
+        )
     if action == "ny_kanin":
         inbox.require_seen_letter(item, document, body.get("seen_new_paper_asked"))
     grant = inbox.InboxGrant(item, user, document)
@@ -1613,6 +1620,7 @@ def _save(item_id, document_id, body, user):
         paper_wrong=wrong,
         renamed=written["name"][1] if "name" in written else None,
         texts_written=[key for key in written if key != "name"],
+        on_paper=inbox_reconcile.held_back(body) if wrong else None,
     )
     if not wrong:
         inbox.replace_wrong_papers(item, document)

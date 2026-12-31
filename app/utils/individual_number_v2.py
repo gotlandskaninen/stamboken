@@ -1753,6 +1753,8 @@ def number_check(
             found["contactable"] = place.membership_id is not None  # reachable through the member register
         return found
 
+    import utils.inbox as inbox  # pylint: disable=import-outside-toplevel  # it imports us
+
     others = Individual.id != individual.id if individual is not None else released.others
     conflicts = []
     if stamboken is not None:
@@ -1795,6 +1797,9 @@ def number_check(
         owner = Individual.get_or_none(
             (fn.TRIM(Individual.certificate) == paper_certificate) & others
         )  # a legacy row may hold spaces
+        # one held back until it is corrected is taken too (#870)
+        if owner is None and (waiting := inbox.rabbit_waiting_for(paper_certificate)) is not None:
+            owner = Individual.get_or_none((Individual.id == waiting) & others)
         if owner is not None:
             litter = Breeding.get_or_none(Breeding.id == owner.breeding_id)
             known = mother is not None and father is not None and litter is not None
@@ -1818,13 +1823,9 @@ def number_check(
         )
         siblings = list(siblings.order_by(Individual.number))
         if siblings:
-            from utils.inbox import (
-                rabbits_waiting_for_paper,  # pylint: disable=import-outside-toplevel  # it imports us
-            )
-
-            # its certificate is known, and being corrected (#870): the same rabbit again meets its number
-            waiting = rabbits_waiting_for_paper([s.id for s in siblings])
-            siblings = [s for s in siblings if s.id not in waiting]
+            # the certificate of one that waits for a corrected one is known (#870): it is asked for above
+            waiting = inbox.rabbits_waiting_for_paper([s.id for s in siblings])
+            siblings = [s for s in siblings if not waiting.get(s.id)]
         for sibling in siblings:
             conflicts.append({"kind": "duplicate_rabbit", "paper": None, "stamboken": None, "holder": holder(sibling)})
     if individual is None and mother is not None and birth_date is not None:
