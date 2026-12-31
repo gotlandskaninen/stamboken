@@ -183,9 +183,8 @@ class TestPhotos(ApiTest):
     def test_sold_outside_the_association(self):
         db.Herd.create(genebank=self.genebanks[0], herd="GX1", herd_name="Utanför", is_active=True)
         theirs = self.add(RED)
-        individual_commands.record_sale(
-            self.admin, self.rabbit.id, "GX1", date.today().isoformat(), buyer={"not_recorded": True}
-        )
+        buyer = {"not_recorded": True, "no_proof_reason": "annan"}  # the reason is asked for from 2027 (#501)
+        individual_commands.record_sale(self.admin, self.rabbit.id, "GX1", date.today().isoformat(), buyer=buyer)
         seller = self.client(self.seller)
         self.assertEqual([p["id"] for p in self.listing(seller).get_json()["photos"]], [str(theirs.id)])
         self.assertEqual(seller.delete(self.url(theirs)).status_code, 403)
