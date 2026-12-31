@@ -192,6 +192,8 @@ export interface Sender {
   /** The matrikel's address; null when the reply needs a typed one and a code. */
   reply_to: string | null;
   note?: string;
+  /** Why no message more is taken, in the form's place. */
+  refused?: string;
 }
 
 /** An action's answer: a refusal carries the server's own words and, when it names one, the field. */

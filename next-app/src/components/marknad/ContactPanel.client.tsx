@@ -276,8 +276,8 @@ export function ContactPanel({
         </Link>
         {viewer.signed_in ? (
           <>
-            <p>Är du redan medlem? Mejla stamboken@gotlandskaninen.se.</p>
             <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
+            <p>Är du medlem? Mejla stamboken@gotlandskaninen.se.</p>
           </>
         ) : (
           <div className={styles.row}>
@@ -294,9 +294,6 @@ export function ContactPanel({
   if (!viewer.may_contact) {
     const herds = audience === "besattning";
     const them = litter ? "ungarna" : rabbits > 1 ? "kaninerna" : "kaninen";
-    const inactive = viewer.signed_in && !viewer.is_member && (
-      <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
-    );
     return (
       <section className={`${styles.stack} ${styles.panel}`}>
         <h2 className={styles.h2}>
@@ -333,9 +330,11 @@ export function ContactPanel({
         )}
         {/* a member whose account is not linked would else be asked to join again */}
         {viewer.signed_in && !viewer.is_member && (
-          <p>Är du redan medlem? Mejla stamboken@gotlandskaninen.se.</p>
+          <>
+            <p>Ditt konto hör inte till ett aktivt medlemskap.</p>
+            <p>Är du medlem? Mejla stamboken@gotlandskaninen.se.</p>
+          </>
         )}
-        {inactive}
       </section>
     );
   }
@@ -428,7 +427,9 @@ export function ContactPanel({
       <h2 className={styles.h2} id="kontakt-rubrik">
         Kontakta {other}
       </h2>
-      {viewer.can_message ? (
+      {sender?.refused ? (
+        <p>{sender.refused}</p>
+      ) : viewer.can_message ? (
         <form
           className={styles.stack}
           aria-labelledby="kontakt-rubrik"
@@ -455,7 +456,7 @@ export function ContactPanel({
             onText={setBody}
             error={errorOf("body")}
           />
-          {sender && (
+          {!!sender?.lines.length && (
             <div className={styles.about}>
               <p>
                 <b>Det här ser {other} om dig</b>
@@ -496,7 +497,7 @@ export function ContactPanel({
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
-              // the note is about the register's address, so it is read with the field
+              // the note says why an address is asked for, so it is read with the field
               hint={[
                 sender?.note,
                 `Vi mejlar en kod till dig, så att ${other} vet att adressen stämmer.`,

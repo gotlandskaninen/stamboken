@@ -519,6 +519,17 @@ class SellerTest(ApiTest):
         self.assertEqual(self.mine(self.as_user(self.user("framling"))), {})
         self.assertEqual(self.anonymous.get(f"{BASE}/mina").status_code, 401)
 
+    def test_mine_says_who_may_advertise_a_rabbit(self):
+        def sale(user):
+            return self.ok(self.as_user(user).get(f"{BASE}/mina"))["sale"]
+
+        self.assertEqual(self.ok(self.client.get(f"{BASE}/mina"))["sale"], "kan")
+        self.assertEqual(sale(self.keeper_with_grant(self.herd)), "kan")
+        # the old role, which gives the herd's pages but no right to advertise
+        self.assertEqual(sale(self.user("gammal", ("owner", self.herd.id))), "ej_kopplad")
+        self.assertIsNone(sale(self.user("framling")))
+        self.assertIsNone(sale(self.user("ansvarig", ("manager", self.herd.genebank_id))))
+
     def test_why_an_ad_rests(self):
         cases = {
             "sald": lambda r: ht_row("TRANSFER", herd=self.herds[1], individual=r, herd_tracking_date=date.today()),

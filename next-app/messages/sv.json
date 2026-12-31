@@ -2070,6 +2070,9 @@
       "wanted": "Vad söker du?",
       "more_text": "Berätta mer",
       "breed": "Ras",
+      "noTitle": "Skriv vad du söker.",
+      "noBreed": "Välj en ras.",
+      "noTown": "Välj en ort.",
       "breeds": {
         "gotlandskanin": "Gotlandskanin",
         "mellerudskanin": "Mellerudskanin",

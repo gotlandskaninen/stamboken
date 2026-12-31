@@ -650,7 +650,6 @@ describe("Mina annonser", () => {
       <MyListings
         account={5}
         host="prod"
-        hasHerd
         listings={[
           {
             id: 9,

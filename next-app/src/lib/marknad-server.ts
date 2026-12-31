@@ -128,12 +128,12 @@ export async function callListings<T extends object>(
   }
 }
 
-export async function getOwnListings() {
-  const { ads } = await fetchApi<{ ads: OwnListing[] }>("/v2/marknad/mina", {
-    byHost: true,
-  });
-  return ads;
-}
+/** `sale`: whether the reader may advertise a rabbit, as `state` on the rabbit's page; null without a herd. */
+export const getOwnListings = () =>
+  fetchApi<{ ads: OwnListing[]; sale: "kan" | "ej_kopplad" | null }>(
+    "/v2/marknad/mina",
+    { byHost: true },
+  );
 
 export const getEditView = (id: number) =>
   fetchApi<EditView>(`/v2/marknad/${id}/redigera`, { byHost: true });

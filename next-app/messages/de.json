@@ -1539,6 +1539,9 @@
       "wanted": "Was suchst du?",
       "more_text": "Erzähl mehr",
       "breed": "Rasse",
+      "noTitle": "Schreib, was du suchst.",
+      "noBreed": "Wähle eine Rasse.",
+      "noTown": "Wähle einen Ort.",
       "breeds": {
         "gotlandskanin": "Gotlandkaninchen",
         "mellerudskanin": "Mellerudkaninchen",

@@ -1928,6 +1928,9 @@
       "wanted": "What are you looking for?",
       "more_text": "Tell us more",
       "breed": "Breed",
+      "noTitle": "Write what you are looking for.",
+      "noBreed": "Choose a breed.",
+      "noTown": "Choose a town.",
       "breeds": {
         "gotlandskanin": "Gotland rabbit",
         "mellerudskanin": "Mellerud rabbit",

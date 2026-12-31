@@ -22,14 +22,15 @@ export function MyListings({
   listings,
   account,
   host,
-  hasHerd,
+  sale = null,
   mayWrite = false,
   koharen = null,
 }: {
   listings: OwnListing[];
   account: number;
   host: Mode;
-  hasHerd: boolean;
+  /** Whether the reader may advertise a rabbit; null without a herd. */
+  sale?: "kan" | "ej_kopplad" | null;
   /** An active member may write a wanted ad. */
   mayWrite?: boolean;
   /** How many ads are ticked for Koharen; null for who may not fetch them. */
@@ -72,7 +73,8 @@ export function MyListings({
       {!listings.length && (
         <>
           <p>{t("ads.mine.none")}</p>
-          {hasHerd && (
+          {sale === "ej_kopplad" && <p>{t("ads.rabbit.notLinked")}</p>}
+          {sale === "kan" && (
             <>
               <p>{t("ads.mine.start")}</p>
               <Link href="/stamboken/min-besattning" className={styles.link}>

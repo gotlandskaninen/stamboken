@@ -103,7 +103,7 @@ TICKS = ("show_phone", "show_email", "show_number")
 _NUMBER = re.compile(r"(?<!\w)(?:(?!(?-i:m)[23](?![\w-]))[gm]\d+|(?-i:[GM])[ -]\d{3,})", re.IGNORECASE)
 CONTACT_IN_TEXT = (
     "Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. "
-    "Telefon och e-post visar du med kryssen."
+    "Vill du visa telefon eller e-post kryssar du i rutan längre ned."
 )
 
 
@@ -1764,6 +1764,14 @@ def own_ads(user, closed=False):
         persons = Member.select(Member.id).where(Member.user == user.id)
         query = Ad.select().where(Ad.advertiser.in_(persons) | Ad.herd.in_(herds))
         return [_summary(user, ad, closed) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
+
+
+def sale_state(user):
+    """Whether `user` may advertise a rabbit, in the words of `on_rabbit`; None for who has no herd."""
+    member = active_member(user)
+    if member and _herds_of(member):
+        return "kan"
+    return "ej_kopplad" if user.is_owner else None  # the old role gives no right
 
 
 def _rabbit_state(state_, user=None, ad=None):

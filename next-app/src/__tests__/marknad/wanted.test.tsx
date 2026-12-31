@@ -92,7 +92,7 @@ beforeEach(() => {
     if (path === "/v2/marknad/status") return { enabled: true };
     if (path === "/user") return account ?? refuse(401, "");
     if (path === "/v2/marknad") return { ads: [wanted()] };
-    if (path === "/v2/marknad/mina") return { ads: mine };
+    if (path === "/v2/marknad/mina") return { ads: mine, sale: null };
     if (path === "/v2/marknad/underlag?typ=sok")
       return member
         ? underlag({ rabbits: [] })
@@ -259,6 +259,38 @@ describe("the wanted form", () => {
       show_email: false,
       koharen: true,
     });
+  });
+
+  it("says all that is left out at once, and saves nothing until it is there", async () => {
+    render(
+      <ModeProvider mode="prod">
+        <ListingForm
+          account={5}
+          host="prod"
+          underlag={underlag({ rabbits: [], town: null, region: null })}
+          wanted
+        />
+      </ModeProvider>,
+    );
+    const said = () =>
+      screen.queryAllByRole("alert").map((alert) => alert.textContent);
+    const submit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+    submit();
+    expect(said()).toEqual([
+      "Skriv vad du söker.",
+      "Välj en ras.",
+      "Välj en ort.",
+    ]);
+    expect(title()).toHaveFocus();
+    fireEvent.click(screen.getByRole("radio", { name: "Mellerudskanin" }));
+    expect(said()).toEqual(["Skriv vad du söker.", "Välj en ort."]);
+    fireEvent.change(title(), { target: { value: "Hona" } });
+    expect(said()).toEqual(["Välj en ort."]);
+    submit();
+    expect(said()).toEqual(["Välj en ort."]);
+    await waitFor(() => expect(screen.getByLabelText("Ort")).toHaveFocus());
+    expect(actions.createListing).not.toHaveBeenCalled();
   });
 
   it("keeps its draft apart from a sale ad's, and brings it back", () => {

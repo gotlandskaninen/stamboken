@@ -84,6 +84,7 @@ REFUSED_KEPT = timedelta(days=90)  # an ad the association removed
 UNCONFIRMED_KEPT = timedelta(hours=24)
 CODE_MAIL_KEPT = timedelta(days=1)
 LINK_GONE = "Länken gäller inte längre."
+NO_MEMBERSHIP = "Ditt konto hör inte till ett aktivt medlemskap."
 UNUSABLE_ADDRESS = "Din e-post i medlemsregistret går inte att använda här. Skriv en adress."
 
 
@@ -443,13 +444,23 @@ def sender_lines(message):
     return _lines(user, member, message.nonce is not None)
 
 
-def sender_view(user):
-    """For the box "Det här ser säljaren om dig", before anything is sent."""
+def sender_view(user, ad):
+    """
+    For the box "Det här ser säljaren om dig", before anything is sent. Without a membership or a role the lines say
+    only what the code will have shown, so there are none yet. `refused`: no message more is taken.
+    """
     member = active_member(user)
     address = member_address(member, _now()) if member else None
     view = {"lines": _lines(user, member, True), "reply_to": address.strip().lower() if address else None}
     if member and not address and (member.email or "").strip():
         view["note"] = UNUSABLE_ADDRESS
+    if user and not member and not (user.is_manager or user.is_admin):
+        view.update(lines=[], note=NO_MEMBERSHIP)
+    if user:
+        try:
+            _require_room(ad, user, address)
+        except AdError as exc:
+            view["refused"] = exc.detail
     return view
 
 
