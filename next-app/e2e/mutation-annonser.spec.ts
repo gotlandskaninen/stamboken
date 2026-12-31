@@ -673,7 +673,7 @@ test("den som bara har den äldre ägarrollen får inte annonsera", async ({
   // Mina annonser says the same as the rabbit's page
   await owner.goto("/stamboken/annonser");
   await expect(
-    owner.getByText("Ditt konto är inte kopplat till medlemsregistret.", {
+    owner.getByText("Ditt konto hör inte till ett aktivt medlemskap.", {
       exact: false,
     }),
   ).toBeVisible({ timeout: 60_000 });
@@ -681,7 +681,7 @@ test("den som bara har den äldre ägarrollen får inte annonsera", async ({
   await check(owner);
   await owner.goto(`/stamboken/individ/${number}`);
   await expect(
-    owner.getByText("Ditt konto är inte kopplat till medlemsregistret.", {
+    owner.getByText("Ditt konto hör inte till ett aktivt medlemskap.", {
       exact: false,
     }),
   ).toBeVisible({ timeout: 60_000 });

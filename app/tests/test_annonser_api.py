@@ -536,6 +536,10 @@ class SellerTest(ApiTest):
         ).execute()
         self.assertEqual(sale(keeper), "ingen_ratt")
         self.assertEqual(self.rabbit_page(self.as_user(keeper))["state"], "ingen_ratt")
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == db.Member.get(db.Member.user == keeper.id).membership_id
+        ).execute()
+        self.assertEqual(sale(keeper), "ej_kopplad")
         self.assertIsNone(sale(self.user("framling")))
         self.assertIsNone(sale(self.user("ansvarig", ("manager", self.herd.genebank_id))))
 

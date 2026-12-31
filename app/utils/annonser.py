@@ -1650,7 +1650,10 @@ def on_litters(user, herd_id):
         return {}
     litters = list(Breeding.select().where(Breeding.breeding_herd_id == herd.id))
     if advertiser_for(user, herd) is None:
-        return {str(b.id): _rabbit_state(_without_right(user)) for b in litters} if user.owns_herd_of(herd) else {}
+        if not user.owns_herd_of(herd):
+            return {}
+        refused = _rabbit_state(_without_right(user))
+        return {str(b.id): refused for b in litters}
     now = _now()
     ads = {}
     where = [Ad.herd == herd.id, Ad.breeding.is_null(False), Ad.ended_at.is_null(True)]

@@ -1855,7 +1855,7 @@
       "see": "See the ad",
       "change": "Change the ad",
       "by": "The ad is in the name of {{name}}.",
-      "notLinked": "Your account is not linked to the member register. Email stamboken@gotlandskaninen.se.",
+      "notLinked": "Your account does not belong to an active membership. Email stamboken@gotlandskaninen.se.",
       "noRight": "Your account may not advertise for the herd. Email stamboken@gotlandskaninen.se."
     },
     "remove": {

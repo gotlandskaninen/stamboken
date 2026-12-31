@@ -396,19 +396,18 @@ export function ListingForm({
   }
 
   const see = () => {
-    const byPhone = values.show_phone && !!underlag.phone?.trim();
-    const byEmail = values.show_email && !!underlag.email;
+    // with a tick the server decides: the number or the address may have been added in another tab
+    const ticked = values.show_phone || values.show_email;
     const left = {
       ...(wanted && !values.title.trim() && { title: t("ads.form.noTitle") }),
       ...(wanted && !values.breed && { breed: t("ads.form.noBreed") }),
       ...(wanted && !values.town.trim() && { town: t("ads.form.noTown") }),
       ...(wanted &&
         !underlag.email &&
-        !byPhone && { show_phone: t("ads.form.noContact") }),
+        !ticked && { show_phone: t("ads.form.noContact") }),
       ...(wanted &&
         values.koharen &&
-        !byPhone &&
-        !byEmail && { koharen: t("ads.form.noKoharenContact") }),
+        !ticked && { koharen: t("ads.form.noKoharenContact") }),
       ...(litter && !kits.length && { kits: t("ads.litter.chooseKits") }),
     };
     setMissing(left);

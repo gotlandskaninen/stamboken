@@ -1466,7 +1466,7 @@
       "see": "Anzeige ansehen",
       "change": "Anzeige ändern",
       "by": "Die Anzeige läuft auf {{name}}.",
-      "notLinked": "Dein Konto ist nicht mit dem Mitgliederverzeichnis verknüpft. Schreib an stamboken@gotlandskaninen.se.",
+      "notLinked": "Dein Konto gehört zu keiner aktiven Mitgliedschaft. Schreib an stamboken@gotlandskaninen.se.",
       "noRight": "Dein Konto darf nicht für den Bestand inserieren. Schreib an stamboken@gotlandskaninen.se."
     },
     "remove": {

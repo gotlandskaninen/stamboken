@@ -335,6 +335,40 @@ describe("the wanted form", () => {
     expect(actions.createListing).not.toHaveBeenCalled();
   });
 
+  it("with a tick the server decides, as the number may be newer than the page", async () => {
+    const error = "Vi har ingen e-postadress till dig.";
+    actions.createListing.mockResolvedValue({
+      ok: true,
+      id: 7,
+      state: "utkast",
+      updated_at: "y",
+    });
+    actions.previewListing.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "show_phone",
+      error,
+    });
+    render(
+      <ModeProvider mode="prod">
+        <ListingForm
+          account={5}
+          host="prod"
+          underlag={underlag({ rabbits: [], email: null, phone: null })}
+          wanted
+        />
+      </ModeProvider>,
+    );
+    fireEvent.change(title(), { target: { value: "Hona" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Mellerudskanin" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Koharen/ }));
+    const phone = screen.getByRole("checkbox", { name: /telefon/i });
+    fireEvent.click(phone);
+    fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+    await waitFor(() => expect(phone).toHaveAccessibleDescription(error));
+    expect(actions.createListing).toHaveBeenCalled();
+  });
+
   it("keeps its draft apart from a sale ad's, and brings it back", () => {
     sessionStorage.setItem(
       "marknad:5:prod:kanin1",

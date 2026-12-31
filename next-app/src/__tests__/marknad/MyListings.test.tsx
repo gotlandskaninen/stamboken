@@ -220,7 +220,7 @@ describe("Mina annonser", () => {
       ),
     ).toBeInTheDocument();
     const notLinked =
-      "Ditt konto är inte kopplat till medlemsregistret. Mejla stamboken@gotlandskaninen.se.";
+      "Ditt konto hör inte till ett aktivt medlemskap. Mejla stamboken@gotlandskaninen.se.";
     expect(screen.queryByText(notLinked)).toBeNull();
     for (const [sale, text] of [
       ["ej_kopplad", notLinked],
