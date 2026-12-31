@@ -67,14 +67,15 @@ for (const width of [375, 1280]) {
     const paper = {
       action: "ny_kanin",
       mother: "G1274-2050",
-      father: "G1274-2353",
-      birth_date: "2025-12-10",
+      father: "G1274-2055",
+      // a year no other spec has litters in: a later one that year (mutation-correct-number) leaves no number
+      birth_date: "2023-12-30",
       litter_size: 4,
       litter_size6w: 4,
       sex: "female",
       color: "Viltgrå",
       paper_certificate: `68030${width % 100}`,
-      paper_number: "G1274-2511",
+      paper_number: "G1274-2311",
     };
     // the litter's number depends on what the herd has that year: Stamboken names it when the paper's differs
     const first = await page.request.post(`${base}/spara`, { data: paper });

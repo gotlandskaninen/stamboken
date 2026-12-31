@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -46,6 +45,7 @@ import type { ColorOption } from "../min-besattning/actions";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 export type Photo = {
   status: "tom" | "skickar" | "klar" | "fel";
@@ -119,15 +119,14 @@ export function PhotoField({
   upload: Upload;
   disabled: boolean;
   photo: Photo;
-  onChange: (photo: Photo) => void;
+  onChange: React.Dispatch<React.SetStateAction<Photo>>;
 }) {
-  const attempt = React.useRef(0); // a newer photo's upload drops an earlier one's answer
   const name = React.useId();
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
-    const mine = ++attempt.current;
-    onChange({ status: "skickar" });
+    const sending: Photo = { status: "skickar" };
+    onChange(sending);
     let next: Photo;
     try {
       const prepared = await prepare(file);
@@ -152,7 +151,8 @@ export function PhotoField({
     } catch {
       next = { status: "fel", error: "Uppladdningen avbröts. Försök igen." };
     }
-    if (attempt.current === mine) onChange(next);
+    // a newer photo drops an earlier one's answer, also when this field was unmounted in between
+    onChange((now) => (now === sending ? next : now));
   };
 
   return (
@@ -271,8 +271,12 @@ function Body({
   const [photos, setPhotos] = React.useState<Photo[]>([EMPTY, EMPTY]); // the certificate's and the proof's
   // #756: what is written off each photo, when it shows a certificate; a new photo keeps it
   const [reads, setReads] = React.useState<(Reading | undefined)[]>([]);
-  const setPhotoAt = (i: number) => (p: Photo) =>
-    setPhotos((all) => all.map((old, k) => (k === i ? p : old)));
+  const setPhotoAt = (i: number) => (p: React.SetStateAction<Photo>) =>
+    setPhotos((all) =>
+      all.map((old, k) =>
+        k !== i ? old : typeof p === "function" ? p(old) : p,
+      ),
+    );
   const prefill = { genbanksnr: number.trim().toUpperCase() };
   // reads[0] and [1] are the two photos of a rabbit Stamboken lacks, reads[2] the notice's
   const transcription = (i: number, shown: Photo, label: string) =>
@@ -300,8 +304,12 @@ function Body({
   const allowBevis = year >= BEVIS_FROM_YEAR;
   const uploaded = photos.filter((p) => p.status === "klar");
   const uploading = [photo, ...photos].some((p) => p.status === "skickar");
-  // an uploaded photo is held, not sent, until the notice is
-  const unsent = !sent && [photo, ...photos].some((p) => p.status === "klar");
+  // An uploaded photo is held, not sent, until the notice is. One on its way or one that failed counts too: Byt
+  // foto keeps what was written off the old one.
+  const unsent = !sent && [photo, ...photos].some((p) => p.status !== "tom");
+  // what is typed, with or without a photo: Back, Escape and a click outside ask about it too
+  const typed =
+    !sent && (number.trim() !== "" || outside || code !== "" || date !== "");
   const [asking, setAsking] = React.useState(false);
   useLeaveWarning(unsent);
   const close = () => (unsent ? setAsking(true) : onClose());
@@ -465,9 +473,12 @@ function Body({
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={busy ? undefined : close}
+      busy={busy}
+      dirty={unsent || typed}
+      onAsk={() => setAsking(true)}
+      onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"
@@ -728,7 +739,7 @@ function Body({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

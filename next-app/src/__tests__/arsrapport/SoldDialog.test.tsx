@@ -1,6 +1,12 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import "@/i18n"; // BuyerFields' labels
 import {
   HerdPicker,
@@ -596,4 +602,31 @@ describe("a buyer who is a member without a herd (#507)", () => {
       cleanup();
     }
   });
+});
+
+// #689: the answer of a sale on its way must not land on the next one
+it("stays open on Back and Esc while the sale is being registered", async () => {
+  const onClose = vi.fn();
+  render(
+    <SoldDialog
+      open
+      number="M9007-2412"
+      year={2025}
+      genebankId={2}
+      ownHerd="M9007"
+      loadHerds={() => new Promise(() => {})}
+      existing={{ till: "M9001", ar: 2025, manad: 12, dag: 31, kopare: null }}
+      submitted={null}
+      canSell
+      addressRequired
+      onSave={vi.fn()}
+      onRegister={() => new Promise(() => {})}
+      onClose={onClose}
+    />,
+  );
+  fireEvent.click(screen.getByRole("checkbox"));
+  await act(async () => save());
+  act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(onClose).not.toHaveBeenCalled();
 });

@@ -4,7 +4,6 @@ import { useLeaveWarning } from "./useLeaveWarning";
 import React from "react";
 import {
   Checkbox,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -42,6 +41,7 @@ import {
 } from "./lib";
 import { reportError } from "./reportError";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 interface Props {
   open: boolean;
@@ -220,16 +220,20 @@ function Body({
     buyerDraft(existing?.kopare),
   );
   const [asking, setAsking] = React.useState(false);
-  const close = () => {
-    const initial = buyerDraft(existing?.kopare);
-    if (
-      (Object.keys(initial) as (keyof BuyerDraft)[]).some(
-        (k) => buyer[k] !== initial[k],
-      )
-    )
-      setAsking(true);
-    else onClose();
-  };
+  const initialBuyer = buyerDraft(existing?.kopare);
+  const buyerChanged = (Object.keys(initialBuyer) as (keyof BuyerDraft)[]).some(
+    (k) => buyer[k] !== initialBuyer[k],
+  );
+  // what would be lost: anything chosen or typed that the row does not already hold
+  const changed =
+    buyerChanged ||
+    outside !== (existing?.till === "utanfor") ||
+    code !== (existing && existing.till !== "utanfor" ? existing.till : "") ||
+    ar !== (existing?.ar ?? year) ||
+    manad !== (existing?.manad ?? null) ||
+    dag !== (existing?.dag != null ? String(existing.dag) : "");
+  // the buttons ask only about the buyer, as before
+  const close = () => (buyerChanged ? setAsking(true) : onClose());
   // K1: a buyer kept across Dra tillbaka, which the seller never reads back. A
   // proposal cannot take it (F1), so a role that may not sell types the buyer.
   const keptId = existing?.kopare_id != null && !existing.kopare;
@@ -346,17 +350,24 @@ function Body({
     if (busy) return;
     setBusy(true);
     setRefused(null);
-    const error = await onRegister(sale()); // the caller closes the dialog when it went through
-    setBusy(false);
-    setRefused(error);
+    try {
+      setRefused(await onRegister(sale())); // the caller closes the dialog when it went through
+    } catch {
+      setRefused("Det gick inte att nå servern. Försök igen.");
+    } finally {
+      setBusy(false);
+    }
   };
   const s = sale();
   const mailed = !!s.kopare && "email" in s.kopare && !!s.kopare.email;
 
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={close}
+      busy={busy}
+      dirty={changed}
+      onAsk={() => setAsking(true)}
+      onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"
@@ -368,6 +379,7 @@ function Body({
           <IconButton
             aria-label="Stäng"
             onClick={close}
+            disabled={busy}
             sx={{ position: "absolute", right: 8, top: 8 }}
           >
             <CloseIcon />
@@ -611,6 +623,7 @@ function Body({
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
           onClick={asking ? () => setAsking(false) : close}
+          disabled={busy}
         >
           {asking ? "Fortsätt" : "Avbryt"}
         </button>
@@ -623,7 +636,7 @@ function Body({
           {asking ? "Stäng" : "Spara försäljningen"}
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

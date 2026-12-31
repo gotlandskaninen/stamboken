@@ -3,6 +3,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -43,6 +44,7 @@ import {
   reactivatePerson,
   revokeGrant,
   updatePerson,
+  renewGrant,
 } from "@/app/(app)/medlem/matrikel/actions";
 import type {
   MembershipDetail,
@@ -643,5 +645,36 @@ describe("PersonsCard — vem som redan har åtkomst (#661)", () => {
     expect(
       dialog.getByRole("button", { name: "Ge åtkomst" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("PersonsCard: medan en ändring sparas (#689)", () => {
+  // its success closes whichever editor is open, with what was typed in it
+  it("opens no person or grant editor", async () => {
+    vi.mocked(renewGrant).mockImplementation(() => new Promise(() => {}));
+    const skotare = person({
+      id: 12,
+      role: "skotare",
+      grants: [
+        {
+          id: 1,
+          herd_id: MEMBERSHIP.herds[0].id,
+          herd: MEMBERSHIP.herds[0].herd,
+          valid_until: "2027-01-01",
+          revoked_at: null,
+        },
+      ],
+    } as Partial<Person> & Pick<Person, "id">);
+    render(
+      <PersonsCard
+        membership={{ ...MEMBERSHIP, persons: [skotare] }}
+        canEdit
+      />,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Förnya/ }));
+    });
+    for (const name of [/^Redigera/, /^Lägg till person/, /^Fler åtgärder/])
+      expect(screen.getByRole("button", { name })).toBeDisabled();
   });
 });

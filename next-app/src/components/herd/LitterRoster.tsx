@@ -1,5 +1,6 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, {
   useState,
   useEffect,
@@ -12,7 +13,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -54,6 +54,7 @@ import {
 } from "@/components/herd/rosterRows";
 import { MbSex } from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning-ui";
 import styles from "@/app/(app)/stamboken/(dashboard)/min-besattning/min-besattning.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const RegisterRabbitDialog = dynamic(
   () => import("./RegisterRabbitDialog").then((m) => m.RegisterRabbitDialog),
@@ -248,7 +249,7 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
   ) => {
     setAddError(null);
     startTransition(async () => {
-      const result = await addBunnies(breeding.id, env, count);
+      const result = await addBunnies(breeding.id, env, count).catch(netFailed);
       if (!result.success) {
         setAddError(
           result.errorTitle === "litter_full"
@@ -390,7 +391,9 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
       if (bunny.color_note) fields.color_note = bunny.color_note;
       if (bunny.notes) fields.notes = bunny.notes;
 
-      const res = await addBunnies(breeding.id, env, 1, fields);
+      const res = await addBunnies(breeding.id, env, 1, fields).catch(
+        netFailed,
+      );
       const created = res.success ? (res.data?.[0] ?? null) : null;
       if (!created) {
         setAddError(
@@ -404,7 +407,9 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
         return;
       }
       if (bunny.fate !== "undecided") {
-        await patchBunny(created.id, { fate: bunny.fate }, env);
+        await patchBunny(created.id, { fate: bunny.fate }, env).catch(
+          netFailed,
+        );
       }
       // Put the recreated kit back at its original position; the kit is back
       // either way, so a failed placement is said and the list read again
@@ -459,7 +464,9 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
     startTransition(async () => {
       const done: number[] = [];
       for (const id of deadChoice) {
-        const res = await patchBunny(id, { fate: "died" }, env);
+        const res = await patchBunny(id, { fate: "died" }, env).catch(
+          netFailed,
+        );
         if (!res.success) {
           setAddError(t("litterRoster.errorFate"));
           break;
@@ -1037,7 +1044,7 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
 
       {/* Number change: asked before the rows move */}
       {ask && (
-        <Dialog open onClose={() => setAsk(null)} maxWidth="xs" fullWidth>
+        <BackDialog open onClose={() => setAsk(null)} maxWidth="xs" fullWidth>
           <DialogTitle>{ask.title}</DialogTitle>
           <DialogContent>
             {ask.intro && <DialogContentText>{ask.intro}</DialogContentText>}
@@ -1082,7 +1089,7 @@ export function LitterRoster({ breeding, herdId, ads }: LitterRosterProps) {
               {ask.yes}
             </Button>
           </DialogActions>
-        </Dialog>
+        </BackDialog>
       )}
 
       {/* Undo-delete toast */}

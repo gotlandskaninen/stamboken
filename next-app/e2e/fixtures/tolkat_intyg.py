@@ -1,9 +1,9 @@
 """Fixture for manager-inkorg-tolka.spec.ts, run inside the Playwright API: a queue item whose certificate photo has
 been read (no model runs in CI), held by {user}; or takes it away again ({item}). With {seller} the photo has a red
 block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects} or
-{frame}: has a copy made with them), tilted {tilt} degrees; {size} is the photo's, {red} its red block and {angle} the
-angle it is straightened by, when they are not the usual. {copy: item} says how much red is left in the copy, its
-size, its angle and the box round what is black in it."""
+{frame}: has a copy made with them), tilted {tilt} degrees; {size} is the photo's, {red} its red block and {angle}
+the angle it is straightened by, when they are not the usual, and {skip} saves it on another rabbit than the first.
+{copy: item} says how much red is left in the copy, its size, its angle and the box round what is black in it."""
 
 import json
 import os
@@ -73,14 +73,15 @@ def main(arg):
             interpreted_at=now,
         )
         if arg.get("seller"):
-            document.individual = Individual.select().where(Individual.origin_herd == herd, not_voided()).first()
+            rabbits = Individual.select().where(Individual.origin_herd == herd, not_voided()).order_by(Individual.id)
+            document.individual = rabbits.offset(arg.get("skip", 0))[0]
             document.straighten = arg.get("angle", 0)
             if arg.get("rects") or arg.get("frame"):
                 document.mask_rects, document.copy_frame = arg.get("rects", []), arg.get("frame")
                 document.done_at = now
                 inbox.make_copy(document)
             document.save()
-        return {"item": item.id}
+        return {"item": item.id, "number": document.individual.number if document.individual_id else None}
 
 
 print(json.dumps(main(json.loads(sys.argv[1]))))

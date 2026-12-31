@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { noteUnload } from "@/hooks/useBackStep";
 import "@/i18n";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -434,8 +435,12 @@ describe("the draft in the browser", () => {
     upload.mockReturnValueOnce(sent.promise);
     const add = vi.spyOn(window, "addEventListener");
     const remove = vi.spyOn(window, "removeEventListener");
+    // the warning's own listeners: useBackStep's only notes that the page is leaving
     const unloads = (spy: typeof add) =>
-      spy.mock.calls.filter(([type]) => type === "beforeunload").length;
+      spy.mock.calls.filter(
+        ([type, listener]) =>
+          type === "beforeunload" && listener !== noteUnload,
+      ).length;
     await opened();
     expect(unloads(add)).toBe(0); // no photo yet
     choosePhoto();
@@ -1110,7 +1115,7 @@ describe("Back while a registration is out", () => {
     pushState.mockClear();
     back();
     expect(screen.queryByText("Spara som utkast eller släng?")).toBeNull();
-    expect(pushState).toHaveBeenCalledWith({ kanin: true }, ""); // the entry Back took is back
+    expect(pushState).toHaveBeenCalledWith({ backStep: true }, ""); // the entry Back took is back
     await act(async () =>
       saving.resolve({
         ok: true,
