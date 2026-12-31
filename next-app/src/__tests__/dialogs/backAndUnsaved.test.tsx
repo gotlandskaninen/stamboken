@@ -32,7 +32,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-afterEach(cleanup);
+// A closed dialog's own history.back() lands a moment later: before that, the next test's Back is taken for it.
+afterEach(async () => {
+  const landed = new Promise((resolve) =>
+    window.addEventListener("popstate", resolve, { once: true }),
+  );
+  cleanup();
+  if (window.history.state?.backStep)
+    await Promise.race([landed, new Promise((r) => setTimeout(r, 500))]);
+});
 
 const back = () =>
   act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
