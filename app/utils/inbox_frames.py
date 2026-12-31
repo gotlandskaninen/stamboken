@@ -38,8 +38,9 @@ ROW = 37  # the height of a row of the form, in the map's units, as all below
 MAX_ERROR = 0.15 * ROW  # nine in ten labels lie this close to where the other labels put them
 MIN_LABELS = 16  # that fit
 MIN_SHARE = 0.75  # of the form's words read on the photo, those that fit
-STEADY = 0.2 * ROW  # a box moves less than this, whichever fifth of the labels is left out: labels in one column fit
-# well and still say nothing of where the other column lies, and one stray label there would decide it alone
+MIDDLE, MIN_SIDE = 460, 4  # that fit on each side of the form's middle: one column says nothing of where the other lies
+MIN_HEIGHT = 320  # a quarter of the form, that those that fit span
+STEADY = 0.2 * ROW  # a box moves less than this, whichever fifth of the labels is left out: no few labels decide it
 FIRST_REACH, REACH, FITS = 16, 26, 8  # which label on the photo is which on the map, and whether it fits there
 
 
@@ -137,7 +138,8 @@ def _pairs(matrix, labels, form):
 def _fit_form(labels, form):
     """
     (homography from the photo to the map, the map's labels that fit, the homographies without each fifth of the
-    labels), or None when it is not sure. The error is held out: each fifth is measured against the fit without it.
+    labels, the error), or None when it is not sure. The error is held out: each fifth is measured against the fit
+    without it.
     """
     on_map = [word for word, _, _ in form["labels"]]
     once = {word: (x, y) for word, x, y in form["labels"] if on_map.count(word) == 1}
@@ -161,8 +163,15 @@ def _fit_form(labels, form):
         errors.extend(np.linalg.norm(_project(others, read[fold == part]) - there[fold == part], axis=1))
     held_by = there[np.linalg.norm(_project(matrix, read) - there, axis=1) < FITS]
     known = sum(word in on_map for word, _, _ in labels)
-    sure = len(held_by) >= max(MIN_LABELS, MIN_SHARE * known) and np.percentile(errors, 90) <= MAX_ERROR
-    return (matrix, held_by, without) if sure else None
+    error = np.percentile(errors, 90)
+    left = np.count_nonzero(held_by[:, 0] < MIDDLE)
+    sure = (
+        len(held_by) >= max(MIN_LABELS, MIN_SHARE * known)
+        and min(left, len(held_by) - left) >= MIN_SIDE
+        and np.ptp(held_by[:, 1]) >= MIN_HEIGHT
+        and error <= MAX_ERROR
+    )
+    return (matrix, held_by, without, error) if sure else None
 
 
 def _held(box, labels):
@@ -191,8 +200,8 @@ def place(labels):
     fits = [(name, *fit) for name, form in forms().items() if (fit := _fit_form(labels, form))]
     if not fits:
         return None
-    fits.sort(key=lambda fit: -len(fit[2]))
-    name, matrix, held_by, without = fits[0]
+    fits.sort(key=lambda fit: (-len(fit[2]), fit[4]))  # the upper halves of two forms differ by a word or two
+    name, matrix, held_by, without, _ = fits[0]
     boxes = {}
     for field, box in forms()[name]["fields"].items():
         corners = _corners(matrix, box)
@@ -204,7 +213,7 @@ def place(labels):
         if (
             _held(box, held_by)
             and all(within(STEADY, against, box) for against in without)
-            and all(there and within(ROW / 2, against, there) for there, against in others)
+            and all(there and within(ROW / 4, against, there) for there, against in others)
         ):
             boxes[field] = corners
     return (name, boxes) if boxes else None
@@ -314,7 +323,7 @@ def frame_next():
     )
     if found:
         with DB_PROXY.atomic():
-            _lock_item(document)
+            _lock_item(InboxDocument.get_or_none(InboxDocument.id == document.id) or document)  # moved meanwhile (#412)
             # only while it has the original that was read: one purged meanwhile gets no boxes
             same = (InboxDocument.id == document.id) & (InboxDocument.original_path == document.original_path)
             InboxDocument.update(field_frames=found).where(same).execute()

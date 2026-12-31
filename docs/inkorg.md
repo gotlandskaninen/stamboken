@@ -2950,9 +2950,10 @@ datormallen. Det nya pappersintyget och de digitala intygen har ingen karta och 
 **En ram på fel ställe är värre än ingen.** Rutor sparas bara när
 
 - minst 16 etiketter sitter rätt, och de är minst tre fjärdedelar av blankettens ord som lästes på fotot,
+- minst fyra av dem sitter på var sida om blankettens mitt, och de täcker minst en fjärdedel av dess höjd: en
+  enda kolumn säger för lite om var den andra ligger,
 - nio av tio etiketter ligger inom 0,15 radhöjder från där de andra etiketterna säger att de ska ligga, och
-- rutan flyttar sig mindre än 0,2 radhöjder när en femtedel av etiketterna tas bort, vilken femtedel det än
-  är. Syns bara ena kolumnen av blanketten säger etiketterna för lite om var den andra ligger.
+- rutan flyttar sig mindre än 0,2 radhöjder när en femtedel av etiketterna tas bort, vilken femtedel det än är.
 
 Ett enskilt fält lämnas bort när det når utanför fotot, när ingen etikett lästes på dess egen rad (eller på
 raderna både ovanför och nedanför), och när två blanketter passar in men har fältet på olika ställen.
@@ -2962,7 +2963,7 @@ Fotot som bildtolkningen tar härnäst går först, annars det äldsta som vänt
 tolkningen (`readable`), också när tolkningen är avstängd och när fotot är för litet för den. Ligger fotot på
 sidan prövas de andra kvartsvridningarna, högst två minuter per foto. Går läsningen fel, eller tar den för lång tid, visas fotot utan
 ramar och ärendet påverkas inte. Ett foto utan rutor läses igen när handläggaren vrider eller rätar upp det
-och vid "Tolka igen". Rutor som finns gäller i alla vridningar och räknas inte om.
+och vid "Tolka igen", som kräver att bildtolkningen är på. Rutor som finns gäller i alla vridningar och räknas inte om.
 
 ## Gallring
 

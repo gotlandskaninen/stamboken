@@ -135,8 +135,25 @@ class TestPlace(FramesTest):
             return sum(o > inbox_frames.ROW / 3 for o in off)
 
         self.assertEqual(wrong(), 0)
-        with mock.patch.object(inbox_frames, "STEADY", 1e9):
-            self.assertGreater(wrong(), 0)
+        with mock.patch.object(inbox_frames, "MIN_SIDE", 0):
+            self.assertEqual(wrong(), 0)  # STEADY says no too
+            with mock.patch.object(inbox_frames, "STEADY", 1e9):
+                self.assertGreater(wrong(), 0)
+
+    def test_one_edge_of_the_form_gives_no_boxes(self):
+        # One label read two units off, and every subset of these agrees on a form a quarter as wide.
+        labels = [(word, 91 if x == 89 else x, y) for word, x, y in inbox_frames.forms()[GREEN]["labels"] if x < 100]
+        self.assertGreater(len(labels), inbox_frames.MIN_LABELS)
+        self.assertIsNone(inbox_frames.place(labels))
+        with mock.patch.object(inbox_frames, "MIN_SIDE", 0):
+            self.assertIsNotNone(inbox_frames.place(labels))
+
+    def test_a_few_rows_of_the_form_give_no_boxes(self):
+        labels = [label for label in inbox_frames.forms()[GREEN]["labels"] if 380 < label[2] < 690]
+        self.assertGreater(len(labels), inbox_frames.MIN_LABELS)
+        self.assertIsNone(inbox_frames.place(labels))
+        with mock.patch.object(inbox_frames, "MIN_HEIGHT", 0):
+            self.assertIsNotNone(inbox_frames.place(labels))
 
     def test_labels_most_of_which_lie_elsewhere_give_no_boxes(self):
         # As when the wrong form happens to fit a part of the photo.
@@ -236,6 +253,17 @@ class TestRead(FramesTest):
             with self.subTest(top=top, tilt=tilt):
                 crop = [round(v * SCALE) for v in (left, top, 905, bottom)]
                 self.assertIsNone(self.find(image.crop(crop)))
+
+    def test_the_upper_part_of_a_form_much_like_another_gives_no_box_in_the_wrong_place(self):
+        # Without this word nothing read there tells the two forms apart, and the green one's litter row is lower.
+        x, y = next(label[1:] for label in inbox_frames.forms()[TYPED]["labels"] if label[0] == "ANTALET")
+        for bottom in (560, 640):
+            image = drawn(TYPED)
+            covered = [round(v * SCALE) for v in (x - 2, y - 7, x + 140, y + 7)]
+            ImageDraw.Draw(image).rectangle(covered, fill=(244, 244, 238))
+            with self.subTest(bottom):
+                found = self.find(image.crop((0, 0, SIZE[0], round(bottom * SCALE))))
+                self.assert_boxes(found["boxes"], TYPED)
 
     def test_a_field_cut_off_the_photo_is_left_out_when_the_photo_is_straightened(self):
         # The white corners of the straightened photo have room for it, but it is not on the photo.
@@ -398,6 +426,24 @@ class TestJob(InboxTest):
         inbox_frames.frame_next()
         self.assertIsNone(self.stored(document))
         self.assertIsNone(self.shown(item))
+
+    def test_a_photo_moved_while_it_is_read_is_written_under_its_new_item(self):
+        item, (document,) = self.uploaded()
+        other, _ = self.uploaded(Image.new("RGB", SIZE, (200, 200, 200)))
+        lock, locked = inbox_frames._lock_item, []  # pylint: disable=protected-access
+
+        def moved(*_args):
+            db.InboxDocument.update(item=other).where(db.InboxDocument.id == document.id).execute()
+            db.DB_PROXY.close()
+            return self.words
+
+        self.reads.side_effect = moved
+        with mock.patch.object(
+            inbox_frames, "_lock_item", side_effect=lambda doc: locked.append(doc.item_id) or lock(doc)
+        ):
+            inbox_frames.frame_next()
+        self.assertEqual(locked, [item.id, other.id])
+        self.assertTrue(self.stored(document))
 
     def test_only_a_certificate_with_nothing_saved_in_an_open_item_is_read(self):
         item, (document,) = self.uploaded()
