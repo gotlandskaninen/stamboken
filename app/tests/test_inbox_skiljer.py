@@ -341,13 +341,27 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(resp.status_code, 201, resp.get_json())
         return self.born(), resp.get_json()["document"]
 
-    def new_photo(self):
-        """The breeder's photo of the corrected certificate, in the same case."""
-        old = db.InboxDocument.get_by_id(self.document.id)
+    def new_photo(self, item=None):
+        """The breeder's photo of the corrected certificate, in the same case or in `item`."""
+        item = item or self.queue_item
         new = db.InboxDocument.create(
-            item=old.item, original_path=f"{uuid4()}.jpg", mime="image/jpeg", sha256=uuid4().hex, doc_type="intyg"
+            item=item, original_path=f"{uuid4()}.jpg", mime="image/jpeg", sha256=uuid4().hex, doc_type="intyg"
         )
-        return new, f"/{self.queue_item.id}/dokument/{new.id}"
+        return new, f"/{item.id}/dokument/{new.id}"
+
+    def other_case(self):
+        """A photo in a case of its own, as from the link on the rabbit's page: (item, document, path)."""
+        item = self.item()
+        db.InboxDocument.delete().where(db.InboxDocument.item == item.id).execute()
+        inbox.take(item, self.manager, over=False)
+        return item, *self.new_photo(item)
+
+    def dismiss(self, dismissed=True):
+        """The waiting photo is given up, or taken back."""
+        waits = self.shown().get("paper_waits") or {}
+        body = {"dismissed": dismissed, **({"seen_wrong": waits["event"]} if dismissed else {})}
+        resp = self.client.patch(f"/api/v2/inkorg{self.path}", json=body)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
 
     def shown(self):
         """The document as the case shows it now."""
@@ -363,6 +377,7 @@ class TestNewRabbit(ReconcileTest):
             "paper_certificate": self.body["paper_certificate"],
             "compared": {"farfar": TYPED["farfar"]},
             "compared_rabbit": rabbit.id,
+            "seen_wrong_before": sorted(inbox.wrong_before(rabbit)),  # as …/avstamning has it now
         }
 
     def test_a_wrong_paper_registers_the_rabbit_without_it(self):  # #870
@@ -766,7 +781,26 @@ class TestNewRabbit(ReconcileTest):
             sale_request.approve(self.manager, request.id)
             register.assert_called_once()
 
-    def test_a_wrong_paper_saved_from_another_case_meanwhile_stops_the_save(self):  # Codex 2026-12-31
+    def test_a_row_wrong_since_the_comparison_stops_the_save(self):  # Codex 2026-12-31
+        rabbit, _ = self.register_without()
+        self.dismiss()  # the case waits no more: the comparison in another says nothing of farfar
+        _, _, path = self.other_case()
+        asked = {"mode": "pappersintyg", "individual": rabbit.number}
+        self.assertNotIn("wrong_before", self.post(f"{path}/avstamning", **asked).get_json())
+        body = self.paper_of(rabbit)
+        self.assertEqual(body["seen_wrong_before"], [])
+        self.dismiss(False)  # and waits again before the save
+        for action in ("provspara", "spara"):
+            resp = self.post(f"{path}/{action}", **body)
+            said = resp.get_json()
+            refused = resp.status_code == 409 if action == "spara" else said["refused"]
+            self.assertTrue(refused, said)
+        self.assertIsNone(self.born().certificate)
+        self.assertEqual(self.post(f"{path}/avstamning", **asked).get_json()["wrong_before"], ["farfar"])
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit))  # compared again
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_a_wrong_paper_saved_during_the_save_stops_it(self):  # Codex 2026-12-31
         rabbit, _ = self.register_without()
         _, path = self.new_photo()
         body = {**self.paper_of(rabbit), "compared": {}}
@@ -775,6 +809,68 @@ class TestNewRabbit(ReconcileTest):
             resp = self.post(f"{path}/spara", **body)
         self.assertEqual(resp.status_code, 409, resp.get_json())
         self.assertIsNone(self.born().certificate)
+
+    def test_the_next_wrong_paper_of_a_sold_rabbit_is_its_breeders_too(self):  # Codex 2026-12-31
+        resp = self.post(f"{self.path}/spara", **self.body, **self.answers(), **self.SALE)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        rabbit = self.born()
+        item, _, path = self.other_case()
+        for given_up in (False, True):  # the first case may be closed by then
+            with self.subTest(given_up=given_up):
+                if given_up:
+                    self.dismiss()
+                asked = {"mode": "pappersintyg", "individual": rabbit.number}
+                self.assertEqual(self.post(f"{path}/avstamning", **asked).get_json()["holder"], "G9001")
+                buying = self.post(f"{path}/avstamning", **asked, buying="true").get_json()
+                self.assertEqual(buying["holder"], "G1")  # the seller
+                inbox_gmail._require_held(rabbit.id, self.h["G9001"], self.manager, item)
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit))
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def digital_photo(self):
+        """A bought rabbit that waits for its paper, got a digital certificate, and a photo of that: (rabbit, …)."""
+        rabbit, _ = self.register_without()
+        db.Individual.update(digital_certificate=4711).where(db.Individual.id == rabbit.id).execute()
+        item, document, path = self.other_case()
+        db.InboxDocument.update(cert_format="digitalt_v2").where(db.InboxDocument.id == document.id).execute()
+        self.assertEqual(self.post(f"{path}/spara", **self.paper_of(rabbit)).status_code, 409)  # never saved as paper
+        return rabbit, item, document, path
+
+    def test_a_sale_from_a_digital_certificates_photo_needs_no_saved_paper(self):  # Codex 2026-12-31
+        rabbit, item, document, _ = self.digital_photo()
+        found = self.client.get(f"/api/v2/inkorg/{item.id}/forsaljningsbegaran/kanin?q={rabbit.number}")
+        self.assertEqual(found.status_code, 200, found.get_json())
+        sold = {"document": document.id, "number": rabbit.number, "seller": "G9001", "buyer": "G1"}
+        resp = self.post(f"/{item.id}/forsaljningsbegaran", **sold, sale_date="2025-08-01", decide=True)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(self.born().current_herd.herd, "G1")
+
+    def test_a_transfer_from_a_digital_certificates_photo_needs_no_saved_paper(self):  # Codex 2026-12-31
+        rabbit, _, _, path = self.digital_photo()
+        resp = self.post(f"{path}/overlat", individual=rabbit.number, herd="G1", date="2025-08-01")
+        self.assertIn(resp.status_code, (200, 201), resp.get_json())
+        self.assertEqual(self.born().current_herd.herd, "G1")
+
+    def test_an_older_request_approved_leaves_the_photo_to_be_compared(self):  # Codex 2026-12-31
+        rabbit, _ = self.register_without()
+        self.dismiss()
+        db.Individual.update(certificate="620999").where(db.Individual.id == rabbit.id).execute()
+        item, document, path = self.other_case()
+        asked = {"document": document.id, "number": rabbit.number, "seller": "G9001", "buyer": "G1"}
+        sent = self.post(f"/{item.id}/forsaljningsbegaran", **asked, sale_date="2025-08-01")
+        self.assertEqual(sent.status_code, 201, sent.get_json())
+        self.dismiss(False)  # the wrong certificate waits again before the seller answers
+        request = db.SaleRequest.get(db.SaleRequest.inbox_item_id == item.id)
+        sale_request.approve(self.manager, request.id, as_manager=True)
+        self.assertEqual(self.born().current_herd.herd, "G1")  # the sale stands
+        document = db.InboxDocument.get_by_id(document.id)
+        self.assertEqual((document.individual_id, document.done_at), (None, None))
+        self.assertEqual(db.InboxItem.get_by_id(item.id).state, "tagen")  # back with its handler
+        self.assertEqual(self.warning(rabbit), "vantar")
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit))  # who compares it, and it goes on the rabbit
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(db.InboxDocument.get_by_id(document.id).individual_id, rabbit.id)
+        self.assertIsNone(self.warning(rabbit))
 
     def test_the_history_does_not_tell_the_registers_number(self):  # Codex 2026-12-31
         rabbit, _ = self.register_without()
@@ -798,15 +894,28 @@ class TestNewRabbit(ReconcileTest):
     def test_a_checked_or_digital_certificate_takes_the_warning_away(self):
         rabbit, _ = self.register_without()
         self.assertEqual(self.warning(rabbit), "vantar")
-        # the corrected one, saved from another case (Opus 2026-12-31)
-        db.Individual.update(certificate="620999").where(db.Individual.id == rabbit.id).execute()
-        self.assertIsNone(self.warning(rabbit))
-        db.Individual.update(certificate=None).where(db.Individual.id == rabbit.id).execute()
         rabbit = self.born()
         with mock.patch.object(inbox, "checked_at", return_value=inbox.now()):
             self.assertIsNone(inbox.paper_warning(rabbit))
         rabbit.digital_certificate = 4711
         self.assertIsNone(inbox.paper_warning(rabbit))
+
+    def test_a_number_typed_by_hand_leaves_the_warning(self):  # Codex 2026-12-31
+        rabbit, _ = self.register_without()
+        typed = {"certificate": "620999", "paper_number": rabbit.number}
+        resp = self.client.patch(f"/api/individual/{rabbit.number}", json=typed)
+        self.assertEqual((resp.status_code, self.born().certificate), (200, "620999"), resp.data)
+        self.assertEqual(self.warning(rabbit), "vantar")
+        self.dismiss()
+        self.assertEqual(self.warning(rabbit), "fel")
+
+    def test_the_corrected_paper_from_another_case_ends_the_warning(self):  # Opus 2026-12-31
+        rabbit, _ = self.register_without()
+        _, _, path = self.other_case()
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit))
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIn("paper_waits", self.shown())  # the first case is still open
+        self.assertIsNone(self.warning(rabbit))
 
     def test_the_registration_of_a_sold_rabbit_is_undone_as_before(self):
         resp = self.post(f"{self.path}/spara", **self.body, **self.answers(), **self.SALE)

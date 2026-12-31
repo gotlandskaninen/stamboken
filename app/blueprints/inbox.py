@@ -1588,7 +1588,11 @@ def _save(item_id, document_id, body, user):
     if action in ("ny_kanin", "pappersintyg"):  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
         if action == "pappersintyg":
-            if before := inbox.wrong_before(_live_individual(number)):
+            seen = body.get("seen_wrong_before")
+            before = inbox.wrong_before(_live_individual(number))
+            if before - {key for key in (seen if isinstance(seen, list) else ()) if isinstance(key, str)}:
+                raise inbox.InboxError(409, inbox.SAVED_AS_WRONG)  # since the comparison the form shows
+            if before:
                 inbox_reconcile.require_compared(item, document, before, compared, number, user)
             change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
             texts = inbox_reconcile.paper_texts(compared)
@@ -2201,12 +2205,10 @@ def transfer(item_id, document_id):
                 raise inbox.InboxError(409, "Dokumentet är redan klart.")
             elif document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
-            if (
-                document.doc_type == "intyg"
-                and document.individual_id is None
-                and any(map(inbox.wrong_before, rabbits))
+            if any(  # else its copy goes on uncompared (#870)
+                sale_request.uncompared_paper(document, r, r.number) and inbox.wrong_before(r) for r in rabbits
             ):
-                raise inbox.InboxError(409, sale_request.SAVE_PAPER_FIRST)  # else its copy goes on uncompared (#870)
+                raise inbox.InboxError(409, sale_request.SAVE_PAPER_FIRST)
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
                 raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
             if document.doc_type == "intyg" and not inbox.manages(user, item.genebank_id):  # as in Köpt kanin (#734)

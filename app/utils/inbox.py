@@ -2361,28 +2361,51 @@ def paper_warning(individual):
     """
     The opposite of the badge checked_at gives (Jonas 2026-12-31), for everyone who sees the rabbit: it was put in from
     a certificate that is wrong. "vantar" while the queue waits for the corrected one, "fel" once the case was closed
-    without it and the rabbit still has none. None with a digital certificate or a checked paper one.
+    without it. None with a digital certificate, a checked paper one or one compared in the queue since; a number typed
+    by hand is none of them.
     """
     if individual.digital_certificate is not None or checked_at(individual) is not None:
         return None
-    # not once it has another certificate than when the wrong one was saved (`got` in _still_wrong)
-    if any(
-        individual.certificate == d.saved_certificate for d, _ in _waiting(InboxDocument.individual == individual.id)
-    ):
-        return "vantar"
-    if individual.certificate:
-        return None
     documents = list(InboxDocument.select().where(InboxDocument.individual == individual.id))
-    wrong = wrong_decisions({d.item_id for d in documents}) if documents else {}
-    return "fel" if any(d.id in wrong for d in documents) else None
+    decisions = wrong_decisions({d.item_id for d in documents}) if documents else {}
+    # with a certificate, only what was held back from the rabbit: before #870 a wrong one was put on it all the same
+    wrong = {
+        d.id: decisions[d.id]["event"]
+        for d in documents
+        if d.id in decisions and (not individual.certificate or "on_paper" in decisions[d.id])
+    }
+    if not wrong:
+        return None
+    compared = [
+        d.id
+        for d in documents
+        if d.id not in decisions and individual.certificate and d.saved_certificate == individual.certificate
+    ]
+    if any(
+        (event.detail or {}).get("document") in compared
+        for event in InboxEvent.select().where(
+            InboxEvent.item.in_({d.item_id for d in documents}),
+            InboxEvent.kind == "sparad",
+            InboxEvent.id > max(wrong.values()),
+        )
+    ):
+        return None
+    return "vantar" if _waiting(InboxDocument.individual == individual.id) else "fel"
 
 
 def registered_from(item, rabbit):
-    """#870: the rabbit was registered from this case: a wrong certificate is its breeder's to correct, sold or not."""
-    papers = [d.id for d in item.documents.where(InboxDocument.individual == rabbit.id)]
+    """
+    #870: the rabbit was registered from this case, or in another from a certificate that was wrong (the breeder's next
+    photo may be a case of its own): a wrong certificate is its breeder's to correct, sold or not.
+    """
+    papers = {d.id: d.item_id for d in InboxDocument.select().where(InboxDocument.individual == rabbit.id)}
+    registered = InboxEvent.select().where(
+        InboxEvent.item.in_(set(papers.values())),
+        InboxEvent.kind == "sparad",
+        InboxEvent.detail.contains({"action": "ny_kanin"}),
+    )
     return any(
-        (e.detail or {}).get("action") == "ny_kanin" and e.detail.get("document") in papers
-        for e in item.events.where(InboxEvent.kind == "sparad")
+        e.detail.get("document") in papers and (e.item_id == item.id or e.detail.get("paper_wrong")) for e in registered
     )
 
 

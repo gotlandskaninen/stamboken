@@ -1349,7 +1349,13 @@ function NewCertificateForm({
         if (result && sent.payload && saving.current) dirty.current = true;
         else if (result && sent.payload && sent === typed.current) {
           try {
-            trial = await trySave(itemId, doc.id, sent.payload, env);
+            trial = await trySave(
+              itemId,
+              doc.id,
+              // #870: the comparison it is shown with, which may be the first
+              { ...sent.payload, seen_wrong_before: result.wrong_before },
+              env,
+            );
           } catch {
             trial = null;
           }
@@ -1746,8 +1752,10 @@ function NewCertificateForm({
       tellTo={
         buying
           ? "seller"
-          : // saved here before, and the API names its breeder, who may have sold it since (#870)
-            doc.paper_waits && !!tellHerd && tellHerd === breederHerd
+          : // its last certificate was wrong, and the API names its breeder, who may have sold it since (#870)
+            (doc.paper_waits || wrongBefore) &&
+              !!tellHerd &&
+              tellHerd === breederHerd
             ? "breeder"
             : "holder"
       }
@@ -1773,14 +1781,16 @@ function NewCertificateForm({
       }}
     />
   );
-  // the grandparents have a field once they differ, and keep it while the handler types
+  // the grandparents have a field once they differ, and keep it while the handler types; and where the last
+  // certificate was wrong, read or not: it is not saved with that row empty (#870)
   const typedGrandparents = [...GRANDPARENTS].filter(
     (key) =>
       !buying &&
       (key in typedIn ||
         sides.some((s) => s.key === key) ||
         differs.some((r) => r.key === key) ||
-        (unread as RowKey[]).includes(key)),
+        (unread as RowKey[]).includes(key) ||
+        (writes && wrongBefore.split(",").includes(key))),
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
   const heldRabbit = last?.rows.eye_color?.rabbit;
@@ -1957,6 +1967,7 @@ function NewCertificateForm({
                 seen_undo: doc.registration_undone?.id, // #803
                 seen_new_paper_asked: doc.new_paper_asked, // #832
                 seen_wrong: doc.paper_waits?.event, // #870
+                seen_wrong_before: last?.wrong_before,
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,

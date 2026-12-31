@@ -4207,6 +4207,36 @@ describe("#809: an answer for each row, about what the paper says", () => {
     expect(await saved()).toMatchObject(body);
   });
 
+  it("has a field for a grandparent that was wrong and cannot be read, and saves with it (#870)", async () => {
+    for (const farfar of [
+      undefined,
+      { value: null, source: "osäker" as const, read: "G90?" },
+    ]) {
+      await open({
+        proposal: { ...READ, fields: { ...READ.fields, farfar } } as Proposal,
+      });
+      expect(screen.queryByLabelText("Farfar")).toBeNull(); // written on the photo, as before
+      vi.mocked(reconcileDocument).mockImplementation(
+        async (item, id, typed) => ({
+          ...(await respond(item, id, typed)),
+          wrong_before: ["farfar"],
+        }),
+      );
+      pick(WRONG, "Namn");
+      pick(WRONG, "Födelsedatum");
+      await settle();
+      type("Farfar", "G9003-2011");
+      await settle();
+      const body = {
+        seen_wrong_before: ["farfar"],
+        compared: expect.objectContaining({ farfar: "G9003-2011" }),
+      };
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject(body);
+      expect(await saved()).toMatchObject(body);
+      cleanup();
+    }
+  });
+
   it("uses what the handler reads on the photo, not the misreading", async () => {
     await open();
     pick(WRONG, "Födelsedatum");

@@ -386,13 +386,17 @@ def _seller_for(rabbit, item):
         raise
 
 
-def _paper_saved_first(rabbit, *documents):
+def uncompared_paper(document, rabbit, searched):
+    """A sale would put the photo on the rabbit as its paper certificate, which nobody has saved there."""
+    return document.doc_type == "intyg" and document.individual_id is None and _paper(document, rabbit, searched)
+
+
+def _paper_saved_first(rabbit, documents, searched):
     """
     #870: while a wrong certificate waits on the rabbit, a sale links no other photo to it: the certificate would not
-    be compared, nor its number saved. `documents`: those of the case that may be saved on the rabbit already.
+    be compared, nor its number saved. `documents`: those the sale may be registered from.
     """
-    saved = InboxDocument.select().where(InboxDocument.individual == rabbit.id, *documents)
-    if inbox.wrong_before(rabbit) and not saved.exists():
+    if all(uncompared_paper(d, rabbit, searched) for d in documents) and inbox.wrong_before(rabbit):
         raise SaleRequestError(409, SAVE_PAPER_FIRST, field="number")
 
 
@@ -408,7 +412,7 @@ def find_for_item(user, item, query):
     if rabbit is None:
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
     seller = _seller_for(rabbit, item)
-    _paper_saved_first(rabbit, InboxDocument.item == item.id)
+    _paper_saved_first(rabbit, item.documents.where(InboxDocument.doc_type == "intyg"), query)
     return _held_json(item, rabbit, seller, user)
 
 
@@ -489,7 +493,7 @@ def create_for_item(
             decide=decide,
             signed=signed,
         )
-        _paper_saved_first(rabbit, InboxDocument.id == document.id)  # after _create: under the rabbit's lock
+        _paper_saved_first(rabbit, [document], number)  # after _create: under the rabbit's lock
     except SaleRequestError as exc:
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
         raise
@@ -846,8 +850,11 @@ def _ended(request, state, user, told, note):
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
             # #813: the paper is as wrong as the handler said in the sale, so its copy is not marked as checked
-            number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
-            inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
+            # #870: not while a wrong certificate waits on the rabbit, saved since the request: the sale stands, and
+            # the photo is left for its handler to compare
+            if not inbox.wrong_before(request.individual):
+                number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
+                inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
             inbox.drop_sale_reading(document)
         elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
@@ -923,11 +930,14 @@ def _copy_follows(item, document, request, sent, state):
     """
     if state != "godkand" or item.state not in inbox.OPEN_STATES or document.doc_type != "intyg":
         return False
+    return _paper(document, request.individual, (sent.detail or {}).get("searched"))
+
+
+def _paper(document, rabbit, searched):
+    """The photo is kept and of a paper certificate: named so, or, with no format set, by _digital_photo."""
     if document.original_path is None or document.cert_format in inbox.DIGITAL_FORMATS:
         return False
-    if document.cert_format is not None:  # the handler has named a paper
-        return True
-    return not _digital_photo(document, request.individual, (sent.detail or {}).get("searched"))
+    return document.cert_format is not None or not _digital_photo(document, rabbit, searched)
 
 
 def _digital_photo(document, rabbit, searched):
