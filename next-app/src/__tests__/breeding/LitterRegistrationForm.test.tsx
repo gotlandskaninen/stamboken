@@ -14,7 +14,7 @@ vi.mock("@/redux/api/apiSlice", async () => {
   return {
     ...actual,
     useFetchIndividualsQuery: () => ({
-      data: {
+      currentData: {
         items: [],
         total_count: 0,
         page: 1,

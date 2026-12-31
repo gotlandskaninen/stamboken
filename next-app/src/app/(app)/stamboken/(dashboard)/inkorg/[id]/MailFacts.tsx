@@ -153,9 +153,24 @@ export function RelatedCase({
   ) : null;
 }
 
+export function SkippedFiles({ item }: { item: InboxDetail }) {
+  const notSaved = item.events.flatMap(skippedFiles);
+  return notSaved.length ? (
+    <>
+      <dt>Sparades inte</dt>
+      <dd>
+        {notSaved.map((file, index) => (
+          <div key={index} data-tyck-till="dolj">
+            {file}
+          </div>
+        ))}
+      </dd>
+    </>
+  ) : null;
+}
+
 export function MailFacts({ item }: { item: InboxDetail }) {
   const mentioned = item.mentioned_individuals ?? [];
-  const notSaved = item.events.flatMap(skippedFiles);
   return (
     <>
       {mentioned.length > 0 && (
@@ -167,18 +182,7 @@ export function MailFacts({ item }: { item: InboxDetail }) {
         </>
       )}
       <RelatedCase item={item} newTab />
-      {notSaved.length > 0 && (
-        <>
-          <dt>Sparades inte</dt>
-          <dd>
-            {notSaved.map((file, index) => (
-              <div key={index} data-tyck-till="dolj">
-                {file}
-              </div>
-            ))}
-          </dd>
-        </>
-      )}
+      <SkippedFiles item={item} />
     </>
   );
 }

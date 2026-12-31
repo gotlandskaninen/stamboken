@@ -1527,7 +1527,7 @@ function NewCertificateForm({
         )
       : [];
   const header = (
-    <>
+    <div className={styles.formHead}>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
       {doc.interpretation_status === "vantar" && (
         <p className={styles.muted}>
@@ -1612,7 +1612,7 @@ function NewCertificateForm({
           )}
         </div>
       )}
-    </>
+    </div>
   );
   const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const tell =

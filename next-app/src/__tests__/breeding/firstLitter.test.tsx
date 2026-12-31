@@ -28,7 +28,10 @@ vi.mock(
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("@/redux/api/apiSlice", async () => ({
   ...(await vi.importActual<object>("@/redux/api/apiSlice")),
-  useFetchIndividualsQuery: () => ({ data: { items: [] }, isFetching: false }),
+  useFetchIndividualsQuery: () => ({
+    currentData: { items: [] },
+    isFetching: false,
+  }),
 }));
 
 const asks = (ask: boolean, high: number | null = null) =>

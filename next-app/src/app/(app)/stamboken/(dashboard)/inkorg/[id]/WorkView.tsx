@@ -110,6 +110,8 @@ import {
   MailFacts,
   SenderUnconfirmed,
   ForwardedBy,
+  RelatedCase,
+  SkippedFiles,
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
@@ -402,6 +404,22 @@ export function WorkView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
+  // Read before anything is saved, so the messages are open: an answer moved in, which can be moved back only until then
+  // (#412), and the letter that asked for a new paper (#832). Folded by the reader they open again when there is more.
+  const mustRead = [
+    ...item.events
+      .filter((e) => e.detail?.moved_from !== undefined)
+      .map((e) => `event ${e.id}`),
+    ...docs.flatMap((d) => (d.new_paper_asked ? [d.new_paper_asked] : [])),
+  ].join();
+  const [messages, setMessages] = useState({ mustRead: "", open: false });
+  const messagesOpen =
+    messages.mustRead === mustRead ? messages.open : mustRead !== "";
+  const [factsChosen, setFactsOpen] = useState(false);
+  // once something is saved the server refuses to choose the herd
+  const choosesHerd = !item.herd && !!item.herd_choices?.length;
+  const holdsFacts = choosesHerd || asking !== null; // nor is a begun reason folded away
+  const factsOpen = factsChosen || holdsFacts;
   const [answer, setAnswer] = useState("");
   const [why, setWhy] = useState("");
 
@@ -584,6 +602,17 @@ export function WorkView({
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
+  // Saving puts the shorter masking where the form was, and the browser stays at its foot: go to its top.
+  const registrationRef = useRef<HTMLElement>(null);
+  const stepBefore = useRef({ doc: doc?.id, maskStep });
+  useEffect(() => {
+    const before = stepBefore.current;
+    stepBefore.current = { doc: doc?.id, maskStep };
+    const section = registrationRef.current;
+    if (!maskStep || before.maskStep || before.doc !== doc?.id || !section)
+      return;
+    if (section.getBoundingClientRect().top < 0) section.scrollIntoView();
+  }, [doc?.id, maskStep]);
   // undone since: the rabbit lacks its sale again
   const sold = doc?.sale_ended === "godkand" &&
     !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
@@ -1111,6 +1140,19 @@ export function WorkView({
     </button>
   );
 
+  // #787: while a certificate or a proof is worked on, the messages and what is known of the item are one line each, so
+  // that the photo and the row to settle are in view together. What must be read first is never folded.
+  const working =
+    saving &&
+    !purchase &&
+    !sexChange &&
+    !item.answer_to &&
+    !missing &&
+    (doc?.doc_type === "intyg" || doc?.doc_type === "bevis") &&
+    (fresh || masking);
+  const foldMessages = working && !messagesOpen;
+  const foldFacts = working && !factsOpen;
+
   return (
     <div className={styles.container}>
       {noRole && (
@@ -1132,14 +1174,30 @@ export function WorkView({
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
-      <div className={styles.work} data-documents={!!doc && !purchase}>
+      <div
+        className={styles.work}
+        data-documents={!!doc && !purchase}
+        data-working={foldFacts}
+        data-registering={working}
+      >
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
         {sexChange && (
           <div className={`sb-card ${styles.card} ${styles.mailThread}`}>
             <SexCase key={item.id} item={item} />
           </div>
         )}
-        <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
+        <MailThread
+          item={item}
+          userId={user.id}
+          t={t}
+          lang={i18n.language}
+          folded={foldMessages}
+          onFold={
+            working
+              ? () => setMessages({ mustRead, open: !messagesOpen })
+              : undefined
+          }
+        >
           {(asks || item.note_choices || item.answer_to) && (
             <>
               <MoveAnswer
@@ -1186,7 +1244,11 @@ export function WorkView({
           )}
         </MailThread>
         {/* Left: documents, the item and its actions */}
-        <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
+        <aside
+          className={`sb-card ${styles.card}`}
+          aria-label="Ärendet"
+          data-folded={foldFacts}
+        >
           {docs.length > 0 && (
             <>
               <h2 className={styles.cardTitle}>Dokument</h2>
@@ -1217,6 +1279,29 @@ export function WorkView({
             </>
           )}
 
+          {working && !holdsFacts && (
+            <button
+              type="button"
+              className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.foldFacts}`}
+              aria-expanded={!foldFacts}
+              onClick={() => setFactsOpen((o) => !o)}
+            >
+              {t(`queueDetail.fold.${foldFacts ? "showFacts" : "hideFacts"}`)}
+            </button>
+          )}
+          {foldFacts &&
+            (item.sender_authenticated === false || item.missing_proof) && (
+              <p className={styles.foldWarning}>
+                <SenderUnconfirmed item={item} />
+                {item.missing_proof && <strong> Bevis saknas.</strong>}
+              </p>
+            )}
+          {foldFacts && (
+            <dl className={styles.foldWarning}>
+              <RelatedCase item={item} newTab />
+              <SkippedFiles item={item} />
+            </dl>
+          )}
           <dl className={styles.facts}>
             <dt>Läge</dt>
             <dd data-tyck-till={namesSender(item) ? "dolj" : undefined}>
@@ -1706,6 +1791,7 @@ export function WorkView({
 
         {/* Right: what the document shows */}
         <section
+          ref={registrationRef}
           className={`sb-card ${styles.card} ${doc ? styles.registration : styles.hideEmpty}`}
           aria-label="Registrering"
           hidden={

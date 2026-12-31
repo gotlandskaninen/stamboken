@@ -1352,93 +1352,97 @@ export function ReconcileTable({
 
   return (
     <div className={styles.reconcile}>
-      <p className={styles.muted}>
-        Jämför med fotot. I Stamboken står det Stamboken har; för en ny kanin
-        det nummer Stamboken skulle ge den.{" "}
-        <HelpTooltip tooltip={LEGEND} label="Vad färgerna betyder">
-          Raden säger vad den jämfördes med.
-        </HelpTooltip>
-      </p>
-      <p className={styles.reconcileSummary} aria-live="polite">
-        {answer
-          ? summaryText(answer, mode)
-          : waiting
-            ? "Jämför med registret …"
-            : null}
-      </p>
-      {genebankLetter && onLetter && (
-        <label className={styles.letter}>
-          <input
-            type="checkbox"
-            checked={letter !== ""}
-            onChange={(e) => onLetter(e.target.checked)}
-          />
-          Börja numren med {genebankLetter}
-        </label>
-      )}
-      {up.length > 0 && (
-        <div className={styles.raised} data-tyck-till="dolj">
-          <h3 id={`${id}-differs`} tabIndex={-1}>
-            {order.every(settled)
-              ? questions.some((q) => q.answer === "ask")
-                ? "Kvar att reda ut"
-                : "Alla rader är avgjorda"
-              : "Att avgöra"}
-          </h3>
-          {locked && questions.length > 0 && (
-            <p>{t(`queueDetail.differs.locked.${locked}`)}</p>
-          )}
-          {up.map(([key, label]) =>
-            key === open ? openRow(key, label) : closed(key, label),
-          )}
-        </div>
-      )}
-      {(bulk?.onWritten || bulk?.onRead) && (
-        <div className={styles.bulk}>
-          <p>Stämmer allt från en av dem med fotot?</p>
-          <div className={styles.rowButtons}>
-            {(
-              [
-                ["Använd insändarens uppgifter", bulk.onWritten],
-                ["Fyll i det inlästa", bulk.onRead],
-              ] as const
-            ).map(
-              ([text, take]) =>
-                take && (
-                  <button
-                    key={text}
-                    type="button"
-                    className="sb-btn sb-btn-secondary"
-                    onClick={() => {
-                      take();
-                      setTyping([]);
-                      setReopened(null);
-                      setGo({ from: null });
-                    }}
-                  >
-                    {text}
-                  </button>
-                ),
+      <div className={styles.decide}>
+        <p className={styles.reconcileSummary} aria-live="polite">
+          {answer
+            ? summaryText(answer, mode)
+            : waiting
+              ? "Jämför med registret …"
+              : null}
+        </p>
+        {genebankLetter && onLetter && (
+          <label className={styles.letter}>
+            <input
+              type="checkbox"
+              checked={letter !== ""}
+              onChange={(e) => onLetter(e.target.checked)}
+            />
+            Börja numren med {genebankLetter}
+          </label>
+        )}
+        {up.length > 0 && (
+          <div className={styles.raised} data-tyck-till="dolj">
+            <h3 id={`${id}-differs`} tabIndex={-1}>
+              {order.every(settled)
+                ? questions.some((q) => q.answer === "ask")
+                  ? "Kvar att reda ut"
+                  : "Alla rader är avgjorda"
+                : "Att avgöra"}
+            </h3>
+            {locked && questions.length > 0 && (
+              <p>{t(`queueDetail.differs.locked.${locked}`)}</p>
+            )}
+            {up.map(([key, label]) =>
+              key === open ? openRow(key, label) : closed(key, label),
             )}
           </div>
+        )}
+        {(bulk?.onWritten || bulk?.onRead) && (
+          <div className={styles.bulk}>
+            <p>Stämmer allt från en av dem med fotot?</p>
+            <div className={styles.rowButtons}>
+              {(
+                [
+                  ["Använd insändarens uppgifter", bulk.onWritten],
+                  ["Fyll i det inlästa", bulk.onRead],
+                ] as const
+              ).map(
+                ([text, take]) =>
+                  take && (
+                    <button
+                      key={text}
+                      type="button"
+                      className="sb-btn sb-btn-secondary"
+                      onClick={() => {
+                        take();
+                        setTyping([]);
+                        setReopened(null);
+                        setGo({ from: null });
+                      }}
+                    >
+                      {text}
+                    </button>
+                  ),
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+      <div className={styles.sheetPart}>
+        <h3>{up.length ? "Resten av intyget" : "Hela intyget"}</h3>
+        <p className={styles.muted}>
+          Jämför med fotot. I Stamboken står det Stamboken har; för en ny kanin
+          det nummer Stamboken skulle ge den.{" "}
+          <HelpTooltip tooltip={LEGEND} label="Vad färgerna betyder">
+            Raden säger vad den jämfördes med.
+          </HelpTooltip>
+        </p>
+        <div
+          className={styles.sheet}
+          data-tyck-till="dolj"
+          onKeyDown={(e) => {
+            // only a click on Spara saves
+            if (
+              e.key === "Enter" &&
+              ["INPUT", "SELECT"].includes((e.target as HTMLElement).tagName)
+            )
+              e.preventDefault();
+          }}
+        >
+          {rows
+            .filter(([key]) => !raised.includes(key))
+            .map(([key, label]) => cellOf(key, label))}
         </div>
-      )}
-      <h3>{up.length ? "Resten av intyget" : "Hela intyget"}</h3>
-      <div
-        className={styles.sheet}
-        data-tyck-till="dolj"
-        onKeyDown={(e) => {
-          // only a click on Spara saves
-          if (
-            e.key === "Enter" &&
-            ["INPUT", "SELECT"].includes((e.target as HTMLElement).tagName)
-          )
-            e.preventDefault();
-        }}
-      >
-        {rows
-          .filter(([key]) => !raised.includes(key))
-          .map(([key, label]) => cellOf(key, label))}
       </div>
     </div>
   );

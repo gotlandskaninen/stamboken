@@ -436,6 +436,9 @@ Dog modern enligt Stamboken före födseln, eller fadern mer än 38 dagar före,
 1. Öppna **Min besättning** och fliken **Kullar och parningar**.
 2. Klicka **+ Ny kull**.
 3. Välj **Mor** och **Far**.
+   Listorna visar först besättningens aktiva kaniner, sedan de som har funnits i besättningen
+   i år eller förra året men har flyttat eller dött. Äldre kaniner och hanar i andra besättningar
+   hittar du genom att skriva numret eller namnet.
 4. Fyll i **Födelsedatum**, **Antal födda** och gärna **Antal vid 6 veckor** och
    **Anteckningar**. **Antal vid 6 veckor** kan du fylla i senare med **Redigera** på
    kortet, men det måste finnas innan intyg kan utfärdas. Visas frågan **Är det årets
@@ -1848,7 +1851,8 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
 - **Intyg** – numret på kaninens digitala intyg eller pappersintyg.
   - **Intyget behöver rättas** ser alla när pappersintyget som skickades in är fel. Kaninen är
     registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren: rätta intyget och
-    skicka in ett nytt foto med **Ladda upp intyg** på raden.
+    skicka in ett nytt foto med **Ladda upp intyg** på raden. Är kaninen såld har köparen kanske
+    pappret: kom överens om hur det ska rättas.
   - **Visa intyget** visar en kopia av pappersintyget, med säljarens och köparens uppgifter
     överstrukna, ovanpå sidan. **Förstora** gör texten läsbar och **Stäng** tar dig tillbaka.
     Knappen finns bara när kaninen har en kopia och du får se den. **Intyget kontrollerat**

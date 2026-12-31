@@ -488,7 +488,7 @@ sina egna kaniner blir du alltså avsändare.
    försäljning i årsrapporten stannar i listan, där nästa steg har en egen knapp. Tog du över
    av misstag, klicka **Ångra**, som visas i 20 sekunder. I registreringen heter knapparna
    **Jag tar den** och **Ta över**.
-2. Välj ett dokument i listan till vänster. Vrid fotot med **Vrid vänster** eller
+2. Välj ett dokument i listan till vänster, eller ovanför fotot medan du registrerar. Vrid fotot med **Vrid vänster** eller
    **Vrid höger** tills intyget står rätt. Vridningen sparas bara medan du har ärendet och
    innan kopian finns; den följer också med när du bekräftar maskningen, och kopian görs
    efter den. Har du vridit fotot utan att ha ärendet börjar du om från den sparade
@@ -503,7 +503,7 @@ sina egna kaniner blir du alltså avsändare.
    en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
    och **−**, med musens rullhjul där pekaren står och genom att nypa på fotot, på styrplattan
    eller en pekskärm. Nyper du utanför fotot förstoras hela sidan. Då är nyp på fotot också
-   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret. Ange **Typ**
+   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret, så att du ser det bredvid raden du avgör. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret. Överst, under **Att avgöra**, står raderna du behöver avgöra, en öppen i taget
@@ -874,7 +874,8 @@ bredvid listan. Rubriken säger vem som skrev till vem, till
 exempel **Du skrev till Greta Alm**. Det som har kommit in står till vänster, det ni har skickat till höger och
 anteckningarna på gul bakgrund. Under en fråga står hur det gick: **Skickas snart**, **Skickat, inget svar
 ännu**, **Besvarat** eller **Inte skickat** med skälet. Väntar ärendet står det överst vad det väntar på, vem som
-ska svara och sedan när.
+ska svara och sedan när. Medan du registrerar ett intyg syns bara det senaste meddelandet, på en rad: klicka på
+**Visa meddelandena** för att läsa alla och svara. Det du har börjat skriva syns hela tiden.
 
 Under det senaste meddelandet finns fyra knappar när ärendet är ditt. Den första heter **Svara** och avsändarens
 namn, och mejlar den som skickade in ärendet, också när ärendet saknar besättning. **Fråga någon annan** mejlar en
@@ -1238,7 +1239,13 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 <!-- route: /stamboken/inkorg/[id] -->
 
-Tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
+När du registrerar ett intyg eller ett bevis som är ditt är sidhuvudet grönt, och fotot får platsen. Meddelandena och
+ärendets uppgifter är då en rad var. **Visa meddelandena** och **Visa uppgifter och åtgärder** öppnar dem. Varningar, till
+exempel att avsändaren inte är bekräftad, syns ändå. Fotot står till
+vänster och raderna du avgör bredvid. På en bred skärm står resten av intyget med **Spara och nästa** i en egen
+kolumn till höger, annars under raderna. På en telefon står allt under varandra.
+
+Annars är det tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
 status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
 ärendets läge, handläggare och avsändare, de hopfällda
 **Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din

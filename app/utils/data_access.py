@@ -2952,6 +2952,22 @@ def _derive_individual_status(ind, max_report_time):
     return "active"
 
 
+def in_herd_during(herd, first, last):
+    """The condition that an Individual was in `herd` some day from `first` to `last`."""
+    rows = HerdTracking.select(HerdTracking.individual).where(ht_not_voided())
+    # a row here during it, or the herd as holder on the first day
+    during = rows.where(HerdTracking.herd == herd.id, HerdTracking.herd_tracking_date.between(first, last))
+    ever_here = rows.where(HerdTracking.herd == herd.id)
+    holder = latest_ht_per_individual(as_of=first).where(HerdTracking.individual.in_(ever_here)).alias("holder")
+    held = Individual.alias()
+    on_first = held.select(held.id).join(holder, on=((holder.c.i_id == held.id) & (holder.c.rank == 1)))
+    on_first = on_first.where(holder.c.herd == herd.id)
+    # no row by then: the origin herd holds it until its first row, as the commands' fallback
+    tracked = rows.where(HerdTracking.individual == Individual.id, HerdTracking.herd_tracking_date <= first)
+    untracked = (Individual.origin_herd == herd.id) & ~fn.EXISTS(tracked)
+    return Individual.id.in_(during) | Individual.id.in_(on_first) | untracked
+
+
 def get_paginated_individuals(
     user_uuid,
     page=1,
@@ -2965,10 +2981,14 @@ def get_paginated_individuals(
     herd_id=None,
     include_historical=False,
     rex=False,
+    parents=False,
 ):
     """
     Returns paginated individuals with filtering, sorting, and search.
     For the Next.js Rabbit Explorer.
+
+    `parents` (#875), with `herd_id`: the choices for a litter's mother or father, the herd's own active ones first.
+    Without `search` only those and the rabbits that were in the herd since last year began; the rest are searched for.
     """
     # Clamp per_page and page before any early returns so response metadata is always valid
     per_page = min(per_page, 200)
@@ -3056,19 +3076,25 @@ def get_paginated_individuals(
         # Status filter
         max_report_time = (datetime.now() - timedelta(days=ACTIVE_WINDOW_DAYS)).date()
 
+        alive_cond = Individual.death_date.is_null() & (Individual.death_note.is_null() | (Individual.death_note == ""))
+        # Truthy certificate: non-NULL and non-empty (matches Python truthiness)
+        has_certificate = (
+            Individual.certificate.is_null(False) & (Individual.certificate != "")
+        ) | Individual.digital_certificate.is_null(False)
+        active_cond = (
+            alive_cond
+            & (Herd.is_active == True)  # noqa: E712
+            & has_certificate
+            & Individual.castration_date.is_null()
+            & Herd.herd.not_in(OUTSIDE_GENEBANK_HERDS)
+            & ((current_herd.c.life_sign_date > max_report_time) | (Individual.certificate_date > max_report_time))
+        )
+
         if status:
-            alive_cond = Individual.death_date.is_null() & (
-                Individual.death_note.is_null() | (Individual.death_note == "")
-            )
             not_alive_cond = Individual.death_date.is_null(False) | (
                 Individual.death_note.is_null(False) & (Individual.death_note != "")
             )
             note_lower = fn.LOWER(fn.COALESCE(Individual.death_note, ""))
-
-            # Truthy certificate: non-NULL and non-empty (matches Python truthiness)
-            has_certificate = (
-                Individual.certificate.is_null(False) & (Individual.certificate != "")
-            ) | Individual.digital_certificate.is_null(False)
 
             # Shared death-note keyword conditions (used by multiple status branches)
             slaughtered = (
@@ -3085,17 +3111,7 @@ def get_paginated_individuals(
             euthanized = note_lower.contains("avliv")
 
             if status == "active":
-                core_query = core_query.where(
-                    alive_cond
-                    & (Herd.is_active == True)  # noqa: E712
-                    & has_certificate
-                    & Individual.castration_date.is_null()
-                    & Herd.herd.not_in(OUTSIDE_GENEBANK_HERDS)
-                    & (
-                        (current_herd.c.life_sign_date > max_report_time)
-                        | (Individual.certificate_date > max_report_time)
-                    )
-                )
+                core_query = core_query.where(active_cond)
             elif status == "inactive":
                 core_query = core_query.where(alive_cond)
                 core_query = core_query.where(
@@ -3136,9 +3152,29 @@ def get_paginated_individuals(
                     .where(HerdTracking.herd == target_herd.id, ht_not_voided())
                     .distinct()
                 )
-                core_query = core_query.where(Individual.id.in_(historical_ids))
+                been_here = Individual.id.in_(historical_ids)
+                if parents:  # the origin herd holds a rabbit without a row of its own there (#875)
+                    been_here |= Individual.origin_herd == target_herd.id
+                core_query = core_query.where(been_here)
             except DoesNotExist:
                 pass
+
+        active_here = (Herd.herd == herd_id) & active_cond
+        home = Herd.get_or_none(Herd.herd == herd_id) if parents and herd_id else None
+        if home and genebank_id not in (None, home.genebank_id):
+            home = None  # the trial mating's other genebank: the herd has no rabbits there
+        if home and not search:
+            first = date(date.today().year - 1, 1, 1)
+            since = first - timedelta(days=1)  # the annual report attests on 31 December
+            litters = Breeding.alias()
+            bred = [
+                Individual.id.in_(litters.select(parent).where(litters.birth_date >= first))
+                for parent in (litters.mother, litters.father)
+            ]
+            seen = (current_herd.c.life_sign_date >= since) | (Individual.certificate_date >= since)
+            seen |= bred[0] | bred[1] | (Breeding.birth_date >= first)
+            lived = (Individual.death_date >= first) | (Individual.death_date.is_null() & seen)
+            core_query = core_query.where(active_here | (in_herd_during(home, first, date.today()) & lived))
 
         # --- Full query: extend core with parent/color JOINs for response data ---
         Mother = Individual.alias()
@@ -3174,9 +3210,12 @@ def get_paginated_individuals(
             # Postgres puts NULLs first on DESC; keep rows without a value last
             sort_col = sort_col.desc(nulls="LAST")
 
-        # When herd_id is specified, sort own-herd individuals first
-        if herd_id:
+        # When herd_id is specified, sort own-herd individuals first; parents always the active ones
+        if herd_id or parents:
             herd_priority = Case(Herd.herd, [(herd_id, Value(0))], Value(1))
+            if parents:
+                others = [] if home and not search else [(active_cond, Value(1)), (Herd.herd == herd_id, Value(2))]
+                herd_priority = Case(None, [(active_here, Value(0)), *others], Value(3))
             query = query.order_by(herd_priority, sort_col, Individual.id)
         else:
             query = query.order_by(sort_col, Individual.id)
@@ -3213,6 +3252,8 @@ def get_paginated_individuals(
                 "page": page,
                 "per_page": per_page,
                 "total_pages": total_pages,
+                # the list is one herd's own: a rabbit in another herd has left it
+                **({"herd_list": bool(home and not search)} if parents else {}),
             }
     except DoesNotExist:
         return {"items": [], "total_count": 0, "page": page, "per_page": per_page, "total_pages": 0}
