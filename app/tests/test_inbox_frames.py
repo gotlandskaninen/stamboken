@@ -102,7 +102,7 @@ class TestPlace(FramesTest):
     def test_each_form_is_known_by_its_labels_and_every_field_placed(self):
         for name, form in inbox_frames.forms().items():
             with self.subTest(name):
-                found, boxes = inbox_frames.place(printed(name), SIZE)
+                found, boxes = inbox_frames.place(printed(name))
                 self.assertEqual((found, set(boxes)), (name, set(form["fields"])))
                 self.assert_boxes(boxes, name)
 
@@ -112,48 +112,52 @@ class TestPlace(FramesTest):
     def test_labels_that_fit_badly_give_no_boxes(self):
         # Each label is still found next to its own place, so only the held-out error (MAX_ERROR) says no.
         labels = printed(GREEN, spread=11)
-        self.assertIsNone(inbox_frames.place(labels, SIZE))
+        self.assertIsNone(inbox_frames.place(labels))
         with mock.patch.object(inbox_frames, "MAX_ERROR", 1000):
-            self.assertIsNotNone(inbox_frames.place(labels, SIZE))
+            self.assertIsNotNone(inbox_frames.place(labels))
 
     def test_too_few_labels_give_no_boxes(self):
         labels = printed(GREEN)
-        self.assertIsNone(inbox_frames.place([], SIZE))
-        self.assertIsNone(inbox_frames.place(labels[:: len(labels) // 9], SIZE))
+        self.assertIsNone(inbox_frames.place([]))
+        self.assertIsNone(inbox_frames.place(labels[:: len(labels) // 9]))
 
-    def test_labels_in_one_column_give_no_boxes(self):
-        # They fit, but say nothing of how wide the form is: every box would be as wrong as the guess.
-        labels = [label for label in printed(GREEN) if 480 < label[1] / SCALE < 700]
-        self.assertGreater(len(labels), inbox_frames.MIN_LABELS)
-        self.assertIsNone(inbox_frames.place(labels, SIZE))
-        with mock.patch.object(inbox_frames, "MIN_SPAN", (0, 0)):
-            self.assertIsNotNone(inbox_frames.place(labels, SIZE))
+    def test_labels_in_one_column_give_no_box_in_the_wrong_place(self):
+        # They fit, but say nothing of how wide the form is, and one label further right (BUKEN) decides it alone.
+        def wrong():
+            off = []
+            for seed in range(12):
+                labels = [
+                    label for label in printed(GREEN, seed) if 480 < label[1] / SCALE < 495 or label[0] == "BUKEN"
+                ]
+                self.assertGreater(len(labels), inbox_frames.MIN_LABELS)
+                _, boxes = inbox_frames.place(labels) or (None, {})
+                off += [np.abs(box - corners(GREEN, field)).max() / SCALE for field, box in boxes.items()]
+            return sum(o > inbox_frames.ROW / 3 for o in off)
+
+        self.assertEqual(wrong(), 0)
+        with mock.patch.object(inbox_frames, "STEADY", 1e9):
+            self.assertGreater(wrong(), 0)
 
     def test_labels_most_of_which_lie_elsewhere_give_no_boxes(self):
         # As when the wrong form happens to fit a part of the photo.
         rnd = np.random.default_rng(3)
         strays = [(word, *(rnd.random(2) * SIZE)) for word, _, _ in inbox_frames.forms()[GREEN]["labels"][::2]]
         labels = printed(GREEN) + strays
-        self.assertIsNone(inbox_frames.place(labels, SIZE))
+        self.assertIsNone(inbox_frames.place(labels))
         with mock.patch.object(inbox_frames, "MIN_SHARE", 0):
-            self.assertIsNotNone(inbox_frames.place(labels, SIZE))
+            self.assertIsNotNone(inbox_frames.place(labels))
 
     def test_two_forms_that_both_fit_give_only_the_fields_they_agree_on(self):
         shifted = {**inbox_frames.forms()[GREEN], "fields": {**inbox_frames.forms()[GREEN]["fields"]}}
         shifted["fields"]["name"] = [482, 264, 866, 301]  # a row lower
         del shifted["fields"]["sex"]
         with mock.patch.object(inbox_frames, "forms", return_value={GREEN: inbox_frames.forms()[GREEN], "x": shifted}):
-            _, boxes = inbox_frames.place(printed(GREEN), SIZE)
+            _, boxes = inbox_frames.place(printed(GREEN))
         self.assertEqual(set(inbox_frames.forms()[GREEN]["fields"]) - set(boxes), {"name", "sex"})
-
-    def test_a_field_outside_the_photo_is_left_out(self):
-        _, boxes = inbox_frames.place(printed(GREEN), (SIZE[0], round(700 * SCALE)))
-        self.assertIn("farfar", boxes)
-        self.assertFalse({"farmor", "mormor"} & set(boxes))
 
     def test_a_row_where_nothing_was_read_is_left_out(self):
         labels = [label for label in printed(GREEN) if not 340 < label[2] / SCALE < 440]
-        _, boxes = inbox_frames.place(labels, SIZE)
+        _, boxes = inbox_frames.place(labels)
         self.assertFalse({"litter_size", "litter_size6w"} & set(boxes))
         self.assertIn("father", boxes)
         self.assert_boxes(boxes, GREEN)
@@ -225,6 +229,27 @@ class TestRead(FramesTest):
         self.assertIsNotNone(found)
         self.assert_boxes(found["boxes"], GREEN)
         self.assertFalse({"farfar", "farmor", "morfar", "mormor"} & set(found["boxes"]))
+
+    def test_the_right_half_of_a_form_gives_no_box_in_the_wrong_place(self):
+        for left, top, bottom, tilt in ((400, 270, 805, 0), (400, 250, 850, 2), (400, 290, 860, 2)):
+            image = drawn(GREEN).rotate(tilt, resample=Image.Resampling.BICUBIC, fillcolor=(90, 80, 70))
+            with self.subTest(top=top, tilt=tilt):
+                crop = [round(v * SCALE) for v in (left, top, 905, bottom)]
+                self.assertIsNone(self.find(image.crop(crop)))
+
+    def test_a_field_cut_off_the_photo_is_left_out_when_the_photo_is_straightened(self):
+        # The white corners of the straightened photo have room for it, but it is not on the photo.
+        tilt = 6
+        cut = round(0.2 * SIZE[0])
+        image = drawn(GREEN).rotate(tilt, resample=Image.Resampling.BICUBIC, fillcolor=(90, 80, 70))
+        found = self.find(image.crop((cut, 0, *SIZE)), 0, tilt)
+        angle, middle = np.radians(-tilt), np.array(SIZE) / 2
+        turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        self.assert_boxes(found["boxes"], GREEN, lambda points: (points - middle) @ turn.T + middle - (cut, 0))
+        self.assertIn("name", found["boxes"])
+        self.assertFalse({"paper_number", "color", "father"} & set(found["boxes"]))
+        for box in found["boxes"].values():
+            self.assertTrue((np.array(box) >= 0).all() and (np.array(box) <= found["size"]).all())
 
     def test_another_paper_gives_no_boxes(self):
         # The new certificate and the proof of sale have many of the same words, in other places.
@@ -394,6 +419,33 @@ class TestJob(InboxTest):
                 self.assertEqual(self.client.get(f"/api/v2/inkorg/{item.id}{path}").status_code, status, username)
         self.login("owner")
         self.assertNotIn("field_frames", self.client.get("/api/v2/inkorg/mina-inskick").get_data(as_text=True))
+
+    def test_the_photo_the_model_reads_next_is_tried_first(self):
+        # Once its rabbit is saved no photo is read, and the older one, too small for the model, can wait.
+        _, (small, waiting) = self.uploaded(files=2)
+        db.InboxDocument.update(interpretation_status="for_litet").where(db.InboxDocument.id == small.id).execute()
+        db.InboxDocument.update(interpretation_status="vantar").where(db.InboxDocument.id == waiting.id).execute()
+        self.assertEqual(inbox_frames.frame_next(), waiting.id)
+        self.assertEqual(inbox_frames.frame_next(), small.id)
+
+    def test_a_photo_turned_or_finished_before_the_lock_is_read_as_it_is_then_or_not_at_all(self):
+        _, (document,) = self.uploaded()
+        lock = inbox_frames._lock_item  # pylint: disable=protected-access
+
+        def after(**changes):
+            def change_and_lock(chosen):
+                db.InboxDocument.update(**changes).where(db.InboxDocument.id == chosen.id).execute()
+                lock(chosen)
+
+            return mock.patch.object(inbox_frames, "_lock_item", side_effect=change_and_lock)
+
+        with after(done_at=datetime.now(timezone.utc)):
+            self.assertIsNone(inbox_frames.frame_next())
+        self.assertIsNone(self.stored(document))
+        db.InboxDocument.update(done_at=None).execute()
+        with after(straighten=7), mock.patch.object(inbox_frames, "find_fields", return_value=None) as find:
+            inbox_frames.frame_next()
+        self.assertEqual(find.call_args.args[1:], (0, 7))
 
     def test_the_scheduler_reads_the_labels_before_the_model_and_both_when_one_fails(self):
         import herdbook  # pylint: disable=import-outside-toplevel

@@ -33,12 +33,13 @@ READ_SIDE = 2400  # pixels, the longest side of the photo Tesseract gets
 TIMEOUT = 120  # seconds for a photo, all its turns together; then it is shown without frames
 ENOUGH_LABELS = 12  # words of the form read this way up: the photo lies right, and no other turn is tried
 ROW = 37  # the height of a row of the form, in the map's units, as all below
-# The limits for a frame, set on 32 photos of real certificates, whole and cropped, tilted, darkened and shrunk (#834):
-# within them no box was wrong, and without any one of them some box was wrong or askew.
+# The limits for a frame, set on 32 photos of real certificates, whole and cropped, tilted, darkened and shrunk, and on
+# drawn forms with labels missing (#834): within them no box was wrong.
 MAX_ERROR = 0.15 * ROW  # nine in ten labels lie this close to where the other labels put them
 MIN_LABELS = 16  # that fit
 MIN_SHARE = 0.75  # of the form's words read on the photo, those that fit
-MIN_SPAN = (225, 320)  # a quarter of the form: labels in one column say nothing of the width
+STEADY = 0.2 * ROW  # a box moves less than this, whichever fifth of the labels is left out: labels in one column fit
+# well and still say nothing of where the other column lies, and one stray label there would decide it alone
 FIRST_REACH, REACH, FITS = 16, 26, 8  # which label on the photo is which on the map, and whether it fits there
 
 
@@ -135,8 +136,8 @@ def _pairs(matrix, labels, form):
 
 def _fit_form(labels, form):
     """
-    (homography from the photo to the map, the map's labels that fit), or None when it is not sure. The error is held
-    out: each fifth of the labels is measured against a fit of the others.
+    (homography from the photo to the map, the map's labels that fit, the homographies without each fifth of the
+    labels), or None when it is not sure. The error is held out: each fifth is measured against the fit without it.
     """
     on_map = [word for word, _, _ in form["labels"]]
     once = {word: (x, y) for word, x, y in form["labels"] if on_map.count(word) == 1}
@@ -151,16 +152,17 @@ def _fit_form(labels, form):
         matrix = _fit(read, there, FITS)
     if matrix is None:
         return None
-    errors, fold = [], np.arange(len(read)) % 5
+    errors, without, fold = [], [], np.arange(len(read)) % 5
     for part in range(5):
         others = _fit(read[fold != part], there[fold != part], FITS)
         if others is None:
             return None
+        without.append(others)
         errors.extend(np.linalg.norm(_project(others, read[fold == part]) - there[fold == part], axis=1))
     held_by = there[np.linalg.norm(_project(matrix, read) - there, axis=1) < FITS]
     known = sum(word in on_map for word, _, _ in labels)
-    sure = len(held_by) >= max(MIN_LABELS, MIN_SHARE * known) and (np.ptp(held_by, axis=0) >= MIN_SPAN).all()
-    return (matrix, held_by) if sure and np.percentile(errors, 90) <= MAX_ERROR else None
+    sure = len(held_by) >= max(MIN_LABELS, MIN_SHARE * known) and np.percentile(errors, 90) <= MAX_ERROR
+    return (matrix, held_by, without) if sure else None
 
 
 def _held(box, labels):
@@ -176,29 +178,34 @@ def _held(box, labels):
 
 def _corners(matrix, box):
     left, top, right, bottom = box
-    return _project(np.linalg.inv(matrix), [(left, top), (right, top), (right, bottom), (left, bottom)])
+    # pinv: labels on one line give a homography with no inverse, and then corners that are not steady
+    return _project(np.linalg.pinv(matrix), [(left, top), (right, top), (right, bottom), (left, bottom)])
 
 
-def place(labels, size):
+def place(labels):
     """
-    (form, {field: its four corners on the image}) from the labels read on an image of `size`, or None when no form
-    fits well enough. A field is left out when a corner is outside the image, when no label near it holds it in place,
-    or when another form that also fits has it somewhere else, or not at all.
+    (form, {field: its four corners on the image}) from the labels read on an image, or None when no form fits well
+    enough. A field is left out when a fifth of the labels would move it, when no label near it holds it in place, or
+    when another form that also fits has it somewhere else, or not at all.
     """
     fits = [(name, *fit) for name, form in forms().items() if (fit := _fit_form(labels, form))]
     if not fits:
         return None
     fits.sort(key=lambda fit: -len(fit[2]))
-    name, matrix, held_by = fits[0]
+    name, matrix, held_by, without = fits[0]
     boxes = {}
     for field, box in forms()[name]["fields"].items():
         corners = _corners(matrix, box)
-        others = [(forms()[other]["fields"].get(field), against) for other, against, _ in fits[1:]]
-        agreed = all(
-            there and np.abs(_project(matrix, _corners(against, there)) - _project(matrix, corners)).max() < ROW / 2
-            for there, against in others
-        )
-        if agreed and (corners >= 0).all() and (corners <= size).all() and _held(box, held_by):
+
+        def within(limit, against, there, corners=corners):
+            return np.abs(_project(matrix, _corners(against, there)) - _project(matrix, corners)).max() < limit
+
+        others = [(forms()[other]["fields"].get(field), against) for other, against, *_ in fits[1:]]
+        if (
+            _held(box, held_by)
+            and all(within(STEADY, against, box) for against in without)
+            and all(there and within(ROW / 2, against, there) for there, against in others)
+        ):
             boxes[field] = corners
     return (name, boxes) if boxes else None
 
@@ -218,7 +225,8 @@ def _turn(points, size, degrees, back=False):
 def find_fields(source, rotation=0, straighten=0, timeout=TIMEOUT):
     """
     {"form", "size", "boxes": {field: four corners}} in the pixels of the photo as it is stored (a path or a file), or
-    None. The turn the handler gave it is tried first, then the other quarters: a photo mostly comes in unturned.
+    None. The turn the handler gave it is tried first, then the other quarters: a photo mostly comes in unturned. A
+    field that reaches outside the photo is left out: straightened, the photo has white corners that are not on it.
     """
     ends = time.monotonic() + timeout
     with Image.open(source) as original:
@@ -228,14 +236,15 @@ def find_fields(source, rotation=0, straighten=0, timeout=TIMEOUT):
     for quarter in (rotation, *(quarter for quarter in (90, 270, 180, 0) if quarter != rotation)):
         image = turned(photo, quarter, straighten)
         labels = read_labels(image, max(ends - time.monotonic(), 0.1))
-        if placed := place(labels, image.size):
+        if placed := place(labels):
             form, boxes = placed
             full = np.array(turned_size(*size, quarter + straighten))  # F, before it was shrunk to be read
             corners = {
-                field: _turn(box / image.size * full, size, quarter + straighten, back=True).round(1).tolist()
+                field: _turn(box / image.size * full, size, quarter + straighten, back=True).round(1)
                 for field, box in boxes.items()
             }
-            return {"form": form, "size": size, "boxes": corners}
+            shown = {field: box.tolist() for field, box in corners.items() if ((box >= 0) & (box <= size)).all()}
+            return {"form": form, "size": size, "boxes": shown} if shown else None
         if len(labels) >= ENOUGH_LABELS:
             return None
     return None
@@ -256,28 +265,38 @@ def frames(document):
     }
 
 
-def _write(document_id, path, value):
+def _lock_item(document):
+    """The order of every write through the queue: the item is locked first, then its document is read or written."""
+    InboxItem.select(InboxItem.id).where(InboxItem.id == document.item_id).for_update().first()
+
+
+def _claim():
     """
-    Under the item's lock, as every write through the queue, and only while the document has the original that was
-    read: one purged meanwhile gets no boxes. Returns whether it was written.
+    The document to read, as it is under the item's lock: turned or closed since it was chosen, it is read as it is
+    now, or not at all. The one interpret_next takes next goes first: once its rabbit is saved, no photo is read.
     """
+    waiting = InboxDocument.select().join(InboxItem).where(readable() & InboxDocument.field_frames.is_null())
+    next_read = InboxDocument.interpretation_status == "vantar"
     with DB_PROXY.atomic():
-        item = InboxDocument.select(InboxDocument.item).where(InboxDocument.id == document_id)
-        InboxItem.select(InboxItem.id).where(InboxItem.id == item).for_update().first()
-        same = (InboxDocument.id == document_id) & (InboxDocument.original_path == path)
-        return InboxDocument.update(field_frames=value).where(same).execute() == 1
+        chosen = waiting.order_by(next_read.desc(), InboxDocument.id).first()
+        if chosen is None:
+            return None
+        _lock_item(chosen)
+        document = waiting.where(InboxDocument.id == chosen.id, InboxDocument.item == chosen.item_id).first()
+        if document is not None:
+            InboxDocument.update(field_frames={}).where(InboxDocument.id == document.id).execute()
+        return document
 
 
 def frame_next():
     """
-    The scheduler's inbox_interpret, before the image reading and on its own thread, so never beside it: the oldest
+    The scheduler's inbox_interpret, before the image reading and on its own thread, so never beside it: one
     certificate whose photo has not been tried gets its boxes. {} is stored first: tried, without boxes, so a photo
-    that fails or takes too long is not read again until the handler turns it or asks for "Tolka igen". No
-    transaction is held while Tesseract reads. Returns the document's id, or None.
+    that fails, takes too long or kills the process is not read again until the handler turns it or asks for "Tolka
+    igen". No transaction is held while Tesseract reads. Returns the document's id, or None.
     """
-    waiting = InboxDocument.select().join(InboxItem).where(readable() & InboxDocument.field_frames.is_null())
-    document = waiting.order_by(InboxDocument.id).first()
-    if document is None or not _write(document.id, document.original_path, {}):
+    document = _claim()
+    if document is None:
         return None
     DB_PROXY.close()
     started = time.monotonic()
@@ -294,5 +313,9 @@ def frame_next():
         f"{found['form']}, {len(found['boxes'])} fields" if found else "no frames",
     )
     if found:
-        _write(document.id, document.original_path, found)
+        with DB_PROXY.atomic():
+            _lock_item(document)
+            # only while it has the original that was read: one purged meanwhile gets no boxes
+            same = (InboxDocument.id == document.id) & (InboxDocument.original_path == document.original_path)
+            InboxDocument.update(field_frames=found).where(same).execute()
     return document.id
