@@ -165,8 +165,11 @@ for (const width of [375, 1280]) {
             await answer(page, row, "Stamboken stämmer: intyget är fel");
         };
         await paperIsWrong();
+        // the second time the rabbit waits for a corrected certificate, which its breeder writes (#870)
+        const whom =
+          who === TEST_USERS.manager ? "den som har kaninen" : "uppfödaren";
         const tell = page.getByRole("button", {
-          name: "Skriv till den som har kaninen att pappret behöver rättas",
+          name: `Skriv till ${whom} att pappret behöver rättas`,
         });
         const letter = page.getByRole("textbox", {
           name: /Det här blir ett mejl till innehavaren av G1274/,

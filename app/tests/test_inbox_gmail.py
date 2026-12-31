@@ -2343,7 +2343,8 @@ class TestCorrectedCertificate(GmailTest, ProposalTest):
         rows = self.post(f"{path(new)}/avstamning", mode="ny_kanin", **self.body(new)["compared"]).get_json()["rows"]
         self.assertEqual(rows["farfar"]["status"], "stammer")
         body = {k: v for k, v in self.body(new).items() if k != "color"}
-        resp = self.post(f"{path(new)}/spara", **{**body, "action": "pappersintyg", "individual": "G9001-2511"})
+        body |= {"action": "pappersintyg", "individual": "G9001-2511", "seen_wrong_before": ["farfar"]}
+        resp = self.post(f"{path(new)}/spara", **body)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         new, old = db.InboxDocument.get_by_id(new.id), db.InboxDocument.get_by_id(old.id)
         self.assertEqual(new.individual_id, born.id)

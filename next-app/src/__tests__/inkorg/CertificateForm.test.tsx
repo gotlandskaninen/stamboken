@@ -4228,6 +4228,8 @@ describe("#809: an answer for each row, about what the paper says", () => {
       pick(WRONG, "Namn");
       pick(WRONG, "Födelsedatum");
       await settle();
+      expect(spara()).toBeDisabled();
+      expect(screen.getByText(/Kvar att fylla i/)).toHaveTextContent("farfar");
       type("Farfar", "G9003-2011");
       await settle();
       const body = {

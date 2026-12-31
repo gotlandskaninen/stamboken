@@ -1609,7 +1609,7 @@ sedan sidan laddades (`seen_new_paper_asked`), för en kanin som finns som för 
 Nästa intyg på kaninen prövas mot det förra, också när det är ett nytt foto. Varje rad som var fel måste vara ifylld i
 `compared` (annars 400) och gå att jämföra med Stamboken (annars 409). `…/avstamning` har raderna i `wrong_before`, och
 där jämför formuläret det som lästes på fotot, inte registrets nummer ett tecken bort. En far- eller morförälder i
-`wrong_before` har alltid ett fält, också när fotot inte gick att läsa. `…/spara` och `…/provspara` tar raderna
+`wrong_before` har alltid ett fält, också när fotot inte gick att läsa. Spara är låst tills det är ifyllt. `…/spara` och `…/provspara` tar raderna
 formuläret såg i `seen_wrong_before`: har en rad tillkommit sedan jämförelsen svarar de 409.
 
 Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Så länge dokumentet väntar

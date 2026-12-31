@@ -1302,8 +1302,17 @@ function NewCertificateForm({
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
   const missing = missingRows(effective, { ...form, ...grandparents }, colors);
+  // #870: what was wrong on the last certificate is not saved unread
+  const compared = comparedRows({ ...form, ...grandparents });
+  const unreadWrong = DATA_ROWS.filter(
+    (key) =>
+      writes &&
+      wrongBefore.split(",").includes(key) &&
+      !String(compared[key] ?? "").trim(),
+  );
   const lacking = [
     ...missing,
+    ...unreadWrong.map(labelOf).filter((l) => !missing.includes(l)),
     ...unchosen.map((s) => labelOf(s.key)).filter((l) => !missing.includes(l)),
     ...(blockedBy ? [blockedBy] : []),
     ...(letterOwn ? [t("queueDetail.ask.unsent")] : []),

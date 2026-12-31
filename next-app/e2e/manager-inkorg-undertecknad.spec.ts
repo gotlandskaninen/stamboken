@@ -220,9 +220,7 @@ test("a row that differs is decided before the sale is registered", async ({
     page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
   ).toBeVisible({ timeout: 15_000 }); // the sale is saved first
   await expect(box(page)).toHaveCount(0);
-  await page
-    .getByRole("button", { name: "Visa uppgifter och åtgärder" })
-    .click();
+  // nothing to register while it waits, so what is known of the case is not folded
   await page.getByText(/^Historik/).click();
   await expect(
     page.getByText(

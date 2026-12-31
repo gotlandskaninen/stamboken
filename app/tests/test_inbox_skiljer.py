@@ -814,7 +814,14 @@ class TestNewRabbit(ReconcileTest):
         resp = self.post(f"{self.path}/spara", **self.body, **self.answers(), **self.SALE)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         rabbit = self.born()
-        item, _, path = self.other_case()
+        item, document, path = self.other_case()
+        read = {"fields": {"individual": {"value": rabbit.number, "source": "läst", "read": rabbit.number}}}
+        db.InboxDocument.update(interpretation_status="klar", proposal={**read, "checks": []}).where(
+            db.InboxDocument.id == document.id
+        ).execute()
+        db.InboxItem.update(herd=self.h["G9001"]).where(db.InboxItem.id == item.id).execute()  # the breeder's
+        shown = lambda: self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"][0]  # noqa: E731
+        self.assertIsNone(shown()["held_elsewhere"])  # a photo to compare, not a rabbit bought back
         for given_up in (False, True):  # the first case may be closed by then
             with self.subTest(given_up=given_up):
                 if given_up:

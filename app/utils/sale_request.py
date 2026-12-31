@@ -1672,7 +1672,11 @@ def held_elsewhere(item, documents, user):
     """
     found = {}
     for document in documents:
-        if (held := _sent_for(item, document) or _held(item, document)) is not None:
+        sent = _sent_for(item, document)
+        if (held := sent or _held(item, document)) is None:
+            continue
+        # #870: a photo to be saved and compared first (_paper_saved_first) is not shown as a purchase
+        if sent or not (uncompared_paper(document, held[0], None) and inbox.wrong_before(held[0])):
             found[document.id] = _held_json(item, *held, user)
     return found
 
