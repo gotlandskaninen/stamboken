@@ -1173,13 +1173,35 @@ function NewCertificateForm({
   const tipOf = (key: RowKey) => last?.rows[key]?.tip;
   const withTip = (line: string, key: RowKey) =>
     tipOf(key) ? `${line}. ${tipOf(key)}` : line;
-  const draft = `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:\n${askRows
-    .map((r) =>
+  // #869: where the paper may have another father or mother, the breeder is asked who it is, never told who fits
+  const mayBeAnother = (r: (typeof differs)[number]) =>
+    last?.rows[r.key]?.advice?.kind === "foralder";
+  const parentsOf = (rows: typeof differs) =>
+    (["far", "mor"] as const).filter((p) =>
+      rows.some((r) => r.key.startsWith(p)),
+    );
+  const whoIs = (rows: typeof differs) => {
+    const [parent, other] = parentsOf(rows);
+    return other
+      ? "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer."
+      : `Vem är ${parent} till kaninen? Svara på det här mejlet med ${parent === "far" ? "hans" : "hennes"} nummer.`;
+  };
+  const named = (rows: typeof differs) =>
+    listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
+  const askWho = askRows.filter(mayBeAnother);
+  const askWhat = askRows.filter((r) => !mayBeAnother(r));
+  const draft = [
+    `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
+    ...askRows.map((r) =>
       withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
-    )
-    .join(
-      "\n",
-    )}\nVilket är rätt? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`;
+    ),
+    ...(askWho.length ? [whoIs(askWho)] : []),
+    ...(askWhat.length
+      ? [
+          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
+        ]
+      : []),
+  ].join("\n");
   // as the compared rabbit's herd: the breeder is the holder of the herd in its number
   const comparedHerd = (normalNumber(subject) ?? "").split("-")[0];
   const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
@@ -1202,14 +1224,31 @@ function NewCertificateForm({
     .join("\n")}`;
   // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit. Of the paper
   // only the number, which is what the handler has answered for: the name beside it may be another source's by now.
-  const newPaperDraft = `${wrongPaper} innan vi kan lägga in kaninen i Stamboken:\n${wrongNow
-    .map((r) => {
+  const wrongWho = wrongNow.filter(mayBeAnother);
+  const wrongPlain = wrongNow.filter((r) => !mayBeAnother(r));
+  const differing = (rows: typeof differs) =>
+    rows.map((r) => {
       const number = grandparents[r.key as keyof Grandparents] ?? ""; // the drafts are written for any row
       return `- ${r.label}: på intyget ${normalNumber(number) ?? number}, i Stamboken ${r.registry}`;
-    })
-    .join(
-      "\n",
-    )}\nRätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.`;
+    });
+  const newPaperDraft = [
+    ...(wrongPlain.length
+      ? [
+          `${wrongPaper} innan vi kan lägga in kaninen i Stamboken:`,
+          ...differing(wrongPlain),
+          "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+        ]
+      : []),
+    ...(wrongWho.length
+      ? [
+          wrongPlain.length
+            ? "Intyget och Stamboken skiljer sig också åt här:"
+            : `Hej! Vi kan inte lägga in ${subject} i Stamboken än. Pappersintyget och Stamboken skiljer sig åt:`,
+          ...differing(wrongWho),
+          whoIs(wrongWho),
+        ]
+      : []),
+  ].join("\n");
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const closedLine = useRef<HTMLParagraphElement>(null);
@@ -1387,8 +1426,6 @@ function NewCertificateForm({
   // what is left, and what the table already knows is added.
   const adds =
     shown?.checks.filter((c) => c.adds).map((c) => c.text) ?? ([] as string[]);
-  const named = (rows: typeof locked) =>
-    listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
   const left = rowsWith(null).length
     ? `Svara först på vad som gäller för ${named(rowsWith(null))}.`
     : askRows.length
@@ -2062,7 +2099,17 @@ function NewCertificateForm({
                   {t("queueDetail.differs.paperFirst.why", {
                     rows: named(wrongNow),
                   })}{" "}
-                  {mayTell && t("queueDetail.differs.paperFirst.next")}
+                  {mayTell &&
+                    [
+                      wrongWho.length > 0 &&
+                        t("queueDetail.differs.paperFirst.who", {
+                          parents: listed(parentsOf(wrongWho)),
+                        }),
+                      wrongPlain.length > 0 &&
+                        t("queueDetail.differs.paperFirst.next"),
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
                 </div>
                 {mayTell && tell && !needsNumber && (
                   <div className={styles.row} style={{ marginTop: 8 }}>
@@ -2072,7 +2119,11 @@ function NewCertificateForm({
                       aria-expanded={asking === "tell"}
                       onClick={tell}
                     >
-                      {t("queueDetail.differs.tell.breeder")}
+                      {wrongPlain.length
+                        ? t("queueDetail.differs.tell.breeder")
+                        : t("queueDetail.differs.tell.who", {
+                            parents: listed(parentsOf(wrongWho)),
+                          })}
                     </button>
                   </div>
                 )}

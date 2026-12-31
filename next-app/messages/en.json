@@ -542,13 +542,15 @@
       "tell": {
         "holder": "Write to whoever has the rabbit that the paper needs correcting",
         "breeder": "Write to the breeder that the paper needs correcting",
+        "who": "Ask the breeder who is {{parents}}",
         "seller": "Write to the seller that the paper needs correcting"
       },
       "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
       "tellNoteSale": "Optional. If you send it, the case waits for an answer: take the case again to register the sale.",
       "paperFirst": {
         "why": "The certificate is wrong for {{rows}}. The rabbit cannot be saved until a corrected certificate has come in.",
-        "next": "Next step: ask the breeder for a corrected certificate and a new photo."
+        "next": "Next step: ask the breeder for a corrected certificate and a new photo.",
+        "who": "Next step: ask the breeder who is {{parents}}."
       },
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",

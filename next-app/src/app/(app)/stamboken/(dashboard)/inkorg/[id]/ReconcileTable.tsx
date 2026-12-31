@@ -1176,6 +1176,9 @@ export function ReconcileTable({
           )}
         {chip(row, key)}
         {!field_ && row?.tip && <p>{row.tip}</p>}
+        {row?.advice && !both?.pending && (
+          <p className={styles.note}>{row.advice.text}</p>
+        )}
         {field_ && <div onBlur={dropLetter(key)}>{field(key, label)}</div>}
         {offers(key, () => done(key))}
         {q && !both?.pending && (
