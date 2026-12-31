@@ -17,6 +17,7 @@ it("keeps the server's order, and says which of the herd's rabbits have left", (
   });
   query.mockReturnValue({
     currentData: {
+      herd_list: true,
       items: [
         rabbit("G1-1", "active", "G1"),
         rabbit("G1-2", "slaktad", "G1"),
@@ -62,4 +63,24 @@ it("shows the whole list again for a rabbit already chosen", () => {
   );
   expect(screen.getByDisplayValue("G1-1 – Bo")).toBeTruthy();
   expect(query.mock.lastCall![0]).toMatchObject({ search: "" });
+});
+
+it("does not send the form on Enter while another one is searched for", () => {
+  query.mockReturnValue({ currentData: { items: [] }, isFetching: false });
+  render(
+    <IndividualAutocomplete
+      label="Far"
+      sex="male"
+      genebankId={1}
+      herdId="G1"
+      value={{ number: "G1-1", name: "Bo" } as never}
+      onChange={vi.fn()}
+    />,
+  );
+  const field = screen.getByRole("combobox", { name: "Far" });
+  fireEvent.focus(field);
+  // fireEvent answers false when the browser's own action, here to send the form, is stopped
+  expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
+  fireEvent.change(field, { target: { value: "G1-2" } });
+  expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(false);
 });

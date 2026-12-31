@@ -3171,7 +3171,8 @@ def get_paginated_individuals(
                 Individual.id.in_(litters.select(parent).where(litters.birth_date >= first))
                 for parent in (litters.mother, litters.father)
             ]
-            seen = (current_herd.c.life_sign_date >= since) | (Individual.certificate_date >= since) | bred[0] | bred[1]
+            seen = (current_herd.c.life_sign_date >= since) | (Individual.certificate_date >= since)
+            seen |= bred[0] | bred[1] | (Breeding.birth_date >= first)
             lived = (Individual.death_date >= first) | (Individual.death_date.is_null() & seen)
             core_query = core_query.where(active_here | (in_herd_during(home, first, date.today()) & lived))
 
@@ -3251,6 +3252,8 @@ def get_paginated_individuals(
                 "page": page,
                 "per_page": per_page,
                 "total_pages": total_pages,
+                # the list is one herd's own: a rabbit in another herd has left it
+                **({"herd_list": bool(home and not search)} if parents else {}),
             }
     except DoesNotExist:
         return {"items": [], "total_count": 0, "page": page, "per_page": per_page, "total_pages": 0}

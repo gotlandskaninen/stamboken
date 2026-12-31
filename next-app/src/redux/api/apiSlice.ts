@@ -40,6 +40,7 @@ export interface PaginatedIndividualsResponse {
   page: number;
   per_page: number;
   total_pages: number;
+  herd_list?: boolean; // with parents: only rabbits that are or were in the herd
 }
 
 export interface FetchIndividualsParams {
