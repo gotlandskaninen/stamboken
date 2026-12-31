@@ -1576,6 +1576,7 @@ stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räkn
 | `says` | vad intyget säger på de raderna |
 | `holder` | besättningen som mejlet går till |
 | `got` | `{"number", "digital"}` när kaninen har fått ett annat intyg under tiden, annars `null`. Fotot kan då avfärdas |
+| `bare` | kaninen har inget intyg alls, så ingen försäljning erbjuds |
 
 Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett
 nytt foto. Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) varnar rutan vid Spara, och mejlet frågar

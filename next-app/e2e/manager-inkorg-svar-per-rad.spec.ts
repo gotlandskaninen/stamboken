@@ -294,7 +294,12 @@ for (const width of [375, 1280]) {
     await expect(
       page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
     ).toBeVisible(); // the old photo, still first
-    await page.getByRole("button", { name: /^2\b/ }).click();
+    await expect(async () => {
+      await page.getByRole("button", { name: /^2\b/ }).click();
+      await expect(
+        page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+      ).toHaveCount(0, { timeout: 1000 });
+    }).toPass(); // a click before the page is ready does nothing
     // the same rabbit, found by its number, and nothing differs
     await expect(
       page.getByRole("button", { name: "Pappersintyg på en kanin som finns" }),

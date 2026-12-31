@@ -2796,8 +2796,10 @@ def _still_wrong(document, said, user):
     """
     #870: the rows a waiting certificate was saved as wrong on that still differ, as the table compares them now, and
     the certificate the rabbit has got some other way since (`got`: its breeder may issue a digital one meanwhile).
+    `bare`: it has none, so it is not sold.
     """
-    from utils.inbox_reconcile import DIFFERS, reconcile  # pylint: disable=import-outside-toplevel  # it imports us
+    # pylint: disable-next=import-outside-toplevel  # it imports us
+    from utils.inbox_reconcile import DIFFERS, GRANDPARENTS, reconcile
 
     rabbit = document.individual
     litter = rabbit.breeding
@@ -2805,6 +2807,12 @@ def _still_wrong(document, said, user):
     if litter is not None:
         body |= {key: parent.number for key in ("mother", "father") if (parent := getattr(litter, key)) is not None}
         body["birth_date"] = str(litter.birth_date or "")
+        # the other grandparents are as Stamboken has them, or were misread: the advice (#869) needs both of a parent's
+        for key, (role, which) in GRANDPARENTS.items():
+            parent = getattr(litter, role)
+            theirs = getattr(parent.breeding, which) if parent is not None and parent.breeding is not None else None
+            if theirs is not None:
+                body[key] = theirs.number
     answer = reconcile(document.item, document, {**body, **said}, user)
     rows = {key: answer["rows"][key] for key in said if answer["rows"].get(key, {}).get("status") == DIFFERS}
     if rabbit.digital_certificate is not None:
@@ -2813,7 +2821,13 @@ def _still_wrong(document, said, user):
         got = {"number": rabbit.certificate, "digital": False}
     else:
         got = None
-    return {"rows": rows, "says": {key: said[key] for key in rows}, "holder": answer.get("holder"), "got": got}
+    return {
+        "rows": rows,
+        "says": {key: said[key] for key in rows},
+        "holder": answer.get("holder"),
+        "got": got,
+        "bare": rabbit.certificate is None and rabbit.digital_certificate is None,
+    }
 
 
 def documents_json(documents, report=False, user=None):

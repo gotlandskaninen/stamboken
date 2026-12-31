@@ -162,7 +162,7 @@ THE = {
 }
 _RABBITS = ("individual", "mother", "father", "morfar", "mormor", "farfar", "farmor")
 # Each grandparent: the parent it is a parent of, and which of that parent's parents it is.
-_GRANDPARENTS = {
+GRANDPARENTS = {
     "farfar": ("father", "father"),
     "farmor": ("father", "mother"),
     "morfar": ("mother", "father"),
@@ -337,7 +337,7 @@ def reconcile(item, document, body, user):
             same = (Breeding.mother == fit["mother"].id) & (Breeding.father == fit["father"].id)
             litter = view.litter(Breeding.select().where(same & (Breeding.birth_date == birth)).first())
     theirs_of = {role: _parents(view.litter(_litter_of(view.rabbit(parents[role])))) for role in ("mother", "father")}
-    grand = {gp: theirs_of[role][which] for gp, (role, which) in _GRANDPARENTS.items()}
+    grand = {gp: theirs_of[role][which] for gp, (role, which) in GRANDPARENTS.items()}
 
     def compare(key, theirs, same, match=SAME):
         """A row the registry has `theirs` for (None: nothing to compare with); `match` notes agreeing."""
@@ -366,7 +366,7 @@ def reconcile(item, document, body, user):
         """
         # none for a grandparent (no field), nor a rabbit looked up, hidden or voided (typed back, it is not found)
         mine = None
-        if key not in _GRANDPARENTS and not looked_up and theirs is not None and view.sees(theirs):
+        if key not in GRANDPARENTS and not looked_up and theirs is not None and view.sees(theirs):
             mine = None if theirs.voided else theirs.number
         if not typed[key]:
             return valued(linked(empty(key, theirs and view.named(theirs)), theirs), mine)
@@ -459,7 +459,7 @@ def reconcile(item, document, body, user):
         if not problems:
             checks.append(_check(True, "Mor och far finns i Stamboken."))
     stated = None
-    for gp in _GRANDPARENTS:
+    for gp in GRANDPARENTS:
         rows[gp] = rabbit_row(gp, grand[gp])
         if grand[gp] is None or not view.sees(grand[gp]):  # one hidden is answered as one that is not there
             continue
@@ -471,7 +471,7 @@ def reconcile(item, document, body, user):
                 rows[gp].update(status=DIFFERS, note=UNTYPED)
         if not existing:
             rows[gp]["known"] = True
-    for gp in _GRANDPARENTS:
+    for gp in GRANDPARENTS:
         # The mother's or father's number in a grandparent box that disagrees: a misread or shifted box. One that
         # agrees is a mating of close kin (morfar the father).
         same = next((p for p in ("mother", "father") if numbers[gp] and numbers[gp] == numbers[p]), None)
@@ -556,7 +556,7 @@ def reconcile(item, document, body, user):
     # #869: a row the handler says was misread has Stamboken's value on the paper: the advice on the others, and the
     # checks, are what they would be with that value typed. The rows stay compared with what is typed.
     values = {key: row.get("value") for key, row in rows.items()}
-    values |= {gp: grand[gp].number for gp in _GRANDPARENTS if grand[gp] is not None and view.sees(grand[gp])}
+    values |= {gp: grand[gp].number for gp in GRANDPARENTS if grand[gp] is not None and view.sees(grand[gp])}
     misread = {
         key: values[key]
         for key in str(body.get("misread") or "").split(",")
@@ -565,7 +565,7 @@ def reconcile(item, document, body, user):
     if misread:
         read_right = reconcile(item, document, {**body, **misread, "misread": ""}, user)
         checks = read_right["checks"]
-        for gp in _GRANDPARENTS:
+        for gp in GRANDPARENTS:
             rows[gp].pop("advice", None)
             if advice := read_right["rows"][gp].get("advice"):
                 rows[gp]["advice"] = advice
@@ -696,7 +696,7 @@ class _Others:
 
     def __init__(self, registry, view, role, parent, numbers, found, birth, breeder, rows):
         self.role, self.parent, self.birth, self.breeder = role, parent, birth, breeder
-        self.keys = [gp for gp, (r, _) in _GRANDPARENTS.items() if r == role]
+        self.keys = [gp for gp, (r, _) in GRANDPARENTS.items() if r == role]
         self.named, self.hidden, self.unsure = [], 0, []
         # {box: the parent whose number it has}, where it differs: a misread box, and a search with it would find the
         # rabbit's own siblings. One that agrees is a mating of close kin.
@@ -781,7 +781,7 @@ def _advise(view, others, typed, numbers, found, grand, rows):
         if rows[gp]["status"] != DIFFERS or theirs is None or number == theirs.number:
             continue
         slip = bool(number) and not theirs.voided and _one_off(number, theirs.number)
-        same = [k for k in ("father", "mother", *_GRANDPARENTS) if number and k != gp and numbers[k] == number]
+        same = [k for k in ("father", "mother", *GRANDPARENTS) if number and k != gp and numbers[k] == number]
         copied = next((k for k in same if rows[k]["status"] == MATCH), None)
         if slip and not view.rabbit(found[gp]):  # no rabbit has it, so no search could find its child
             kind, text = "skrivfel", ONE_OFF
@@ -827,7 +827,7 @@ def _cannot_tell(view, others, gp, copied, typed, numbers, found, grand):
         who = _named(known) if known else "En annan hane" if father else "En annan hona"
         return f"{who} har föräldrarna som står på intyget, men Stamboken saknar uppgifter om den."
     if view.rabbit(grand[partner]) is None:
-        whose, which = "Faderns" if father else "Moderns", "far" if _GRANDPARENTS[partner][1] == "father" else "mor"
+        whose, which = "Faderns" if father else "Moderns", "far" if GRANDPARENTS[partner][1] == "father" else "mor"
         return f"{whose} {which} går inte att jämföra med Stamboken."
     return None
 
@@ -881,7 +881,7 @@ def _why_grandparents(view, user, others, typed, numbers, found, grand, rows):
     if not differ:
         return []
     label, pair = _LABELS[role], f"{_LABELS[keys[0]]} och {_LABELS[keys[1]].lower()}"
-    on_paper = {_GRANDPARENTS[gp][1]: view.rabbit(found[gp]) if gp not in shifted else None for gp in keys}
+    on_paper = {GRANDPARENTS[gp][1]: view.rabbit(found[gp]) if gp not in shifted else None for gp in keys}
     litters = []
     if on_paper["father"] and on_paper["mother"]:
         same = (Breeding.father == on_paper["father"].id) & (Breeding.mother == on_paper["mother"].id)
@@ -907,7 +907,7 @@ def _why_grandparents(view, user, others, typed, numbers, found, grand, rows):
                     f"{label} står kanske i fel kull i Stamboken.",
                 )
             )
-    changed = _parents_changed(user, parent, own, [f"{_GRANDPARENTS[gp][1]}_id" for gp in differ])
+    changed = _parents_changed(user, parent, own, [f"{GRANDPARENTS[gp][1]}_id" for gp in differ])
     if changed is not None:
         checks.append(
             _check(
@@ -1100,7 +1100,7 @@ def _data_rows(item, document, compared, number, user, new=False, buying=False):
     if new:  # `known`: Stamboken has a grandparent there, whom the user may read
         rows = {
             gp: rows[gp]
-            for gp, (role, _) in _GRANDPARENTS.items()
+            for gp, (role, _) in GRANDPARENTS.items()
             if rows[gp].get("known") and rows[role]["status"] == MATCH
         }
     return {key: rows.get(key, {}) for key in DATA_ROWS}

@@ -432,6 +432,16 @@ class TestNewRabbit(ReconcileTest):
         check = number_check(self.manager, rabbit.number, breeding=rabbit.breeding)
         self.assertIn("number_taken", {c["kind"] for c in check["conflicts"]})
 
+    def test_the_advice_is_the_same_once_saved(self):  # what agrees is not in the event, and the advice needs it
+        self.litter("G9003", "G9003-2112", "G9004-2011", date(2024, 5, 2), [("G9003-2425", "male", "Bo")])
+        said = {k: v for k, v in self.body.items() if k in inbox_reconcile.ROWS}
+        before = self.post(f"{self.path}/avstamning", mode="ny_kanin", **{**said, **self.answers()["compared"]})
+        before = before.get_json()["rows"]["farfar"]["advice"]
+        self.assertEqual(before["kind"], "foralder")
+        _, shown = self.register_without()
+        self.assertEqual(shown["paper_waits"]["rows"]["farfar"]["advice"], before)
+        self.assertTrue(shown["paper_waits"]["bare"])
+
     def test_a_sibling_is_not_asked_about_the_waiting_rabbit(self):  # #870
         rabbit, _ = self.register_without()
         asked = lambda: number_check(self.manager, "G9001-2512", breeding=rabbit.breeding)["conflicts"]  # noqa: E731
