@@ -955,10 +955,12 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(inbox.rabbit_waiting_for(number), self.born().id)
 
     def test_a_wrong_number_is_not_another_rabbits_in_capitals(self):
-        self.body["paper_certificate"] = "620801a"
-        db.Individual.update(certificate="620801A").where(db.Individual.number == self.body["mother"]).execute()
-        resp = self.post(f"{self.path}/spara", **self.body, **self.answers())
-        self.assertEqual(resp.status_code, 409, resp.get_json())
+        for typed, stored in (("620801a", "620801A"), ("620801å", "620801å"), ("620801Å", "620801Å")):
+            with self.subTest(typed):
+                self.body["paper_certificate"] = typed
+                db.Individual.update(certificate=stored).where(db.Individual.number == self.body["mother"]).execute()
+                resp = self.post(f"{self.path}/spara", **self.body, **self.answers())
+                self.assertEqual(resp.status_code, 409, resp.get_json())
 
     def test_a_checked_or_digital_certificate_takes_the_warning_away(self):
         rabbit, _ = self.register_without()
@@ -1120,6 +1122,8 @@ class TestNewRabbit(ReconcileTest):
             resp = self.post(f"{self.path}/spara", **self.body, **self.answers(), seen_undo=seen)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         shown = resp.get_json()["document"]
+        stale = self.post(f"{self.path}/spara", **self.body, **self.answers())  # a tab from before the undo
+        self.assertEqual(stale.status_code, 409, stale.get_json())
         again = self.paper_of(self.born()) | {"seen_wrong": shown["paper_waits"]["event"]}
         for step in ("provspara", "spara"):  # the form shows no undo now, so it sends none
             resp = self.post(f"{self.path}/{step}", **again)

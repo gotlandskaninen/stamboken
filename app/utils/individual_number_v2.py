@@ -1354,7 +1354,9 @@ def plain_certificate(number):
 
 def has_certificate(number):
     """The rabbits with that paper certificate, however it is written; a legacy row may hold spaces."""
-    return fn.UPPER(fn.REGEXP_REPLACE(Individual.certificate, r"\s", "", "g")) == plain_certificate(number)
+    # the number as Postgres writes it too: what UPPER makes of å depends on the database's locale
+    plain = [fn.UPPER(fn.REGEXP_REPLACE(text, r"\s", "", "g")) for text in (Individual.certificate, str(number))]
+    return plain[0] == plain[1]
 
 
 def parse_number(number):
