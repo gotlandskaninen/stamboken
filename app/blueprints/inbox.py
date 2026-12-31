@@ -1621,6 +1621,8 @@ def _save(item_id, document_id, body, user):
     # read again under the rabbit's lock: another case may have saved a wrong one meanwhile
     if action == "pappersintyg" and inbox.wrong_before(result[1]) - before:
         raise inbox.InboxError(409, inbox.SAVED_AS_WRONG)
+    if action == "pappersintyg" and (other := inbox.other_paper(document, result[1], body["paper_certificate"])):
+        raise inbox.InboxError(409, other)
     if wrong:  # the preview tells it (_written)
         result = {**result[0], "paper_wrong": wrong}, result[1]
     written = result[0].get("written") or {}

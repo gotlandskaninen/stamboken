@@ -1578,8 +1578,9 @@ står i `registry_kept` (fotot lästes fel) hindrar inget.
 | Värde | |
 |---|---|
 | `vantar` | ett ärende väntar på ett rättat intyg |
+| `kontrolleras` | det rättade intyget är jämfört och sparat i inkorgen, men kopian är inte markerad som kontrollerad |
 | `fel` | ärendet stängdes utan rättat intyg |
-| `null` | annars: kaninen har ett digitalt intyg, ett kontrollerat pappersintyg eller ett intyg som jämfördes och sparades i inkorgen efter det felaktiga |
+| `null` | annars: kaninen har ett digitalt intyg eller ett kontrollerat pappersintyg |
 
 Ett intygsnummer som någon skriver in för hand tar inte bort varningen.
 
@@ -1611,6 +1612,10 @@ Nästa intyg på kaninen prövas mot det förra, också när det är ett nytt fo
 där jämför formuläret det som lästes på fotot, inte registrets nummer ett tecken bort. En far- eller morförälder i
 `wrong_before` har alltid ett fält, också när fotot inte gick att läsa. Spara är låst tills det är ifyllt. `…/spara` och `…/provspara` tar raderna
 formuläret såg i `seen_wrong_before`: har en rad tillkommit sedan jämförelsen svarar de 409.
+
+**Intygsnumret ändras aldrig** (Jonas 2026-12-31): det är samma papper som rättas. Har det nya fotot ett annat nummer än
+det felaktiga intyget säger `…/avstamning` det i `checks`, och `…/spara` och `…/provspara` nekar med 409 tills numret är
+rättat. Var det numret på det felaktiga intyget som var fel läst sparas det dokumentet en gång till med rätt nummer.
 
 Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Så länge dokumentet väntar
 räknas det som upptaget för andra kaniner, och `PATCH /api/individual/{nummer}` svarar 409 om någon skriver in det för

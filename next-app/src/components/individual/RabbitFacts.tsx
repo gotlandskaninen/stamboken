@@ -83,6 +83,9 @@ export function RabbitFacts({
   // sold within the genebank although it has no certificate yet (#870); outside it needs none
   const soldWithout =
     !rabbit.certificate && sold && !isOutsideGenebankHerd(holder);
+  // nothing left for the breeder to do once the corrected one is in
+  const toCorrect =
+    rabbit.paper_certificate_warning === "kontrolleras" ? null : breederHerd;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -112,18 +115,18 @@ export function RabbitFacts({
           {rabbit.paper_certificate_warning && (
             <div>
               {t(
-                `individual.view.paperWarning.${breederHerd ? "breeder" : rabbit.paper_certificate_warning}`,
+                `individual.view.paperWarning.${toCorrect ? "breeder" : rabbit.paper_certificate_warning}`,
               )}
-              {breederHerd &&
+              {toCorrect &&
                 sold &&
                 ` ${t("individual.view.paperWarning.breederSold")}`}
               {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
-              {breederHerd && (
+              {toCorrect && (
                 <>
                   <br />
                   <NextLink
                     className={`${styles.textButton} ${styles.paperLink}`}
-                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(breederHerd)}`}
+                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(toCorrect)}`}
                   >
                     {t("individual.view.paperWarning.upload")}
                   </NextLink>

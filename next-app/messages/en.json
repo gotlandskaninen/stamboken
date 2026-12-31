@@ -1108,6 +1108,7 @@
       "certificateBadge": "Certificate {{number}}",
       "checked": "Certificate checked",
       "paperWrong": "Certificate needs correcting",
+      "paperChecking": "Certificate being checked",
       "bought": "Bought · {{herd}}",
       "castrated": "Castrated {{date}}",
       "unknownSex": "Unknown sex",
@@ -1119,6 +1120,7 @@
       "paper": "Paper certificate {{number}}",
       "paperChecked": "Checked {{date}}",
       "paperWarning": {
+        "kontrolleras": "A corrected certificate has come in. We are checking it.",
         "vantar": "The paper certificate is wrong. We are waiting for a corrected certificate from the breeder.",
         "fel": "The paper certificate was wrong and has not been corrected.",
         "sold": "The sale is registered, but not verified until the certificate is corrected.",

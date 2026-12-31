@@ -2360,37 +2360,55 @@ def rabbits_waiting_for_paper(ids):
 def paper_warning(individual):
     """
     The opposite of the badge checked_at gives (Jonas 2026-12-31), for everyone who sees the rabbit: it was put in from
-    a certificate that is wrong. "vantar" while the queue waits for the corrected one, "fel" once the case was closed
-    without it. None with a digital certificate, a checked paper one or one compared in the queue since; a number typed
-    by hand is none of them.
+    a certificate that is wrong. "vantar" while the queue waits for the corrected one, "kontrolleras" once that is
+    saved and until its copy is checked, "fel" once the case was closed without it. None with a digital certificate or
+    a checked paper one; a number typed by hand is neither.
     """
     if individual.digital_certificate is not None or checked_at(individual) is not None:
         return None
-    documents = list(InboxDocument.select().where(InboxDocument.individual == individual.id))
-    decisions = wrong_decisions({d.item_id for d in documents}) if documents else {}
+    documents = {d.id: d for d in InboxDocument.select().where(InboxDocument.individual == individual.id)}
+    items = {d.item_id for d in documents.values()}
+    if not items:
+        return None
+    saves = [
+        (event.id, event.detail)
+        for event in InboxEvent.select().where(InboxEvent.item.in_(items), InboxEvent.kind == "sparad")
+        if (event.detail or {}).get("document") in documents and event.detail.get("action") in PAPER_SAVES
+    ]
+    decisions = wrong_decisions(items)
     # with a certificate, only what was held back from the rabbit: before #870 a wrong one was put on it all the same
-    wrong = {
-        d.id: decisions[d.id]["event"]
-        for d in documents
-        if d.id in decisions and (not individual.certificate or "on_paper" in decisions[d.id])
-    }
+    wrong = [event for event, detail in saves if "on_paper" in detail]
+    if not individual.certificate:
+        wrong += [said["event"] for document, said in decisions.items() if document in documents]
     if not wrong:
         return None
-    compared = [
-        d.id
-        for d in documents
-        if d.id not in decisions and individual.certificate and d.saved_certificate == individual.certificate
-    ]
-    if any(
-        (event.detail or {}).get("document") in compared
-        for event in InboxEvent.select().where(
-            InboxEvent.item.in_({d.item_id for d in documents}),
-            InboxEvent.kind == "sparad",
-            InboxEvent.id > max(wrong.values()),
-        )
-    ):
+    later = {detail["document"] for event, detail in saves if event > max(wrong)} - set(decisions)
+    corrected = [documents[document] for document in later]
+    if any(d.verified_at for d in corrected):  # though the rabbit has another number since
         return None
+    if any(d.done_at is None or d.public_path for d in corrected):  # not dismissed
+        return "kontrolleras"
     return "vantar" if _waiting(InboxDocument.individual == individual.id) else "fel"
+
+
+PAPER_SAVES = ("ny_kanin", "pappersintyg")
+OTHER_PAPER = "Det här är ett annat papper: det felaktiga intyget hade nummer {}. Jämför numret med fotot."
+
+
+def other_paper(document, individual, certificate):
+    """
+    Why `document` is not the corrected certificate of a rabbit that waits for one, or None: the same paper is
+    corrected, so its number never changes (Jonas 2026-12-31). The wrong one itself may have been misread.
+    """
+    waiting = _waiting(InboxDocument.individual == individual.id)
+    held = [number for _, said in waiting if (number := _held_number(said))]
+
+    def plain(number):
+        return re.sub(r"\s", "", number).upper()
+
+    if not held or any(d.id == document.id for d, _ in waiting) or plain(certificate) in map(plain, held):
+        return None
+    return OTHER_PAPER.format(" eller ".join(dict.fromkeys(held)))
 
 
 def registered_from(item, rabbit):

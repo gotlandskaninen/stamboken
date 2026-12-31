@@ -46,6 +46,7 @@ from utils.inbox import (
     InboxError,
     can_handle,
     manages,
+    other_paper,
     paper_certificate,
     rabbit_waiting_for,
     registered_from,
@@ -510,7 +511,9 @@ def reconcile(item, document, body, user):
             number = _as_written(typed["paper_number"], paper) or None
             facts = litter_facts("Intyget säger", mother, father, birth, number, view.genebanks)
             add_litter_facts(checks, facts)
-    rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked)
+    saved_on = rabbit if existing and not body.get("buying") else None
+    other = other_paper(document, saved_on, typed["paper_certificate"]) if saved_on else None
+    rows["paper_certificate"] = _certificate(view, typed, rabbit, empty, checks, marked, other)
 
     theirs = (rabbit.name or None) if rabbit else None
     rows["name"] = valued(compare("name", theirs, lambda a, b: a.casefold() == b.casefold()), theirs)
@@ -1069,10 +1072,11 @@ def digital_photo(view, value, holder):
     )
 
 
-def _certificate(view, typed, rabbit, empty, checks, marked):
+def _certificate(view, typed, rabbit, empty, checks, marked, other=None):
     """
     The certificate number as saving takes it (trimmed, spaces inside kept): the rabbit's own, or a free one. A
-    rabbit with a digital certificate has none to compare with, and a free number replaces its digital one.
+    rabbit with a digital certificate has none to compare with, and a free number replaces its digital one. `other`:
+    why it is not the number of the certificate the rabbit waits for (#870).
     """
     value = typed["paper_certificate"]
     stored = rabbit.certificate if rabbit is not None else None
@@ -1096,6 +1100,9 @@ def _certificate(view, typed, rabbit, empty, checks, marked):
         if not view.sees(holder):
             return {"registry": USED, "status": DIFFERS, "note": DIGITAL}
         return {"registry": holder.number, "status": DIFFERS, "note": DIGITAL, "link": holder.number}
+    if other:
+        checks.append(_check(False, other))
+        return {"registry": None, "status": DIFFERS, "note": "ett annat papper"}
     if marked:  # its check is said already: a misread number is never free
         return {"registry": DIGITAL, "status": DIFFERS, "note": DIGITAL}
     if own and value == own:  # also one of an older form

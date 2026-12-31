@@ -41,7 +41,9 @@ function Badges({ rabbit }: { rabbit: Individual }) {
       )}
       {rabbit.paper_certificate_warning && (
         <span className="sb-badge sb-badge-lera">
-          {t("individual.view.paperWrong")}
+          {t(
+            `individual.view.${rabbit.paper_certificate_warning === "kontrolleras" ? "paperChecking" : "paperWrong"}`,
+          )}
         </span>
       )}
       {/* Sold out of the genebank it was not bought by the one who reads this */}

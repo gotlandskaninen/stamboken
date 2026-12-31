@@ -314,9 +314,30 @@ for (const width of [375, 1280]) {
       page.locator('[data-row="Farfar"][data-question]'),
     ).toHaveCount(0);
     await field(page, "Individnummer på pappret").fill(rabbit);
+    // the same paper is corrected, so its number is the same (Jonas 2026-12-31)
+    const number = page.getByLabel(/^Intygsnummer/);
+    const held = await number.inputValue();
+    await number.fill("620802");
+    await number.blur();
+    await expect(plan(page)).toContainText(
+      `Spara avvisas: Det här är ett annat papper: det felaktiga intyget hade nummer ${held}.`,
+    );
+    await save(page).click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "Det här är ett annat papper" }),
+    ).toBeVisible();
+    expect((await rabbitOf(page, rabbit)).certificate).toBeNull();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("annat-papper.png") });
+    await number.fill(held);
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
-    expect((await rabbitOf(page, rabbit)).certificate).toBeTruthy();
+    expect(await rabbitOf(page, rabbit)).toMatchObject({
+      certificate: held,
+      paper_certificate_warning: "kontrolleras",
+    });
     // the wrong photo is done by itself
     await expect(page.getByText("Väntar på rättat intyg")).toHaveCount(0);
   });

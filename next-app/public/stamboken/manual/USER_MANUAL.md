@@ -1853,6 +1853,7 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
     registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren: rätta intyget och
     skicka in ett nytt foto med **Ladda upp intyg** på raden. Är kaninen såld har köparen kanske
     pappret: kom överens om hur det ska rättas.
+  - **Intyget kontrolleras** står i stället när det rättade intyget har kommit in.
   - **Visa intyget** visar en kopia av pappersintyget, med säljarens och köparens uppgifter
     överstrukna, ovanpå sidan. **Förstora** gör texten läsbar och **Stäng** tar dig tillbaka.
     Knappen finns bara när kaninen har en kopia och du får se den. **Intyget kontrollerat**

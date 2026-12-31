@@ -95,6 +95,17 @@ describe("RabbitFacts", () => {
     render(<RabbitFacts rabbit={sold} certificate={null} />);
     expect(screen.queryByText(/Köparen har kanske/)).toBeNull();
     cleanup();
+    const sent = { ...rabbit, paper_certificate_warning: "kontrolleras" };
+    render(
+      <RabbitFacts
+        rabbit={sent as Individual}
+        certificate={null}
+        breederHerd="G2"
+      />,
+    );
+    screen.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det.");
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
     render(<RabbitFacts rabbit={rabbit} certificate={null} breederHerd="G2" />);
     expect(screen.queryByRole("link")).toBeNull();
   });

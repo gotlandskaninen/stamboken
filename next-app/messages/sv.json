@@ -1246,6 +1246,7 @@
       "certificateBadge": "Intyg {{number}}",
       "checked": "Intyget kontrollerat",
       "paperWrong": "Intyget behöver rättas",
+      "paperChecking": "Intyget kontrolleras",
       "bought": "Köpt · {{herd}}",
       "castrated": "Kastrerad {{date}}",
       "unknownSex": "Okänt kön",
@@ -1257,6 +1258,7 @@
       "paper": "Pappersintyg {{number}}",
       "paperChecked": "Kontrollerat {{date}}",
       "paperWarning": {
+        "kontrolleras": "Ett rättat intyg har kommit in. Vi kontrollerar det.",
         "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.",
         "fel": "Pappersintyget var fel och är inte rättat.",
         "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
