@@ -106,8 +106,7 @@ export function IndividualAutocomplete({
       : `${option.number} – ${option.name}`;
   };
   const query =
-    search &&
-    minChars === 0 &&
+    (!search || minChars === 0) && // the one chosen is no search: opened again, the whole list is there
     value &&
     typeof value !== "string" &&
     inputValue === getOptionLabel(value)
