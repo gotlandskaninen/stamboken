@@ -194,6 +194,8 @@ export function ListingForm({
   const [stale, setStale] = useState(false);
   const latest = useRef(initial);
   const [refused, setRefused] = useState<Refusal | null>(null);
+  /** What the form itself sees is left out, all at once; `refused` is the first of them. */
+  const [missing, setMissing] = useState<Record<string, string>>({});
   /** Kept text on the screen: "changed" when the ad is another one than it was written on. */
   const [restored, setRestored] = useState<"unsaved" | "changed" | null>(null);
   const writtenOn = useRef<string | undefined>(undefined);
@@ -268,7 +270,17 @@ export function ListingForm({
     latest.current = next;
     setValues(next);
     keepDraft(key, { ...next, base: writtenOn.current ?? saved?.updatedAt });
-    if (refused?.field && refused.field in patch) setRefused(null);
+    // the way to be reached is Koharen's requirement too
+    const answered =
+      "show_phone" in patch || "show_email" in patch
+        ? { ...patch, koharen: true }
+        : patch;
+    if (refused?.field && refused.field in answered) setRefused(null);
+    setMissing((left) =>
+      Object.fromEntries(
+        Object.entries(left).filter(([k]) => !(k in answered)),
+      ),
+    );
   };
 
   /** `sent` is saved on the server: only what was typed after it is still kept. */
@@ -290,6 +302,7 @@ export function ListingForm({
     writtenOn.current = undefined;
     setRestored(null);
     setRefused(null);
+    setMissing({});
     top.current?.focus();
   };
 
@@ -382,15 +395,31 @@ export function ListingForm({
     });
   }
 
-  const see = () =>
+  const see = () => {
+    // with a tick the server decides: the number or the address may have been added in another tab
+    const ticked = values.show_phone || values.show_email;
+    const left = {
+      ...(wanted && !values.title.trim() && { title: t("ads.form.noTitle") }),
+      ...(wanted && !values.breed && { breed: t("ads.form.noBreed") }),
+      ...(wanted && !values.town.trim() && { town: t("ads.form.noTown") }),
+      ...(wanted &&
+        !underlag.email &&
+        !ticked && { show_phone: t("ads.form.noContact") }),
+      ...(wanted &&
+        values.koharen &&
+        !ticked && { koharen: t("ads.form.noKoharenContact") }),
+      ...(litter && !kits.length && { kits: t("ads.litter.chooseKits") }),
+    };
+    setMissing(left);
+    const [first] = Object.entries(left);
+    if (first)
+      return setRefused({
+        ok: false,
+        status: 0,
+        field: first[0],
+        error: first[1],
+      });
     act(async () => {
-      if (litter && !kits.length)
-        return setRefused({
-          ok: false,
-          status: 0,
-          field: "kits",
-          error: t("ads.litter.chooseKits"),
-        });
       const fields = toFields();
       // a preselection is not stored as the seller's choice; publishing stores it
       const draft =
@@ -431,6 +460,7 @@ export function ListingForm({
       if (!answer.ok) return refuseSave(answer, current);
       setPreview({ answers: answer, fields, values });
     });
+  };
 
   const finish = () =>
     act(async () => {
@@ -482,7 +512,7 @@ export function ListingForm({
   }, [step, refused]);
 
   const errorOf = (field: string) =>
-    refused?.field === field ? refused.error : undefined;
+    missing[field] ?? (refused?.field === field ? refused.error : undefined);
   const alert = (error?: string, id?: string) =>
     error && (
       <p id={id} role="alert" className={styles.error}>

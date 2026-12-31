@@ -1,3 +1,4 @@
+import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
@@ -454,16 +455,69 @@ describe("the final round", () => {
   });
 
   it("tells a signed-in reader who is not a member where to write", () => {
-    const sentence = "Är du redan medlem? Mejla stamboken@gotlandskaninen.se.";
+    const sentence = "Är du medlem? Mejla stamboken@gotlandskaninen.se.";
     const closed = { may_contact: false, can_message: false };
     panel({ ...closed, signed_in: true }, { audience: "medlem" });
     expect(screen.getByText(sentence)).toBeTruthy();
     cleanup();
     panel({ ...closed, signed_in: true }, { audience: "besattning" });
-    expect(screen.getByText(sentence)).toBeTruthy();
+    // what is wrong first, then what to do
+    expect(screen.getByText(sentence).previousElementSibling).toHaveTextContent(
+      "Ditt konto hör inte till ett aktivt medlemskap.",
+    );
     cleanup();
     panel(closed, { audience: "medlem" });
     expect(screen.queryByText(sentence)).toBeNull();
+  });
+
+  it("without a membership there is no box about the sender, only why a code is mailed", () => {
+    panel(signedIn, {
+      sender: {
+        lines: [],
+        reply_to: null,
+        note: "Ditt konto hör inte till ett aktivt medlemskap.",
+      },
+    });
+    expect(screen.queryByText("Det här ser säljaren om dig")).toBeNull();
+    expect(screen.getByLabelText("Din e-post")).toHaveAccessibleDescription(
+      "Ditt konto hör inte till ett aktivt medlemskap. Vi mejlar en kod till dig, så att säljaren vet att adressen stämmer.",
+    );
+  });
+
+  it("who has sent all their messages reads it in the form's place, and still gets the phone", () => {
+    const refused = "Du har redan skickat tre meddelanden om den här annonsen.";
+    panel({ ...signedIn, has_phone: true }, { sender: { ...member, refused } });
+    expect(screen.getByText(refused)).toBeTruthy();
+    expect(screen.queryByLabelText("Meddelande")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Skicka" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Visa telefonnummer" }),
+    ).toBeTruthy();
+  });
+
+  it("a kept code step gives way when the last message was sent in another tab", () => {
+    const refused = "Du har redan skickat tre meddelanden om den här annonsen.";
+    const sender = { lines: [], reply_to: null };
+    const kept = JSON.stringify({
+      body: "Hej",
+      email: "a@example.com",
+      step: "code",
+      sent: { messageId: 1, replyTo: "a@example.com" },
+      until: Date.now() + 60_000,
+      codeUntil: Date.now() + 60_000,
+    });
+    const viewer = { ...signedIn, has_phone: true };
+    sessionStorage.setItem("marknad:svar:konto-5:7", kept);
+    panel(viewer, { sender, account: "konto-5" });
+    expect(screen.getByLabelText("Kod")).toBeTruthy();
+    cleanup();
+    sessionStorage.setItem("marknad:svar:konto-5:7", kept);
+    panel(viewer, { sender: { ...sender, refused }, account: "konto-5" });
+    expect(screen.getByText(refused)).toBeTruthy();
+    expect(screen.queryByLabelText("Kod")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Visa telefonnummer" }),
+    ).toBeTruthy();
   });
 
   it("writes of several rabbits as several", () => {

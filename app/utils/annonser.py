@@ -103,7 +103,7 @@ TICKS = ("show_phone", "show_email", "show_number")
 _NUMBER = re.compile(r"(?<!\w)(?:(?!(?-i:m)[23](?![\w-]))[gm]\d+|(?-i:[GM])[ -]\d{3,})", re.IGNORECASE)
 CONTACT_IN_TEXT = (
     "Skriv inte telefonnummer, e-post, individnummer eller besättningsnummer i texten. "
-    "Telefon och e-post visar du med kryssen."
+    "Vill du visa telefon eller e-post kryssar du i rutan längre ned."
 )
 
 
@@ -633,6 +633,7 @@ def _choose(ad, had, picks, unasked):
     out (`unasked`) starts as chosen_from_start.
     """
     kept = _chosen(ad)
+
     def before(photo):
         if photo.individual_id in had:
             return photo.id in kept
@@ -1649,7 +1650,10 @@ def on_litters(user, herd_id):
         return {}
     litters = list(Breeding.select().where(Breeding.breeding_herd_id == herd.id))
     if advertiser_for(user, herd) is None:
-        return {str(b.id): _rabbit_state("ej_kopplad") for b in litters} if user.owns_herd_of(herd) else {}
+        if not user.owns_herd_of(herd):
+            return {}
+        refused = _rabbit_state(_without_right(user))
+        return {str(b.id): refused for b in litters}
     now = _now()
     ads = {}
     where = [Ad.herd == herd.id, Ad.breeding.is_null(False), Ad.ended_at.is_null(True)]
@@ -1766,6 +1770,22 @@ def own_ads(user, closed=False):
         return [_summary(user, ad, closed) for ad in query.order_by(Ad.updated_at.desc(), Ad.id.desc())]
 
 
+def _without_right(user):
+    """Why `user`, who has a herd by the old role, may not advertise from it: the role gives no right."""
+    return "ingen_ratt" if active_member(user) else "ej_kopplad"
+
+
+def sale_state(user, closed=False):
+    """
+    Whether `user` may advertise a rabbit, in the words of `on_rabbit`; None for who has no herd. `closed`: the access
+    rules refuse the account the form.
+    """
+    member = active_member(user)
+    if member and _herds_of(member):
+        return "atkomst" if closed else "kan"
+    return _without_right(user) if user.is_owner else None
+
+
 def _rabbit_state(state_, user=None, ad=None):
     return {
         "state": state_,
@@ -1782,7 +1802,7 @@ def on_rabbit(user, rabbit):
     if not settings.annonser.enabled or user is None or herd is None or not _holds(rabbit, herd.id):
         return None
     if advertiser_for(user, herd) is None:
-        return _rabbit_state("ej_kopplad") if user.owns_herd_of(herd) else None
+        return _rabbit_state(_without_right(user)) if user.owns_herd_of(herd) else None
     ads = list(
         Ad.select()
         .join(AdRabbit)

@@ -60,7 +60,8 @@ function fixture(
   argument:
     | { number: string; certificate: string | null }
     | { from: string; kind: "annons.kod" | "annons.svar" }
-    | { removed: number },
+    | { removed: number }
+    | { remind: number },
 ): { text: string } | null {
   const output = execFileSync(
     "docker",
@@ -573,14 +574,114 @@ for (const width of WIDTHS) {
   });
 }
 
+test("länken i påminnelsen förlänger annonsen en gång, utan inloggning", async ({
+  browser,
+}) => {
+  await reset(browser, RABBIT.edited);
+  try {
+    const seller = await as(browser, "member", PHONE);
+    const id = await publish(seller, RABBIT.edited.number);
+    const mail = await mailText({ remind: id });
+    const link = /\/annonser\/forlang#\S+/.exec(mail)![0];
+    const reader = await as(browser, null, PHONE);
+    await reader.goto(link);
+    const extend = reader.getByRole("button", { name: "Förläng 90 dagar" });
+    await expect(extend).toBeVisible({ timeout: 60_000 });
+    await check(reader);
+    await shot(reader, "forlang");
+    await extend.click();
+    await expect(reader.getByText("Annonsen är förlängd.")).toBeVisible();
+    // the token is out of the address, and the mail's link is used up
+    expect(new URL(reader.url()).hash).toBe("");
+    const again = await as(browser, null, PHONE);
+    await again.goto(link);
+    await expect(again.getByText("Länken gäller inte längre.")).toBeVisible();
+    await check(again);
+  } finally {
+    await reset(browser, RABBIT.edited, null);
+  }
+});
+
+test("två kaniner i en annons, den ena lämnar den, och koden spärras efter tre fel", async ({
+  browser,
+}) => {
+  const [first, second] = [RABBIT.seller, RABBIT.breeders];
+  await reset(browser, first);
+  await reset(browser, second);
+  try {
+    const seller = await as(browser, "member", PHONE);
+    const ids = [];
+    for (const { number } of [first, second])
+      ids.push((await individual(seller, number)).id);
+    const id = await publish(seller, first.number, { individuals: ids });
+    const outsider = await as(browser, null, PHONE);
+    const email = await writeAsOutsider(outsider, id, "Finns båda kvar?");
+    const code = outsider.getByLabel("Kod", { exact: true });
+    const confirm = outsider.getByRole("button", {
+      name: "Skicka meddelandet",
+    });
+    const right = /^\d{4} \d{4}$/m.exec(
+      await mailText({ from: email, kind: "annons.kod" }),
+    )![0];
+    const wrong = right === "0000 0000" ? "1111 1111" : "0000 0000";
+    for (let n = 0; n < 3; n++) {
+      await code.fill(wrong);
+      await confirm.click();
+      await expect(confirm).toBeEnabled();
+      await expect(
+        outsider.getByText("Koden stämmer inte. Läs i mejlet och försök igen."),
+      ).toBeVisible();
+    }
+    await code.fill(right);
+    await confirm.click();
+    await expect(
+      outsider.getByText("Koden gäller inte längre.", { exact: false }),
+    ).toBeVisible();
+    await check(outsider);
+    await shot(outsider, "kod-sparrad");
+    await outsider.getByRole("button", { name: "Skicka koden igen" }).click();
+    await expect(
+      outsider.getByText("Vi har mejlat en ny kod.", { exact: false }),
+    ).toBeVisible();
+    await typeCode(outsider, email);
+    await expect(
+      outsider.getByRole("heading", { name: "Meddelandet är skickat" }),
+    ).toBeVisible();
+
+    const reader = await as(browser, null, PHONE);
+    await reader.goto(`/annonser/${id}`);
+    await expect(
+      heading(reader, `${first.name} och ${second.name}`),
+    ).toBeVisible();
+    await check(reader);
+    await shot(reader, "tva-kaniner");
+    fixture({ number: second.number, certificate: null });
+    await reader.reload();
+    await expect(heading(reader, first.name)).toBeVisible();
+    await expect(reader.getByText(second.name)).toHaveCount(0);
+  } finally {
+    await reset(browser, first, null);
+    await reset(browser, second, null);
+  }
+});
+
 test("den som bara har den äldre ägarrollen får inte annonsera", async ({
   browser,
 }) => {
   const { number, name } = RABBIT.edited;
   const owner = await as(browser, "owner", PHONE);
+  // Mina annonser says the same as the rabbit's page
+  await owner.goto("/stamboken/annonser");
+  await expect(
+    owner.getByText("Ditt konto hör inte till ett aktivt medlemskap.", {
+      exact: false,
+    }),
+  ).toBeVisible({ timeout: 60_000 });
+  await expect(owner.getByText("Börja på kaninens sida")).toHaveCount(0);
+  await check(owner);
   await owner.goto(`/stamboken/individ/${number}`);
   await expect(
-    owner.getByText("Ditt konto är inte kopplat till medlemsregistret.", {
+    owner.getByText("Ditt konto hör inte till ett aktivt medlemskap.", {
       exact: false,
     }),
   ).toBeVisible({ timeout: 60_000 });
@@ -673,7 +774,7 @@ for (const width of WIDTHS) {
       expect(title).toHaveLength(80);
       const preview = writer.getByRole("button", { name: "Förhandsgranska" });
       await hydrated(preview);
-      // the server's refusals, each at its field
+      // what is left out, each at its field
       await preview.click();
       await expect(writer.locator("#falt-breed-error")).toHaveText(
         "Välj en ras.",
