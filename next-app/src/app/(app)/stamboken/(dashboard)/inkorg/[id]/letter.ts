@@ -26,6 +26,9 @@ export function whoIs(rows: { key: string }[]): string {
   return `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`;
 }
 
+export const SEND_CORRECTED =
+  "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.";
+
 export function wrongPaperLetter(
   subject: string,
   rows: WrongRow[],
@@ -44,7 +47,7 @@ export function wrongPaperLetter(
       ? [
           `Hej! Pappersintyget för ${subject} har fel uppgifter och behöver rättas${first ? " innan vi kan lägga in kaninen i Stamboken" : ""}:`,
           ...lines(plain),
-          "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+          SEND_CORRECTED,
         ]
       : []),
     ...(who.length

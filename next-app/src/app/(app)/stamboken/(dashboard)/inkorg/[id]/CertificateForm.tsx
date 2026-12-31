@@ -92,7 +92,7 @@ import {
 } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
-import { parentsOf, whoIs, wrongPaperLetter } from "./letter";
+import { SEND_CORRECTED, parentsOf, whoIs, wrongPaperLetter } from "./letter";
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -444,18 +444,44 @@ function NewCertificateForm({
     focusFilled.current = false;
     el.focus();
   };
+  // #870: a certificate saved as wrong is compared again from what was on it then, never from the reading, which may
+  // have Stamboken's value where the paper has another
+  const onSavedPaper = (savedOn && doc.paper_waits?.on_paper) || {};
   const [mode, setModeState] = useState<SaveMode>(() =>
     savedOn ? "pappersintyg" : initialSaveMode(latest),
   );
   // What the handler typed and what was filled in; `form` below adds the readings that differ from Stamboken.
   const [own, setForm] = useState<CertForm>(() => ({
     ...initialCertForm(latest),
-    ...(savedOn && { individual: savedOn }),
+    ...(savedOn && {
+      paper_number: savedOn, // unless the paper has another
+      ...Object.fromEntries(
+        Object.entries(onSavedPaper).filter(
+          ([key]) => !GRANDPARENTS.has(key as RowKey),
+        ),
+      ),
+      individual: savedOn,
+    }),
   }));
   // The boxes the handler has typed in, emptied or filled with a button: nothing is put there again.
-  const [edited, setEdited] = useState<RowKey[]>(savedOn ? ["individual"] : []);
+  const [edited, setEdited] = useState<RowKey[]>(
+    savedOn
+      ? [
+          "individual",
+          "paper_number",
+          ...(Object.keys(onSavedPaper) as RowKey[]),
+        ]
+      : [],
+  );
   const [ownGrandparents, setOwnGrandparents] = useState<Partial<Grandparents>>(
-    {},
+    () =>
+      savedOn
+        ? Object.fromEntries(
+            Object.entries(onSavedPaper).filter(([key]) =>
+              GRANDPARENTS.has(key as RowKey),
+            ),
+          )
+        : {},
   );
   const fieldId = useId();
   const [rex, setRex] = useState(false);
@@ -1223,7 +1249,7 @@ function NewCertificateForm({
         );
       },
     )
-    .join("\n")}`;
+    .join("\n")}${buying ? "" : `\n${SEND_CORRECTED}`}`; // #870: the case waits for it once saved
   const wrongWho = wrongNow.filter(mayBeAnother);
   const wrongPlain = wrongNow.filter((r) => !mayBeAnother(r));
   // #832: a bought rabbit is not saved from a paper that is wrong (the API refuses it too), so the letter says what
@@ -1370,6 +1396,7 @@ function NewCertificateForm({
               ...asMatched(buildSavePayload(mode, form, undefined, rex)),
               seen_undo: doc.registration_undone?.id, // #803
               seen_new_paper_asked: doc.new_paper_asked, // #832
+              seen_wrong: doc.paper_waits?.event, // #870
               ...skiljerBody({ ...form, ...grandparents }),
               ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
             }
@@ -1790,7 +1817,7 @@ function NewCertificateForm({
                 },
               }
             : null,
-          asking === "tell" && isNew,
+          asking === "tell" && !buying,
         )}
       {asking && !letterNow && failed && (
         <p role="status" className={styles.note}>
@@ -1931,6 +1958,7 @@ function NewCertificateForm({
                 ...asMatched(payload),
                 seen_undo: doc.registration_undone?.id, // #803
                 seen_new_paper_asked: doc.new_paper_asked, // #832
+                seen_wrong: doc.paper_waits?.event, // #870
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -2038,6 +2066,10 @@ function NewCertificateForm({
                 checks={shown.checks
                   .filter(
                     (c) =>
+                      // #870: answered, and the letter asks
+                      !c.about?.every((key) =>
+                        wrongNow.some((r) => r.key === key),
+                      ) &&
                       !litterTold(c, [
                         ...shown.checks,
                         ...(doc.transcription_proposal?.checks ?? []),

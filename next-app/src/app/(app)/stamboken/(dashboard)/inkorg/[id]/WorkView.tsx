@@ -91,6 +91,7 @@ import { AskBreeder } from "./AskBreeder";
 import { MailThread, waitFacts } from "./MailThread";
 import { labelOf } from "./ReconcileTable";
 import {
+  announce,
   EscalatedSaleCard,
   OutcomeHeading,
   SaleRequestFromItem,
@@ -1674,6 +1675,7 @@ export function WorkView({
                   )}
                   {canReread && !turnedNotice && reinterpretButton}
                   {doc.status === "avfardad" &&
+                    !doc.replaced &&
                     doc.sale_ended !== "godkand" && (
                       <button
                         type="button"
@@ -2413,6 +2415,7 @@ export function WorkView({
                             {
                               dismissed: true,
                               seen_cert_format: doc.cert_format,
+                              seen_wrong: doc.paper_waits?.event,
                             },
                             mode,
                           ),
@@ -2420,7 +2423,11 @@ export function WorkView({
                       )
                   : undefined
               }
-              onNext={() => advance(doc, true)}
+              onNext={
+                nextOpenDocument(docs, doc.id, true) !== null
+                  ? () => advance(doc, true)
+                  : undefined
+              }
               pending={pending}
             >
               {saleOnPaper}
@@ -2488,6 +2495,7 @@ export function WorkView({
               }
               onSaved={(d) => {
                 setComparing(null);
+                if (d.paper_waits) announce(mode, item.id, d.id, "sparad");
                 advance(d);
               }}
               onSkip={() =>

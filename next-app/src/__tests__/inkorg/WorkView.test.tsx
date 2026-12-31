@@ -1213,6 +1213,9 @@ describe("WorkView: masking", () => {
     const waits = doc({
       ...({ registration: { individual_id: 7, values: {} } } as object),
       paper_waits: {
+        event: 77,
+        on_paper: { farfar: "G9004-2011" },
+        settled: false,
         rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
         says: { farfar: "G9004-2011" },
         holder: "G9001",
@@ -1223,6 +1226,7 @@ describe("WorkView: masking", () => {
     expect(screen.queryByLabelText(/^Jag har jämfört intyget/)).toBeNull();
     expect(screen.getByRole("button", { name: "Ångra" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Rätta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nästa dokument" })).toBeNull(); // there is no other
     certificateForm.mockClear();
     fireEvent.click(
       screen.getByRole("button", { name: "Jämför intyget igen" }),
@@ -1238,7 +1242,7 @@ describe("WorkView: masking", () => {
       expect(actions.updateDocument).toHaveBeenCalledWith(
         12,
         31,
-        { dismissed: true, seen_cert_format: null },
+        { dismissed: true, seen_cert_format: null, seen_wrong: 77 },
         "prod",
       ),
     );

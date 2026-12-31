@@ -589,8 +589,8 @@
         "got": "has certificate {{certificate}} in Stamboken. The wrong certificate is no longer needed: dismiss the photo."
       },
       "asked": {
-        "breeder": "The breeder has been asked to correct the certificate. The new photo arrives here as a document of its own.",
-        "holder": "Whoever has the rabbit has been asked to have the certificate corrected. The new photo arrives here as a document of its own."
+        "breeder": "The breeder has been asked to correct the certificate. The new photo is added to the case as a document of its own.",
+        "holder": "Whoever has the rabbit has been asked to have the certificate corrected. The new photo is added to the case as a document of its own."
       },
       "write": {
         "breeder": "Write to the breeder for a corrected certificate",
@@ -807,6 +807,8 @@
       "title": "Registration",
       "until": "Made a mistake? You can undo or correct the registration up to and including {{datum}}.",
       "withReason": "You can undo or correct the registration if you give a reason.",
+      "untilUndo": "Made a mistake? You can undo the registration up to and including {{datum}}.",
+      "withReasonUndo": "You can undo the registration if you give a reason.",
       "undo": "Undo",
       "correct": "Correct",
       "correctRegistration": "Correct registration",

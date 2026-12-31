@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import type { CertForm, Grandparents, InboxDocument } from "../lib";
+import type { CertForm, Grandparents, InboxDocument, RowKey } from "../lib";
 import styles from "../inkorg.module.css";
 import { parentsOf, wrongPaperLetter } from "./letter";
 import { DATA_ROWS, differingRows, NUMBER_FIELDS } from "./ReconcileTable";
@@ -36,33 +36,47 @@ export function PaperWaits({
   ask?: (text: string, herd: string | null, onDone: () => void) => ReactNode;
   onCompare?: () => void;
   onDismiss?: () => void;
-  onNext: () => void;
+  /** Left out with no other document to go to. */
+  onNext?: () => void;
   pending: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [writing, setWriting] = useState(false);
-  const { rows, says, holder, got } = doc.paper_waits;
+  const { rows, says, holder, got, settled } = doc.paper_waits;
   const number = doc.individual ?? "";
   const values = Object.fromEntries(
     [...DATA_ROWS, ...NUMBER_FIELDS].map((key) => [key, says[key] ?? ""]),
   ) as unknown as CertForm & Grandparents;
-  const wrong = differingRows({ rows, checks: [] }, values, number).map(
-    (r) => ({
-      key: r.key,
+  const wrong = [
+    ...differingRows({ rows, checks: [] }, values, number).map((r) => ({
+      key: r.key as RowKey,
       label: r.label,
       paper: r.typed,
       registry: r.registry,
       mayBeAnother: rows[r.key]?.advice?.kind === "foralder",
       advice: rows[r.key]?.advice?.text,
-    }),
-  );
+    })),
+    // Stamboken's number was chosen over the paper's: the corrected one has to have it
+    ...(says.paper_number
+      ? [
+          {
+            key: "paper_number" as RowKey,
+            label: "Individnummer",
+            paper: says.paper_number,
+            registry: number,
+            mayBeAnother: false,
+            advice: undefined,
+          },
+        ]
+      : []),
+  ];
   const parents = parentsOf(wrong.filter((r) => r.mayBeAnother));
   const plain = wrong.some((r) => !r.mayBeAnother);
   // the letter goes to the herd that has the rabbit, which may have bought it
   const breeder = !holder || number.startsWith(`${holder}-`);
-  const step = got ? "got" : wrong.length ? "wrong" : "settled";
-  const mayAsk = step === "wrong" ? ask : undefined;
+  const step = got ? "got" : settled ? "settled" : "wrong";
+  const mayAsk = step === "wrong" && wrong.length ? ask : undefined;
   return (
     <div className={styles.card}>
       <OutcomeHeading
@@ -136,13 +150,15 @@ export function PaperWaits({
             {t("queueDetail.paperWaits.dismiss")}
           </button>
         )}
-        <button
-          type="button"
-          className="sb-btn sb-btn-secondary"
-          onClick={onNext}
-        >
-          Nästa dokument
-        </button>
+        {onNext && (
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={onNext}
+          >
+            Nästa dokument
+          </button>
+        )}
       </div>
       {step === "wrong" && onCompare && (
         <p className={styles.muted}>

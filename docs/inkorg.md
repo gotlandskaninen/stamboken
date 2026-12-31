@@ -501,6 +501,7 @@ dokumentet. Andra poster har inte nyckeln.
 - `paper_wrong`: den senaste sparningen (#763), eller en försäljningsbegäran efter den (#813), sa att intyget är fel och Stamboken stämmer.
   En försäljning eller ett bevis från samma foto ändrar det inte (#775).
 - `paper_waits`: dokumentet sparades så och väntar på ett rättat intyg (#870), se [Spara det intyget visar](#spara-det-intyget-visar).
+- `replaced`: `true` när ett sådant dokument blev klart för att det rättade intyget sparades. Fältet saknas annars.
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
@@ -1572,11 +1573,24 @@ stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räkn
 
 | Fält | |
 |---|---|
-| `rows` | raderna som sparades som fel och fortfarande skiljer, som i `…/avstamning`. Tomt när Stamboken har rättats |
+| `event` | sparningen som sa att intyget är fel. Skickas som `seen_wrong`, se nedan |
+| `rows` | raderna som sparades som fel och fortfarande skiljer, som i `…/avstamning`. `paper_number` finns med när Stambokens nummer valdes före papprets |
 | `says` | vad intyget säger på de raderna |
+| `on_paper` | numren och raderna som intyget jämfördes med, också de som stämde. Formuläret börjar där nästa gång |
+| `settled` | varje rad som var fel stämmer nu, alltså har Stamboken rättats |
 | `holder` | besättningen som mejlet går till |
 | `got` | `{"number", "digital"}` när kaninen har fått ett annat intyg under tiden, annars `null`. Fotot kan då avfärdas |
 | `bare` | kaninen har inget intyg alls, så ingen försäljning erbjuds |
+
+Den som inte arbetar med ärendet, eller inte får se kaninen, får bara `event` och tomma värden.
+
+Dokumentet sparas en gång till, eller avfärdas från vyn som väntar, bara med `seen_wrong` = `paper_waits.event`. En flik
+från före den senaste sparningen, eller från före Ångra, får 409. `…/spara` kräver dessutom att varje rad som var fel
+finns ifylld i `compared` (annars 400).
+
+Intygsnumret som inte lades in sparas i händelsen `sparad` (`on_paper.paper_certificate`). Medan kaninen väntar räknas
+det som upptaget för andra kaniner, och `PATCH /api/individual/{nummer}` svarar 409 om någon skriver in det för hand.
+Andra nummer går som förut. Stängs ärendet (också som skräp eller dubblett) väntar kaninen inte längre.
 
 Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett
 nytt foto. Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) varnar rutan vid Spara, och mejlet frågar

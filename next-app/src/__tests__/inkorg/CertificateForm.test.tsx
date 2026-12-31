@@ -2509,6 +2509,46 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     expect(question("Intygsnummer")).toBeNull();
   });
 
+  it("starts where it was when it was saved as wrong, and asks about the wrong row again (#870)", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(answerFor);
+    vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+    const waits = {
+      event: 77,
+      rows: {},
+      says: { litter_size: "6" },
+      on_paper: { litter_size: "6", farfar: "G9004-2011" },
+      settled: false,
+    };
+    render(
+      <CertificateForm
+        itemId={12}
+        // the reading has Stamboken's farfar where the paper has another, one character off
+        doc={doc({ proposal: FOUND, paper_waits: waits })}
+        savedOn="G9001-2411"
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    await wait(250);
+    expect(vi.mocked(reconcileDocument).mock.lastCall?.[2]).toMatchObject({
+      individual: "G9001-2411",
+      paper_number: "G9001-2411",
+      litter_size: "6",
+      farfar: "G9004-2011",
+    });
+    expect(spara()).toBeDisabled();
+    pick(MISREAD);
+    type("Intygsnummer", "P-1");
+    await wait(250);
+    await wait(250);
+    expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+      seen_wrong: 77,
+      compared: { litter_size: "6", farfar: "G9004-2011" },
+    });
+  });
+
   it("unlocks on 'Stamboken stämmer', sends the choice, and locks again when a value changes", async () => {
     await shownWith();
     pick(MISREAD);
@@ -2674,6 +2714,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(box.dataset.herd).toBe("G9005");
       expect(box.value).toContain("behöver rättas");
       expect(box.value).toContain("- Antal födda: på intyget 6, rätt är 5");
+      expect(ask.mock.lastCall?.at(-1)).toBe(true); // so the case knows once it is saved (#870)
     });
 
     it("asks again when the value changes, and another answer takes the letter away", async () => {
@@ -4165,7 +4206,8 @@ describe("#809: an answer for each row, about what the paper says", () => {
     fireEvent.click(screen.getByRole("button", { name: TELL }));
     expect(box().value).toBe(
       "Hej! Pappersintyget för G9001-2219 har fel uppgifter och behöver rättas:\n" +
-        `- Födelsedatum: på intyget 2021-01-01, rätt är ${BORN}. ${TIP}`,
+        `- Födelsedatum: på intyget 2021-01-01, rätt är ${BORN}. ${TIP}\n` +
+        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
     );
     expect(await saved()).toMatchObject({
       compared: expect.objectContaining({ birth_date: "2021-01-01" }),
@@ -4663,6 +4705,25 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
           "false",
         );
       expect(spara()).toBeDisabled();
+    });
+
+    it("leaves out what the checks say of a row once the certificate is said to be wrong there (#870)", async () => {
+      await advise("foralder", undefined, letterStub, "");
+      vi.mocked(reconcileDocument).mockImplementation(
+        async (item, id, typed) => ({
+          ...(await respond(item, id, typed)),
+          checks: [
+            { ok: false, text: "Olika föräldrar.", about: ["farfar"] },
+            { ok: true, text: "Intygsnumret är ledigt." },
+          ],
+        }),
+      );
+      await fillNew();
+      expect(screen.getByText("Olika föräldrar.")).toBeVisible();
+      pick(WRONG, "Farfar");
+      await wait(250);
+      expect(screen.queryByText("Olika föräldrar.")).toBeNull();
+      expect(screen.getByText("Intygsnumret är ledigt.")).toBeVisible();
     });
 
     it("warns at Spara that it may be another father, of a rabbit that is registered (#870)", async () => {

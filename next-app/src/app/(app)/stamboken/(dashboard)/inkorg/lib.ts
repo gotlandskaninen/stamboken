@@ -164,10 +164,18 @@ export interface InboxDocument {
   seen_correction?: number;
   /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
   paper_wrong?: boolean;
+  /** #870: done because the corrected certificate was saved. */
+  replaced?: boolean;
   /** #870: it is saved as wrong and waits for a corrected one: the rows that still differ, and what it says there. */
   paper_waits?: {
+    /** The save that said so: the answer to it is refused once another has been given. */
+    event: number;
     rows: Reconciliation["rows"];
     says: Partial<Record<RowKey, string>>;
+    /** What the handler compared it with, also where it agreed: a new comparison starts there. */
+    on_paper: Partial<Record<RowKey, string>>;
+    /** Every row it was wrong on agrees now. */
+    settled: boolean;
     /** The herd that has the rabbit, when the handler may write to it. */
     holder?: string | null;
     /** The certificate the rabbit has got some other way since: the photo is not needed. */
@@ -266,6 +274,8 @@ export type Check = {
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
   rabbit?: string;
+  /** The rows it is about: nothing to say once the certificate is said to be wrong there (#870). */
+  about?: RowKey[];
 };
 export type Proposal = {
   fields: Partial<Record<string, ProposedField>>;
@@ -868,10 +878,12 @@ export const undoneKept = (
 export function docStatusLabel(
   d: Pick<
     InboxDocument,
-    "status" | "sale_ended" | "registration_undone" | "paper_waits"
+    "status" | "sale_ended" | "registration_undone" | "paper_waits" | "replaced"
   >,
 ): string {
-  if (d.paper_waits) return "Väntar på rättat intyg";
+  if (d.paper_waits)
+    return d.paper_waits.got ? "Fotot behövs inte" : "Väntar på rättat intyg";
+  if (d.replaced) return "Ersatt av det rättade intyget";
   if (undoneKept(d)) return "Registreringen ångrad";
   if (d.status === "avfardad" && d.sale_ended)
     return d.sale_ended === "godkand"
@@ -1478,7 +1490,9 @@ export function klarLeft(item: {
           ? `registrera köpet av ${bought.number} under Köpt kanin`
           : "avfärda fotot av det digitala intyget"
         : d.paper_waits
-          ? "lägg in det rättade intyget, eller avfärda fotot"
+          ? d.paper_waits.got
+            ? "avfärda fotot"
+            : "lägg in det rättade intyget, eller avfärda fotot"
           : d.status === "sparad"
             ? "lägg bilden på kaninens sida"
             : d.status === "vantar_foralder"
@@ -1510,7 +1524,9 @@ export function klarSteps(item: { documents: StepDoc[] }) {
             {
               // #859: another document's copy is the one on the page
               text: d.paper_waits
-                ? "Intyget är rättat och inlagt"
+                ? d.paper_waits.got
+                  ? "Fotot är avfärdat"
+                  : "Intyget är rättat och inlagt"
                 : d.shown_copy
                   ? "Kopian är gjord"
                   : "Bilden ligger på kaninens sida",

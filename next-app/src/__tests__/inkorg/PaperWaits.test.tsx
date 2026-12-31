@@ -15,6 +15,9 @@ const farfar = (kind?: "skrivfel" | "foralder") => ({
   ...(kind && { advice: { kind, text: "Råd om farfar." } }),
 });
 const WRONG: Waits = {
+  event: 5,
+  on_paper: {},
+  settled: false,
   rows: { farfar: farfar("skrivfel") },
   says: { farfar: "G9004-2011" },
   holder: "G9001",
@@ -94,8 +97,24 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     );
   });
 
-  it("asks for nothing once Stamboken says the same, or the rabbit has another certificate", () => {
+  it("asks for the number too when Stamboken's was chosen over the paper's", () => {
+    show({ ...WRONG, says: { ...WRONG.says, paper_number: "G9001-2521" } });
+    click("Skriv till uppfödaren om ett rättat intyg");
+    expect(letter().value).toContain(
+      `${LINE}- Individnummer: på intyget G9001-2521, i Stamboken G9001-2511\n`,
+    );
+  });
+
+  it("does not say that the certificate agrees when the rows are not told", () => {
     show({ ...WRONG, rows: {}, says: {} });
+    expect(
+      screen.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /uppfödaren/ })).toBeNull();
+  });
+
+  it("asks for nothing once Stamboken says the same, or the rabbit has another certificate", () => {
+    show({ ...WRONG, rows: {}, says: {}, settled: true });
     expect(
       screen.getByRole("heading", { name: "Intyget stämmer nu" }),
     ).toBeVisible();

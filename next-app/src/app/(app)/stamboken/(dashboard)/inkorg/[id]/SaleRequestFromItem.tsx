@@ -30,6 +30,15 @@ const outcomeKey = (env: string, item: number, document: number) =>
   `${env}:${item}:${document}`;
 const told = (key: string) =>
   done?.key === key && Date.now() - done.at < 10_000 ? done.text : null;
+/** Has the document's OutcomeHeading take the focus, and so come into view, after an action outside this box. */
+export const announce = (
+  env: string,
+  item: number,
+  document: number,
+  text: string,
+) => {
+  done = { key: outcomeKey(env, item, document), text, at: Date.now() };
+};
 /** Focus `target` only when nothing else has it: the replaced button's focus fell away, never the handler's next. */
 export const takeFocus = (target: HTMLElement | null) => {
   const now = document.activeElement;

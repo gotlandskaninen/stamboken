@@ -589,8 +589,8 @@
         "got": "har {{kind}} {{certificate}} i Stamboken. Det felaktiga intyget behövs inte längre: avfärda fotot."
       },
       "asked": {
-        "breeder": "Uppfödaren är ombedd att rätta intyget. Det nya fotot kommer hit som ett eget dokument.",
-        "holder": "Den som har kaninen är ombedd att få intyget rättat. Det nya fotot kommer hit som ett eget dokument."
+        "breeder": "Uppfödaren är ombedd att rätta intyget. Det nya fotot läggs som ett eget dokument i ärendet.",
+        "holder": "Den som har kaninen är ombedd att få intyget rättat. Det nya fotot läggs som ett eget dokument i ärendet."
       },
       "write": {
         "breeder": "Skriv till uppfödaren om ett rättat intyg",
@@ -945,6 +945,8 @@
       "title": "Registreringen",
       "until": "Registrerade du fel? Du kan ångra eller rätta till och med {{datum}}.",
       "withReason": "Du kan ångra eller rätta registreringen om du anger en anledning.",
+      "untilUndo": "Registrerade du fel? Du kan ångra till och med {{datum}}.",
+      "withReasonUndo": "Du kan ångra registreringen om du anger en anledning.",
       "undo": "Ångra",
       "correct": "Rätta",
       "correctRegistration": "Rätta registreringen",

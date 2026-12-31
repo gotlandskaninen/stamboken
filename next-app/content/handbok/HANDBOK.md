@@ -677,7 +677,8 @@ sina egna kaniner blir du alltså avsändare.
      1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
      2. Välj det nya fotot under **Dokument** och jämför raderna.
      3. Klicka **Spara och nästa**. Intyget läggs på kaninen, och det gamla fotot blir klart av sig
-        självt.
+        självt. Gäller det en köpt kanin är det gamla fotot inte sparat: välj det och klicka
+        **Avfärda**.
      4. Lägg bilden på kaninens sida som vanligt.
 
      **När du sparar** visar vad som ändras i Stamboken, med värdet före och efter, och vad som
