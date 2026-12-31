@@ -591,7 +591,6 @@ sina egna kaniner blir du alltså avsändare.
      intyget är fel, för då vet Stamboken inte vad som står där.
 
      Svaren är:
-
      - **Intyget stämmer: ändra i Stamboken.** Stambokens uppgift byts mot intygets när du sparar,
        i samma steg som intyget. Svaret finns för namnet, färganteckningen, ögonfärgen, klofärgen
        och färgen på buken. Samma personer får ändra här som på kaninens sida. Får du inte, står
@@ -639,7 +638,6 @@ sina egna kaniner blir du alltså avsändare.
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
-
      - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
        fadern eller modern. Ibland står numret också i en annan ruta på intyget. Då säger raden det.
      - **Kan vara fel far** (eller **mor**): en annan kanin har just de föräldrar som står på
@@ -659,7 +657,6 @@ sina egna kaniner blir du alltså avsändare.
      fel** och sparar som vanligt.
 
      **När uppfödaren skickar ett rättat intyg:**
-
      1. Uppfödaren svarar på mejlet med ett nytt foto. Så länge väntar ärendet, och inget är sparat.
         Det du har fyllt i finns kvar bara så länge du har sidan öppen.
      2. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
@@ -704,7 +701,7 @@ sina egna kaniner blir du alltså avsändare.
    fotot. Mor och far som insändaren inte har skrivit fylls aldrig i ur en kull, men kullarna listas. Vid ett tomt
    fält står vad insändaren skrev när det inte läggs in av sig självt: titta på fotot och fyll i det själv. Det betyder inte
    att insändaren har fel, uppgifterna kan bara vara ofullständiga.
-   Rader med stjärna (*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
+   Rader med stjärna (\*) är obligatoriska. En ny kanin behöver, som när du registrerar en kanin
    själv, individnumret och intygsnumret på pappret, kön (**Hona** eller **Hane**),
    födelsedatum, färg ur genbankens lista, antal födda, antal levande efter 6 veckor (högst antal
    födda), far och mor. Pappersintyg på en kanin som finns behöver de tre numren överst. Går
@@ -759,6 +756,7 @@ sina egna kaniner blir du alltså avsändare.
    Det du har skrivit skrivs aldrig över: har du redan börjat fylla i när tolkningen blir klar
    står "Bildtolkningen har läst fotot", och först när du klickar **Fyll i det inlästa** läggs
    det in, i fälten du inte har rört.
+
 4. Dölj säljaren och köparen. Kortet har en egen väljare för **Format**, och formatet sparas med
    kopian. Det nya intyget (formatet **Intyg B (nytt, tomt)**) har inga rutor för säljare och köpare
    och maskas inte: kortet heter **Kopian på kaninen**, kopian blir hela fotot och du klickar
@@ -1126,8 +1124,19 @@ bara för administratör.
 Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
 i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
-listan ligger kvar till vänster. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
+listan ligger kvar till vänster, med raden du klickade på kvar på samma ställe. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
+
+**På en bred skärm** rullar bara sidan. Raden med **Inkorg**, **Sök besättning** och genvägarna
+ligger kvar överst, och det öppna ärendet står kvar bredvid listan när du rullar. Fotot visas helt,
+bredvid texten. Är mejlet långt visas början av det, och är
+meddelandena flera visas det senaste. Knapparna står alltid kvar under. **Visa hela
+ärendet** visar resten: då får ärendet hela bredden och listan göms. Ett klick på fotot gör samma sak,
+och ett klick till förstorar fotot. **Tillbaka till listan** visar listan igen, på samma ställe.
+
+Hela ärendet visas direkt när ett formulär är öppet, och när något du måste se inte får plats, till
+exempel att ett mejl inte gick fram. Då stänger **Tillbaka till
+listan** ärendet. Det du har börjat skriva finns kvar när du öppnar ärendet igen.
 
 **Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 
@@ -1292,7 +1301,7 @@ Genbanksansvarig, administratör och genbankshjälpare ser hur rundan går i en 
 **Status för genbanken** finns på **Årsrapport** för genbanksansvariga
 och administratörer. Överst väljer du
 genbank (om du har flera) och **Runda** (om det finns flera år), och kan **Skriv ut tom
-blankett**. En runda som stängde utan att aktiveras visar "Rundan *år* är stängd". En
+blankett**. En runda som stängde utan att aktiveras visar "Rundan _år_ är stängd". En
 genbank kan inte ha två aktiverade rundor samtidigt. Är rundan inte aktiverad för
 genbanken visar sidan de tre datumen (**Öppnar**, **Sista dag för stödet**, **Stänger**),
 ifyllda på förhand, och **Aktivera**; datumen gäller alla genbanker. Under datumen står hur många besättningar
@@ -1459,7 +1468,7 @@ kontot också. Ditt eget konto kan du inte radera.
 2. Bekräfta "Radera kontots uppgifter?" med **Radera**.
 
 Namn, e-post, inloggningar och profilbild raderas, och kontot maskeras i
-ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-*nummer*, eftersom
+ändringsloggen. Det går inte att ångra. Raden finns kvar som raderad-_nummer_, eftersom
 andra uppgifter pekar på den, och sidan visar en gul ruta om det.
 
 ### Skapa en besättning

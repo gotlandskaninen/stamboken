@@ -627,6 +627,10 @@ dl.foldWarning:empty {
   color: color-mix(in srgb, var(--sb-danger) 70%, var(--sb-ink));
   background: var(--sb-danger-soft);
 }
+/* only the cut pane (#868) makes it a box */
+.messages {
+  display: contents;
+}
 .messageActions {
   display: flex;
   flex-wrap: wrap;
@@ -1504,17 +1508,11 @@ button.source[aria-pressed="true"],
   align-items: start;
   margin-top: var(--sb-s-5);
 }
+/* only the page scrolls (#868) */
 .detailPane,
 .queueList {
-  position: sticky;
-  top: var(--sticky-top);
-  max-height: calc(100dvh - var(--sticky-top) - 12px);
-  overflow: auto;
-  overscroll-behavior: contain;
   min-width: 0;
   padding: 4px;
-  scrollbar-color: var(--sb-line) transparent;
-  scroll-padding: 5px;
 }
 .detailPane {
   scroll-margin-top: var(--sticky-top);
@@ -1637,9 +1635,6 @@ button.source[aria-pressed="true"],
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 36px;
   align-items: start;
-  position: static;
-  max-height: none;
-  overflow: visible;
 }
 .group,
 .rest > * + *,
@@ -1953,7 +1948,8 @@ button.source[aria-pressed="true"],
 .casePane h2 .caseNumber {
   font-size: 16px;
 }
-.inbox .caseBack {
+.inbox .caseBack,
+.inbox .wholeCase {
   display: none;
 }
 .caseStatus,
@@ -2184,10 +2180,237 @@ button.source[aria-pressed="true"],
   overflow-wrap: anywhere;
 }
 
+/* #868: the row on top stays, and the case stands beside the list, cut to the window, the photo beside the text.
+   QueueBrowser.tsx says when it is full instead: the list away and the page's scroll. */
 @media (width >= 1100px) {
+  .queueGrid {
+    --sticky-top: calc(
+      var(--shell-top) + var(--new-version-height, 0px) +
+        var(--inbox-head, 55px) + 12px + env(safe-area-inset-top, 0px)
+    );
+    margin-top: 12px;
+  }
+  .inbox .inboxHeader {
+    position: sticky;
+    z-index: 30;
+    top: calc(
+      var(--shell-top) + var(--new-version-height, 0px) +
+        env(safe-area-inset-top, 0px)
+    );
+    justify-content: flex-start;
+    min-height: 55px;
+    padding-block: 4px;
+    background: var(--sb-paper);
+  }
+  .inbox .inboxHeader h1 {
+    font-size: 24px;
+  }
+  .inboxHeader .jump {
+    flex: 1 1 400px;
+    min-width: 0;
+  }
+  .jump p {
+    font-size: 17px;
+  }
+  /* the root's scroll-padding (QueueBrowser.tsx) stops them under the row */
+  .queueGrid .group,
+  .queueGrid .rest,
+  .queueGrid .rest > *,
+  .queueGrid .detailPane {
+    scroll-margin-top: 0;
+  }
+  .detailPane {
+    position: sticky;
+    top: var(--sticky-top);
+  }
+  /* The case stays below the row on top also where the page ends: it may stand past the end of the list, beside the
+     footer, whose text keeps to the list's column. */
+  .queueGrid[data-view="cut"] {
+    min-height: calc(100dvh - var(--sticky-top) - 12px);
+  }
+  .queueGrid[data-view="cut"] .detailPane {
+    z-index: 1;
+    margin-bottom: -400px;
+  }
+  :global(body):has(.queueGrid[data-view="cut"]) :global(footer) {
+    padding-right: 57vw;
+  }
+  .queueGrid[data-view="cut"] .casePane {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--sticky-top) - 12px);
+    overflow: hidden;
+  }
+  .queueGrid[data-view="cut"] .casePane:has(> .caseBody[data-photo]) {
+    height: calc(100dvh - var(--sticky-top) - 12px);
+  }
+  .queueGrid[data-view="cut"] .casePane > * {
+    flex: none;
+  }
+  .queueGrid[data-view="cut"] .casePane > .caseBody {
+    flex: 0 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 8px 20px;
+    min-height: 96px;
+    margin-top: var(--sb-s-3);
+  }
+  .queueGrid[data-view="cut"] .casePane > .caseBody[data-photo] {
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    min-height: 240px;
+  }
+  .queueGrid[data-view="cut"] .caseBody > section {
+    grid-area: 1 / 1 / -1 / 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+  }
+  .queueGrid[data-view="cut"] .caseViewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  .queueGrid[data-view="cut"] .caseViewport .casePhoto {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+  }
+  .queueGrid[data-view="cut"] .caseViewport .casePhoto canvas {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    max-height: none;
+  }
+  /* What does not fit is cut from the facts about the case first, then from the messages; the buttons between them
+     stay. clip, not hidden: focus must not scroll it. */
+  .queueGrid[data-view="cut"] :is(.caseText, .caseText > .thread) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .queueGrid[data-view="cut"] .caseText {
+    grid-area: 1 / -2;
+    overflow: clip;
+  }
+  .queueGrid[data-view="cut"] .caseText > *,
+  .queueGrid[data-view="cut"] .caseText > .thread > * {
+    flex: none;
+  }
+  .queueGrid[data-view="cut"] .caseText > .thread {
+    flex: 0 1 auto;
+  }
+  .queueGrid[data-view="cut"] .caseText [data-cuts] {
+    flex: 0 1000 auto;
+    min-height: 0;
+    overflow: clip;
+  }
+  .queueGrid[data-view="cut"] .caseText .messages {
+    display: flow-root;
+    flex-shrink: 1;
+  }
+  .queueGrid[data-view="cut"] .caseText .messages > :first-child {
+    margin-top: calc(-1 * var(--skip, 0px));
+  }
+  .queueGrid[data-view="cut"] .caseText .messages:not(:empty) {
+    min-height: 96px;
+  }
+  .queueGrid[data-view="cut"]
+    .caseText
+    :is([data-cut="true"], [data-skipped="true"]) {
+    mask-image: linear-gradient(
+      var(--fade-top, #000),
+      #000 32px calc(100% - 32px),
+      var(--fade-end, #000)
+    );
+  }
+  .queueGrid[data-view="cut"] .caseText [data-skipped="true"] {
+    --fade-top: transparent;
+  }
+  .queueGrid[data-view="cut"] .caseText [data-cut="true"] {
+    --fade-end: transparent;
+  }
+  /* still there for the keyboard, which opens the whole case */
+  .queueGrid[data-view="cut"] .caseText [data-cut="all"] {
+    opacity: 0;
+  }
+  .queueGrid[data-view="cut"] .caseText > :first-child {
+    margin-top: 0;
+  }
+  /* there until it is measured that nothing is cut */
+  .queueGrid[data-view="cut"] .casePane:not([data-whole]) .wholeCase {
+    display: inline-flex;
+    grid-area: 2 / -2;
+    justify-self: start;
+  }
+
+  .queueGrid[data-view="full"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* not display: none, for Ångra (.undoBar), which lies over the page, is in it */
+  .queueGrid[data-view="full"] .queueList {
+    position: absolute;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .queueGrid[data-view="full"] .queueList .undoBar {
+    visibility: visible;
+  }
+  .queueGrid[data-view="full"] .detailPane {
+    position: static;
+  }
+  .queueGrid[data-view="full"] .caseBack {
+    position: sticky;
+    z-index: 1;
+    top: var(--sticky-top);
+    display: inline-flex;
+    background: var(--sb-card);
+    margin-bottom: var(--sb-s-4);
+  }
+  .queueGrid[data-view="full"] .caseBody[data-photo] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+    margin-top: 20px;
+  }
+  .queueGrid[data-view="full"] .caseBody[data-photo] > section,
+  .queueGrid[data-view="full"] .caseBody[data-photo] .caseText > :first-child {
+    margin-top: 0;
+  }
+  .queueGrid[data-view="full"] :is(.caseViewport, .casePhoto canvas) {
+    max-height: none;
+  }
+  /* the enlarged photo gets the whole width, and no scroll of its own */
+  .queueGrid[data-view="full"] .caseBody:has(.casePhoto[aria-pressed="true"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queueGrid[data-view="full"] .casePhoto[aria-pressed="true"] {
+    width: 100%;
+  }
+
+  /* the list is away, so the way into it is too */
+  .inboxHeader:has(~ [data-view="full"]) .jump a {
+    display: none;
+  }
+
   /* every group is in view already */
   .inboxHeader:has(~ [data-show-item="false"]) .jump a {
     display: none;
+  }
+}
+@media (width >= 1700px) {
+  /* room for an ordinary photo (3:4) at the height it has */
+  .queueGrid[data-view="cut"] .casePane > .caseBody[data-photo] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (width < 1100px) {
@@ -2211,12 +2434,6 @@ button.source[aria-pressed="true"],
   .queueGrid {
     gap: 14px;
     margin-top: var(--sb-s-4);
-  }
-  .queueList,
-  .detailPane {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
   .inboxHeader {
     flex-wrap: wrap;

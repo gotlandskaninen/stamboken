@@ -1158,7 +1158,11 @@ export function WorkView({
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
         {sexChange && (
           <div className={`sb-card ${styles.card} ${styles.mailThread}`}>
-            <SexCase key={item.id} item={item} />
+            <SexCase
+              key={`${user.id}-${item.id}`}
+              item={item}
+              userId={user.id}
+            />
           </div>
         )}
         <MailThread
