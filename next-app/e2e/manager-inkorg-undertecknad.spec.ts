@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test, expect, type Browser, type Page } from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
+import { answer } from "./inkorg-rows";
 
 // #734: the seller signed the sale on the paper certificate, so any handler registers it at once in the inbox.
 // For a local run, name the test API in E2E_API_CONTAINER.
@@ -207,14 +208,12 @@ test("a row that differs is decided before the sale is registered", async ({
   await expect(register(page)).toBeEnabled();
   await page.getByLabel("Antal födda", { exact: true }).fill("7");
   await expect(register(page)).toBeDisabled();
-  await page
-    .getByRole("radio", { name: /^Stamboken stämmer: fotot lästes fel/ })
-    .check();
+  // the row is raised once the field is left
+  await page.getByLabel("Antal födda", { exact: true }).blur();
+  await answer(page, "Antal födda", /^Stamboken stämmer: fotot lästes fel/);
   await expect(register(page)).toBeEnabled();
   // #813: or the paper is wrong, and the case's history says so
-  await page
-    .getByRole("radio", { name: "Stamboken stämmer: intyget är fel" })
-    .check();
+  await answer(page, "Antal födda", "Stamboken stämmer: intyget är fel");
   await register(page).click();
   // the masking that follows offers no "Intyget kontrollerat"
   await expect(

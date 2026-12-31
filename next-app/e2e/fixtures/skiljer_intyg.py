@@ -7,6 +7,8 @@ With {"new": true} the certificate is a new rabbit's: its father is in Stamboken
 the paper. With {"new": true, "sender": true} the sender has also written the number, with another herd ("sender_herd")
 than the reading's, and the farfar was read with a space in its number. With {"new": true, "near": true} the
 farfar was read as Stamboken's, but with one digit of its herd wrong and a space in the number ("read" in the answer).
+With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
+nothing else differs.
 
 With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
 photo read as that certificate. The mail's own way in is tested in test_inbox_gmail.py."""
@@ -133,6 +135,9 @@ def main(arg):
         if arg.get("sender"):
             sender = {"genbanksnr": new_herd("insandare")[0], "ar_kull_individ": "2511"}
             reading["farfar"] |= {"ar_kull_individ": "19 11"}
+        if arg.get("fathers"):
+            reading["farfar"] = box("2011")  # the registry's, so only the father is asked about
+            sender = {"genbanksnr": code, "ar_kull_individ": "2511", "far": box("1911")}
         image = Image.new("RGB", (1200, 1600), (225, 238, 215))
         draw = ImageDraw.Draw(image)
         for y, line in enumerate((shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9")):
@@ -158,6 +163,8 @@ def main(arg):
             "certificate": certificate,
             "herd": code,
             "sender_herd": sender.get("genbanksnr"),
+            "father": f"{code}-2211",
+            "other_father": f"{code}-1911",
             "reading": reading,
             "read": f"{near}-2011",
         }

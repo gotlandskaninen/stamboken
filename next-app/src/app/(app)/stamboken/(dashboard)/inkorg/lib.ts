@@ -343,15 +343,18 @@ export function enteredKeys(
   return [...keys];
 }
 
-export function compareTranscription(
+/** Each row the sender wrote beside what the reading has of it, and whether the two say different things. */
+export function comparedEntries(
   transcription: Proposal,
-  reading: Proposal | null,
+  reading: Proposal,
   raw: Record<string, unknown> | null | undefined,
 ): {
-  same: boolean;
-  differences: { label: string; written: string; read: string }[];
-} | null {
-  if (!reading) return null;
+  key: keyof CertForm;
+  label: string;
+  written: string;
+  read: string;
+  differs: boolean;
+}[] {
   // The value, else what was read when the register could not confirm it: a field the sender wrote is never skipped.
   // A date or a colour both sides understood is compared as understood: the form sends 2025-05-10 for "10/5-25".
   const meant = (key: string) =>
@@ -366,24 +369,37 @@ export function compareTranscription(
   };
   // Only what she wrote: the register adds parents and counts of its own to the proposal (#790).
   const entered = enteredKeys(raw);
-  const differences = COMPARED.filter(([key]) => entered.includes(key))
-    .map(([key, label]) => ({
-      label,
-      written: text(transcription, key),
-      read: text(reading, key),
-    }))
-    .filter((d) => d.written !== "");
-  if (differences.length === 0) return null; // nothing was compared
   // "G1274-2512" in one field and "G1274 2512" read in two are the same number; so are "Hona" and "hona"
   const bare = (s: string) => s.replace(/[\s\-–.]/g, "").toLowerCase();
   // A number keeps the herd's end: G123-22111 is not G1232-2111
   const numbers = ["Individnummer", "Far", "Mor"];
-  const different = differences.filter((d) =>
-    numbers.includes(d.label)
-      ? !sameNumber(d.written, d.read) &&
-        d.written.toUpperCase() !== d.read.toUpperCase()
-      : bare(d.written) !== bare(d.read),
-  );
+  return COMPARED.filter(([key]) => entered.includes(key))
+    .map(([key, label]) => {
+      const written = text(transcription, key);
+      const read = text(reading, key);
+      const differs = numbers.includes(label)
+        ? !sameNumber(written, read) &&
+          written.toUpperCase() !== read.toUpperCase()
+        : bare(written) !== bare(read);
+      return { key: key as keyof CertForm, label, written, read, differs };
+    })
+    .filter((d) => d.written !== "");
+}
+
+export function compareTranscription(
+  transcription: Proposal,
+  reading: Proposal | null,
+  raw: Record<string, unknown> | null | undefined,
+): {
+  same: boolean;
+  differences: { label: string; written: string; read: string }[];
+} | null {
+  if (!reading) return null;
+  const entries = comparedEntries(transcription, reading, raw);
+  if (entries.length === 0) return null; // nothing was compared
+  const different = entries
+    .filter((d) => d.differs)
+    .map(({ label, written, read }) => ({ label, written, read }));
   return { same: different.length === 0, differences: different };
 }
 
@@ -392,7 +408,7 @@ const registryText = (value: string | number) =>
   ({ female: "Hona", male: "Hane", eunuch: "Kastrerad hane" })[value] ?? value;
 
 /** What she wrote for a row, for a field the server sent nothing about. */
-const rawText = (
+export const rawText = (
   raw: Record<string, unknown> | null | undefined,
   key: keyof CertForm,
 ) =>

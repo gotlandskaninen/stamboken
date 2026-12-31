@@ -426,8 +426,8 @@ dokumentet. Andra poster har inte nyckeln.
 - `transcription`, `transcription_proposal`: `null`, eller det avsändaren skrev av på intyget (#463) och förslaget
   som `build_proposal` gör av det, med samma form som `proposal`. Förslaget räknas om mot registret varje gång
   ett öppet ärende visas (#790), tills dokumentet är sparat; båda töms när originalet gallras. Arbetsvyn visar dem bredvid tolkningens förslag med knappen
-  "Använd insändarens uppgifter", med skäl som säger att insändaren skrev uppgiften (och numret i bildtolkningens eget förslag för samma ruta när det är läst och ett annat); skillnader visas, och är de lika står bara "Samma i avskriften och bildtolkningen":
-  två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Ett nummer avsändaren skrivit med den andra genbankens bokstav matchas aldrig mot registret (tolkningens läsning matchas som förut, bokstaven kan vara felläst). Ett skrivet nummer som inte går att slå upp (annan genbank, äldre form) räknas aldrig som att inget är skrivet: det bekräftar inget. Ur avskriften fylls mor och far aldrig ur en kull; kullarna listas bara som upplysning. Färgen skriven som listans etikett ("11 Svart") räknas som listans färg. I Köpt kanin visas allt avsändaren skrev, skrivskyddat och utan knappen. Visas inte i Registrera kanin (`take`).
+  "Använd insändarens uppgifter", med skäl som säger att insändaren skrev uppgiften (och numret i bildtolkningens eget förslag för samma ruta när det är läst och ett annat); en rad där de två skiljer sig, eller där en av dem inte går att använda, står under "Att avgöra" med
+  båda bredvid Stambokens uppgift, och Spara väntar tills handläggaren har valt (#787). Två lika läsningar är inget bevis, så handläggaren jämför med fotot ändå. `transcription_proposal` är `null` för den som arbetar i kön men inte i postens genbank, eftersom förslaget visar vilka kaniner som finns i registret. Avsändarens `anteckning` visas som hon skrev den, också när hon inte skrev av något (Lägg till kanin skickar den som `photo_note` med fotot och den visas i Intyget mot registreringen); den ingår aldrig i förslaget, och `transcription_proposal` är `null` när bara en anteckning finns. Ett nummer avsändaren skrivit med den andra genbankens bokstav matchas aldrig mot registret (tolkningens läsning matchas som förut, bokstaven kan vara felläst). Ett skrivet nummer som inte går att slå upp (annan genbank, äldre form) räknas aldrig som att inget är skrivet: det bekräftar inget. Ur avskriften fylls mor och far aldrig ur en kull; kullarna listas bara som upplysning. Färgen skriven som listans etikett ("11 Svart") räknas som listans färg. I Köpt kanin visas allt avsändaren skrev, skrivskyddat och utan knappen. Visas inte i Registrera kanin (`take`).
 - `interpretation_status`: bildtolkningen av fotot, se [Tolkning](#tolkning). `av` (tolkningen är
   avstängd, eller dokumentet är inget intyg), `vantar` (i kö), `klar` (förslaget finns),
   `misslyckad` (två försök gick fel, eller svaret kapades; handläggaren skriver av fälten själv) eller `for_litet`
@@ -1245,7 +1245,7 @@ intyget och Stamboken har, och om numret står i en annan sådan ruta.
 
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/avstamning`
 
-Avstämningstabellen i intygsformuläret: det handläggaren har skrivit av från pappret, rad för rad
+Avstämningen i intygsformuläret: det handläggaren har skrivit av från pappret, rad för rad
 bredvid registret, och kontrollerna i ord. Formuläret anropar den medan handläggaren skriver. Den
 läser bara: inget skrivs och posten låses inte.
 
@@ -1424,6 +1424,7 @@ väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på rade
   förälderns kull.
 - Makulerad: registrets far- eller morförälder är makulerad, så numret kan inte slås upp ("Farfar:
   Stamboken har G2-1411, men det numret är makulerat."). Ingen knapp.
+  Står samma nummer på pappret säger raden "makulerat i Stamboken", och den frågas inte om och låser inte Spara (#829).
 - Ändringshistoriken: när registret senast ändrade den av förälderns mor och far som skiljer sig
   (farfar: kullens far), genom att ändra kullen eller flytta föräldern till en kull med en annan. Det visas bara för den som får läsa historiken (`GET /api/audit-log`):
   genbanksansvarig i genbanken, eller admin.
@@ -1559,7 +1560,7 @@ raderna. Har handläggaren skrivit i det frågar formuläret innan texten byts u
 En behållen text går till det nya numrets besättning. Har handläggaren själv valt en annan mottagare visas båda och hen
 väljer igen, och en bifogad del av fotot tas bort. En jämförelse gäller bara för exakt det som skickades in, med far-
 och morföräldrarna och läget Köpt kanin: mejlet går inte att skicka medan raderna jämförs eller när jämförelsen har
-misslyckats. Under tabellen står då att jämförelsen misslyckades, med knappen Försök igen (#812), och i Köpt kanin är
+misslyckats. Under raderna står då att jämförelsen misslyckades, med knappen Försök igen (#812), och i Köpt kanin är
 försäljningen låst till dess. Har handläggaren skrivit i det går det inte att spara förrän det är skickat eller avbrutet, och Hoppa över
 frågar innan texten tas bort.
 

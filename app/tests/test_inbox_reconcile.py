@@ -1301,6 +1301,9 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
                 self.assertEqual(self.row(answer, "farfar")[0], "skiljer")
                 self.assertEqual(self.checks(answer, "Farfar:"), [line])
                 self.assertNotIn(self.NONE_FITS, self.texts(answer))
+                # #829: the same number on both sides says why it still differs
+                note = answer["rows"]["farfar"]["note"]
+                self.assertEqual(note == "makulerat i Stamboken", typed == "G9003-2011")
 
     def test_a_grandparent_typed_as_its_parent_is_only_the_misread_box(self):
         answer = self.answer(farfar="G9003-2311")

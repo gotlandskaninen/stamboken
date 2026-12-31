@@ -302,7 +302,11 @@ export function RegisterFromCertificate({
     {},
   );
   const [formError, setFormError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<NumberCheck | null>(null);
+  const [conflict, setConflict] = useState<{
+    check: NumberCheck;
+    /** The form it is about: another needs a save of its own. */
+    about: string;
+  } | null>(null);
   // The save was refused because the litter needs a number that is taken: the renumber explanation (#484) shows why
   const [orderRefused, setOrderRefused] = useState(false);
   const [pending, start] = useTransition();
@@ -335,7 +339,8 @@ export function RegisterFromCertificate({
       }
     : undefined;
 
-  const submit = (resolution?: NumberResolution) =>
+  const submit = (resolution?: NumberResolution) => {
+    if (!canSave) return; // every way to save, not only the button
     start(async () => {
       setErrors({});
       setFormError(null);
@@ -349,7 +354,8 @@ export function RegisterFromCertificate({
       if (!problem) return;
       setOrderRefused(problem.title === "litter_order_conflict");
       // pappersintyg takes no resolution: there the conflict is only shown.
-      setConflict(mode === "ny_kanin" ? numberCheckOf(problem) : null);
+      const check = mode === "ny_kanin" ? numberCheckOf(problem) : null;
+      setConflict(check && { check, about: JSON.stringify(form) });
       const field = problemField(problem);
       // Next to the field when this mode shows it, else above the buttons.
       const shown =
@@ -360,6 +366,7 @@ export function RegisterFromCertificate({
         setErrors({ [field]: problemText(problem) });
       else setFormError(problemText(problem));
     });
+  };
 
   // The number Stamboken suggests for the chosen litter: shown, and filled in where nothing is typed yet or where
   // an earlier suggestion filled it. An answer counts only while it is the latest asked for and its litter is still
@@ -715,15 +722,15 @@ export function RegisterFromCertificate({
       </div>
       {footer}
 
-      {conflict && (
+      {conflict && canSave && conflict.about === JSON.stringify(form) && (
         <NumberConflictDialog
-          check={conflict}
+          check={conflict.check}
           litter={explainLitter}
           inbox={!member}
           isSaving={pending}
           onUseStambokenNumber={() =>
             submit({
-              expected_number: conflict.stamboken_number,
+              expected_number: conflict.check.stamboken_number,
               choice: "use_stamboken_number",
             })
           }

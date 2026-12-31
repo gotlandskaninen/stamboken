@@ -463,7 +463,7 @@
     },
     "toBreederOf": "uppfödaren, {{herd}}",
     "ask": {
-      "changed": "Uppgifterna i tabellen har ändrats sedan du började skriva.",
+      "changed": "Uppgifterna på raderna har ändrats sedan du började skriva.",
       "gone": "Du har bytt svar, så mejlet behövs kanske inte längre.",
       "redo": "Gör om mejlet",
       "closeText": "Stäng mejlet",
@@ -476,8 +476,8 @@
       "keepText": "Behåll min text",
       "closed": "Mejlet stängdes, för inget svar behöver det längre.",
       "unsent": "Skicka mejlet du har skrivit, eller klicka Avbryt i det",
-      "notCompared": "Jämförelsen med Stamboken misslyckades. Klicka på Försök igen under tabellen. Sedan går mejlet att skicka.",
-      "numberFirst": "Välj först kaninens nummer i rutan Vad gäller?, så går mejlet till rätt besättning.",
+      "notCompared": "Jämförelsen med Stamboken misslyckades. Klicka på Försök igen under raderna. Sedan går mejlet att skicka.",
+      "numberFirst": "Välj först kaninens nummer, så går mejlet till rätt besättning.",
       "reply": "Svara {{name}}",
       "replyHelp": "Vad gör Svara?",
       "replyTip": "Ett mejl till den som skickade in. Svaret hamnar i ärendet.",
@@ -511,7 +511,7 @@
       "again": "Försök igen",
       "asking": "Jämför igen …",
       "done": "Jämförelsen är gjord.",
-      "first": "Jämförelsen med Stamboken, klicka på Försök igen under tabellen"
+      "first": "Jämförelsen med Stamboken, klicka på Försök igen under raderna"
     },
     "differs": {
       "number": {
@@ -520,7 +520,7 @@
         "write": "Skriv först kaninens nummer från intyget, så går mejlet till rätt besättning.",
         "photo": "{{number}} (fotot)",
         "sender": "{{number}} (insändaren)",
-        "other": "Skriv numret i tabellen"
+        "other": "Skriv numret själv"
       },
       "label": "Skiljer från Stamboken",
       "locked": {
@@ -528,14 +528,7 @@
         "waiting": "Svaren går inte att ändra medan begäran väntar."
       },
       "title": "Vad gäller?",
-      "source": {
-        "paper": "På intyget står",
-        "written": "I avskriften står",
-        "read": "Tolkningen av fotot läste"
-      },
-      "registry": "I Stamboken står",
       "other": "Står det något annat på fotot?",
-      "edit": "Rätta i tabellen",
       "mayNot": "Du får inte ändra det här i Stamboken. Stämmer intyget, lämna ärendet till genbanksansvarig.",
       "answer": {
         "change": "Intyget stämmer: ändra i Stamboken",

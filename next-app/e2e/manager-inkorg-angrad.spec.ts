@@ -79,7 +79,9 @@ for (const width of [375, 1280]) {
     };
     // the litter's number depends on what the herd has that year: Stamboken names it when the paper's differs
     const first = await page.request.post(`${base}/spara`, { data: paper });
-    const given = /Stamboken ger (G1274-\d+)/.exec(await first.text())?.[1];
+    const refused = await first.text();
+    const given = (/"stamboken_number": ?"(G1274-\d+)"/.exec(refused) ??
+      /Stamboken ger (G1274-\d+)/.exec(refused))?.[1];
     const saved = first.ok()
       ? await first.json()
       : await post(`${base}/spara`, { ...paper, paper_number: given });

@@ -70,6 +70,7 @@ NOT_FOUND = "finns inte"
 HIDDEN = "en kanin i en annan genbank"
 ELSEWHERE = "hör till en annan genbank"  # a number with the other genebank's letter: never searched, never "finns inte"
 MISSING = "intyg saknas"
+VOIDED = "makulerat i Stamboken"
 # A paper certificate's number: in the registry 1–6 digits, a few with letters after (prod 2026-12-17). A date read
 # into the box is not one (#600); a rabbit's own stored number of another form still matches.
 CERTIFICATE_NUMBER = re.compile(r"[0-9]{1,7}[A-Za-zÅÄÖåäö]{0,3}")
@@ -372,6 +373,9 @@ def reconcile(item, document, body, user):
             row["status"], row["note"] = MATCH, EXISTS if looked_up else SAME
         else:
             row["status"] = NOTHING
+        # #829: the same number on both sides, so there is nothing to choose between
+        if theirs is not None and theirs.voided and numbers[key] == theirs.number:
+            row["note"] = VOIDED
         parts = re.fullmatch(r"[A-Z]+(\d+)-(\d+)", numbers[key] or "")
         near = [r for r in registry.near(parts[1], parts[2]) if view.sees(r)] if typed_rabbit is None and parts else []
         if near:
@@ -999,7 +1003,8 @@ def kept_rows(item, document, compared, kept, number, user, written=(), new=Fals
     if not ok or not shaped:
         raise InboxError(400, "compared och registry_kept ska vara rader i avstämningen.")
     rows = _data_rows(item, document, compared, number, user, new, buying)
-    differs = [key for key, row in rows.items() if row.get("status") == DIFFERS]
+    # #829: a voided rabbit with the paper's own number leaves nothing to choose
+    differs = [key for key, row in rows.items() if row.get("status") == DIFFERS and row.get("note") != VOIDED]
     if missing := [k for k in differs if k not in kept and k not in written]:
         raise InboxError(
             409,

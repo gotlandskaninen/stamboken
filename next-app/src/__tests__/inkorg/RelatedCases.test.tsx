@@ -271,6 +271,15 @@ describe("links in the table and the facts (#268)", () => {
           colors={[]}
           errors={{}}
           onExisting={() => {}}
+          questions={[]}
+          onAnswer={() => {}}
+          locked={null}
+          canEdit={() => false}
+          canAsk={false}
+          senderSays={null}
+          readSays={null}
+          takes={() => null}
+          edited={[]}
         />
       </ModeProvider>,
     );

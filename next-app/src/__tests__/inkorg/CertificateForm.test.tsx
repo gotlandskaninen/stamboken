@@ -199,14 +199,61 @@ const MISREAD =
   "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
 const UNSURE = "Vet inte: fråga uppfödaren";
 const TELL = "Skriv till den som har kaninen att pappret behöver rättas";
-const question = (row: string) => screen.queryByRole("group", { name: row });
+// A row of the certificate, in either part (#787)
+const rowOf = (label: string) =>
+  document.querySelector<HTMLElement>(`[data-row="${label}"]`)!;
+/** Opens a row of the first part, closed or settled, so that what it asks is in the page. */
+const openRow = (label: string) => {
+  const row = rowOf(label);
+  if (!row) return;
+  if (row.tagName === "BUTTON") fireEvent.click(row);
+  else {
+    const change = within(row).queryByRole("button", {
+      name: `Ändra ${label}`,
+    });
+    if (change) fireEvent.click(change);
+  }
+};
+/** A row with what it asks and offers in the page: the first part shows one at a time. */
+const opened = (label: string) => {
+  openRow(label);
+  return rowOf(label);
+};
+const question = (row: string) => {
+  const found = () =>
+    document.querySelector<HTMLElement>(`[data-row="${row}"][data-question]`);
+  if (found()) openRow(row);
+  return found();
+};
 /** What the question about a row says of the paper and of Stamboken. */
-const values = (row: string) =>
-  [...question(row)!.querySelectorAll("dl > div")].map((pair) =>
-    [...pair.children].map((el) => el.textContent).join(": "),
-  );
-const radio = (name: string, row?: string) =>
-  (row ? within(question(row)!) : screen).queryByRole("radio", { name })!;
+const values = (row: string) => {
+  const open = question(row)!;
+  const said = open.querySelector<HTMLElement>("[data-said]");
+  const paper = said
+    ? `${said.dataset.said === "read" ? "Tolkningen av fotot läste" : "I avskriften står"}: ${said.querySelector("strong")!.textContent}`
+    : ([...open.querySelectorAll("p")].find((p) =>
+        p.textContent!.startsWith("På intyget står:"),
+      )?.textContent ??
+      // not repeated when the reading's own box says the same
+      `På intyget står: ${open.querySelector('[data-who="bt"] strong')?.textContent}`);
+  return [
+    paper,
+    `I Stamboken står: ${open.querySelector('[data-who="sb"] strong')?.textContent}`,
+  ];
+};
+/** An answer: a button that is pressed once chosen. */
+const radio = (name: string, row?: string): HTMLElement => {
+  const within_ = (label: string) =>
+    within(question(label)!).queryByRole("button", { name });
+  if (row) return within_(row)!;
+  const now = screen.queryByRole("button", { name });
+  if (now) return now;
+  for (const el of document.querySelectorAll("[data-question]")) {
+    const hit = within_(el.getAttribute("data-row")!);
+    if (hit) return hit;
+  }
+  return null!;
+};
 const pick = (name: string, row?: string) => fireEvent.click(radio(name, row));
 /** Vet inte, and the letter opened. */
 const askNow = () => {
@@ -216,15 +263,21 @@ const askNow = () => {
   );
 };
 
-// by the row's header: a grandparent has no field to find it by
-const rowOf = (label: string) =>
-  [...document.querySelectorAll("tbody th")]
-    .find((th) => th.textContent?.replaceAll("*", "") === label)!
-    .closest("tr")!;
 const registryOf = (label: string) =>
-  rowOf(label).querySelector('[data-label="I Stamboken"]');
+  opened(label).querySelector('[data-label="I Stamboken"], [data-who="sb"]');
+/** The field of a row; in the first part it may have to be asked for. */
+const input = (label: string) => {
+  if (!screen.queryByLabelText(label) && rowOf(label)) {
+    openRow(label);
+    const own = within(rowOf(label)).queryByRole("button", {
+      name: /(skriv|Skriv|välj) själv$/,
+    });
+    if (own) fireEvent.click(own);
+  }
+  return screen.getByLabelText(label);
+};
 const type = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.change(input(label), { target: { value } });
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 /** What a new rabbit's paper also has, and Spara asks for (Jonas 2026-11-27). */
 const fillPaper = () => {
@@ -233,8 +286,6 @@ const fillPaper = () => {
   type("Antal födda", "5");
   type("Levande efter 6 veckor", "4");
 };
-
-const input = (label: string) => screen.getByLabelText(label);
 
 describe("CertificateForm with the image reading's proposal", () => {
   it("prefills läst and härlett, leaves avviker and osäker empty", () => {
@@ -297,16 +348,15 @@ describe("CertificateForm with the image reading's proposal", () => {
   it("shows a new rabbit's rows with what was read, grandparents under their parent", () => {
     show(doc());
     expect(screen.queryByLabelText("Individnummer i Stamboken")).toBeNull();
-    const labels = screen
-      .getAllByRole("row")
-      .slice(1)
-      .map((row) => row.querySelector("th")?.textContent?.replaceAll("*", ""));
-    expect(labels).toEqual(ALL_ROWS);
-    expect(rowOf("Far")).toHaveTextContent("G9002 2311"); // Inläst
-    expect(rowOf("Farfar")).toHaveTextContent("G9003 2011");
+    const labels = [...document.querySelectorAll("[data-row]")].map((row) =>
+      row.getAttribute("data-row"),
+    );
+    expect(labels).toEqual(ALL_ROWS); // nothing is raised before the answer
+    expect(input("Far")).toHaveValue("G9002-2311"); // the reading's, in the field
+    expect(opened("Farfar")).toHaveTextContent("G9003-2011");
     expect(rowOf("Farfar")).toHaveAttribute("data-grandparent", "true");
-    expect(rowOf("Födelsedatum")).toHaveTextContent("10/5");
-    expect(rowOf("Intygsnummer")).toHaveTextContent("–");
+    expect(opened("Födelsedatum")).toHaveTextContent("10/5");
+    expect(rowOf("Intygsnummer")).not.toHaveTextContent("bildtolkningen läste");
   });
 
   it("tabs from Far to Mor, as on the certificate (#728)", () => {
@@ -378,7 +428,8 @@ describe("CertificateForm when the reading finishes while it is open", () => {
       screen.getByText(/Bildtolkningen har läst fotot/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Fyll i det inlästa" }));
-    expect(input("Individnummer på pappret")).toHaveValue("G9001-2511");
+    expect(input("Individnummer på pappret")).toHaveValue("G9001-9999");
+    expect(input("Mor")).not.toHaveValue(""); // what no one has typed is filled in
     expect(screen.queryByText(/Bildtolkningen har läst fotot/)).toBeNull();
   });
 
@@ -443,7 +494,7 @@ describe("CertificateForm's table for a new rabbit", () => {
       "prod",
     );
     expect(
-      within(rowOf("Far")).getByText("finns inte i registret"),
+      within(opened("Far")).getByText("finns inte i registret"),
     ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "G9003-2311 Max (hane)" }),
@@ -479,14 +530,14 @@ describe("CertificateForm's table for a new rabbit", () => {
     });
     show(doc());
     await wait(250);
-    const paper = within(rowOf("Individnummer på pappret"));
+    const paper = within(opened("Individnummer på pappret"));
     expect(paper.getByText("passar kullen")).toBeTruthy();
     expect(registryOf("Individnummer på pappret")).toHaveTextContent(
       "Stamboken ger G9001-2511",
     );
-    expect(within(rowOf("Mor")).getByText("finns i registret")).toBeTruthy();
+    expect(within(opened("Mor")).getByText("finns i registret")).toBeTruthy();
     expect(
-      within(rowOf("Morfar")).getByText("stämmer med registret"),
+      within(opened("Morfar")).getByText("stämmer med registret"),
     ).toBeTruthy();
     expect(screen.queryByText("stämmer")).toBeNull();
     expect(
@@ -721,7 +772,7 @@ describe("CertificateForm's table for a new rabbit", () => {
     type("Individnummer på pappret", "G9001-2411");
     await wait(250);
     expect(
-      within(rowOf("Individnummer på pappret")).getByText(
+      within(opened("Individnummer på pappret")).getByText(
         "finns redan i registret",
       ),
     ).toBeTruthy();
@@ -844,10 +895,11 @@ describe("CertificateForm's table for a new rabbit", () => {
     });
     show(doc());
     await wait(250);
-    expect(within(rowOf("Födelsedatum")).getByText("osäker")).toBeTruthy();
+    expect(within(opened("Födelsedatum")).getByText("osäker")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Ta inläst: Födelsedatum" }),
     ).toBeNull(); // "10/5" has no year
+    opened("Far");
     fireEvent.click(screen.getByRole("button", { name: "Ta inläst: Far" }));
     expect(input("Far")).toHaveValue("G9002-2311");
   });
@@ -935,7 +987,7 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
     expect(saleDate()).toHaveValue("2025-07-15");
   });
 
-  it("keeps the rabbit beside a typed sale date when the photo is read again (#726)", () => {
+  it("puts no other rabbit beside a typed sale date when the photo is read again (#726)", () => {
     const { rerender } = render(buyerForm(doc(), "G1"));
     fireEvent.change(saleDate(), { target: { value: "2025-08-01" } });
     rerender(
@@ -949,10 +1001,9 @@ describe("CertificateForm sells a bought new rabbit in the same save", () => {
       },
     };
     rerender(buyerForm(doc({ proposal: other }), "G1"));
-    expect(input("Individnummer på pappret")).toHaveValue("G9001-2511");
-    expect(
-      screen.getByRole("button", { name: "Fyll i det inlästa" }),
-    ).toBeInTheDocument();
+    // never another rabbit beside the date, and not the one the photo no longer shows: asked for
+    expect(input("Individnummer på pappret")).toHaveValue("");
+    expect(screen.getByRole("button", { name: /^Spara/ })).toBeDisabled();
   });
 
   it("without a date on the photo, says to ask the breeder and the sender", () => {
@@ -1139,19 +1190,19 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     for (const label of ["Individnummer i Stamboken", ...ALL_ROWS])
       expect(rowOf(label)).toBeInTheDocument();
     expect(rowOf("Intygsnummer")).toHaveTextContent("SYN 777"); // Inläst
-    expect(screen.getByLabelText("Intygsnummer")).toHaveValue("SYN-777");
+    expect(input("Intygsnummer")).toHaveValue("SYN-777");
     expect(registryOf("Intygsnummer")).toHaveTextContent("SYN-778");
     expect(
-      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+      within(opened("Intygsnummer")).getByText("skiljer sig från registret"),
     ).toBeTruthy();
     expect(
-      within(rowOf("Individnummer på pappret")).getByText(
+      within(opened("Individnummer på pappret")).getByText(
         "stämmer med registret",
       ),
     ).toBeTruthy();
     expect(registryOf("Kön")).toHaveTextContent("Hona");
-    expect(within(rowOf("Namn")).getByText("inget att jämföra")).toBeTruthy();
-    expect(registryOf("Farmor")).toHaveTextContent("–");
+    expect(within(opened("Namn")).getByText("inget att jämföra")).toBeTruthy();
+    expect(registryOf("Farmor")).toBeNull(); // nothing to say of it
     expect(
       screen.getByText(
         "1 i ordning · 1 osäker · 1 avviker · 2 utan jämförelse",
@@ -1225,7 +1276,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       }),
     );
     await wait(0);
-    expect(registryOf("Namn")).not.toHaveTextContent("Lova"); // for values since changed
+    expect(opened("Namn")).not.toHaveTextContent("Lova"); // for values since changed
     expect(reconcileDocument).toHaveBeenCalledTimes(2); // once, for the latest values
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await wait(0);
@@ -1241,7 +1292,8 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect.objectContaining({ individual: "G9001-2411", name: "Elsa" }),
       "prod",
     );
-    expect(registryOf("Namn")).toHaveTextContent("Elsa");
+    // the answer for the latest values; a registry value the field has is not repeated (#787)
+    expect(within(rowOf("Namn")).getByText("inget att jämföra")).toBeTruthy();
   });
 
   it("waits for the new mode's answer after a switch, and shows no rows of the old one", async () => {
@@ -1276,7 +1328,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     const failed = "Jämförelsen med Stamboken misslyckades.";
     expect(screen.queryByText(failed)).toBeNull();
     expect(
-      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+      within(opened("Intygsnummer")).getByText("skiljer sig från registret"),
     ).toBeTruthy();
     type("Namn", "Elsa");
     await wait(250);
@@ -1286,7 +1338,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     await wait(250);
     expect(screen.queryByText(failed)).toBeNull();
     expect(
-      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+      within(opened("Intygsnummer")).getByText("skiljer sig från registret"),
     ).toBeTruthy();
   });
 
@@ -1303,7 +1355,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     await wait(250);
     expect(reconcileDocument).toHaveBeenCalledTimes(2);
     expect(
-      within(rowOf("Intygsnummer")).getByText("skiljer sig från registret"),
+      within(opened("Intygsnummer")).getByText("skiljer sig från registret"),
     ).toBeTruthy();
   });
 
@@ -1336,7 +1388,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
         checks: [{ ok: false, text: "G9011-2411 finns inte i Stamboken." }],
       }),
     );
-    expect(registryOf("Individnummer i Stamboken")).toHaveTextContent("–");
+    expect(registryOf("Individnummer i Stamboken")).toBeNull();
     expect(screen.queryByText("Menar du:")).toBeNull();
     expect(screen.queryByText(/G9011-2411 finns inte/)).toBeNull();
     expect(screen.getByText("Jämför med registret …")).toBeInTheDocument();
@@ -1367,9 +1419,7 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "G9001-2411 Elsa (hona)" }),
     );
-    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
-      "G9001-2411",
-    );
+    expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
   });
 
   it("Ta inläst fills an osäker row with what was read, as the registry writes it", async () => {
@@ -1380,14 +1430,13 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     expect(screen.getAllByRole("button", { name: /^Ta inläst/ })).toHaveLength(
       1,
     );
+    opened("Individnummer i Stamboken");
     fireEvent.click(
       screen.getByRole("button", {
         name: "Ta inläst: Individnummer i Stamboken",
       }),
     );
-    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
-      "G9001-2411",
-    );
+    expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
   });
 });
 
@@ -1516,10 +1565,7 @@ describe("CertificateForm saves a paper certificate as before the table", () => 
     fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
     await screen.findByText("Intygsnumret SYN-777 används redan.");
     expect(rowOf("Intygsnummer")).toHaveTextContent("används redan");
-    expect(screen.getByLabelText("Intygsnummer")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(input("Intygsnummer")).toHaveAttribute("aria-invalid", "true");
   });
 });
 
@@ -1964,9 +2010,7 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: WRITTEN,
       }),
     );
-    expect(
-      screen.getByText("Samma i avskriften och bildtolkningen."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("Att avgöra")).toBeNull();
     expect(screen.queryByText(/bekräftat/i)).toBeNull();
   });
 
@@ -2001,7 +2045,8 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
     expect(
       screen.getByRole("list", { name: "Det här behöver du kontrollera" }),
     ).toHaveTextContent(why);
-    expect(screen.getByText(/^Fylls inte i: Far/)).toBeInTheDocument();
+    expect(rowOf("Far")).toHaveTextContent("insändaren skrev G1398-2101");
+    expect(input("Far")).toHaveValue("");
     expect(screen.getByText("Farfar står fel.")).toBeInTheDocument();
   });
 
@@ -2017,12 +2062,17 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: WRITTEN,
       }),
     );
-    const list = screen.getByRole("list", {
-      name: "Det bildtolkningen inte läser",
-    });
-    expect(list).toHaveTextContent("Färganteckning: Kolsvart");
-    expect(list).toHaveTextContent("Ögonfärg: Brun");
-    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
+    expect(rowOf("Färganteckning")).toHaveTextContent(
+      "insändaren skrev Kolsvart",
+    );
+    expect(rowOf("Ögonfärg")).toHaveTextContent("insändaren skrev Brun");
+    // one click takes it, and the row has nothing more to say
+    const take = { name: "Ta insändarens: Ögonfärg" };
+    fireEvent.click(screen.getByRole("button", take));
+    expect(input("Ögonfärg")).toHaveValue("Brun");
+    expect(input("Ögonfärg")).toHaveFocus();
+    expect(screen.queryByRole("button", take)).toBeNull();
+    expect(rowOf("Ögonfärg")).not.toHaveTextContent("insändaren skrev");
   });
 
   it("tells two numbers apart where only the herd ends elsewhere, also after a switch", () => {
@@ -2041,11 +2091,9 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       }),
     );
     const differs = () =>
-      expect(
-        screen.getByRole("list", {
-          name: "Avskriften och bildtolkningen skiljer sig",
-        }),
-      ).toHaveTextContent("G123-22111");
+      expect(opened("Individnummer på pappret")).toHaveTextContent(
+        "G1232-2111",
+      );
     differs();
     fireEvent.click(
       screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
@@ -2067,9 +2115,9 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
       );
-      expect(
-        screen.getByRole("list", { name: "Det bildtolkningen inte läser" }),
-      ).toHaveTextContent("Färganteckning: Kolsvart");
+      expect(rowOf("Färganteckning")).toHaveTextContent(
+        "insändaren skrev Kolsvart",
+      );
     },
   );
 
@@ -2088,12 +2136,8 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: WRITTEN,
       }),
     );
-    expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
-    expect(
-      screen.getByText(
-        /Födelsedatum: avskriften 2026-05-01, bildtolkningen 2026-05-02/,
-      ),
-    ).toBeInTheDocument();
+    for (const said of ["2026-05-01", "2026-05-02"])
+      expect(opened("Födelsedatum")).toHaveTextContent(said);
   });
 
   it("keeps the transcription when the image reading arrives after it, and offers the reading", () => {
@@ -2220,9 +2264,7 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
         transcription_proposal: number("G9001-2512"),
       }),
     );
-    expect(
-      screen.getByText("Samma i avskriften och bildtolkningen."),
-    ).toBeInTheDocument();
+    expect(screen.queryByText("Att avgöra")).toBeNull();
   });
 
   it("says nothing of agreement when no field could be compared", () => {
@@ -2251,7 +2293,7 @@ describe("CertificateForm with the sender's transcription (#463)", () => {
       }),
     );
     expect(screen.queryByText(/^Samma i avskriften/)).toBeNull();
-    expect(screen.getByText(/Mor: avskriften G1-2211/)).toBeInTheDocument();
+    expect(rowOf("Mor")).toHaveTextContent("insändaren skrev G1-2211");
   });
 
   it("shows the sender's note alone, with nothing to fill in", () => {
@@ -2470,7 +2512,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
   it("unlocks on 'Stamboken stämmer', sends the choice, and locks again when a value changes", async () => {
     await shownWith();
     pick(MISREAD);
-    expect(radio(MISREAD)).toBeChecked();
+    expect(radio(MISREAD)).toHaveAttribute("aria-pressed", "true");
     await wait(250);
     expect(spara()).toBeEnabled();
     fireEvent.click(spara());
@@ -2486,7 +2528,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     type("Antal födda", "7");
     await wait(250);
     expect(values("Antal födda")[0]).toBe("På intyget står: 7");
-    expect(radio(MISREAD)).not.toBeChecked();
+    expect(radio(MISREAD)).toHaveAttribute("aria-pressed", "false");
     expect(spara()).toBeDisabled();
   });
 
@@ -2547,7 +2589,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       await named({ may_change: true, rabbit: 5 });
       pick(MISREAD);
       pick(CHANGE);
-      expect(radio(MISREAD)).not.toBeChecked();
+      expect(radio(MISREAD)).toHaveAttribute("aria-pressed", "false");
       await wait(250);
       expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
         registry_changed: { name: "Elsa", rabbit: 5 },
@@ -2564,7 +2606,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       );
       type("Antal födda", "6"); // anything that asks again
       await wait(250);
-      expect(radio(CHANGE)).not.toBeChecked();
+      expect(radio(CHANGE)).toHaveAttribute("aria-pressed", "false");
     });
 
     it("tells one who may not change the name, and offers no such choice", async () => {
@@ -2609,7 +2651,10 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
 
     it("keeps Stamboken, opens Spara and says which rows of the paper are wrong", async () => {
       await choose();
-      expect(radio(WRONG, "Antal födda")).toBeChecked();
+      expect(radio(WRONG, "Antal födda")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       expect(vi.mocked(reconcileDocument)).toHaveBeenCalled();
       type("Intygsnummer", "P-1");
       type("Individnummer på pappret", "G9001-2411");
@@ -2635,7 +2680,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       await choose();
       type("Antal födda", "7");
       await wait(250);
-      expect(radio(WRONG)).not.toBeChecked();
+      expect(radio(WRONG)).toHaveAttribute("aria-pressed", "false");
       expect(screen.queryByRole("button", { name: TELL })).toBeNull();
       type("Antal födda", "6");
       await wait(250);
@@ -2689,10 +2734,8 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       pick(WRONG);
       tab("Köpt kanin");
       await wait(250);
-      expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
-        "G9001-2411",
-      );
-      expect(radio(WRONG)).toBeChecked();
+      expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
+      expect(radio(WRONG)).toHaveAttribute("aria-pressed", "true");
       fireEvent.change(
         screen.getByLabelText(/Säljdatum/, { selector: "input" }),
         { target: { value: "2026-06-01" } },
@@ -3127,8 +3170,8 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       }),
       buyer: "G9001",
     });
-    expect(screen.getByLabelText("Antal födda")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Antal födda"), {
+    expect(input("Antal födda")).toBeInTheDocument();
+    fireEvent.change(input("Antal födda"), {
       target: { value: "6" },
     });
     await wait(250);
@@ -3219,10 +3262,10 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
   it("a choice is for the rabbit it was made for: another with the same difference is asked again", async () => {
     await shownWith({});
     pick(MISREAD);
-    expect(radio(MISREAD)).toBeChecked();
+    expect(radio(MISREAD)).toHaveAttribute("aria-pressed", "true");
     type("Individnummer i Stamboken", "G9002-2511");
     await wait(250);
-    expect(radio(MISREAD)).not.toBeChecked();
+    expect(radio(MISREAD)).toHaveAttribute("aria-pressed", "false");
   });
 
   it("in Köpt kanin compares the rabbit the request is for, which cannot be typed over", async () => {
@@ -3231,12 +3274,8 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       data: { id: 1, state: "vantar" },
     });
     await buying();
-    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveAttribute(
-      "readonly",
-    );
-    expect(screen.getByLabelText("Individnummer i Stamboken")).toHaveValue(
-      "G9002-2501",
-    );
+    expect(input("Individnummer i Stamboken")).toHaveAttribute("readonly");
+    expect(input("Individnummer i Stamboken")).toHaveValue("G9002-2501");
     type("Antal födda", "6");
     await wait(250);
     pick(MISREAD);
@@ -3324,8 +3363,12 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
       value: "G9001-2211",
     },
   };
-  const same = (label: string) =>
-    screen.queryByRole("button", { name: `Samma som Stamboken: ${label}` });
+  const same = (label: string) => {
+    openRow(label);
+    return screen.queryByRole("button", {
+      name: `Samma som Stamboken: ${label}`,
+    });
+  };
   const opened = async (
     props: Record<string, unknown> = {},
     d = doc({ proposal: null }),
@@ -3370,7 +3413,7 @@ describe("CertificateForm: Samma som Stamboken and the genebank's letter (#706, 
     await wait(250);
     for (const label of ["Födelsedatum", "Intygsnummer", "Farfar"])
       expect(same(label)).toBeNull();
-    for (const row of screen.getAllByRole("row"))
+    for (const row of document.querySelectorAll<HTMLElement>("div[data-row]"))
       expect(within(row).queryAllByRole("button").length).toBeLessThanOrEqual(
         2,
       );
@@ -3594,7 +3637,7 @@ it("shows a written number the register does not confirm, which the fill leaves 
       },
     }),
   );
-  expect(screen.getByText(/Fylls inte i: Far G9001-2412\./)).toBeTruthy();
+  expect(rowOf("Far")).toHaveTextContent("insändaren skrev G9001-2412");
 });
 
 // The server's own proposals, as app/tests/test_inbox_proposal.py (TestTranscriptionReasons) asserts them.
@@ -3662,7 +3705,13 @@ const toCheck = () =>
       ?.children ?? [],
     (li) => li.textContent,
   );
-const notFilled = () => screen.queryByText(/^Fylls inte i:/)?.textContent;
+/** What the sender wrote and the form leaves empty says so in its row (#787). */
+const leftEmpty = (rows: Record<string, string>) => {
+  for (const [label, said] of Object.entries(rows)) {
+    expect((input(label) as HTMLInputElement).value).toBe("");
+    expect(rowOf(label)).toHaveTextContent(`insändaren skrev ${said}`);
+  }
+};
 
 it("a right transcription without grandparents is not called wrong (#790)", () => {
   transcribed(
@@ -3679,9 +3728,11 @@ it("a right transcription without grandparents is not called wrong (#790)", () =
     ),
   );
   expect(toCheck()).toEqual([...NOT_COMPARED, NOT_TRIED]);
-  expect(notFilled()).toBe(
-    "Fylls inte i: Individnummer G9001 2511, Far G9003 2311, Mor G9001 2211. Jämför med fotot och skriv in själv.",
-  );
+  leftEmpty({
+    "Individnummer på pappret": "G9001-2511",
+    Far: "G9003-2311",
+    Mor: "G9001-2211",
+  });
   expect(screen.queryByText(/stämmer inte/)).toBeNull();
 });
 
@@ -3697,7 +3748,6 @@ it("says nothing of grandparents when the litter fills the very parents written 
   );
   expect(screen.queryByText(/går inte att jämföra/)).toBeNull();
   expect(toCheck()).toEqual([]);
-  expect(notFilled()).toBeUndefined();
 });
 
 it("says why a number that does not fit the litter is not filled in (#790)", () => {
@@ -3717,9 +3767,9 @@ it("says why a number that does not fit the litter is not filled in (#790)", () 
     ),
   );
   expect(toCheck()).toEqual([unfit]);
-  expect(notFilled()).toContain(
-    "Individnummer G9001 2521 (Stamboken har G9001-2511)",
-  );
+  leftEmpty({
+    "Individnummer på pappret": "G9001-2521",
+  });
 });
 
 it("gives a reason for a date and a colour the server has no check for (#790)", () => {
@@ -3738,9 +3788,11 @@ it("gives a reason for a date and a colour the server has no check for (#790)", 
     "Födelsedatumet som insändaren skrev går inte att läsa.",
     "Färgen som insändaren skrev finns inte i genbankens lista.",
   ]);
-  expect(notFilled()).toContain(
-    "Individnummer G9001 2511, Födelsedatum 20 maj -25, Färg rosa.",
-  );
+  leftEmpty({
+    "Individnummer på pappret": "G9001-2511",
+    Födelsedatum: "20 maj -25",
+    Färg: "rosa",
+  });
 });
 
 it("says once that the date cannot be read (#786)", () => {
@@ -3778,8 +3830,10 @@ it("does not call Okänt unreadable, or repeat her own number as Stamboken's (#7
     { ...WROTE, kon: "Okänt" },
   );
   expect(toCheck()).toEqual(["Insändaren har valt Okänt som kön."]);
-  expect(notFilled()).toContain("Individnummer G9001 2511, Kön Okänt.");
-  expect(notFilled()).not.toContain("Stamboken har G9001");
+  leftEmpty({
+    "Individnummer på pappret": "G9001-2511",
+    Kön: "Okänt",
+  });
 });
 
 it("tells two equal counts in the litter apart (#790)", () => {
@@ -3796,9 +3850,10 @@ it("tells two equal counts in the litter apart (#790)", () => {
     { ...WROTE, fodda_i_kullen: "6", levande_efter_6_veckor: "6" },
   );
   expect(toCheck()).toEqual(counts);
-  expect(notFilled()).toContain(
-    "Födda i kullen 6 (Stamboken har 5), Levande efter 6 veckor 6 (Stamboken har 5)",
-  );
+  leftEmpty({
+    "Antal födda": "6",
+    "Levande efter 6 veckor": "6",
+  });
 });
 
 it("another genebank's number, or another rabbit's, is named beside the one filled in (#790)", () => {
@@ -3850,10 +3905,7 @@ it("compares and lists only what the member wrote, not what the register added (
       checks: [],
     },
   );
-  expect(
-    screen.getByText("Samma i avskriften och bildtolkningen."),
-  ).toBeInTheDocument();
-  expect(notFilled()).toBeUndefined();
+  expect(screen.queryByText("Att avgöra")).toBeNull();
 });
 
 it("lists what is left out when the server answers only with the rabbit (#790)", () => {
@@ -3868,8 +3920,12 @@ it("lists what is left out when the server answers only with the rabbit (#790)",
     ALL_WRITTEN,
   );
   expect(toCheck()).toEqual([digital]);
-  expect(notFilled()).toContain("Namn Nina, Kön Hane, Födelsedatum 250510");
-  expect(notFilled()).toContain("Far G9003 2311");
+  leftEmpty({
+    Namn: "Nina",
+    Kön: "Hane",
+    Födelsedatum: "250510",
+    Far: "G9003-2311",
+  });
 });
 
 it("names what else is left out, and links the rabbit holding the certificate number (#790)", () => {
@@ -3899,9 +3955,11 @@ it("names what else is left out, and links the rabbit holding the certificate nu
     ),
     { ...WROTE, intygsnummer: "SYN-501", namn: "Nina", kon: "Hane" },
   );
-  expect(notFilled()).toContain(
-    "Intygsnummer SYN-501, Namn Nina (Stamboken har Mira), Kön Hane (Stamboken har Hona).",
-  );
+  leftEmpty({
+    Intygsnummer: "SYN-501",
+    Namn: "Nina",
+    Kön: "Hane",
+  });
   expect(
     screen.getByRole("link", { name: "Öppna G9001-2212 i ny flik" }),
   ).toHaveAttribute("href", "/stamboken/individ/G9001-2212");
@@ -3932,13 +3990,13 @@ it('a grandparent from the transcription says so, and offers "Intyget är fel" (
     }),
   );
   type("Individnummer i Stamboken", "G9001-2512");
-  await screen.findByRole("group", { name: "Farfar" });
+  await waitFor(() => expect(question("Farfar")).not.toBeNull());
   expect(values("Farfar")).toEqual([
     "I avskriften står: G9001-2401",
     "I Stamboken står: G9001-2301",
   ]);
   pick(WRONG);
-  expect(radio(WRONG)).toBeChecked();
+  expect(radio(WRONG)).toHaveAttribute("aria-pressed", "true");
 });
 
 describe("#809: an answer for each row, about what the paper says", () => {
@@ -4095,8 +4153,11 @@ describe("#809: an answer for each row, about what the paper says", () => {
     type("Födelsedatum", "2021-01-01");
     await settle();
     // the answer was about another date
-    expect(radio(WRONG, "Födelsedatum")).not.toBeChecked();
-    expect(radio(MISREAD, "Namn")).toBeChecked();
+    expect(radio(WRONG, "Födelsedatum")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(radio(MISREAD, "Namn")).toHaveAttribute("aria-pressed", "true");
     expect(values("Födelsedatum")[0]).toBe("På intyget står: 2021-01-01");
     pick(WRONG, "Födelsedatum");
     await settle();
@@ -4152,7 +4213,6 @@ describe("#809: an answer for each row, about what the paper says", () => {
   it("keeps the question and its answer while the next comparison is awaited", async () => {
     await open();
     pick(WRONG, "Födelsedatum");
-    const group = question("Födelsedatum");
     let later: () => void = () => undefined;
     vi.mocked(reconcileDocument).mockImplementation(
       (...args) =>
@@ -4168,8 +4228,11 @@ describe("#809: an answer for each row, about what the paper says", () => {
     );
     type("Namn", "Runa");
     await wait(250);
-    expect(question("Födelsedatum")).toBe(group);
-    expect(radio(WRONG, "Födelsedatum")).toBeChecked();
+    expect(question("Födelsedatum")).not.toBeNull();
+    expect(radio(WRONG, "Födelsedatum")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     expect(spara()).toBeDisabled();
     await act(async () => later());
     expect(spara()).toBeEnabled();
@@ -4191,14 +4254,13 @@ describe("#809: an answer for each row, about what the paper says", () => {
       },
     });
     expect(input("Födelsedatum")).toHaveValue("2020-01-01");
-    expect(screen.getByText(/Fylls inte i: Födelsedatum/)).toBeInTheDocument();
+    expect(opened("Födelsedatum")).toHaveTextContent("210101");
     fireEvent.click(
       screen.getByRole("button", { name: "Använd insändarens uppgifter" }),
     );
     await settle();
     expect(input("Födelsedatum")).toHaveValue("2021-01-01");
     expect(input("Namn")).toHaveValue("Fårö Runa"); // she wrote none: the reading's
-    expect(screen.queryByText(/Fylls inte i/)).toBeNull();
   });
 
   it("reads a number without its letter as the genebank's, and asks about none that is no number", async () => {
@@ -4280,7 +4342,10 @@ describe("#809: an answer for each row, about what the paper says", () => {
     for (const proposal of [null, READ]) {
       rerender(at(proposal));
       await settle();
-      expect(radio(WRONG, "Födelsedatum")).toBeChecked();
+      expect(radio(WRONG, "Födelsedatum")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
       expect(question("Namn")).toBeInTheDocument();
       expect(spara()).toBeDisabled();
     }
@@ -4300,7 +4365,7 @@ describe("#809: an answer for each row, about what the paper says", () => {
     expect(box()).toBeNull();
     type("Namn", "Fårö Runa");
     await settle();
-    expect(radio(UNSURE, "Namn")).toBeChecked();
+    expect(radio(UNSURE, "Namn")).toHaveAttribute("aria-pressed", "true");
     expect(box()).toBeNull();
   });
 
@@ -4328,7 +4393,7 @@ describe("#809: an answer for each row, about what the paper says", () => {
     expect(values("Farfar")[0]).toBe("På intyget står: G9004-2011");
     fireEvent.click(
       within(question("Farfar")!).getByRole("button", {
-        name: "Rätta i tabellen",
+        name: "Står det något annat på fotot? Skriv själv",
       }),
     );
     expect(input("Farfar")).toHaveFocus();
@@ -4423,7 +4488,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       "I Stamboken står: G9002-2015 Gustav",
     ]);
     expect(radio(CHANGE)).toBeNull();
-    expect(screen.getAllByRole("radio", { name: MISREAD })).toHaveLength(1); // no other row is asked about
+    expect(document.querySelectorAll("[data-question]")).toHaveLength(1); // no other row is asked about
   });
 
   it("asks the breeder of the number on the paper for a corrected certificate", async () => {
@@ -4593,11 +4658,13 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     );
     await fillNew();
     expect(screen.getByText(/troligen felläst/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /G9002-2015/ })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Skriv G9002-2015" }),
+    ).toBeNull();
     type("Farfar", "G9012-2016"); // the handler's own typing may be a slip
     await wait(250);
     expect(
-      screen.getByRole("button", { name: /G9002-2015/ }),
+      screen.getByRole("button", { name: "Skriv G9002-2015" }),
     ).toBeInTheDocument();
   });
 
@@ -4819,16 +4886,19 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   it("1: sends no letter on a guess when the photo and the sender have different numbers", async () => {
     for (const filled of [false, true]) {
       await open(HER_NUMBER);
-      if (filled) await fillWithSenders();
-      for (const answer of [UNSURE, WRONG]) {
-        pick(answer, "Farfar");
-        expect(button(/^Skriv (frågan )?till uppfödaren/)).toBeNull();
-        expect(button("Skriv frågan till uppfödaren")).toBeNull();
+      if (filled)
+        await fillWithSenders(); // that is a choice: no guess any longer
+      else {
+        for (const answer of [UNSURE, WRONG]) {
+          pick(answer, "Farfar");
+          expect(button(/^Skriv (frågan )?till uppfödaren/)).toBeNull();
+          expect(button("Skriv frågan till uppfödaren")).toBeNull();
+        }
+        pick(UNSURE, "Farfar");
+        expect(button("G9001-2511 (fotot)")).toBeInTheDocument();
+        fireEvent.click(button("G9007-2511 (insändaren)")!);
+        await settle();
       }
-      pick(UNSURE, "Farfar");
-      expect(button("G9001-2511 (fotot)")).toBeInTheDocument();
-      fireEvent.click(button("G9007-2511 (insändaren)")!);
-      await settle();
       expect(input("Individnummer på pappret")).toHaveValue("G9007-2511");
       if (!radioOf(UNSURE)) pick(UNSURE, "Farfar");
       fireEvent.click(button("Skriv frågan till uppfödaren")!);
@@ -4838,7 +4908,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     }
   });
   const radioOf = (name: string) =>
-    (radio(name, "Farfar") as HTMLInputElement | null)?.checked;
+    radio(name, "Farfar")?.getAttribute("aria-pressed") === "true";
 
   it("1: with the same number from both the letter goes to its herd", async () => {
     await open(
@@ -4938,10 +5008,10 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     pick(WRONG, "Farfar");
     type("Individnummer på pappret", "G9001-2511"); // the one it was given for
     await settle();
-    expect(radio(WRONG, "Farfar")).toBeChecked();
+    expect(radio(WRONG, "Farfar")).toHaveAttribute("aria-pressed", "true");
     type("Individnummer på pappret", "G9001-2512");
     await settle();
-    expect(radio(WRONG, "Farfar")).not.toBeChecked();
+    expect(radio(WRONG, "Farfar")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("4: a name alone does not undo the handler's number", async () => {
@@ -4952,7 +5022,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     pick(UNSURE, "Farfar");
     await fillWithSenders();
     expect(input("Farfar")).toHaveValue("G9008-1911");
-    expect(radio(UNSURE, "Farfar")).toBeChecked();
+    expect(radio(UNSURE, "Farfar")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("4: a name alone leaves the father's number too", async () => {
@@ -4963,7 +5033,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     expect(input("Far")).toHaveValue("G9002-2399");
   });
 
-  it("4: the sender's own number replaces it, and an answer once given to that number is not taken up again", async () => {
+  it("4: the sender's own number does not replace the handler's either", async () => {
     await open(
       senders(
         { farfar: { genbanksnr: "G9003", ar_kull_individ: "1911" } },
@@ -4982,8 +5052,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     type("Farfar", "G9008-1911");
     await settle();
     await fillWithSenders();
-    expect(input("Farfar")).toHaveValue("G9003-1911");
-    expect(radio(WRONG, "Farfar")).not.toBeChecked();
+    expect(input("Farfar")).toHaveValue("G9008-1911");
   });
 
   const SPELLED = senders(
@@ -5083,7 +5152,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     pick(UNSURE, "Farfar");
     expect(button("Skriv frågan till uppfödaren")).toBeNull();
     expect(button("M9001-2511 (fotot)")).toBeInTheDocument();
-    expect(button("Skriv numret i tabellen")).toBeInTheDocument();
+    expect(button("Skriv numret själv")).toBeInTheDocument();
   });
 
   it("asks about a grandparent with no page to link to", async () => {
@@ -5564,7 +5633,8 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       fireEvent.click(button("Köpt kanin")!);
       await settle();
       for (const row of ["Antal födda", "Farfar"])
-        if (answered) expect(radio(WRONG, row)).toBeChecked();
+        if (answered)
+          expect(radio(WRONG, row)).toHaveAttribute("aria-pressed", "true");
         else expect(question(row)).toBeNull();
       expect(screen.queryByLabelText("Farfar")).toBeNull(); // still no box for it there
       fireEvent.change(
@@ -5790,8 +5860,10 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     });
     fireEvent.click(button("Sök")!);
     await settle();
-    expect(radio(WRONG, "Antal födda")).toBeChecked();
-    const choices = within(question("Antal födda")!).getAllByRole("radio");
+    expect(radio(WRONG, "Antal födda")).toHaveAttribute("aria-pressed", "true");
+    const choices = within(question("Antal födda")!).getAllByRole("button", {
+      name: /^(Intyget|Stamboken stämmer|Vet inte)/,
+    });
     expect(choices).toHaveLength(3);
     for (const choice of choices) expect(choice).toBeDisabled();
     expect(
@@ -5883,4 +5955,1197 @@ it("keeps the photo's explanation beside a transcription that does not say it (#
   first.unmount();
   shown([explain("Har kull 1. Insändaren skrev G9001-2514.")]);
   expect(screen.queryByRole("list", list)).toBeNull();
+});
+
+describe("CertificateForm's rows that differ (#787)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const field = (value: string) => ({ value, source: "läst", read: value });
+  const proposal = (certificate: string, name: string) =>
+    ({
+      fields: {
+        paper_number: field("G9001-2511"),
+        paper_certificate: field(certificate),
+        name: field(name),
+        sex: field("female"),
+        birth_date: field("2025-05-10"),
+        color: field("viltgrå"),
+        litter_size: field("5"),
+        litter_size6w: field("4"),
+        father: field("G9002-2311"),
+        mother: field("G9001-2211"),
+      },
+      checks: [],
+    }) as Proposal;
+  const sent = {
+    transcription: { intygsnummer: "990024", namn: "Elsa" },
+    transcription_proposal: {
+      fields: {
+        paper_certificate: field("990024"),
+        name: field("Elsa"),
+      },
+      checks: [],
+    } as Proposal,
+  };
+  const differing = (certificate = "990074", name = "Elza") =>
+    doc({ proposal: proposal(certificate, name), ...sent });
+  const settle = () => wait(250);
+  const open = async (d = differing()) => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    const view = show(d);
+    await settle();
+    return view;
+  };
+  const spara = () => screen.getByRole("button", { name: "Spara och nästa" });
+  const click = (name: RegExp | string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+
+  it("takes a source with one click, and Spara waits until every row has one", async () => {
+    await open();
+    expect(spara()).toBeDisabled();
+    expect(
+      screen.getByText("Kvar att fylla i: intygsnummer, namn."),
+    ).toBeInTheDocument();
+    click(/^Insändaren\s*990024/);
+    click(/^Bildtolkningen\s*Elza/);
+    await settle();
+    expect(spara()).toBeEnabled();
+    expect(screen.getByText("Från insändaren.")).toBeInTheDocument();
+    expect(screen.getByText("Från bildtolkningen.")).toBeInTheDocument();
+  });
+
+  it("goes to the next row after a choice, then to the heading, never on an answer", async () => {
+    await open();
+    click(/^Insändaren\s*990024/);
+    const next = screen.getByRole("region", { name: "Att avgöra: Namn" });
+    expect(next).toHaveFocus();
+    await settle();
+    expect(next).toHaveFocus();
+    click(/^Insändaren\s*Elsa/);
+    expect(
+      screen.getByRole("heading", { name: "Alla rader är avgjorda" }),
+    ).toHaveFocus();
+  });
+
+  it.each([
+    ["Använd insändarens uppgifter", "990024"],
+    ["Fyll i det inlästa", "990074"],
+  ])("%s chooses all rows of one source at once", async (button, expected) => {
+    await open();
+    expect(screen.getAllByRole("button", { name: button })).toHaveLength(1);
+    click(button);
+    await settle();
+    expect(spara()).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Ändra Intygsnummer" }),
+    ).toBeInTheDocument();
+    expect(rowOf("Intygsnummer")).toHaveTextContent(expected);
+  });
+
+  it("asks again for a reading that arrives later", async () => {
+    const view = await open();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(spara()).toBeEnabled();
+    view.rerender(form(differing("990075", "Elzi")));
+    await settle();
+    expect(spara()).toBeDisabled();
+    expect(opened("Intygsnummer")).toHaveTextContent("990075");
+  });
+
+  it("Enter in a row's field closes the row and never saves", async () => {
+    await open();
+    click("Ingen stämmer, skriv själv");
+    type("Intygsnummer", "990099");
+    expect(input("Intygsnummer")).toBeInTheDocument();
+    expect(fireEvent.keyDown(input("Intygsnummer"), { key: "Enter" })).toBe(
+      false, // the form is not submitted
+    );
+    expect(screen.getByText("Du skrev det.")).toBeInTheDocument();
+    expect(saveCertificate).not.toHaveBeenCalled();
+  });
+
+  it("does not move a row typed in below until the focus has left it", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: (typed as Record<string, string>).color_note
+        ? { color_note: { registry: "Vit fläck", status: "skiljer" } }
+        : {},
+      checks: [],
+    }));
+    show(doc({ proposal: proposal("990024", "Elsa") }));
+    await settle();
+    const note = input("Färganteckning");
+    act(() => note.focus());
+    fireEvent.change(note, { target: { value: "Grå" } });
+    await settle();
+    expect(screen.queryByText("Att avgöra")).toBeNull();
+    expect(input("Färganteckning")).toBe(note);
+    act(() => note.blur());
+    expect(screen.getByText("Att avgöra")).toBeInTheDocument();
+  });
+
+  it("stays on a row whose source is chosen while its question is unanswered", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {
+        name: {
+          registry: "Elin",
+          status: "skiljer",
+          may_change: true,
+          rabbit: 5,
+        },
+      },
+      checks: [],
+    });
+    show(differing("990024", "Elza"));
+    await settle();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    type("Individnummer i Stamboken", "G9001-2511");
+    await settle();
+    click(/^Insändaren\s*Elsa/);
+    await settle();
+    const row = screen.getByRole("region", { name: "Att avgöra: Namn" });
+    expect(row).toHaveFocus();
+    expect(within(row).getByText("Vad gäller?")).toBeInTheDocument();
+  });
+
+  it("does not say that Stamboken has nothing before a rabbit is chosen", async () => {
+    await open(differing("990024", "Elza"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    await settle();
+    openRow("Namn");
+    expect(rowOf("Namn")).toHaveTextContent("Stambokeningen kanin vald");
+    type("Individnummer i Stamboken", "G9001-2511");
+    await settle();
+    openRow("Namn");
+    expect(rowOf("Namn")).toHaveTextContent("Stambokenhar inget");
+  });
+
+  it("#829: a voided grandparent with the paper's number is not asked about", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {
+        father: { registry: "G9002-2311", status: "stammer" },
+        farfar: {
+          registry: "G9003-2011",
+          status: "skiljer",
+          note: "makulerat i Stamboken",
+          known: true,
+        },
+      },
+      checks: [],
+    });
+    const read = proposal("990024", "Elsa");
+    read.fields.farfar = {
+      value: null,
+      source: "avviker",
+      read: "G9003 2011",
+    };
+    show(doc({ proposal: read }));
+    await settle();
+    expect(question("Farfar")).toBeNull();
+    expect(opened("Farfar")).toHaveTextContent("makulerat i Stamboken");
+  });
+});
+
+describe("CertificateForm's rows that differ: what is filled in and what waits (#787)", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const settle = () => wait(300);
+  const f = (value: string) => ({
+    value,
+    source: "läst" as const,
+    read: value,
+  });
+  const full = (over: Proposal["fields"] = {}): Proposal => ({
+    fields: {
+      paper_number: f("G9001-2511"),
+      paper_certificate: f("990024"),
+      name: f("Elsa"),
+      sex: { value: "female", source: "läst", read: "Hona" },
+      birth_date: f("2025-05-10"),
+      color: f("viltgrå"),
+      litter_size: f("5"),
+      litter_size6w: f("4"),
+      father: f("G9002-2311"),
+      mother: f("G9001-2211"),
+      ...over,
+    },
+    checks: [],
+  });
+  const sent = (raw: object, fields: Proposal["fields"]) => ({
+    transcription: raw as InboxDocument["transcription"],
+    transcription_proposal: { fields, checks: [] } as Proposal,
+  });
+  const answers = (rows: Reconciliation["rows"]) =>
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows, checks: [] });
+  const click = (name: string | RegExp) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const spara = () => screen.getByRole("button", { name: "Spara och nästa" });
+  const field = (label: string) => screen.getByLabelText(label);
+  const inRows = () => [
+    ...document.querySelectorAll("[data-row]:not([class*='cell'])"),
+  ];
+  /** The sender wrote 990024 and Elsa, the reading has another certificate number, and perhaps another name. */
+  const two = (number = "990074", name = "Elza") =>
+    doc({
+      proposal: full({ paper_certificate: f(number), name: f(name) }),
+      ...sent(
+        { intygsnummer: "990024", namn: "Elsa" },
+        { paper_certificate: f("990024"), name: f("Elsa") },
+      ),
+    });
+  beforeEach(() => answers({}));
+
+  it("fills in the reading's for the rows not chosen, and keeps what was typed", async () => {
+    show(two());
+    await settle();
+    type("Far", "G9009-2311");
+    type("Kön", "male");
+    click("Fyll i det inlästa");
+    await settle();
+    expect(field("Far")).toHaveValue("G9009-2311");
+    expect(field("Kön")).toHaveValue("male");
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990074");
+    expect(rowOf("Namn")).toHaveTextContent("Elza");
+    expect(spara()).toBeEnabled();
+  });
+
+  it("fills in the number the button says, with what was read beside it", async () => {
+    show(
+      doc({
+        proposal: full({
+          father: {
+            value: "G1274-2211",
+            source: "härlett",
+            read: "G1374 2211",
+          },
+        }),
+        ...sent(
+          { far: { genbanksnr: "G1375", ar_kull_individ: "2211" } },
+          { father: { value: null, source: "avviker", read: "G1375 2211" } },
+        ),
+      }),
+    );
+    await settle();
+    click("Bildtolkningen G1274-2211, läste G1374 2211");
+    await settle();
+    expect(rowOf("Far")).toHaveTextContent("G1274-2211");
+  });
+
+  it("waits for the choice also while the photo is read again, and when that fails", async () => {
+    const d = two("990074", "Elsa");
+    const { rerender } = show(d);
+    await settle();
+    expect(spara()).toBeDisabled();
+    for (const interpretation_status of ["vantar", "misslyckad"] as const) {
+      rerender(form({ ...d, interpretation_status, proposal: null }));
+      await settle();
+      expect(spara()).toBeDisabled();
+    }
+  });
+
+  it("asks again about a row chosen by itself when a new reading has another value", async () => {
+    const { rerender } = show(two("990074", "Elsa"));
+    await settle();
+    click("Bildtolkningen 990074");
+    await settle();
+    expect(spara()).toBeEnabled();
+    rerender(form(two("990099", "Elsa")));
+    await settle();
+    expect(spara()).toBeDisabled();
+    // what is typed by hand is not asked about again
+    click("Ingen stämmer, skriv själv");
+    type("Intygsnummer", "990050");
+    click("Klar");
+    rerender(form(two("990098", "Elsa")));
+    await settle();
+    expect(spara()).toBeEnabled();
+  });
+
+  it("does not call the registry's count the reading's", async () => {
+    show(
+      doc({
+        proposal: full({ litter_size: { value: "6", source: "härlett" } }),
+        ...sent(
+          { fodda_i_kullen: "5" },
+          { litter_size: { value: null, source: "avviker", read: "5" } },
+        ),
+      }),
+    );
+    await settle();
+    expect(inRows()).toEqual([]);
+    expect(rowOf("Antal födda")).not.toHaveTextContent("bildtolkningen");
+    expect(spara()).toBeEnabled();
+  });
+
+  it("does not ask when both say the same in different words", async () => {
+    show(
+      doc({
+        proposal: full({
+          litter_size: { value: "5", source: "läst", read: "5 st" },
+          mother: {
+            value: "G9001-2211",
+            source: "härlett",
+            read: "G9OO1 2211",
+          },
+        }),
+        ...sent(
+          {
+            fodda_i_kullen: "5",
+            mor: { genbanksnr: "G9001", ar_kull_individ: "2211" },
+          },
+          { litter_size: f("5"), mother: f("G9001-2211") },
+        ),
+      }),
+    );
+    await settle();
+    expect(inRows()).toEqual([]);
+    expect(spara()).toBeEnabled();
+  });
+
+  it("does not open a grandparent there is nothing to do about", async () => {
+    answers({ farfar: { registry: "G9003-2011", status: "osaker" } });
+    show(
+      doc({
+        proposal: full({
+          farfar: { value: null, source: "osäker", read: "G9?03 2011" },
+        }),
+      }),
+    );
+    await settle();
+    expect(inRows()).toEqual([]);
+  });
+
+  it("takes Klar as the choice when the field is already right", async () => {
+    show(two("990074", "Elsa"));
+    await settle();
+    click("Ingen stämmer, skriv själv");
+    click("Klar");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990074");
+    expect(screen.queryByLabelText("Intygsnummer")).toBeNull();
+    expect(spara()).toBeEnabled();
+  });
+
+  it("closes a row the registry has a remark on, with the remark", async () => {
+    answers({
+      paper_certificate: {
+        registry: "digitalt intyg",
+        status: "skiljer",
+        note: "ersätter det digitala",
+      },
+    });
+    show(doc({ proposal: full() }));
+    await settle();
+    type("Intygsnummer", "990025");
+    await settle();
+    click("Klar");
+    await settle();
+    expect(screen.queryByLabelText("Intygsnummer")).toBeNull();
+    expect(rowOf("Intygsnummer")).toHaveTextContent(
+      "Du skrev det. Ersätter det digitala.",
+    );
+  });
+
+  it("keeps an emptied mandatory row open", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: (typed as { paper_number?: string }).paper_number
+        ? {
+            paper_number: {
+              registry: "G9001-2511",
+              status: "skiljer",
+              note: "finns redan",
+            },
+          }
+        : {},
+      checks: [],
+    }));
+    show(doc({ interpretation_status: "misslyckad", proposal: null }));
+    type("Individnummer på pappret", "G9001-2511");
+    await settle();
+    type("Individnummer på pappret", "");
+    await settle();
+    const done = screen.queryByRole("button", { name: "Klar" });
+    if (done) fireEvent.click(done);
+    await settle();
+    expect(field("Individnummer på pappret")).toBeInTheDocument();
+    expect(screen.queryByText("Alla rader är avgjorda")).toBeNull();
+  });
+
+  it("says what was typed in a row left without Klar", async () => {
+    show(two());
+    await settle();
+    click("Ingen stämmer, skriv själv");
+    type("Intygsnummer", "990099");
+    fireEvent.click(rowOf("Namn"));
+    expect(rowOf("Intygsnummer")).toHaveTextContent("Du har skrivit 990099");
+  });
+
+  it("goes to the rabbit whose number is chosen", async () => {
+    const read = full();
+    read.fields.individual = f("G9001-2511");
+    show(
+      doc({
+        proposal: read,
+        ...sent(
+          { genbanksnr: "G9001", ar_kull_individ: "2517" },
+          { individual: f("G9001-2517"), paper_number: f("G9001-2517") },
+        ),
+      }),
+    );
+    await settle();
+    click("Insändaren G9001-2517");
+    await settle();
+    expect(field("Individnummer i Stamboken")).toHaveValue("G9001-2517");
+  });
+
+  it("fills in the sender's number with the genebank's letter", async () => {
+    show(
+      doc({
+        proposal: full({ father: { value: null, source: "osäker" } }),
+        ...sent(
+          { far: { genbanksnr: "9002", ar_kull_individ: "2311" } },
+          {
+            father: {
+              value: null,
+              source: "osäker",
+              read: "9002 2311",
+              number: "G9002-2311",
+            },
+          },
+        ),
+      }),
+    );
+    await settle();
+    click("Ta insändarens: Far");
+    expect(field("Far")).toHaveValue("G9002-2311");
+  });
+
+  it("goes on to the next row with the focus when the answer closes one", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => {
+      const row = (key: "name" | "sex", theirs: string): ReconciledRow => ({
+        registry: theirs,
+        value: theirs,
+        status:
+          (typed as Record<string, unknown>)[key] === theirs
+            ? "stammer"
+            : "skiljer",
+      });
+      return {
+        rows: { name: row("name", "Elin"), sex: row("sex", "male") },
+        checks: [],
+      };
+    });
+    const read = full();
+    read.fields.individual = f("G9001-2511");
+    show(doc({ proposal: read }));
+    await settle();
+    expect(rowOf("Kön")).toHaveTextContent("Stamboken Hane"); // not "male"
+    click("Samma som Stamboken: Namn");
+    await settle();
+    expect(
+      screen.getByRole("region", { name: "Att avgöra: Kön" }),
+    ).toHaveFocus();
+    expect(rowOf("Namn")).toHaveTextContent("Samma som i Stamboken.");
+  });
+
+  it("starts over when the view changes", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows:
+        (typed as { mode?: string }).mode === "pappersintyg"
+          ? { name: { registry: "Elin", status: "skiljer" } }
+          : {},
+      checks: [],
+    }));
+    const read = full();
+    read.fields.individual = f("G9001-2511");
+    show(doc({ proposal: read }));
+    await settle();
+    expect(inRows()).toHaveLength(1);
+    click("Ny kanin");
+    await settle();
+    expect(inRows()).toEqual([]);
+  });
+
+  it("only shows the sender's words in Köpt kanin", async () => {
+    show(
+      doc({
+        held_elsewhere: { id: 5, number: "G9001-2511", herd: "G9001" } as never,
+        proposal: full({ name: { value: null, source: "osäker" } }),
+        ...sent({ namn: "Rosa" }, { name: f("Rosa") }),
+      }),
+    );
+    await settle();
+    expect(rowOf("Namn")).toHaveTextContent("insändaren skrev Rosa");
+    expect(
+      screen.queryByRole("button", { name: "Ta insändarens: Namn" }),
+    ).toBeNull();
+  });
+
+  const payload = async () => {
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: { status: 409, title: "Nej", detail: "Nej" },
+    });
+    fireEvent.click(spara());
+    await settle();
+    return vi.mocked(saveCertificate).mock.lastCall![2] as Record<
+      string,
+      unknown
+    >;
+  };
+
+  it("uses the sender's for the rows not chosen, and her words where the form is empty", async () => {
+    const d = two();
+    d.transcription = {
+      ...d.transcription,
+      ogonfarg: "Brun",
+      fodda_i_kullen: "6",
+    } as never;
+    d.transcription_proposal!.fields.litter_size = f("6");
+    show(d);
+    await settle();
+    click("Bildtolkningen 990074");
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990074");
+    expect(rowOf("Namn")).toHaveTextContent("Elsa");
+    expect(rowOf("Antal födda")).toHaveTextContent("6");
+    expect(field("Ögonfärg")).toHaveValue("Brun");
+    expect(await payload()).toMatchObject({
+      paper_certificate: "990074",
+      name: "Elsa",
+      litter_size: 6,
+    });
+  });
+
+  it("chooses the sender's also where Stamboken has another", async () => {
+    const d = two();
+    for (const key of ["paper_certificate", "name"])
+      Object.assign(d.transcription_proposal!.fields[key]!, {
+        value: null,
+        source: "avviker",
+      });
+    show(d);
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990024");
+    expect(spara()).toBeEnabled();
+  });
+
+  it("leaves an unsure reading to a click of its own", async () => {
+    const d = two();
+    d.proposal!.fields.name = { value: null, source: "osäker", read: "Elza" };
+    show(d);
+    await settle();
+    click("Fyll i det inlästa");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("Från bildtolkningen.");
+    expect(rowOf("Namn")).not.toHaveTextContent("Från bildtolkningen.");
+    expect(spara()).toBeDisabled();
+  });
+
+  it("does not take up a choice again when an old reading comes back", async () => {
+    const { rerender } = show(two("990074", "Elsa"));
+    await settle();
+    click("Bildtolkningen 990074");
+    rerender(form(two("990099", "Elsa")));
+    await settle();
+    click("Bildtolkningen 990099");
+    await settle();
+    expect(spara()).toBeEnabled();
+    rerender(form(two("990074", "Elsa")));
+    await settle();
+    expect(spara()).toBeDisabled();
+  });
+
+  it("asks about the sender's value taken before the photo was read", async () => {
+    const d = two("990074", "Elsa");
+    const { rerender } = show({
+      ...d,
+      interpretation_status: "vantar",
+      proposal: null,
+    });
+    await settle();
+    click("Ta insändarens: Intygsnummer");
+    act(() => field("Intygsnummer").blur()); // it does not move while it has the focus
+    rerender(form(d));
+    await settle();
+    expect(opened("Intygsnummer")).toHaveTextContent(
+      "Klicka på det som står på fotot",
+    );
+    expect(screen.queryByLabelText("Intygsnummer")).toBeNull();
+  });
+
+  it("says a refusal again when the same comes back", async () => {
+    show(two());
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 409,
+        title: "Nej",
+        detail: "Intygsnumret 990024 används redan.",
+        extensions: { field: "paper_certificate" },
+      },
+    });
+    fireEvent.click(spara());
+    await settle();
+    const said = () => rowOf("Intygsnummer").textContent;
+    expect(said()).toContain("används redan");
+    fireEvent.click(
+      within(rowOf("Intygsnummer")).getByRole("button", { name: "Klar" }),
+    );
+    expect(said()).not.toContain("används redan");
+    await settle();
+    fireEvent.click(spara());
+    await settle();
+    expect(saveCertificate).toHaveBeenCalledTimes(2);
+    expect(said()).toContain("används redan");
+  });
+
+  const kin = (registry: string, status: "stammer" | "skiljer") => ({
+    father: { registry: "G9002-2311", status: "stammer" as const },
+    farfar: { registry, status, known: true, note: "skiljer sig" },
+  });
+  const farfar = () =>
+    doc({
+      proposal: full({ farfar: { ...f("G9003-2011"), read: "G9003 2011" } }),
+      ...sent({ farfar: { genbanksnr: "G9003", ar_kull_individ: "2017" } }, {}),
+    });
+
+  it("asks about the same number where Stamboken's rabbit is not voided", async () => {
+    answers(kin("G9003-2011", "skiljer"));
+    show(farfar());
+    await settle();
+    expect(question("Farfar")).not.toBeNull();
+  });
+
+  it("has a grandparent chosen where the two differ and one is Stamboken's", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: kin(
+        "G9003-2011",
+        (typed as { farfar?: string }).farfar === "G9003-2011"
+          ? "stammer"
+          : "skiljer",
+      ),
+      checks: [],
+    }));
+    show(farfar());
+    await settle();
+    expect(spara()).toBeDisabled();
+    expect(screen.getByText("Kvar att fylla i: farfar.")).toBeInTheDocument();
+    click("Insändaren G9003-2017");
+    await settle();
+    expect(question("Farfar")).not.toBeNull(); // the paper has another than Stamboken
+    expect(spara()).toBeDisabled();
+  });
+
+  it("does not take another genebank's number for the same", async () => {
+    show(
+      doc({
+        proposal: full({
+          father: {
+            value: null,
+            source: "avviker",
+            read: "9002 2311",
+            number: "G9002-2311",
+          },
+        }),
+        ...sent(
+          { far: { genbanksnr: "M9002", ar_kull_individ: "2311" } },
+          {
+            father: {
+              value: null,
+              source: "avviker",
+              read: "M9002 2311",
+              number: "M9002-2311",
+            },
+          },
+        ),
+      }),
+    );
+    await settle();
+    expect(opened("Far")).toHaveTextContent("Klicka på det som står på fotot");
+  });
+
+  it("takes the certificate number as the server read it", async () => {
+    const d = two("990074", "Elsa");
+    d.proposal!.fields.paper_certificate!.read = "990 074";
+    show(d);
+    await settle();
+    click(/^Bildtolkningen 990/);
+    await settle();
+    expect(await payload()).toMatchObject({ paper_certificate: "990074" });
+  });
+
+  it("has no answer to give, and no letter, before the source is chosen", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => {
+      const { name } = typed as { name: string };
+      return {
+        rows: {
+          name: {
+            registry: "Elsa",
+            value: "Elsa",
+            status: name === "Elsa" ? "stammer" : "skiljer",
+          },
+        },
+        checks: [],
+      };
+    });
+    const d = two("990024", "Elza");
+    d.proposal!.fields.individual = f("G9001-2511");
+    show(d);
+    await settle();
+    expect(opened("Namn")).toHaveTextContent("Klicka på det som står på fotot");
+    expect(screen.queryByRole("button", { name: WRONG })).toBeNull();
+    click("Insändaren Elsa"); // what Stamboken has: the row closes, and the focus is not lost
+    await settle();
+    expect(
+      screen.getByRole("heading", { name: "Alla rader är avgjorda" }),
+    ).toHaveFocus();
+  });
+
+  it("keeps the rabbit when a number that is neither's is kept with Klar", async () => {
+    const at = (read: string) => {
+      const p = full({ paper_number: f(read) });
+      p.fields.individual = f(read);
+      return doc({
+        proposal: p,
+        ...sent(
+          { genbanksnr: "G9001", ar_kull_individ: "2517" },
+          { individual: f("G9001-2517"), paper_number: f("G9001-2517") },
+        ),
+      });
+    };
+    const { rerender } = show(at("G9001-2511"));
+    await settle();
+    click("Bildtolkningen G9001-2511");
+    rerender(form(at("G9001-2513")));
+    await settle();
+    click("Ingen stämmer, skriv själv");
+    click("Klar");
+    await settle();
+    expect(field("Individnummer i Stamboken")).toHaveValue("G9001-2511");
+  });
+
+  it("reads out the value of an unsure reading's button", async () => {
+    answers({ name: { registry: null, status: "osaker" } });
+    show(
+      doc({
+        proposal: full({
+          name: { value: null, source: "osäker", read: "Elza" },
+        }),
+      }),
+    );
+    await settle();
+    openRow("Namn");
+    expect(
+      screen.getByRole("button", { name: "Ta inläst: Namn" }),
+    ).toHaveAccessibleDescription("Elza");
+  });
+
+  it("keeps the choice of one of two rows when the sender's are used for the other", async () => {
+    show(two());
+    await settle();
+    click("Bildtolkningen 990074");
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(await payload()).toMatchObject({
+      paper_certificate: "990074",
+      name: "Elsa",
+    });
+  });
+
+  it("asks again when a new reading agrees with the sender and not with what was chosen", async () => {
+    const { rerender } = show(two("990074", "Elsa"));
+    await settle();
+    click("Bildtolkningen 990074");
+    rerender(form(two("990024", "Elsa")));
+    await settle();
+    expect(spara()).toBeDisabled();
+    openRow("Intygsnummer");
+    click("Bildtolkningen 990024");
+    await settle();
+    expect(spara()).toBeEnabled();
+    expect(await payload()).toMatchObject({ paper_certificate: "990024" });
+  });
+
+  it.each(["awaited", "failed"])(
+    "waits with a new rabbit while the grandparents' first comparison is %s",
+    async (how) => {
+      vi.mocked(reconcileDocument).mockImplementation(() =>
+        how === "failed" ? Promise.resolve(null) : new Promise(() => undefined),
+      );
+      show(farfar());
+      await settle();
+      expect(spara()).toBeDisabled();
+      if (how === "awaited") return;
+      click("Bildtolkningen G9003-2011");
+      await settle();
+      expect(spara()).toBeEnabled(); // not locked for ever
+    },
+  );
+
+  it("lets the source be kept with Klar while the row is a question", async () => {
+    answers({ name: { registry: "Elin", value: "Elin", status: "skiljer" } });
+    const at = (name: string) => {
+      const d = two("990024", name);
+      d.proposal!.fields.individual = f("G9001-2511");
+      return d;
+    };
+    const { rerender } = show(at("Elza"));
+    await settle();
+    click("Bildtolkningen Elza");
+    rerender(form(at("Elca")));
+    await settle();
+    click("Ingen stämmer, skriv själv");
+    click("Klar");
+    await settle();
+    expect(radio(WRONG, "Namn")).toBeInTheDocument();
+  });
+
+  it("goes to the rabbit only the sender has the number of", async () => {
+    const d = two();
+    delete d.proposal!.fields.paper_number;
+    Object.assign(d.transcription!, {
+      genbanksnr: "G9001",
+      ar_kull_individ: "2517",
+    });
+    Object.assign(d.transcription_proposal!.fields, {
+      individual: f("G9001-2517"),
+      paper_number: f("G9001-2517"),
+    });
+    show(d);
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(field("Individnummer i Stamboken")).toHaveValue("G9001-2517");
+  });
+
+  it("writes no letter before the rabbit's number is chosen", async () => {
+    answers(kin("G9003-2099", "skiljer"));
+    const d = farfar();
+    Object.assign(d.transcription!, {
+      genbanksnr: "G9007",
+      ar_kull_individ: "2511",
+      farfar: undefined,
+    });
+    d.transcription_proposal!.fields.paper_number = f("G9007-2511");
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={d}
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+        askBreeder={letterStub}
+      />,
+    );
+    await settle();
+    pick(UNSURE, "Farfar");
+    await settle();
+    expect(
+      screen.queryByRole("button", { name: "Skriv frågan till uppfödaren" }),
+    ).toBeNull();
+    click("G9007-2511 (insändaren)");
+    await settle();
+    pick(UNSURE, "Farfar"); // an answer is for one rabbit
+    click("Skriv frågan till uppfödaren");
+    await settle();
+    expect(screen.getByTestId("ask")).toHaveAttribute("data-herd", "G9007");
+  });
+
+  const MISFIT = {
+    paper_number: {
+      registry: "Stamboken ger G9001-2519",
+      status: "skiljer" as const,
+      note: "passar inte kullen",
+    },
+  };
+
+  it("stays on a grandparent that is not Stamboken's, also while another row is left", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: {
+        ...kin(
+          "G9003-2011",
+          (typed as { farfar?: string }).farfar === "G9003-2011"
+            ? "stammer"
+            : "skiljer",
+        ),
+        ...MISFIT,
+      },
+      checks: [],
+    }));
+    show(farfar());
+    await settle();
+    openRow("Farfar");
+    click("Insändaren G9003-2017");
+    await settle();
+    expect(radio(WRONG, "Farfar")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Att avgöra: Farfar" }),
+    ).toHaveFocus();
+    openRow("Farfar");
+    click("Bildtolkningen G9003-2011"); // Stamboken's: nothing more to answer
+    await settle();
+    expect(
+      screen.queryByRole("region", { name: "Att avgöra: Farfar" }),
+    ).toBeNull();
+  });
+
+  it("says of a closed row what is wrong with it, and Stamboken once", async () => {
+    answers({ ...kin("G9003-2017", "skiljer"), ...MISFIT });
+    show(farfar());
+    await settle();
+    openRow("Farfar");
+    const number = rowOf("Individnummer på pappret");
+    expect(number).toHaveTextContent("passar inte kullen");
+    expect(number).toHaveTextContent("Stamboken ger G9001-2519");
+    expect(number).not.toHaveTextContent("Stamboken Stamboken");
+  });
+
+  it("does not save on Enter in a field of the rest", async () => {
+    show(doc({ proposal: full() }));
+    await settle();
+    expect(fireEvent.keyDown(input("Namn"), { key: "Enter" })).toBe(false);
+  });
+
+  // Codex 2026-12-31, on what the handler has touched
+  const withNumbers = (sender: string | null, reading: string | null) => {
+    const d = two();
+    if (reading) d.proposal!.fields.paper_number = f(reading);
+    else delete d.proposal!.fields.paper_number;
+    if (sender) {
+      const [herd, rest] = sender.split("-");
+      Object.assign(d.transcription!, {
+        genbanksnr: herd,
+        ar_kull_individ: rest,
+      });
+      Object.assign(d.transcription_proposal!.fields, {
+        individual: f(sender),
+        paper_number: f(sender),
+      });
+    }
+    return d;
+  };
+
+  it("keeps the rabbit picked by hand, and asks for the number, when all of the sender's are used", async () => {
+    show(withNumbers("G9007-2511", null));
+    await settle();
+    click("Pappersintyg på en kanin som finns");
+    type("Individnummer i Stamboken", "G9005-2511");
+    await settle();
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(field("Individnummer i Stamboken")).toHaveValue("G9005-2511");
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990024"); // the rest is used
+    expect(field("Individnummer på pappret")).toHaveValue("");
+    expect(spara()).toBeDisabled();
+    type("Individnummer på pappret", "G9005-2511");
+    await settle();
+    expect(await payload()).toMatchObject({
+      individual: "G9005-2511",
+      paper_number: "G9005-2511",
+    });
+  });
+
+  it("follows a new reading in what no one has touched: the number, and the letter's herd", async () => {
+    answers(kin("G9003-2099", "skiljer"));
+    const at = (reading: string) => {
+      const d = farfar();
+      d.transcription = {
+        genbanksnr: "G9007",
+        ar_kull_individ: "2511",
+      } as InboxDocument["transcription"];
+      d.transcription_proposal!.fields.paper_number = f("G9007-2511");
+      d.proposal!.fields.paper_number = f(reading);
+      return d;
+    };
+    const page = (d: InboxDocument) => (
+      <CertificateForm
+        itemId={12}
+        doc={d}
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+        askBreeder={letterStub}
+      />
+    );
+    const { rerender } = render(page(at("G9001-2511")));
+    await settle();
+    type("Namn", "Runa");
+    await settle();
+    rerender(page({ ...at("G9001-2511"), proposal: null }));
+    await settle();
+    rerender(page(at("G9007-2511")));
+    await settle();
+    expect(field("Namn")).toHaveValue("Runa");
+    expect(rowOf("Individnummer på pappret")).toHaveTextContent("G9007-2511");
+    pick(UNSURE, "Farfar");
+    click("Skriv frågan till uppfödaren");
+    await settle();
+    expect(screen.getByTestId("ask")).toHaveAttribute("data-herd", "G9007");
+    pick(MISREAD, "Farfar");
+    await settle();
+    expect(await payload()).toMatchObject({
+      paper_number: "G9007-2511",
+      name: "Runa",
+    });
+  });
+
+  it("keeps 'intyget är fel' for the value it was given for when the photo is read again (#832)", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: kin(
+        "G9003-2011",
+        (typed as { farfar?: string }).farfar === "G9003-2011"
+          ? "stammer"
+          : "skiljer",
+      ),
+      checks: [],
+    }));
+    const at = (number: string) =>
+      doc({
+        new_paper_asked: 7,
+        proposal: full({ farfar: { ...f(number), source: "avviker" } }),
+      });
+    const { rerender } = show(at("G9003-2017"));
+    await settle();
+    pick(WRONG, "Farfar");
+    await settle();
+    expect(spara()).toBeDisabled();
+    rerender(form(at("G9003-2011")));
+    await settle();
+    expect(rowOf("Farfar")).toHaveTextContent(
+      "Intyget är fel: där står G9003-2017",
+    );
+    expect(spara()).toBeDisabled();
+    openRow("Farfar");
+    pick(MISREAD, "Farfar"); // the handler's own change
+    await settle();
+    expect(spara()).toBeEnabled();
+    expect(await payload()).not.toHaveProperty("paper_wrong");
+  });
+
+  it("asks again, with the paper's value kept, when the new reading also has another number (#832)", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(async (_i, _d, typed) => ({
+      rows: kin(
+        "G9003-2011",
+        (typed as { farfar?: string }).farfar === "G9003-2011"
+          ? "stammer"
+          : "skiljer",
+      ),
+      checks: [],
+    }));
+    const at = (paper: string, number: string) =>
+      doc({
+        proposal: full({
+          paper_number: { value: null, source: "osäker", read: paper }, // the box is empty: the letters go by the reading
+          farfar: { ...f(number), source: "avviker" },
+        }),
+      });
+    const { rerender } = show(at("G9001-2511", "G9003-2017"));
+    await settle();
+    pick(WRONG, "Farfar");
+    await settle();
+    rerender(form(at("G9001-2512", "G9003-2011")));
+    await settle();
+    expect(rowOf("Farfar")).toHaveTextContent("G9003-2017");
+    expect(radio(WRONG, "Farfar")).toHaveAttribute("aria-pressed", "false");
+    expect(spara()).toBeDisabled();
+  });
+
+  it("does not put back a count the handler has emptied", async () => {
+    show(two());
+    await settle();
+    type("Antal födda", "");
+    click("Fyll i det inlästa");
+    await settle();
+    expect(rowOf("Intygsnummer")).toHaveTextContent("990074");
+    expect(field("Antal födda")).toHaveValue(null);
+    expect(spara()).toBeDisabled();
+    type("Antal födda", "6");
+    await settle();
+    expect(await payload()).toMatchObject({ litter_size: 6 });
+  });
+
+  it("keeps a typed name when the form is filled from the header", async () => {
+    show(
+      doc({ ...sent({ namn: "Elsa" }, { name: f("Elsa") }), proposal: null }),
+    );
+    await settle();
+    type("Namn", "Runa");
+    click("Använd insändarens uppgifter");
+    await settle();
+    expect(field("Namn")).toHaveValue("Runa");
+    cleanup();
+    const { rerender } = show(
+      doc({ proposal: null, interpretation_status: "vantar" }),
+    );
+    type("Namn", "Runa");
+    rerender(form(doc({ proposal: full() })));
+    click("Fyll i det inlästa");
+    await settle();
+    expect(field("Namn")).toHaveValue("Runa");
+    expect(field("Intygsnummer")).toHaveValue("990024");
+    expect(await payload()).toMatchObject({ name: "Runa" });
+  });
+
+  it("does not save from the number dialog while a row is still to be chosen", async () => {
+    const { rerender } = show(two("990024", "Elsa"));
+    await settle();
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 409,
+        title: "number_conflict",
+        detail: "Numret stämmer inte.",
+        extensions: {
+          check_status: "conflict",
+          stamboken_number: "G9001-2512",
+          paper_number: "G9001-2511",
+          conflicts: [
+            { kind: "litter", paper: "2", stamboken: "1", holder: null },
+          ],
+          choices: ["use_stamboken_number"],
+          actions: [],
+        },
+      },
+    });
+    fireEvent.click(spara());
+    await settle();
+    const corrected = screen.getByRole("button", { name: /Pappret rättas/ });
+    const before = vi.mocked(saveCertificate).mock.calls.length;
+    rerender(form(two("990074", "Elsa")));
+    await settle();
+    expect(document.querySelector("form button[type=submit]")).toBeDisabled();
+    fireEvent.click(corrected);
+    await settle();
+    expect(vi.mocked(saveCertificate).mock.calls).toHaveLength(before);
+  });
+
+  it("begins a closed row with a capital, also when only the photo has it", async () => {
+    answers(kin("G9003-2011", "skiljer"));
+    const d = two("990074", "Elsa"); // Namn is open first
+    d.proposal!.fields.farfar = { ...f("G9003-2017"), source: "avviker" };
+    show(d);
+    await settle();
+    expect(rowOf("Namn").tagName).not.toBe(rowOf("Farfar").tagName);
+    expect(rowOf("Farfar")).toHaveTextContent(
+      /^FarfarBildtolkningen G9003-2017, Stamboken G9003-2011/,
+    );
+  });
 });

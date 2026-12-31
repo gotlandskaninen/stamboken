@@ -463,7 +463,7 @@
     },
     "toBreederOf": "the breeder, {{herd}}",
     "ask": {
-      "changed": "The details in the table have changed since you started writing.",
+      "changed": "The details in the rows have changed since you started writing.",
       "gone": "You have changed your answer, so the mail may no longer be needed.",
       "redo": "Write the mail anew",
       "closeText": "Close the mail",
@@ -476,8 +476,8 @@
       "keepText": "Keep my text",
       "closed": "The mail was closed, because no answer needs it any longer.",
       "unsent": "Send the mail you have written, or click Cancel in it",
-      "notCompared": "The comparison with Stamboken failed. Click Try again below the table. Then the mail can be sent.",
-      "numberFirst": "First choose the rabbit's number under What is right?, so that the mail goes to the right herd.",
+      "notCompared": "The comparison with Stamboken failed. Click Try again below the rows. Then the mail can be sent.",
+      "numberFirst": "First choose the rabbit's number, so that the mail goes to the right herd.",
       "reply": "Reply to {{name}}",
       "replyHelp": "What does Reply do?",
       "replyTip": "A mail to the person who sent this in. The answer comes to the case.",
@@ -511,7 +511,7 @@
       "again": "Try again",
       "asking": "Comparing again …",
       "done": "The comparison is done.",
-      "first": "The comparison with Stamboken, click Try again below the table"
+      "first": "The comparison with Stamboken, click Try again below the rows"
     },
     "differs": {
       "number": {
@@ -520,7 +520,7 @@
         "write": "First write the rabbit's number from the certificate, so that the mail goes to the right herd.",
         "photo": "{{number}} (the photo)",
         "sender": "{{number}} (the sender)",
-        "other": "Write the number in the table"
+        "other": "Type the number yourself"
       },
       "label": "Differs from Stamboken",
       "locked": {
@@ -528,14 +528,7 @@
         "waiting": "The answers cannot be changed while the request waits."
       },
       "title": "What is right?",
-      "source": {
-        "paper": "The certificate says",
-        "written": "The transcription says",
-        "read": "The photo was read as"
-      },
-      "registry": "Stamboken says",
       "other": "Does the photo say something else?",
-      "edit": "Correct it in the table",
       "mayNot": "You may not change this in Stamboken. If the certificate is right, leave the case to the gene bank manager.",
       "answer": {
         "change": "The certificate is right: change Stamboken",

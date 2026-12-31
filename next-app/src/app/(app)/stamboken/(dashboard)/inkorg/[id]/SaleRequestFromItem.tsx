@@ -312,7 +312,7 @@ export function SaleRequestFromItem({
       const compared = extra?.compared_rabbit;
       if (compared != null && compared !== found.id) {
         setError(
-          "Numret har gått till en annan kanin sedan tabellen jämfördes. Se över raderna och försök igen.",
+          "Numret har gått till en annan kanin sedan raderna jämfördes. Se över raderna och försök igen.",
         );
         onRefused?.();
         const again = await findSaleRabbit(itemId, found.number, env);

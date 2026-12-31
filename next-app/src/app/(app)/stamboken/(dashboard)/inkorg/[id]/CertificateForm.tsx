@@ -32,6 +32,7 @@ import {
 } from "../actions";
 import {
   buildSavePayload,
+  comparedEntries,
   compareTranscription,
   enteredKeys,
   DIGITAL_FORMATS,
@@ -45,6 +46,7 @@ import {
   numberCheckOf,
   normalNumber,
   numberRead,
+  rawText,
   shownProposal,
   type CertForm,
   type Grandparents,
@@ -69,9 +71,12 @@ import {
   DATA_ROWS,
   differingRows,
   GRANDPARENTS,
+  labelOf,
   missingRows,
   NUMBER_FIELDS,
   ReconcileTable,
+  type ReconcileHandle,
+  type Sides,
 } from "./ReconcileTable";
 import {
   isWritable,
@@ -93,6 +98,7 @@ const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
 const noLookup: Lookup = async () => undefined;
 // The numbers as the table matched them ("g9001 2411" is G9001-2411), so what stämmer is what Spara sends.
+const NO_ERRORS = {}; // one object: the table tells saves apart by it
 const NUMBERS = ["individual", "paper_number", "father", "mother"];
 const asMatched = (payload: Record<string, unknown>) =>
   Object.fromEntries(
@@ -139,7 +145,10 @@ function TranscriptionNote({
   filled = false,
   filledRef,
   inBox,
+  bulk = false,
 }: {
+  /** #787: the two buttons stand under the rows that differ instead. */
+  bulk?: boolean;
   /** The form has her words: the box says so instead of offering them again. */
   filled?: boolean;
   filledRef?: (el: HTMLParagraphElement | null) => void;
@@ -156,7 +165,8 @@ function TranscriptionNote({
   /** #756: she wrote grandparents, which the comparison below does not cover. */
   grandparents: boolean;
 }) {
-  const compared = proposal && compareTranscription(proposal, reading, raw);
+  // #787: outside Köpt kanin the form's rows show what each source has
+  const inRows = !!onFill;
   const gaps = proposal && transcriptionGaps(proposal, raw, inBox);
   // The reading has no free texts (#729): they are shown here, and never called the same.
   const unread = (
@@ -166,8 +176,10 @@ function TranscriptionNote({
       ["klofarg", "Klofärg"],
       ["bukfarg", "Färg på buken"],
     ] as const
-  ).filter(([key]) => raw?.[key]);
-  const fill = onFill && !filled && (
+  ).filter(([key]) => !inRows && raw?.[key]);
+  const compared =
+    inRows || !proposal ? null : compareTranscription(proposal, reading, raw);
+  const fill = onFill && !filled && !bulk && (
     <button
       type="button"
       className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -226,7 +238,7 @@ function TranscriptionNote({
           </ul>
         </>
       )}
-      {gaps && gaps.unfilled.length > 0 && (
+      {!inRows && gaps && gaps.unfilled.length > 0 && (
         <p>
           Fylls inte i: {gaps.unfilled.join(", ")}. Jämför med fotot och skriv
           in själv.
@@ -412,7 +424,6 @@ function NewCertificateForm({
   const latest = shownProposal(doc);
   const note = doc.transcription?.anteckning;
   const senderNote = typeof note === "string" && note ? note : null;
-  const [applied, setApplied] = useState(latest !== null);
   // What the form was last filled from: the sender's transcription must not be replaced by a reading that arrives
   // later, and the reading stays on offer.
   const [filledFrom, setFilledFrom] = useState<"reading" | "transcription">(
@@ -465,8 +476,10 @@ function NewCertificateForm({
   const [edits, setVersion] = useState(0);
   // "Försök igen" after a failed comparison (#812): the `edits` it was clicked at, so a later change ends it
   const [again, setAgain] = useState<number | null>(null);
+  const [modePicked, setModePicked] = useState(false);
   const setMode = (value: SaveMode) => {
     setTouched(true);
+    setModePicked(true);
     setVersion((v) => v + 1);
     setModeState(value);
   };
@@ -484,6 +497,8 @@ function NewCertificateForm({
     /** Undefined when the form was not complete; null when the trial failed. */
     trial?: TrialSave | null;
   } | null>(null);
+  // the last comparison failed
+  const [failed, setFailed] = useState(false);
   // #617: the buying view shows the same table, of a rabbit that exists
   const effective: SaveMode = buying ? "pappersintyg" : mode;
   const writes = effective === "pappersintyg" && !buying;
@@ -511,6 +526,9 @@ function NewCertificateForm({
   const [answers, setAnswers] = useState<
     {
       id: string;
+      key: RowKey;
+      /** What the row had when it was given. */
+      value: string;
       answer: Answer;
       rabbit?: number;
       /** The letter asking for a corrected certificate that had been sent when it was given (#832). */
@@ -617,7 +635,7 @@ function NewCertificateForm({
         : ownGrandparents,
     [buying, ownGrandparents, answered],
   );
-  const { grandparents, written } = useMemo(() => {
+  const { grandparents, written, grandparentsBy } = useMemo(() => {
     const numbers = (from: Proposal | null) => {
       const all = initialGrandparents(from, comparedLetter);
       // #832: a number one character off is taken for the registry's. The paper of a new rabbit may be what is wrong,
@@ -636,13 +654,15 @@ function NewCertificateForm({
       return sure;
     };
     const read = numbers(reading);
-    const own = filledFrom === "transcription" ? numbers(hers) : null;
+    const byHer = numbers(hers);
+    const own = filledFrom === "transcription" ? byHer : null;
     const merged = { ...read };
     for (const key of Object.keys(read) as (keyof typeof read)[])
       if (own?.[key]) merged[key] = own[key];
     return {
       grandparents: { ...merged, ...typedIn },
       written: own,
+      grandparentsBy: { sender: byHer, reading: read },
     };
   }, [
     reading,
@@ -705,22 +725,188 @@ function NewCertificateForm({
       source: fromHer ? "written" : text === typed ? "paper" : "read",
     };
   };
-  const fill = (p: Proposal, from: "reading" | "transcription" = "reading") => {
-    setFilledFrom(from);
-    setFilledWith(p);
-    setVersion((v) => v + 1);
-    setEdited([]);
-    setOwnGrandparents({});
-    // the reading never has the free texts (#729): what is typed there stays
-    setForm((f) => ({
-      ...initialCertForm(p),
-      ...Object.fromEntries(PAPER_TEXTS.map((key) => [key, f[key]])),
-    }));
-    setModeState(initialSaveMode(p));
-    setApplied(true);
+  // #787: a row where the sender and the reading do not say the same waits for the handler's choice. Its id holds both,
+  // so that a new reading asks again; what the handler has typed is not asked about.
+  const [chosen, setChosen] = useState<string[]>([]);
+  // how many times the form has been filled anew: the table's first part starts over
+  const [fills, setFills] = useState(0);
+  const rowsTable = useRef<ReconcileHandle>(null);
+  const theirs = doc.transcription_proposal ?? null;
+  const wasRead = (field: ProposedField | undefined) =>
+    !!field?.read || field?.source === "läst";
+  const taken = (key: RowKey, field: ProposedField | undefined, text: string) =>
+    (NUMBER_FIELDS.includes(key)
+      ? numberRead(field, numberLetter)
+      : key === "paper_certificate" && field?.value // "990 074" is no certificate number as it stands
+        ? String(field.value)
+        : takeRead(key, text, colors)) ??
+    (field?.value != null ? String(field.value) : null);
+  const hasChosen = (key: RowKey) =>
+    chosen.some((c) => c.startsWith(`${key}|`));
+  const isPending = (key: RowKey, id: string) =>
+    !chosen.includes(id) && !(edited.includes(key) && !hasChosen(key));
+  // `reading`: while the photo is read again, and if that fails, the last one still counts
+  const sides: Sides[] = (
+    buying || !reading || !theirs
+      ? []
+      : comparedEntries(theirs, reading, doc.transcription)
+  ).flatMap(({ key, written, read, differs }) => {
+    // a count or a parent filled in from the registry was not read
+    if (!read || !wasRead(reading!.fields[key])) return [];
+    const takeWritten = taken(key, theirs!.fields[key], written);
+    const takeFromPhoto = taken(key, reading!.fields[key], read);
+    if (
+      takeWritten !== null &&
+      takeFromPhoto !== null &&
+      // a number left without its letter is the genebank's: M9003-2311 is not 9003-2311 in G
+      ((!differs && !NUMBER_FIELDS.includes(key)) ||
+        takeWritten === takeFromPhoto) &&
+      // chosen, or filled in by itself, before the photo was read again, and now neither of them says it
+      !(
+        (hasChosen(key) || (own[key] && !edited.includes(key))) &&
+        own[key] !== takeWritten &&
+        own[key] !== takeFromPhoto
+      )
+    )
+      return [];
+    const id = `${key}|${written}|${read}`;
+    // a click fills in what the box says: the number the server took it for, with what was written beside it
+    const number = (take: string | null, said: string) => {
+      if (!take || !NUMBER_FIELDS.includes(key)) return { text: said };
+      const own = normalNumber(said) ?? normalNumber(numberLetter + said);
+      return own === take ? { text: take } : { text: take, said };
+    };
+    const hersIs = number(takeWritten, written);
+    const itsIs = number(takeFromPhoto, read);
+    return [
+      {
+        key,
+        id,
+        written: hersIs.text,
+        read: itsIs.text,
+        saidWritten: hersIs.said,
+        saidRead: itsIs.said,
+        takeWritten,
+        takeRead: takeFromPhoto,
+        pending: isPending(key, id),
+      },
+    ];
+  });
+  // A grandparent is only compared, so the two are chosen between where the one the form has is Stamboken's: where it
+  // is not, the row is a question already. Not known when the comparison failed: then chosen between all the same.
+  let kinOpen = false;
+  for (const key of ["farfar", "farmor", "morfar", "mormor"] as const) {
+    const { sender, reading: photo } = grandparentsBy;
+    if (buying || !reading || !sender[key] || !photo[key]) continue;
+    if (
+      sender[key] === photo[key] &&
+      !(hasChosen(key) && grandparents[key] !== photo[key])
+    )
+      continue;
+    const id = `${key}|${sender[key]}|${photo[key]}`;
+    if (isPending(key, id)) kinOpen = true;
+    const compared = answer?.version === version || !failed;
+    // a choice already made can be changed, also when it became a question
+    if (
+      compared &&
+      !chosen.includes(id) &&
+      last?.rows[key]?.status !== "stammer"
+    )
+      continue;
+    sides.push({
+      key,
+      id,
+      written: sender[key],
+      read: photo[key],
+      takeWritten: sender[key],
+      takeRead: photo[key],
+      pending: isPending(key, id),
+    });
+  }
+  const unchosen = sides.filter((s) => s.pending);
+  /** Typed by hand: no longer a choice between the two. */
+  const type = (key: RowKey, value: string, id?: string) => {
+    setChosen((all) => [
+      ...all.filter((c) => !c.startsWith(`${key}|`)),
+      ...(id ? [id] : []),
+    ]);
+    set(key, value);
   };
-  if (!latest && applied) setApplied(false);
-  if (latest && !applied && !touched) fill(latest);
+  /** The sender's, before the photo is read: a reading that says something else asks. */
+  const takeHers = (key: RowKey, value: string) => type(key, value, `${key}|`);
+  const chooseOne = (row: Sides, value: string) => {
+    type(row.key, value, row.id);
+    if (row.key !== "paper_number") return;
+    if (value === row.takeWritten) goTo(theirs, reading);
+    else if (value === row.takeRead) goTo(reading, theirs); // else neither's: typed, then Klar
+  };
+  // A rabbit picked or emptied by hand is never changed by what a source says.
+  const rabbitPicked = mode === "pappersintyg" && edited.includes("individual");
+  // One with a sale date typed for it is picked too (#726).
+  const isAnother = (number: string) => {
+    const mine = rabbitPicked
+      ? own.individual.trim()
+      : saleDate && own.paper_number;
+    return !!mine && normalNumber(number) !== normalNumber(mine);
+  };
+  /** The number says which rabbit it is: one in Stamboken, or a new one. As when all of hers are used. */
+  const goTo = (from: Proposal | null, other: Proposal | null) => {
+    if (rabbitPicked) return;
+    const rabbit = initialCertForm(from).individual;
+    const others = initialCertForm(other).individual;
+    if (!rabbit && (!others || own.individual !== others)) return;
+    if (!modePicked) setModeState(initialSaveMode(from));
+    setForm((f) => ({ ...f, individual: rabbit }));
+  };
+  /**
+   * Puts in what the sources say, everywhere it is done for the handler: what the handler has typed, chosen or emptied
+   * stays. A number that names another rabbit than the one picked by hand is left empty, so that it is asked for.
+   */
+  const putIn = (values: Partial<CertForm>, from: Proposal | null) => {
+    const numbered = edited.includes("paper_number");
+    const stays = (key: string) =>
+      key === "individual"
+        ? rabbitPicked || numbered
+        : edited.includes(key as RowKey);
+    setVersion((v) => v + 1);
+    setForm((f) => {
+      const next = {
+        ...f,
+        ...Object.fromEntries(
+          Object.entries(values).filter(([key]) => !stays(key)),
+        ),
+      };
+      return !numbered && isAnother(next.paper_number)
+        ? { ...next, paper_number: "" }
+        : next;
+    });
+    if (from && !modePicked && !rabbitPicked && !numbered)
+      setModeState(initialSaveMode(from));
+  };
+  /** What the sender filled in, also empty where the register could not confirm it. */
+  const sendersValues = (): Partial<CertForm> => {
+    const written = initialCertForm(theirs);
+    const keys = enteredKeys(doc.transcription);
+    // the rabbit she names decides what is saved: a new rabbit, or the paper on one that exists
+    if (keys.includes("paper_number")) keys.push("individual");
+    return Object.fromEntries(keys.map((k) => [k, written[k]]));
+  };
+  /** The reading never has the free texts (#729): what is there stays. */
+  const readingsValues = (p: Proposal): Partial<CertForm> =>
+    Object.fromEntries(
+      Object.entries(initialCertForm(p)).filter(
+        ([key]) => !(PAPER_TEXTS as readonly string[]).includes(key),
+      ),
+    );
+  const fill = (p: Proposal) => {
+    setFilledFrom("reading");
+    setFilledWith(p);
+    putIn(readingsValues(p), p);
+  };
+  if (latest && !touched && !filledWith) {
+    fill(latest);
+    setFills((n) => n + 1);
+  }
 
   // The table's rows and checks, recomputed by the API from what is typed.
   // Server Actions run one at a time, so at most one recompute is in flight:
@@ -777,12 +963,15 @@ function NewCertificateForm({
     )?.number ?? "";
   const subject =
     normalNumber(boxNumber) ?? (boxNumber || (isNew ? readNumber : ""));
+  // nor while the two are still to be chosen between, though the box is filled in
+  const numberRow = sides.find((s) => s.key === "paper_number");
   const needsNumber =
-    isNew &&
-    (!normalNumber(subject) ||
-      (!boxNumber &&
-        (numbersRead.length < 2 ||
-          numbersRead[0].number !== numbersRead[1].number)));
+    !!numberRow?.pending ||
+    (isNew &&
+      (!normalNumber(subject) ||
+        (!boxNumber &&
+          (numbersRead.length < 2 ||
+            numbersRead[0].number !== numbersRead[1].number))));
   const comparedAs = isNew
     ? subject
     : `${subject}#${last?.rows.eye_color?.rabbit ?? last?.rows.name?.rabbit ?? ""}`;
@@ -811,6 +1000,8 @@ function NewCertificateForm({
   // A name Stamboken has none of locks nothing and is offered by itself.
   const [nameId, setNameId] = useState<string | null>(null);
   const answerOf = (r: (typeof differs)[number]): Answer | null => {
+    // what the paper has is not said yet, so nothing can be answered or written about it
+    if (unchosen.some((s) => s.key === r.key)) return null;
     const given = answers.find((a) => a.id === r.id);
     const row = last?.rows[r.key];
     if (given?.answer === "change")
@@ -884,6 +1075,51 @@ function NewCertificateForm({
     const now = new Set([...differs, ...heldAnswers].map(({ id }) => id));
     setAnswers((all) => all.filter((a) => now.has(a.id)));
   };
+  // #787: the photo was read again under a form already filled. What no one has touched follows the sources, and
+  // an answer about what the paper says stays with the value it was given for, until the handler changes it (#832).
+  if (
+    latest &&
+    filledWith &&
+    !(buying && touched) &&
+    JSON.stringify(latest) !== JSON.stringify(filledWith)
+  ) {
+    const now = { ...own, ...ownGrandparents } as CertForm & Grandparents;
+    const said = DATA_ROWS.flatMap((key) => {
+      const last = answers.findLast(
+        (a) =>
+          a.key === key &&
+          // the new reading may give a new rabbit another number: the value stays, and is asked about for that one
+          (isNew || a.id.startsWith(`${comparedAs}|`)),
+      );
+      return last?.value &&
+        (last.answer === "wrong" || last.answer === "change") &&
+        (!edited.includes(key) || now[key] === last.value)
+        ? [last]
+        : [];
+    });
+    const isSaid = (key: string) => said.some((a) => a.key === key);
+    const written = filledFrom === "transcription" ? sendersValues() : {};
+    const values = { ...readingsValues(latest), ...written };
+    putIn(
+      Object.fromEntries(
+        Object.entries(values).filter(([key]) => !isSaid(key)),
+      ),
+      "individual" in written ? theirs : latest,
+    );
+    for (const { key, value } of said)
+      if (GRANDPARENTS.has(key))
+        setOwnGrandparents((all) => ({ ...all, [key]: value }));
+      else setForm((f) => ({ ...f, [key]: value }));
+    if (said.length) {
+      setEdited((all) => [
+        ...all.filter((k) => !isSaid(k)),
+        ...said.map((a) => a.key),
+      ]);
+      setChosen((all) => all.filter((c) => !isSaid(c.split("|")[0])));
+    }
+    setFilledWith(latest);
+    if (!touched && !answers.length) setFills((n) => n + 1);
+  }
   const keptRows = Object.fromEntries([
     ...heldAnswers.map(({ row }) => row),
     ...keptNow.map((r) => [r.key, r.raw]),
@@ -976,7 +1212,6 @@ function NewCertificateForm({
     )}\nRätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.`;
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
-  const [failed, setFailed] = useState(false);
   const closedLine = useRef<HTMLParagraphElement>(null);
   // a button that went away gives its focus to the line that says why, here and below
   useEffect(() => {
@@ -1009,8 +1244,10 @@ function NewCertificateForm({
   const blockedBy = locked.length
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
+  const missing = missingRows(effective, { ...form, ...grandparents }, colors);
   const lacking = [
-    ...missingRows(effective, { ...form, ...grandparents }, colors),
+    ...missing,
+    ...unchosen.map((s) => labelOf(s.key)).filter((l) => !missing.includes(l)),
     ...(blockedBy ? [blockedBy] : []),
     ...(letterOwn ? [t("queueDetail.ask.unsent")] : []),
     ...(sellTo && !saleDate ? ["Säljdatum"] : []),
@@ -1024,7 +1261,8 @@ function NewCertificateForm({
   const complete = canSave && lacking.length === 0 && !waiting && !awaitsPaper;
   // A new rabbit with a grandparent that differed in the table's last answer: not saved with the answer given for that
   // one (the server would refuse, and ask for the page to be loaded anew).
-  const comparing = isNew && !shown && !failed && differs.length > 0;
+  const comparing =
+    isNew && !shown && !failed && (differs.length > 0 || kinOpen);
 
   const typed = useRef({
     version: "",
@@ -1170,33 +1408,12 @@ function NewCertificateForm({
       : null;
 
   const fillWritten = () => {
-    // An edit of the form: only the rows the sender filled in are replaced, also with an empty value when
-    // the register could not confirm hers; the rest of the form stays.
-    const tp = doc.transcription_proposal ?? null;
-    const written = initialCertForm(tp);
-    const keys = enteredKeys(doc.transcription);
+    // only the rows the sender filled in; the rest of the form stays
+    const values = sendersValues();
     dropOldAnswers();
     setTouched(true);
-    setVersion((v) => v + 1);
     setFilledFrom("transcription");
-    if (keys.includes("paper_number")) {
-      // The rabbit she names decides what is saved: a new rabbit, or the paper on one that exists.
-      setModeState(initialSaveMode(tp));
-      keys.push("individual");
-    }
-    setEdited((all) => all.filter((k) => !(keys as RowKey[]).includes(k)));
-    // hers, where she wrote a number; what the handler has typed in another's box stays
-    setOwnGrandparents((own) =>
-      Object.fromEntries(
-        Object.entries(own).filter(
-          ([key]) => !numberRead(hers.fields[key], comparedLetter),
-        ),
-      ),
-    );
-    setForm((f) => ({
-      ...f,
-      ...Object.fromEntries(keys.map((k) => [k, written[k]])),
-    }));
+    putIn(values, "individual" in values ? theirs : null);
   };
   const senderWrote = (onFill?: () => void) =>
     (doc.transcription_proposal || senderNote) && (
@@ -1210,6 +1427,7 @@ function NewCertificateForm({
           (key) => doc.transcription?.[key],
         )}
         filled={!!onFill && filledFrom === "transcription"}
+        bulk={sides.length > 0}
         filledRef={takeFocus}
         inBox={
           filledFrom === "transcription"
@@ -1220,6 +1438,7 @@ function NewCertificateForm({
           onFill &&
           (() => {
             focusFilled.current = true;
+            setFills((n) => n + 1);
             onFill();
           })
         }
@@ -1262,24 +1481,28 @@ function NewCertificateForm({
             " Be uppfödaren om ett större foto, skriv av fälten, eller klicka Tolka igen för att tolka det ändå."}
         </p>
       )}
-      {latest && (!applied || filledFrom === "transcription") && !buying && (
-        <p className={styles.note}>
-          Bildtolkningen har läst fotot.{" "}
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={() => {
-              focusFilled.current = true;
-              dropOldAnswers();
-              fill(latest);
-            }}
-          >
-            Fyll i det inlästa
-          </button>
-        </p>
-      )}
+      {latest &&
+        (!filledWith || filledFrom === "transcription") &&
+        !buying &&
+        sides.length === 0 && (
+          <p className={styles.note}>
+            Bildtolkningen har läst fotot.{" "}
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => {
+                focusFilled.current = true;
+                setFills((n) => n + 1);
+                dropOldAnswers();
+                fill(latest);
+              }}
+            >
+              Fyll i det inlästa
+            </button>
+          </p>
+        )}
       {!buying && senderWrote(fillWritten)}
-      {latest && applied && filledFrom === "reading" && !buying && (
+      {latest && filledWith && filledFrom === "reading" && !buying && (
         <p className={styles.note} ref={takeFocus} tabIndex={-1}>
           {writes
             ? "Jämför varje rad med fotot innan du sparar, och rätta det som är fel läst. Rader där tolkningen var osäker är tomma: skriv av dem från fotot."
@@ -1328,40 +1551,132 @@ function NewCertificateForm({
     askBreeder && shown && (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
+  const questions = differs.map((r) => ({
+    ...r,
+    answer: answerOf(r),
+    tip: tipOf(r.key),
+    mayChange:
+      writes && isWritable(r.key) ? !!last?.rows[r.key]?.may_change : undefined,
+  }));
+  const senderSays =
+    doc.transcription_proposal || doc.transcription
+      ? (key: RowKey) => {
+          if (GRANDPARENTS.has(key)) {
+            const box = doc.transcription?.[key] as
+              | { namn?: string }
+              | undefined;
+            return [hers.fields[key]?.read, box?.namn]
+              .filter(Boolean)
+              .join(" ");
+          }
+          if (!(enteredKeys(doc.transcription) as RowKey[]).includes(key))
+            return "";
+          const field = theirs?.fields[key];
+          return String(
+            field?.read ??
+              field?.value ??
+              rawText(doc.transcription, key as keyof CertForm),
+          );
+        }
+      : null;
+  /** What the table asks and shows, in both views. */
+  const tableRows = {
+    ref: rowsTable,
+    questions,
+    onAnswer: (r: Question, given: Answer) => {
+      setAnswers((all) => [
+        ...all.filter((a) => a.id !== r.id),
+        {
+          id: r.id,
+          key: r.key,
+          value: { ...form, ...grandparents }[r.key],
+          answer: given,
+          rabbit: last?.rows[r.key]?.rabbit,
+          letter: doc.new_paper_asked,
+        },
+      ]);
+      setLetterGone(false);
+      setNotSent(null);
+      dropTrial(); // "När du sparar" is asked again
+    },
+    locked:
+      buying && bought?.waiting
+        ? bought.waiting.from_item
+          ? ("sent" as const)
+          : ("waiting" as const)
+        : null,
+    canEdit: (key: RowKey) => !buying || !GRANDPARENTS.has(key),
+    canAsk: !!askBreeder,
+    sides,
+    senderSays,
+    // only what was read: the proposal has counts and parents from the registry too
+    readSays: reading
+      ? (key: RowKey) => {
+          const field = reading.fields[key];
+          return wasRead(field)
+            ? [field!.read ?? field!.value, field!.name]
+                .filter(Boolean)
+                .join(" ")
+            : "";
+        }
+      : null,
+    takes: (who: "sender" | "reading", key: RowKey, text: string) =>
+      taken(key, (who === "sender" ? theirs : reading)?.fields[key], text),
+    edited,
+    reset: `${effective}|${fills}`,
+  };
+  /**
+   * All that one of them has for the rows not chosen yet and for the empty fields: what the handler has typed or chosen
+   * stays. An unsure reading takes a click of its own.
+   */
+  const rest = (who: "sender" | "reading") => {
+    const from = who === "sender" ? theirs : latest;
+    const now = { ...own, ...grandparents };
+    const rows = unchosen.flatMap((row) => {
+      const value = who === "sender" ? row.takeWritten : row.takeRead;
+      return value === null ||
+        (edited.includes(row.key) && now[row.key] !== value) ||
+        (row.key === "paper_number" && isAnother(value)) ||
+        (who === "reading" && reading?.fields[row.key]?.source === "osäker")
+        ? []
+        : [{ row, value }];
+    });
+    const has = initialCertForm(from);
+    const empty = (
+      who === "sender"
+        ? enteredKeys(doc.transcription)
+        : (Object.keys(has) as (keyof CertForm)[])
+    ).flatMap((key) => {
+      if (
+        key === "individual" ||
+        form[key] ||
+        edited.includes(key) ||
+        sides.some((s) => s.key === key)
+      )
+        return [];
+      const value =
+        who === "sender"
+          ? taken(key, from?.fields[key], senderSays?.(key) ?? "")
+          : has[key];
+      return value && !(key === "paper_number" && isAnother(value))
+        ? [{ key, value }]
+        : [];
+    });
+    if (!sides.length || !(rows.length + empty.length)) return undefined;
+    return () => {
+      for (const { row, value } of rows) chooseOne(row, value);
+      for (const { key, value } of empty) {
+        takeHers(key, value);
+        if (key === "paper_number")
+          goTo(from, who === "sender" ? reading : theirs);
+      }
+    };
+  };
+  const bulk = { onWritten: rest("sender"), onRead: rest("reading") };
   const skiljer = (
     <SkiljerBox
-      rows={differs.map((r) => ({
-        ...r,
-        answer: answerOf(r),
-        tip: tipOf(r.key),
-        mayChange:
-          writes && isWritable(r.key)
-            ? !!last?.rows[r.key]?.may_change
-            : undefined,
-      }))}
-      onAnswer={(r, given) => {
-        setAnswers((all) => [
-          ...all.filter((a) => a.id !== r.id),
-          {
-            id: r.id,
-            answer: given,
-            rabbit: last?.rows[r.key]?.rabbit,
-            letter: doc.new_paper_asked,
-          },
-        ]);
-        setLetterGone(false);
-        setNotSent(null);
-        dropTrial(); // "När du sparar" is asked again
-      }}
-      locked={
-        buying && bought?.waiting
-          ? bought.waiting.from_item
-            ? "sent"
-            : "waiting"
-          : null
-      }
-      onEdit={(key) => document.getElementById(`${fieldId}-${key}`)?.focus()}
-      canEdit={(key) => !buying || !GRANDPARENTS.has(key)}
+      rows={questions}
+      onEdit={(key) => rowsTable.current?.edit(key)}
       asking={asking === "ask"}
       onAsk={askBreeder && (() => openLetter("ask"))}
       telling={asking === "tell"}
@@ -1374,7 +1689,9 @@ function NewCertificateForm({
             )
           : null
       }
-      onNumber={(number) => set("paper_number", number)}
+      onNumber={(number) =>
+        numberRow ? chooseOne(numberRow, number) : set("paper_number", number)
+      }
       newName={newName}
       naming={naming}
       onName={() => {
@@ -1392,6 +1709,7 @@ function NewCertificateForm({
     (key) =>
       !buying &&
       (key in typedIn ||
+        sides.some((s) => s.key === key) ||
         differs.some((r) => r.key === key) ||
         (unread as RowKey[]).includes(key)),
   );
@@ -1484,6 +1802,7 @@ function NewCertificateForm({
             />
           )}
           <ReconcileTable
+            {...tableRows}
             idPrefix={fieldId}
             typedGrandparents={typedGrandparents}
             written={written}
@@ -1500,7 +1819,7 @@ function NewCertificateForm({
             answer={shown}
             waiting={!shown && !failed}
             colors={colors}
-            errors={{}}
+            errors={NO_ERRORS}
             onExisting={() => {}}
             fixed={["individual"]}
           />
@@ -1583,12 +1902,16 @@ function NewCertificateForm({
         table={(errors) => (
           <>
             <ReconcileTable
+              {...tableRows}
+              onChoose={chooseOne}
+              onTakeHers={takeHers}
+              bulk={bulk}
               idPrefix={fieldId}
               typedGrandparents={typedGrandparents}
               written={written}
               mode={mode}
               values={{ ...form, ...grandparents }}
-              onChange={set}
+              onChange={type}
               letter={shownLetter}
               genebankLetter={genebankLetter}
               onLetter={(on) => setLetterOff(!on)}

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
+import { answer, opened } from "./inkorg-rows";
 
 // #729 och #730: intygets ögonfärg, klofärg och färg på buken i inkorgens formulär, i telefonens och datorns bredd.
 // Administratören lägger in en ny kanin, och sedan ett intyg till på samma kanin: en tom uppgift fylls i och en
@@ -171,6 +172,10 @@ for (const width of [375, 1280]) {
 
     await test.step("hjälparen får inte ändra kaninen", async () => {
       await secondCertificate(TEST_USERS.helper);
+      const eye = await opened(page, "Ögonfärg");
+      await expect(
+        eye.getByRole("button", { name: /^Stamboken stämmer: fotot/ }),
+      ).toBeVisible();
       await expect(
         page.getByText("Du får inte ändra det här i Stamboken."),
       ).toBeVisible();
@@ -178,11 +183,12 @@ for (const width of [375, 1280]) {
         page.getByText("tomt i Stamboken, och du får inte ändra"),
       ).toBeVisible();
       await expect(
-        page.getByRole("radio", { name: /^Intyget stämmer/ }),
+        page.getByRole("button", { name: /^Intyget stämmer/ }),
       ).toHaveCount(0);
       await expect(save).toBeDisabled();
       await noSideScroll(page);
       // nothing differs: the certificate can be saved, and the plan says what is left out
+      await eye.getByRole("button", { name: /Skriv själv$/ }).click();
       await field(page, "Ögonfärg").fill("Blå");
       await expect(
         page.getByRole("region", { name: "När du sparar" }),
@@ -194,10 +200,7 @@ for (const width of [375, 1280]) {
     await test.step("administratören: tomt fylls i, annat värde väljs", async () => {
       await secondCertificate();
       await expect(save).toBeDisabled();
-      await page
-        .getByRole("group", { name: "Ögonfärg", exact: true })
-        .getByRole("radio", { name: "Intyget stämmer: ändra i Stamboken" })
-        .check();
+      await answer(page, "Ögonfärg", "Intyget stämmer: ändra i Stamboken");
       const plan = page.getByRole("region", { name: "När du sparar" });
       await expect(plan).toContainText("Ögonfärgen ändras från Blå till Brun.");
       await expect(plan).toContainText("Klofärgen läggs till: Ljus.");

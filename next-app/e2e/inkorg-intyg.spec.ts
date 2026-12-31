@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
+import { answer, opened } from "./inkorg-rows";
 
 // #759, #762 och #763: intygsformuläret i inkorgen, i telefonens och datorns bredd. Bokstaven i numren följer
 // genbanken, det som läggs till visas före allt är besvarat, och "intyget är fel" sparar utan att ändra kaninen.
@@ -148,9 +149,9 @@ for (const width of [375, 1280]) {
         await field(page, "Namn").fill("Fel Namn");
         await field(page, "Födelsedatum").fill("2019-06-10");
         await field(page, "Ögonfärg").fill("Brun");
-        await expect(
-          page.getByRole("group", { name: "Födelsedatum", exact: true }),
-        ).toContainText("Numret börjar med 21, så kaninen är född 2021.");
+        await expect(await opened(page, "Födelsedatum")).toContainText(
+          "Numret börjar med 21, så kaninen är född 2021.",
+        );
         const plan = page.getByRole("region", { name: "När du sparar" });
         await expect(plan).toContainText("Svara först på vad som gäller för");
         // the helper may not change the rabbit: nothing is promised to her
@@ -161,10 +162,7 @@ for (const width of [375, 1280]) {
         // #809: one answer for each row that differs
         const paperIsWrong = async () => {
           for (const row of ["Namn", "Födelsedatum"])
-            await page
-              .getByRole("group", { name: row, exact: true })
-              .getByRole("radio", { name: "Stamboken stämmer: intyget är fel" })
-              .check();
+            await answer(page, row, "Stamboken stämmer: intyget är fel");
         };
         await paperIsWrong();
         const tell = page.getByRole("button", {
@@ -183,10 +181,7 @@ for (const width of [375, 1280]) {
         await noSideScroll(page);
         // the letter follows the answers: the name is out of it, and in it again
         await expect(letter).toHaveValue(/- Namn: på intyget Fel Namn/);
-        await page
-          .getByRole("group", { name: "Namn", exact: true })
-          .getByRole("radio", { name: /^Stamboken stämmer: fotot lästes fel/ })
-          .check();
+        await answer(page, "Namn", /^Stamboken stämmer: fotot lästes fel/);
         await expect(letter).not.toHaveValue(/- Namn:/);
         await expect(letter).toHaveValue(/Födelsedatum: på intyget 2019-06-10/);
         await paperIsWrong();

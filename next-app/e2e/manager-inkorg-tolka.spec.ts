@@ -72,8 +72,13 @@ for (const width of [375, 1280]) {
       await expect(notice(helper)).toHaveCount(0);
 
       // #728: the rows in the certificate's order, and Tab from Far reaches Mor
-      const rows = await helper.locator("tbody th").allTextContents();
-      expect(rows.map((t) => t.replaceAll("*", "")).slice(-6)).toEqual([
+      await expect(
+        helper.getByRole("heading", { name: "Hela intyget" }),
+      ).toBeVisible();
+      const rows = await helper
+        .locator("[data-row]")
+        .evaluateAll((els: HTMLElement[]) => els.map((el) => el.dataset.row));
+      expect(rows.slice(-6)).toEqual([
         "Far",
         "Farfar",
         "Farmor",

@@ -1,6 +1,5 @@
 "use client";
 
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { Differing } from "./ReconcileTable";
 import type { RowKey } from "../lib";
@@ -39,15 +38,11 @@ export type Question = Differing & {
 };
 
 /**
- * #617, #809: each row of the table where the paper differs from the registry needs the handler's answer before the
- * certificate is saved or the sale asked for. The rows are asked about one by one, each with both values, and an
- * answer can be changed at any time. What the paper says is typed in the table: here it is only shown.
+ * #617, #809: what follows from the answers about the rows that differ (ReconcileTable asks them): the number for a
+ * letter, the question to the breeder, the word that the paper is wrong, and a name Stamboken has none of.
  */
 export function SkiljerBox({
   rows,
-  onAnswer,
-  locked,
-  canEdit,
   onEdit,
   asking,
   onAsk,
@@ -62,11 +57,7 @@ export function SkiljerBox({
   onUndoName,
 }: {
   rows: Question[];
-  onAnswer: (row: Question, answer: Answer) => void;
-  /** A sale waits for its answer: what was said went with it, when it was `sent` from here, and is not changed now. */
-  locked: "sent" | "waiting" | null;
-  /** Whether the row has a field in the table, and a click to it. */
-  canEdit: (key: RowKey) => boolean;
+  /** A click to the row's field. */
   onEdit: (key: RowKey) => void;
   /** The question's form is open, below (it is a form of its own, so never inside the one with Spara). */
   asking: boolean;
@@ -90,74 +81,18 @@ export function SkiljerBox({
   onUndoName: () => void;
 }) {
   const { t } = useTranslation();
-  const id = useId();
-  if (!rows.length && !newName) return null;
   const has = (answer: Answer) => rows.some((r) => r.answer === answer);
+  const chooseNumber =
+    !!numbers && ((has("ask") && !!onAsk) || (has("wrong") && !!onTell));
+  // a new rabbit's stands beside Spara, which waits for it (#832)
+  const tells = has("wrong") && !!onTell && !numbers && tellTo !== "breeder";
+  if (!chooseNumber && !has("ask") && !tells && !newName) return null;
   return (
     <section
       className={styles.differs}
       aria-label={t("queueDetail.differs.label")}
     >
-      {rows.length > 0 && <h3>{t("queueDetail.differs.title")}</h3>}
-      {rows.length > 0 && locked && (
-        <p>{t(`queueDetail.differs.locked.${locked}`)}</p>
-      )}
-      {rows.map((r) => (
-        <fieldset key={r.key}>
-          <legend>{r.label}</legend>
-          <dl data-tyck-till="dolj">
-            <div>
-              <dt>{t(`queueDetail.differs.source.${r.source}`)}</dt>
-              <dd>{r.typed}</dd>
-            </div>
-            <div>
-              <dt>{t("queueDetail.differs.registry")}</dt>
-              <dd>{r.registry}</dd>
-            </div>
-          </dl>
-          {r.tip && <p>{r.tip}</p>}
-          {!locked && canEdit(r.key) && (
-            <p>
-              {t("queueDetail.differs.other")}{" "}
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                onClick={() => onEdit(r.key)}
-              >
-                {t("queueDetail.differs.edit")}
-              </button>
-            </p>
-          )}
-          {r.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
-          {(
-            [
-              r.mayChange && "change",
-              !r.empty && "wrong",
-              "misread",
-              "ask",
-            ] as const
-          ).map(
-            (answer) =>
-              answer && (
-                <label key={answer}>
-                  <input
-                    type="radio"
-                    name={`${id}-${r.key}`}
-                    checked={r.answer === answer}
-                    disabled={!!locked}
-                    onChange={() => onAnswer(r, answer)}
-                  />
-                  {t(
-                    answer === "ask" && !onAsk
-                      ? "queueDetail.differs.answer.unsure"
-                      : `queueDetail.differs.answer.${answer}`,
-                  )}
-                </label>
-              ),
-          )}
-        </fieldset>
-      ))}
-      {numbers && ((has("ask") && onAsk) || (has("wrong") && onTell)) && (
+      {chooseNumber && numbers && (
         <div className={styles.differsNext}>
           <p>
             {t(
@@ -199,8 +134,7 @@ export function SkiljerBox({
           <p>{t("queueDetail.differs.askNote")}</p>
         </div>
       )}
-      {/* a new rabbit's stands beside Spara, which waits for it (#832) */}
-      {has("wrong") && onTell && !numbers && tellTo !== "breeder" && (
+      {tells && (
         <div className={styles.differsNext}>
           <button
             type="button"
