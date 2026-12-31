@@ -69,7 +69,7 @@ const statusLabels: Record<string, string> = {
 
 /**
  * Async Autocomplete for selecting individuals from the paginated API.
- * Searches server-side with debounce, shows status badges, sorts herd's own first.
+ * Searches server-side with debounce and shows status badges; the server sorts.
  */
 export function IndividualAutocomplete({
   id,
@@ -148,22 +148,15 @@ export function IndividualAutocomplete({
       genebank_id: genebankId,
       herd_id: herdId,
       include_historical: includeHistorical,
-      per_page: 20,
+      parents: true, // the server puts the herd's active ones first, and leaves out the old until searched for
+      per_page: debouncedSearch ? 20 : 200,
       sort: "name",
       order: "asc",
     },
     { skip: !!search || !genebankId },
   );
 
-  // Sort active individuals first for breeding selection — keeps dead/inactive
-  // rabbits available but visually deprioritized alongside the opacity styling.
-  const options = search
-    ? (result?.items ?? [])
-    : [...(data?.items || [])].sort((a, b) => {
-        if (a.status === "active" && b.status !== "active") return -1;
-        if (a.status !== "active" && b.status === "active") return 1;
-        return 0;
-      });
+  const options = search ? (result?.items ?? []) : (data?.items ?? []);
 
   const isFetching = search ? canSearch && !result : fetchingIndividuals;
   const emptyText = result?.failed
@@ -211,6 +204,13 @@ export function IndividualAutocomplete({
         const { key, ...rest } = props;
         const emphasized = option.status === emphasizedStatus;
         const isOwnHerd = herdId && option.herd === herdId;
+        // unasked for, the list has only rabbits that are or were in the herd
+        const left =
+          !search &&
+          herdId &&
+          !isOwnHerd &&
+          !debouncedSearch &&
+          ["active", "inactive"].includes(option.status ?? "");
         return (
           <Box
             component="li"
@@ -224,7 +224,8 @@ export function IndividualAutocomplete({
                 sx={{
                   fontWeight: isOwnHerd ? "bold" : "normal",
                   opacity:
-                    option.status && option.status !== "active" && !emphasized
+                    left ||
+                    (option.status && option.status !== "active" && !emphasized)
                       ? 0.6
                       : 1,
                 }}
@@ -244,12 +245,12 @@ export function IndividualAutocomplete({
             {option.status && (
               <Chip
                 label={
-                  search
-                    ? (statusLabels[option.status] ?? option.status)
-                    : option.status
+                  left ? "Såld" : (statusLabels[option.status] ?? option.status)
                 }
                 size="small"
-                color={statusColors[option.status] || "default"}
+                color={
+                  left ? "default" : statusColors[option.status] || "default"
+                }
                 variant={isOwnHerd ? "filled" : "outlined"}
                 sx={{
                   fontSize: emphasized ? "var(--sb-fs-xs)" : "0.7em",
