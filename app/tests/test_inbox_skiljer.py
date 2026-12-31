@@ -975,6 +975,38 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.born().certificate, "620802")
 
+    def test_a_corrected_photo_with_an_unread_number_is_compared(self):
+        rabbit, _ = self.register_without()
+        _, path = self.new_photo()
+        for number in ("", None):
+            asked = {"mode": "pappersintyg", "individual": rabbit.number, "paper_certificate": number}
+            resp = self.post(f"{path}/avstamning", **asked)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            self.assertNotIn("annat papper", resp.get_data(as_text=True))
+
+    def test_another_paper_is_taken_once_the_wrong_photo_is_dismissed(self):
+        """Nothing waits any more: the way out when the wrong sheet is lost, and it is the handler's own decision."""
+        rabbit, _ = self.register_without()
+        document, path = self.new_photo()
+        self.dismiss()
+        self.assertEqual(self.warning(rabbit), "fel")
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit) | {"paper_certificate": "620802"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.warning(rabbit), "kontrolleras")
+        self.checked(document)
+        self.assertIsNone(inbox.paper_warning(self.born()))
+
+    def test_the_corrected_paper_replaces_a_number_typed_by_hand(self):  # else no photo could be saved
+        rabbit, _ = self.register_without()
+        _, path = self.new_photo()
+        typed = {"certificate": "620999", "paper_number": rabbit.number}
+        self.assertEqual(self.client.patch(f"/api/individual/{rabbit.number}", json=typed).status_code, 200)
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit) | {"paper_certificate": "620999"})
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit))
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.born().certificate, self.body["paper_certificate"])
+
     def test_the_registration_of_a_sold_rabbit_is_undone_as_before(self):
         resp = self.post(f"{self.path}/spara", **self.body, **self.answers(), **self.SALE)
         self.assertEqual(resp.status_code, 201, resp.get_json())
