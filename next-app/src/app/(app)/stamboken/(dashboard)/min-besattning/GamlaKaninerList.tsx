@@ -1,11 +1,11 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import {
   Button,
   Checkbox,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -28,6 +28,7 @@ import {
   type OldRabbit,
 } from "./gamlaKaninerActions";
 import styles from "./min-besattning.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const thisYear = () => new Date().getFullYear();
 
@@ -71,8 +72,9 @@ function DeathDialog({
   const [butchered, setButchered] = useState(false);
   const badYear = year.trim() !== "" && parseYear(year) === null;
   return (
-    <Dialog
+    <BackDialog
       open
+      dirty={year !== "" || butchered}
       onClose={onClose}
       fullWidth
       maxWidth="xs"
@@ -123,7 +125,7 @@ function DeathDialog({
           Spara
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -149,8 +151,9 @@ function SaleDialog({
   const ready =
     y !== null && month !== "" && !badDay && (!needsReason || reason !== "");
   return (
-    <Dialog
+    <BackDialog
       open
+      dirty={[year, month, day, reason].some((v) => v !== "")}
       onClose={onClose}
       fullWidth
       maxWidth="xs"
@@ -252,7 +255,7 @@ function SaleDialog({
           Spara
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -299,7 +302,7 @@ export function GamlaKaninerList({
         chosen.map((r) => ({ id: r.id, number: r.number })),
         choice,
         env,
-      );
+      ).catch(netFailed);
       if (!res.success) {
         setFailure(res.error);
         return;

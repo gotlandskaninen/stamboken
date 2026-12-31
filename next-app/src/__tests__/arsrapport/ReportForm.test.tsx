@@ -2490,6 +2490,34 @@ describe("ReportForm", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("lets Ångra försäljning close after a call that never reached the server (#689)", async () => {
+    const a = sellingActions();
+    a.undoSale.mockImplementation(() => Promise.reject(new Error("offline")));
+    const moved = rabbit(2, {
+      state: "via_flytt",
+      later: { kind: "TRANSFER", date: "2027-01-05" },
+      undo: 56,
+      undo_to: "G9002",
+    });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), moved] })}
+        actions={a as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ångra" }));
+    const dialog = screen.getByRole("dialog");
+    await act(async () =>
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Ångra försäljning" }),
+      ),
+    );
+    expect(within(dialog).getByRole("alert")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Avbryt" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("offers Ångra on a sale of the year and on a rabbit counted by its move, and asks first", async () => {
     const a = sellingActions();
     const sales = [
@@ -4235,6 +4263,43 @@ describe("ReportForm", () => {
     expect(
       screen.getByRole("button", { name: "Bekräfta antalet" }),
     ).toBeTruthy();
+  });
+
+  it("closes Bekräfta antalet without saving, on Avbryt and on Escape (#689)", async () => {
+    const litter = {
+      id: 7,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-1",
+      mother_name: null,
+      father: "G9001-3",
+      father_name: null,
+      litter_size: 5,
+      litter_size6w: null,
+      preliminary: false,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn() as never,
+      getFathers: vi.fn(() => ok({ hanar: [] })) as never,
+      getMothers: vi.fn(() => ok({ honor: [] })) as never,
+      changeLitter: vi.fn() as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ litters: [litter] })}
+        actions={withLitters}
+      />,
+    );
+    for (const close of [
+      () => fireEvent.click(screen.getByRole("button", { name: "Avbryt" })),
+      () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" }),
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
+      close();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
   });
 
   it("offers Bekräfta antalet for a litter without its six-week count (#828)", () => {

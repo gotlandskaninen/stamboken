@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
-import { Dialog } from "@mui/material";
+
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { statusLabel } from "@/lib/membershipStatus";
@@ -15,6 +15,7 @@ import type {
   HerdLinkConfirmation,
   HerdLinkPreview,
 } from "../types";
+import { BackDialog } from "@/components/BackDialog";
 
 function membershipLabel(number: number | null) {
   return number === null ? "medlemskap utan nummer" : `medlemskap nr ${number}`;
@@ -349,9 +350,14 @@ export function KopplaBesattningDialog({
     return words.every((w) => text.includes(w));
   });
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={pending ? undefined : onClose}
+      busy={pending}
+      dirty={
+        !!selected ||
+        [query, number, herdName, startDate].some((v) => v.trim() !== "")
+      }
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
       aria-labelledby="herd-link-title"
@@ -545,6 +551,6 @@ export function KopplaBesattningDialog({
           </button>
         </div>
       </div>
-    </Dialog>
+    </BackDialog>
   );
 }

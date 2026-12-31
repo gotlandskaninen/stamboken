@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -22,6 +21,7 @@ import {
 } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { LitterOrderConflict } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import { BackDialog } from "@/components/BackDialog";
 
 interface LitterNumberConflictDialogProps {
   open: boolean;
@@ -206,9 +206,10 @@ export function LitterNumberConflictDialog({
   const consistent = conflicts.length === 0;
 
   return (
-    <Dialog
+    <BackDialog
       open={open}
-      onClose={isRenumbering ? undefined : onClose}
+      busy={isRenumbering}
+      onClose={onClose}
       maxWidth="md"
       fullWidth
       fullScreen={isMobile}
@@ -396,6 +397,6 @@ export function LitterNumberConflictDialog({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

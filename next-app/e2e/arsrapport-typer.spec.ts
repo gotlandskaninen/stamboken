@@ -1105,3 +1105,33 @@ test("14. Kullen utan antal vid 6 veckor sägs sakna det", async ({
   ).toBeVisible();
   await expect(summary).toHaveCount(0);
 });
+
+test("15. Bakåt stänger rutan och rapporten står kvar (#689)", async ({
+  page,
+  context,
+}) => {
+  const dialog = page.getByRole("dialog");
+  await loginInline(page, context, USERS.owner);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/stamboken/alla-kaniner");
+    await page.goto("/stamboken/arsrapport/M9001/2025");
+    await changeReport(page);
+    const url = page.url();
+    const add = page.getByRole("button", { name: "Lägg till kull" });
+    await add.click();
+    await expect(dialog).toBeVisible();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    expect(page.url()).toBe(url);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    // the report is still open for changes: the page was not loaded again
+    await add.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/stamboken\/alla-kaniner$/);
+  }
+});

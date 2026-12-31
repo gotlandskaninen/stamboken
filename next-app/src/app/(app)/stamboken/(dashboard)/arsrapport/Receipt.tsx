@@ -2,12 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import {
   MATRIKEL_LABEL,
   PENDING_SALE_TEXT,
@@ -23,6 +18,7 @@ import {
 import { ReportStatus } from "./ReportStatus";
 import { DETAIL_ID, SubmittedDetails } from "./SubmittedDetails";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const WITHDRAW_TEXT =
   "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som väntar tas bort. Det du fyllt i finns kvar.";
@@ -330,8 +326,9 @@ export function Receipt({
           </Link>
         </div>
       )}
-      <Dialog
+      <BackDialog
         open={asking}
+        busy={busy}
         onClose={() => setAsking(false)}
         aria-labelledby="wd-title"
       >
@@ -366,6 +363,7 @@ export function Receipt({
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
             onClick={() => setAsking(false)}
+            disabled={busy}
           >
             Avbryt
           </button>
@@ -378,7 +376,7 @@ export function Receipt({
             Dra tillbaka rapporten
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </>
   );
 }

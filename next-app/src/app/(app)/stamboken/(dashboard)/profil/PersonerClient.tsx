@@ -1,8 +1,8 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useState, useTransition } from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -32,6 +32,7 @@ import type { MembershipStatus } from "@/lib/membershipStatus";
 import { ROLE_LABELS } from "./types";
 import type { MyGrant, MyHerd, MyPerson } from "./types";
 import styles from "./profil.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const EMPTY_FORM = {
   first_name: "",
@@ -129,7 +130,7 @@ export function PersonerClient({
           role: form.role,
         },
         env,
-      );
+      ).catch(netFailed);
       if (result.ok) {
         setAddOpen(false);
         setForm(EMPTY_FORM);
@@ -151,7 +152,9 @@ export function PersonerClient({
   const handleGrant = () => {
     if (!grantPerson || grantHerd === "") return;
     startTransition(async () => {
-      const result = await createMyGrant(grantPerson.id, grantHerd, env);
+      const result = await createMyGrant(grantPerson.id, grantHerd, env).catch(
+        netFailed,
+      );
       if (result.ok) {
         setGrantPersonId(null);
         setGrantHerd("");
@@ -171,7 +174,7 @@ export function PersonerClient({
 
   const handleRenew = (grantId: number) => {
     startTransition(async () => {
-      const result = await renewMyGrant(grantId, env);
+      const result = await renewMyGrant(grantId, env).catch(netFailed);
       if (result.ok) {
         showSnackbar("Åtkomst förnyad", "success");
       } else {
@@ -183,7 +186,7 @@ export function PersonerClient({
   // extra: the role already gives the herd, so only the grant goes away.
   const handleRevoke = (grantId: number, extra: boolean) => {
     startTransition(async () => {
-      const result = await revokeMyGrant(grantId, env);
+      const result = await revokeMyGrant(grantId, env).catch(netFailed);
       if (result.ok) {
         showSnackbar(
           extra ? "Extra åtkomst återkallad" : "Åtkomst återkallad",
@@ -198,7 +201,9 @@ export function PersonerClient({
   const handleRemove = () => {
     if (!personToRemove) return;
     startTransition(async () => {
-      const result = await removeMyPerson(personToRemove.id, env);
+      const result = await removeMyPerson(personToRemove.id, env).catch(
+        netFailed,
+      );
       setPersonToRemove(null);
       if (result.ok) {
         showSnackbar("Person borttagen", "success");
@@ -336,7 +341,12 @@ export function PersonerClient({
         </p>
       )}
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth>
+      <BackDialog
+        open={addOpen}
+        busy={pending}
+        onClose={() => setAddOpen(false)}
+        fullWidth
+      >
         <DialogTitle>Lägg till person</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 2 }}>
@@ -385,6 +395,7 @@ export function PersonerClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setAddOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -399,10 +410,11 @@ export function PersonerClient({
             Lägg till
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog
+      <BackDialog
         open={grantPerson !== null}
+        busy={pending}
         onClose={() => setGrantPersonId(null)}
         fullWidth
       >
@@ -452,6 +464,7 @@ export function PersonerClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setGrantPersonId(null)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -468,10 +481,11 @@ export function PersonerClient({
             {changesGrant ? "Ändra åtkomst" : "Ge åtkomst"}
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog
+      <BackDialog
         open={personToRemove !== null}
+        busy={pending}
         onClose={() => setPersonToRemove(null)}
       >
         <DialogTitle>Ta bort person?</DialogTitle>
@@ -487,6 +501,7 @@ export function PersonerClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setPersonToRemove(null)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -499,7 +514,7 @@ export function PersonerClient({
             Ta bort
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </section>
   );
 }

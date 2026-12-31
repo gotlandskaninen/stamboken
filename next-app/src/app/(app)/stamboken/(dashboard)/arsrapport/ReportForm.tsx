@@ -1486,9 +1486,8 @@ function ReportFormBody({
     !!actions.sellNow && view.can_sell && !view.report && canEdit && !late;
   const register = async (s: SaldState) => {
     const id = soldFor!;
-    const res = await track(
-      key,
-      actions.sellNow!(herd.herd, year, id, s, env, post),
+    const res = await safe(
+      track(key, actions.sellNow!(herd.herd, year, id, s, env, post)),
     );
     if (!res.ok) {
       const refusals = res.problem.extensions?.refusals;
@@ -1497,7 +1496,7 @@ function ReportFormBody({
       return reportError("Försäljningen", "registreras", res.problem);
     }
     clearPaperRow(id); // its error too: a sold rabbit needs no answer
-    setSoldFor(null);
+    setSoldFor((open) => (open === id ? null : open)); // only the sale that was sent
     refreshView();
     if (isPaper) focusLater("paper-number"); // the next row
     return null;
@@ -1512,9 +1511,11 @@ function ReportFormBody({
   };
   const undoSale = async (operationId: string) => {
     setUndoBusy(true);
-    const res = await track(
-      key,
-      actions.undoSale!(herd.herd, year, undoing!.id, operationId, env),
+    const res = await safe(
+      track(
+        key,
+        actions.undoSale!(herd.herd, year, undoing!.id, operationId, env),
+      ),
     );
     setUndoBusy(false);
     refreshView();
@@ -3555,7 +3556,12 @@ function ReportFormBody({
               )
             }
             onSaved={setLitters}
-            onClose={() => setConfirming(null)}
+            // a saved answer closes only its own litter; Avbryt and Back name none
+            onClose={(id) =>
+              setConfirming((open) =>
+                id === undefined || open?.id === id ? null : open,
+              )
+            }
           />
         </>
       )}
@@ -3620,7 +3626,7 @@ function ReportFormBody({
           }
           onSent={(list) => {
             setPendingLitters(list);
-            setKitLitter(null);
+            setKitLitter((open) => (open === kitLitter ? null : open));
             refreshView();
           }}
           onClose={() => setKitLitter(null)}
