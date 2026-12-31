@@ -2030,3 +2030,27 @@ class TestLitterParentChoices(DatabaseTest):
         self.buck("Bo elsewhere, dead", (g2, long_ago), home=g2, death_date=long_ago)
         self.buck("Bo here", (g1, today))
         self.assertEqual(self.names(search="bo"), ["Bo here", "Bo elsewhere", "Bo dead", "Bo elsewhere, dead"])
+
+    def test_a_rabbit_the_register_saw_lately_is_offered(self):
+        """The annual report attests on 31 December, and a litter shows that its parents lived."""
+        g1, long_ago = self.herds[0], self.first - timedelta(days=700)
+        self.buck("Attested", (g1, self.first - timedelta(days=1)), born=long_ago)
+        father = self.buck("Father", born=long_ago)
+        self.buck("Neither", born=long_ago)
+        db.Breeding.create(birth_date=self.first + timedelta(days=60), father=father, breeding_herd_id=g1)
+        self.assertEqual(self.names(), ["Attested", "Father"])
+
+    def test_a_doe_without_a_row_in_the_herd_is_offered_and_found(self):
+        """The mothers' list is the herd's own; the origin herd holds a rabbit without herd tracking."""
+        doe = {"name": "Doe", "sex": "female", "certificate": "C1", "certificate_date": date.today()}
+        db.Individual.create(number="G1-3900", origin_herd=self.herds[0], **doe)
+        self.assertEqual(self.names(sex="female", include_historical=True), ["Doe"])
+        self.assertEqual(self.names(sex="female", include_historical=True, search="3900"), ["Doe"])
+
+    def test_without_a_herd_of_the_genebank_the_active_come_first(self):
+        g1, today = self.herds[0], date.today()
+        self.buck("Adam", (g1, today), death_date=today)
+        self.buck("Bo", (g1, today))
+        other = next(h.herd for h in self.herds if h.genebank_id != g1.genebank_id)
+        for herd_id in (None, other):
+            self.assertEqual(self.names(herd_id=herd_id, genebank_id=g1.genebank_id)[:2], ["Bo", "Adam"], herd_id)

@@ -3152,18 +3152,28 @@ def get_paginated_individuals(
                     .where(HerdTracking.herd == target_herd.id, ht_not_voided())
                     .distinct()
                 )
-                core_query = core_query.where(Individual.id.in_(historical_ids))
+                been_here = Individual.id.in_(historical_ids)
+                if parents:  # the origin herd holds a rabbit without a row of its own there (#875)
+                    been_here |= Individual.origin_herd == target_herd.id
+                core_query = core_query.where(been_here)
             except DoesNotExist:
                 pass
 
         active_here = (Herd.herd == herd_id) & active_cond
-        if parents and herd_id and not search:
+        home = Herd.get_or_none(Herd.herd == herd_id) if parents and herd_id else None
+        if home and genebank_id not in (None, home.genebank_id):
+            home = None  # the trial mating's other genebank: the herd has no rabbits there
+        if home and not search:
             first = date(date.today().year - 1, 1, 1)
-            home = Herd.get_or_none(Herd.herd == herd_id)
-            seen = (current_herd.c.life_sign_date >= first) | (Individual.certificate_date >= first)
+            since = first - timedelta(days=1)  # the annual report attests on 31 December
+            litters = Breeding.alias()
+            bred = [
+                Individual.id.in_(litters.select(parent).where(litters.birth_date >= first))
+                for parent in (litters.mother, litters.father)
+            ]
+            seen = (current_herd.c.life_sign_date >= since) | (Individual.certificate_date >= since) | bred[0] | bred[1]
             lived = (Individual.death_date >= first) | (Individual.death_date.is_null() & seen)
-            recent = in_herd_during(home, first, date.today()) & lived if home else Value(False)
-            core_query = core_query.where(active_here | recent)
+            core_query = core_query.where(active_here | (in_herd_during(home, first, date.today()) & lived))
 
         # --- Full query: extend core with parent/color JOINs for response data ---
         Mother = Individual.alias()
@@ -3199,11 +3209,11 @@ def get_paginated_individuals(
             # Postgres puts NULLs first on DESC; keep rows without a value last
             sort_col = sort_col.desc(nulls="LAST")
 
-        # When herd_id is specified, sort own-herd individuals first
-        if herd_id:
+        # When herd_id is specified, sort own-herd individuals first; parents always the active ones
+        if herd_id or parents:
             herd_priority = Case(Herd.herd, [(herd_id, Value(0))], Value(1))
             if parents:
-                others = [(active_cond, Value(1)), (Herd.herd == herd_id, Value(2))] if search else []
+                others = [] if home and not search else [(active_cond, Value(1)), (Herd.herd == herd_id, Value(2))]
                 herd_priority = Case(None, [(active_here, Value(0)), *others], Value(3))
             query = query.order_by(herd_priority, sort_col, Individual.id)
         else:

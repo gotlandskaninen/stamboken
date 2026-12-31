@@ -14,7 +14,10 @@ import { renderWithPickers as render } from "../withPickers";
 
 // the search of Mor and Far asks the server action, never the store
 vi.mock("@/redux/api/apiSlice", () => ({
-  useFetchIndividualsQuery: () => ({ data: undefined, isFetching: false }),
+  useFetchIndividualsQuery: () => ({
+    currentData: undefined,
+    isFetching: false,
+  }),
 }));
 vi.mock("@/lib/mode-context", () => ({ useMode: () => "prod" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));

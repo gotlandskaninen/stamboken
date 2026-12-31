@@ -140,7 +140,12 @@ export function IndividualAutocomplete({
     };
   }, [search, canSearch, query, debouncedSearch]);
 
-  const { data, isFetching: fetchingIndividuals } = useFetchIndividualsQuery(
+  // currentData, not data: that keeps the last answer's rabbits while the next is fetched, or fails
+  const {
+    currentData,
+    isFetching: fetchingIndividuals,
+    isError,
+  } = useFetchIndividualsQuery(
     {
       sex,
       search: debouncedSearch,
@@ -148,17 +153,24 @@ export function IndividualAutocomplete({
       herd_id: herdId,
       include_historical: includeHistorical,
       parents: true, // the server puts the herd's active ones first, and leaves out the old until searched for
-      per_page: debouncedSearch ? 20 : 200,
+      per_page: 200,
       sort: "name",
       order: "asc",
     },
     { skip: !!search || !genebankId },
   );
 
-  const options = search ? (result?.items ?? []) : (data?.items ?? []);
+  const typing = query !== debouncedSearch;
+  const options =
+    (search ? result?.items : typing ? null : currentData?.items) ?? [];
+  // the herd's own list, not a search: a rabbit in another herd has left this one
+  const isHerdList =
+    !search && !debouncedSearch && options.some((o) => o.herd === herdId);
 
-  const isFetching = search ? canSearch && !result : fetchingIndividuals;
-  const emptyText = result?.failed
+  const isFetching = search
+    ? canSearch && !result
+    : typing || fetchingIndividuals;
+  const emptyText = (search ? result?.failed : isError)
     ? "Sökningen misslyckades. Försök igen."
     : noOptionsText;
   // MUI suppresses noOptionsText in freeSolo mode. Show it as field help when the search finishes.
@@ -203,12 +215,9 @@ export function IndividualAutocomplete({
         const { key, ...rest } = props;
         const emphasized = option.status === emphasizedStatus;
         const isOwnHerd = herdId && option.herd === herdId;
-        // unasked for, the list has only rabbits that are or were in the herd
         const left =
-          !search &&
-          herdId &&
+          isHerdList &&
           !isOwnHerd &&
-          !debouncedSearch &&
           ["active", "inactive"].includes(option.status ?? "");
         return (
           <Box
@@ -244,7 +253,9 @@ export function IndividualAutocomplete({
             {option.status && (
               <Chip
                 label={
-                  left ? "Såld" : (statusLabels[option.status] ?? option.status)
+                  left
+                    ? "Flyttad"
+                    : (statusLabels[option.status] ?? option.status)
                 }
                 size="small"
                 color={
