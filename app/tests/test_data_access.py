@@ -2038,7 +2038,10 @@ class TestLitterParentChoices(DatabaseTest):
         father = self.buck("Father", born=long_ago)
         self.buck("Neither", born=long_ago)
         db.Breeding.create(birth_date=self.first + timedelta(days=60), father=father, breeding_herd_id=g1)
-        self.assertEqual(self.names(), ["Attested", "Father"])
+        young = db.Breeding.create(birth_date=self.first + timedelta(days=60), breeding_herd_id=g1)
+        kit = {"name": "Kit", "sex": "male", "certificate": "C9", "breeding": young}  # no row and no certificate date
+        db.Individual.create(number="G1-3901", origin_herd=g1, **kit)
+        self.assertEqual(self.names(), ["Attested", "Father", "Kit"])
 
     def test_a_doe_without_a_row_in_the_herd_is_offered_and_found(self):
         """The mothers' list is the herd's own; the origin herd holds a rabbit without herd tracking."""
@@ -2052,5 +2055,9 @@ class TestLitterParentChoices(DatabaseTest):
         self.buck("Adam", (g1, today), death_date=today)
         self.buck("Bo", (g1, today))
         other = next(h.herd for h in self.herds if h.genebank_id != g1.genebank_id)
+        query = {"parents": True, "sex": "male", "genebank_id": g1.genebank_id}
+        for herd_id, own in ((None, False), (other, False), (g1.herd, True)):
+            answer = da.get_paginated_individuals(self.admin.uuid, herd_id=herd_id, **query)
+            self.assertEqual(answer["herd_list"], own, herd_id)
         for herd_id in (None, other):
             self.assertEqual(self.names(herd_id=herd_id, genebank_id=g1.genebank_id)[:2], ["Bo", "Adam"], herd_id)

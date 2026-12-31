@@ -163,9 +163,6 @@ export function IndividualAutocomplete({
   const typing = query !== debouncedSearch;
   const options =
     (search ? result?.items : typing ? null : currentData?.items) ?? [];
-  // the herd's own list, not a search: a rabbit in another herd has left this one
-  const isHerdList =
-    !search && !debouncedSearch && options.some((o) => o.herd === herdId);
 
   const isFetching = search
     ? canSearch && !result
@@ -194,6 +191,10 @@ export function IndividualAutocomplete({
       openOnFocus
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
+      onKeyDown={(event) => {
+        // half a search is no answer: Enter would send the form with the one chosen before
+        if (event.key === "Enter" && !freeSolo && query) event.preventDefault();
+      }}
       inputValue={inputValue}
       onInputChange={(event, text, reason) => {
         const typed = reason === "input" || reason === "clear";
@@ -216,7 +217,8 @@ export function IndividualAutocomplete({
         const emphasized = option.status === emphasizedStatus;
         const isOwnHerd = herdId && option.herd === herdId;
         const left =
-          isHerdList &&
+          !search &&
+          currentData?.herd_list &&
           !isOwnHerd &&
           ["active", "inactive"].includes(option.status ?? "");
         return (
