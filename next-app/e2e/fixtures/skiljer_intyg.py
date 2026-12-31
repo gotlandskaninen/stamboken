@@ -7,6 +7,8 @@ With {"new": true} the certificate is a new rabbit's: its father is in Stamboken
 the paper. With {"new": true, "sender": true} the sender has also written the number, with another herd ("sender_herd")
 than the reading's, and the farfar was read with a space in its number. With {"new": true, "near": true} the
 farfar was read as Stamboken's, but with one digit of its herd wrong and a space in the number ("read" in the answer).
+With {"new": true, "copied": true} the farfar's box has the morfar's number. With {"new": true, "another": true} another
+buck of the herd ("fits") has the farfar and farmor the paper says.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
 nothing else differs.
 
@@ -122,13 +124,16 @@ def main(arg):
         shown, sender = rabbit.number, {}
         if arg.get("new"):
             old = [born(n, name, sex) for n, name, sex in (("2011", "Gustav", "male"), ("2012", "Greta", "female"))]
-            born("1911", "Stamfar", "male")
+            stamfar = born("1911", "Stamfar", "male")
             born("2211", "Grundare", "male", old)
-            born("2212", "Freja", "female", old)
+            if arg.get("another"):
+                born("2109", "Nils", "male", [stamfar, old[1]])
+            born("2212", "Freja", "female", [stamfar, old[1]] if arg.get("copied") else old)
             shown = f"{code}-2511"
             reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
-            reading |= {"mor": box("2212"), "morfar": box("2011"), "mormor": box("2012")}
+            morfar = "1911" if arg.get("copied") else "2011"
+            reading |= {"mor": box("2212"), "morfar": box(morfar), "mormor": box("2012")}
         near = f"{code[:-1]}{(int(code[-1]) + 1) % 10}"
         if arg.get("near"):
             reading["farfar"] = {"genbanksnr": near, "ar_kull_individ": "20 11", "namn": ""}
@@ -164,6 +169,7 @@ def main(arg):
             "herd": code,
             "sender_herd": sender.get("genbanksnr"),
             "father": f"{code}-2211",
+            "fits": f"{code}-2109",
             "other_father": f"{code}-1911",
             "reading": reading,
             "read": f"{near}-2011",

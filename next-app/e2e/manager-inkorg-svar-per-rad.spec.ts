@@ -16,6 +16,7 @@ type Made = {
   item: number;
   rabbit: string;
   herd: string;
+  fits: string;
   sender_herd: string;
   reading: Record<string, unknown>;
   read: string;
@@ -292,6 +293,69 @@ for (const width of [375, 1280]) {
     await expect(page.getByText(/är sparad\./)).toBeVisible();
     expect((await rabbitOf(page, rabbit)).number).toBe(rabbit);
   });
+
+  // #869: what is likeliest is said on the row, and the letter follows it
+  for (const { why, variant, says, next, button, asks } of [
+    {
+      why: "a number from another box is a slip",
+      variant: { copied: true },
+      says: (made: Made) =>
+        `Troligen avskriven från fel ruta: ${made.herd}-1911 står också som morfar.`,
+      next: "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
+      button: "Skriv till uppfödaren att pappret behöver rättas",
+      asks: "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+    },
+    {
+      why: "another buck has the parents on the paper",
+      variant: { another: true },
+      says: (made: Made) =>
+        `Kan vara fel far. ${made.fits} Nils (uppfödarens besättning) har föräldrarna som står på intyget.`,
+      next: "Nästa steg: fråga uppfödaren vem som är far.",
+      button: "Fråga uppfödaren vem som är far",
+      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer.",
+    },
+  ])
+    test(`${why}, at ${width} px`, async ({ page, baseURL }, info) => {
+      const made = fixture(TEST_USERS.manager.username, {
+        new: true,
+        ...variant,
+      });
+      await page.setViewportSize({ width, height: 900 });
+      await loginInline(page, page.context(), TEST_USERS.manager);
+      await page
+        .context()
+        .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+      await page.goto(`/stamboken/inkorg/${made.item}`);
+      // the breeder's herd is the one in the rabbit's number
+      await (
+        await writable(page, "Individnummer på pappret")
+      ).fill(made.rabbit);
+      const farfar = await opened(page, "Farfar");
+      await expect(farfar).toContainText(says(made));
+      await expect(farfar.locator('[aria-pressed="true"]')).toHaveCount(0); // advice only
+      await expect(save(page)).toBeDisabled();
+      await farfar.scrollIntoViewIfNeeded();
+      await noSideScroll(page);
+      await page.screenshot({ path: info.outputPath("rad.png") });
+
+      await answer(page, "Farfar", WRONG);
+      const form = page.locator("form").filter({ has: save(page) });
+      await expect(
+        form.getByText(/^Intyget är fel för farfar\./),
+      ).toContainText(next);
+      await form.getByRole("button", { name: button }).click();
+      const letter = page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${made.herd}`,
+      });
+      await expect(letter).toHaveValue(
+        new RegExp(
+          `- Farfar: på intyget ${made.herd}-1911, i Stamboken ${made.herd}-2011 Gustav\n${asks.replace("?", "\\?")}$`,
+        ),
+      );
+      await expect(letter).not.toHaveValue(new RegExp(made.fits)); // nobody is suggested
+      await noSideScroll(page);
+      await page.screenshot({ path: info.outputPath("mejl.png") });
+    });
 
   test(`a farfar one digit from Stamboken's is asked about too, and an older tab cannot save past the letter, at ${width} px`, async ({
     page,
