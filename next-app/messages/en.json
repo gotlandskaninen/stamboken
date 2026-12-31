@@ -1117,6 +1117,7 @@
         "fel": "The paper certificate was wrong and has not been corrected.",
         "sold": "The sale is registered, but not verified until the certificate is corrected.",
         "breeder": "The paper certificate is wrong. Correct it and send in a new photo.",
+        "breederSold": "The buyer may have the paper. Agree on how to correct it.",
         "upload": "Upload certificate"
       },
       "noCertificate": "No certificate",

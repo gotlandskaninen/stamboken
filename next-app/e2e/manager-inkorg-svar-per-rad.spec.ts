@@ -398,7 +398,7 @@ for (const width of [375, 1280]) {
         page.getByText(
           `Pappersintyget är fel. ${
             who === "uppfodare"
-              ? "Rätta det och skicka in ett nytt foto."
+              ? "Rätta det och skicka in ett nytt foto. Köparen har kanske pappret. Kom överens om hur det ska rättas."
               : "Vi väntar på ett rättat intyg från uppfödaren."
           } Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.`,
         ),

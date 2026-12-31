@@ -1255,6 +1255,7 @@
         "fel": "Pappersintyget var fel och är inte rättat.",
         "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
         "breeder": "Pappersintyget är fel. Rätta det och skicka in ett nytt foto.",
+        "breederSold": "Köparen har kanske pappret. Kom överens om hur det ska rättas.",
         "upload": "Ladda upp intyg"
       },
       "noCertificate": "Inget intyg",

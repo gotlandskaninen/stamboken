@@ -77,13 +77,12 @@ export function RabbitFacts({
   const missing = EXPECTED.filter((field) => !rabbit[field]);
   const weight = latest(rabbit.weights);
   const bodyfat = latest(rabbit.bodyfat);
-  // sold within the genebank although it has no certificate yet (#870)
+  const holder = typeof rabbit.herd === "object" ? rabbit.herd.herd : null;
+  const sold =
+    !!holder && !!rabbit.origin_herd && holder !== rabbit.origin_herd.herd;
+  // sold within the genebank although it has no certificate yet (#870); outside it needs none
   const soldWithout =
-    !rabbit.certificate &&
-    !!rabbit.origin_herd &&
-    typeof rabbit.herd === "object" &&
-    rabbit.herd.herd !== rabbit.origin_herd.herd &&
-    !isOutsideGenebankHerd(rabbit.herd.herd); // needs no certificate
+    !rabbit.certificate && sold && !isOutsideGenebankHerd(holder);
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -115,6 +114,9 @@ export function RabbitFacts({
               {t(
                 `individual.view.paperWarning.${breederHerd ? "breeder" : rabbit.paper_certificate_warning}`,
               )}
+              {breederHerd &&
+                sold &&
+                ` ${t("individual.view.paperWarning.breederSold")}`}
               {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
               {breederHerd && (
                 <>

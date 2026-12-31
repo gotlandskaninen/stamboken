@@ -81,6 +81,20 @@ describe("RabbitFacts", () => {
         .getAttribute("href"),
     ).toBe("/stamboken/inskick/ny?herd=G2");
     cleanup();
+    // sold: the paper went with it, so only the breeder is told to agree with the buyer
+    const sold = {
+      ...wrong,
+      herd: { herd: "G3" },
+      origin_herd: { herd: "G2" },
+    } as Individual;
+    render(<RabbitFacts rabbit={sold} certificate={null} breederHerd="G2" />);
+    screen.getByText(
+      /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\. Köparen har kanske pappret\. Kom överens om hur det ska rättas\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
+    );
+    cleanup();
+    render(<RabbitFacts rabbit={sold} certificate={null} />);
+    expect(screen.queryByText(/Köparen har kanske/)).toBeNull();
+    cleanup();
     render(<RabbitFacts rabbit={rabbit} certificate={null} breederHerd="G2" />);
     expect(screen.queryByRole("link")).toBeNull();
   });
