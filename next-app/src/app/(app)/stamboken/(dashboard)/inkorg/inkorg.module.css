@@ -2314,11 +2314,8 @@ button.source[aria-pressed="true"],
   .queueGrid[data-view="full"] .caseBody[data-photo] .caseText > :first-child {
     margin-top: 0;
   }
-  .queueGrid[data-view="full"] .caseViewport {
+  .queueGrid[data-view="full"] :is(.caseViewport, .casePhoto canvas) {
     max-height: none;
-  }
-  .queueGrid[data-view="full"] .casePhoto:not([aria-pressed="true"]) canvas {
-    max-height: calc(100dvh - var(--sticky-top) - 12px);
   }
 
   /* the list is away, so the way into it is too */
@@ -2329,6 +2326,12 @@ button.source[aria-pressed="true"],
   /* every group is in view already */
   .inboxHeader:has(~ [data-show-item="false"]) .jump a {
     display: none;
+  }
+}
+@media (width >= 1700px) {
+  /* room for an ordinary photo (3:4) at the height it has */
+  .queueGrid[data-view="cut"] .casePane > .caseBody[data-photo] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (width < 1100px) {
