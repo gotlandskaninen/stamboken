@@ -1125,7 +1125,7 @@ posten. När en tilldelning eller en flytt av ett svar ångras kommer dagen till
 | `straighten` | ett tal från −15 till 15 (grader medurs efter `rotation`), avrundat till en decimal. Inte `true`/`false`, NaN eller oändligt. Ändras `rotation` eller `straighten` medan dokumentet väntar på tolkningen räknas försöken om från 0: en läsning av den gamla vridningen kastas och var inget försök |
 | `mask_rects` | `null` eller en lista med högst 20 rektanglar, se [Maskning](#maskning-och-kopian-på-kaninen) |
 | `waiting_for` | `null`, `[]` eller en lista med ett eller två individnummer (till exempel `G1-2431`) som inte finns i Stamboken än |
-| `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet och ingen försäljningsbegäran från det har godkänts |
+| `dismissed` | `true` avfärdar dokumentet (klart utan att något sparas, till exempel ett foto som inte är ett intyg); `false` ångrar det, om inget har sparats från dokumentet och ingen försäljningsbegäran från det har godkänts. Ett intyg som är sparat som fel på kaninen (#870) går att ångra också efter en försäljning, som inte ändras |
 | `seen_cert_format` | valfritt: formatet som vyn visade som sparat. Står ett annat format på dokumentet nu svarar anropet 409 och inget ändras, så att en flik som laddades före en rättelse inte avfärdar det rättade fotot. Räknas inte som ett fält som ändras |
 
 När dokumentet har en kopia nekas `rotation`, `straighten`, `mask_rects` och `doc_type` (409): kopian görs bara om

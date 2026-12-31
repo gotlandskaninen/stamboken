@@ -1086,6 +1086,65 @@ class TestNewRabbit(ReconcileTest):
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual(self.born().certificate, "620802")
 
+    def sell(self, how, document, path):
+        """The rabbit on the photo sold from the case, in each of the three ways: the rabbit."""
+        if how == "ny_kanin":
+            resp = self.post(f"{path}/spara", **self.body, **self.answers(), **self.SALE)
+            self.assertEqual(resp.status_code, 201, resp.get_json())
+            return self.born()
+        rabbit, _ = self.register_without()
+        if how == "overlat":
+            resp = self.post(f"{path}/overlat", individual=rabbit.number, herd="G1", date="2025-08-01")
+        else:
+            asked = {"document": document.id, "number": rabbit.number, "seller": "G9001", "buyer": "G1"}
+            resp = self.post(f"/{self.queue_item.id}/forsaljningsbegaran", **asked, sale_date="2025-08-01", decide=True)
+        self.assertIn(resp.status_code, (200, 201), resp.get_json())
+        return rabbit
+
+    def corrected_when_sold(self, how):
+        """No rabbit is locked: its misread number is corrected also when it was sold before its photo was dismissed."""
+        rabbit = self.sell(how, self.document, self.path)
+        rows = lambda: list(db.HerdTracking.select().where(db.HerdTracking.individual == rabbit.id).dicts())  # noqa: E731
+        sales, url = rows(), f"/api/v2/inkorg/{self.queue_item.id}"
+        self.dismiss()  # closes the case
+        self.assertEqual(self.client.post(f"{url}/lage", json={"state": "tagen"}).status_code, 200)
+        for other in ("hjalp", "spec"):  # one who works the genebank, but not this case; one without the inbox
+            self.login(other)
+            refused = self.client.patch(f"/api/v2/inkorg{self.path}", json={"dismissed": False})
+            self.assertIn(refused.status_code, (403, 404, 409), refused.get_json())
+        self.login("man")
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+        self.dismiss(False)
+        again = {**self.paper_of(rabbit), **self.answers(), "paper_certificate": "620802"}
+        resp = self.post(f"{self.path}/spara", **again, seen_wrong=self.shown()["paper_waits"]["event"])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        _, path = self.new_photo()
+        resp = self.post(f"{path}/spara", **self.paper_of(rabbit) | {"paper_certificate": "620802"})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual((self.born().certificate, self.born().current_herd.herd), ("620802", "G1"))
+        self.assertEqual(rows(), sales)  # as it was
+
+    def test_a_misread_number_is_corrected_when_registered_and_sold(self):
+        self.corrected_when_sold("ny_kanin")
+
+    def test_a_misread_number_is_corrected_when_transferred(self):
+        self.corrected_when_sold("overlat")
+
+    def test_a_misread_number_is_corrected_when_sold_by_a_request(self):
+        self.corrected_when_sold("forsaljningsbegaran")
+
+    def test_any_other_photo_stays_dismissed_after_its_sale(self):
+        self.document.doc_type = "overlatelse"
+        self.document.save()
+        moved = {"individual": self.body["mother"], "herd": "G1", "date": "2025-08-01"}
+        resp = self.post(f"{self.path}/overlat", **moved)
+        self.assertIn(resp.status_code, (200, 201), resp.get_json())
+        for dismissed in (True, False):
+            path = f"/api/v2/inkorg{self.path}"
+            self.client.post(f"/api/v2/inkorg/{self.queue_item.id}/lage", json={"state": "tagen"})
+            self.assertEqual(self.client.patch(path, json={"dismissed": dismissed}).status_code, 200)
+        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document.id).done_at)
+
     def test_the_certificate_it_had_before_the_wrong_photo_is_its_own(self):
         rabbit, _ = self.register_without()
         self.dismiss()

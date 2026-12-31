@@ -3065,6 +3065,18 @@ describe("WorkView: the item's sale requests (#450)", () => {
     // Its sale stays, so it is not reopened (Codex 2026-12-06); a rejected one is.
     expect(screen.queryByRole("button", { name: "Ångra avfärda" })).toBeNull();
     cleanup();
+    // nor is a wrong certificate's sale touched, but it may wait for a corrected one again (#870)
+    render(
+      view(
+        item({
+          documents: [{ ...done, sale_ended: "godkand", paper_wrong: true }],
+        }),
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: "Ångra avfärda" }),
+    ).toBeInTheDocument();
+    cleanup();
     render(view(item({ documents: [{ ...done, sale_ended: "avvisad" }] })));
     expect(
       screen.getByRole("button", { name: "Ångra avfärda" }),

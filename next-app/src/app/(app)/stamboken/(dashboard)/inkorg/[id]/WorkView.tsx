@@ -1764,7 +1764,8 @@ export function WorkView({
                   {canReread && !turnedNotice && reinterpretButton}
                   {doc.status === "avfardad" &&
                     !doc.replaced &&
-                    doc.sale_ended !== "godkand" && (
+                    // a wrong certificate may wait again, its sale untouched (#870)
+                    (doc.sale_ended !== "godkand" || doc.paper_wrong) && (
                       <button
                         type="button"
                         className="sb-btn sb-btn-secondary sb-btn-sm"

@@ -2023,9 +2023,15 @@ def update_document(item, document, user, changes):
     elif (
         changes.get("dismissed") is False
         and document.public_path is None
-        and document.herd_tracking_id is None
-        and document.second_herd_tracking_id is None
-        and not sold_through_request(document)
+        and (
+            # #870: a wrong certificate waits again, sold or not: else a misread number on it is never corrected
+            (document.individual_id is not None and document.id in wrong_papers([item.id]))
+            or (
+                document.herd_tracking_id is None
+                and document.second_herd_tracking_id is None
+                and not sold_through_request(document)
+            )
+        )
     ):
         document.done_at = None
     document.save()
