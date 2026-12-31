@@ -234,6 +234,7 @@ test("the frame to send with a message stays put when the enlarged photo is drag
     await helper.goto(`/stamboken/inkorg/${item}`);
     await helper.waitForLoadState("networkidle");
     await expect(drawn(helper)).toBeVisible();
+    await helper.getByRole("button", { name: "Visa meddelandena" }).click();
     await helper
       .getByRole("button", { name: "Fråga någon", exact: true })
       .click();
@@ -338,6 +339,7 @@ test("touch: a swipe the photo has no room for scrolls the page, and a second fi
     await helper.getByRole("button", { name: "Visa hela fotot" }).click();
 
     // one finger on the photo and another on the frame or its handle: the frame stays
+    await helper.getByRole("button", { name: "Visa meddelandena" }).click();
     await helper
       .getByRole("button", { name: "Fråga någon", exact: true })
       .click();

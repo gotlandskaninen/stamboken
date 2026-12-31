@@ -272,6 +272,136 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("WorkView: folded while a certificate is worked on (#787)", () => {
+  const written = {
+    message: "Här är intyget.",
+    note_choices: [{ type: null, label: "Ingen särskild person" }] as never,
+    events: [
+      { id: 1, kind: "inkommen", at: "2026-11-24T10:00:00Z", user: null },
+    ] as never,
+  };
+  const fold = (name: string) => screen.queryByRole("button", { name });
+
+  it("shows the latest message on one line, and all of them on a click", () => {
+    render(view(item({ ...written, documents: [doc({ status: "ny" })] })));
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.getByText(/Här är intyget\./)).toBeInTheDocument();
+    fireEvent.click(fold("Visa meddelandena")!);
+    expect(screen.getByRole("article")).toHaveTextContent("Här är intyget.");
+    fireEvent.click(fold("Dölj meddelandena")!);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("folds and shows the case's details", () => {
+    render(view(item({ documents: [doc({ status: "ny" })] })));
+    const facts = screen.getByRole("complementary", { name: "Ärendet" });
+    expect(facts).toHaveAttribute("data-folded", "true");
+    fireEvent.click(fold("Visa uppgifter och åtgärder")!);
+    expect(facts).toHaveAttribute("data-folded", "false");
+  });
+
+  // the same view, given newer data: a colleague's change, or the reader's own
+  it("opens the details when the herd is to be chosen after all", () => {
+    const mine = { documents: [doc({ status: "ny" })] };
+    const { rerender } = render(view(item(mine)));
+    const facts = screen.getByRole("complementary", { name: "Ärendet" });
+    expect(facts).toHaveAttribute("data-folded", "true");
+    const herd_choices = ["G9001", "G9002"].map((herd) => ({
+      herd,
+      genebank_id: 1,
+      suggested: false,
+    }));
+    rerender(view(item({ ...mine, herd: null, herd_choices })));
+    expect(facts).toHaveAttribute("data-folded", "false");
+    expect(fold("Dölj uppgifter och åtgärder")).toBeNull();
+  });
+
+  it("opens the messages when an answer is moved in, also after they were folded", () => {
+    const mine = { ...written, documents: [doc({ status: "ny" })] };
+    const { rerender } = render(view(item(mine)));
+    fireEvent.click(fold("Visa meddelandena")!);
+    fireEvent.click(fold("Dölj meddelandena")!);
+    const moved = {
+      id: 2,
+      kind: "svar",
+      at: "2026-11-25T10:00:00Z",
+      user: null,
+      detail: { moved_from: 7, text: "Här är baksidan." },
+    };
+    const events = [...(written.events as object[]), moved] as never;
+    rerender(view(item({ ...mine, events })));
+    expect(screen.getByText(/Flyttat från/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ångra flytten" }),
+    ).toBeInTheDocument();
+    fireEvent.click(fold("Dölj meddelandena")!);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("has the messages open when a new paper was asked for (#832)", () => {
+    const old = doc({ status: "ny", new_paper_asked: 5 });
+    render(view(item({ ...written, documents: [old] })));
+    expect(screen.getByRole("article")).toBeInTheDocument();
+  });
+
+  it("says on the folded lines what went wrong with the mails", () => {
+    const failed = {
+      sender_authenticated: false,
+      missing_proof: true,
+      events: [
+        {
+          ...(written.events as object[])[0],
+          detail: { not_saved: ["baksida.heic"], maybe_item: 7 },
+        },
+        {
+          id: 2,
+          kind: "fraga",
+          at: "2026-11-25T10:00:00Z",
+          user: me,
+          detail: { text: "Vilken färg?", to: "avsandaren" },
+          mail: { name: "Greta", herd: null, status: "bounced" },
+        },
+      ] as never,
+    };
+    render(
+      view(item({ ...written, ...failed, documents: [doc({ status: "ny" })] })),
+    );
+    expect(screen.getByText("Inte skickat")).toBeInTheDocument();
+    const warnings = document.querySelectorAll(
+      ".foldWarning, [class*=foldWarning]",
+    );
+    const said = [...warnings].map((w) => w.textContent).join(" ");
+    expect(said).toContain("Avsändaren är inte bekräftad");
+    expect(said).toContain("Bevis saknas");
+    expect(said).toContain("baksida.heic");
+    expect(said).toContain("Ärende 7");
+  });
+
+  it.each([
+    ["another's case", { assigned_to: other }, "ny"],
+    ["nobody's case", { assigned_to: null, state: "ny" }, "ny"],
+    ["a certificate that is done", {}, "klar"],
+    [
+      "a message that may answer another case",
+      { answer_to: { id: 7, state: "tagen" } },
+      "ny",
+    ],
+  ])("folds nothing in %s", (_, changes, status) => {
+    render(
+      view(
+        item({
+          ...written,
+          ...(changes as Partial<InboxDetail>),
+          documents: [doc({ status: status as InboxDocument["status"] })],
+        }),
+      ),
+    );
+    expect(screen.getByRole("article")).toHaveTextContent("Här är intyget.");
+    expect(fold("Visa meddelandena")).toBeNull();
+    expect(fold("Visa uppgifter och åtgärder")).toBeNull();
+  });
+});
+
 describe("WorkView: mail", () => {
   it("can undo a takeover started in the registration view", async () => {
     actions.takeItem.mockResolvedValue({
