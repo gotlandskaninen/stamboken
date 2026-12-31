@@ -1202,7 +1202,7 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 <!-- route: /stamboken/inkorg/[id] -->
 
 När du registrerar ett intyg eller ett bevis som är ditt är sidhuvudet grönt, och fotot får platsen. Meddelandena och
-ärendets uppgifter är då en rad var. **Visa meddelandena** och **Visa ärendets uppgifter** öppnar dem. Fotot står till
+ärendets uppgifter är då en rad var. **Visa meddelandena** och **Visa uppgifter och åtgärder** öppnar dem. Fotot står till
 vänster och raderna du avgör bredvid. På en bred skärm står resten av intyget med **Spara och nästa** i en egen
 kolumn till höger, annars under raderna. På en telefon står allt under varandra.
 

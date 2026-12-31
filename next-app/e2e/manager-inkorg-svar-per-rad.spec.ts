@@ -481,13 +481,23 @@ for (const [width, height] of [
     page,
     baseURL,
   }) => {
+    test.slow(); // many clicks
     await open(page, baseURL!, "helper", width);
     await page.setViewportSize({ width, height });
     const row = await opened(page, "Födelsedatum");
     const photo = page.getByRole("region", { name: /^Fotot\./ });
-    await row.scrollIntoViewIfNeeded();
-    await expect(row).toBeInViewport({ ratio: 1 });
-    await expect(photo).toBeInViewport({ ratio: 1 });
+    // 0.99: a part of a pixel may be outside
+    const together = () =>
+      expect(async () => {
+        await row.scrollIntoViewIfNeeded();
+        await expect(row).toBeInViewport({ ratio: 0.99, timeout: 500 });
+        await expect(photo).toBeInViewport({ ratio: 0.99, timeout: 500 });
+        const [left, middle] = await Promise.all(
+          [photo, row].map(async (el) => (await el.boundingBox())!),
+        );
+        expect(middle.x).toBeGreaterThan(left.x + left.width);
+      }).toPass({ timeout: 10_000 });
+    await together();
     await noSideScroll(page);
     expect(
       await page.evaluate(
@@ -499,10 +509,9 @@ for (const [width, height] of [
           ).length,
       ),
     ).toBe(0);
-    const [left, middle, right] = await Promise.all(
-      [photo, row, save(page)].map(async (el) => (await el.boundingBox())!),
+    const [middle, right] = await Promise.all(
+      [row, save(page)].map(async (el) => (await el.boundingBox())!),
     );
-    expect(middle.x).toBeGreaterThan(left.x + left.width);
     if (width === 1920)
       expect(right.x).toBeGreaterThan(middle.x + middle.width);
     else expect(right.y).toBeGreaterThan(middle.y + middle.height);
@@ -513,12 +522,17 @@ for (const [width, height] of [
     await messages.getByRole("button", { name: "Skriv anteckning" }).click();
     const note = messages.getByRole("textbox", { name: "Anteckning" });
     await note.fill("Ringde.");
-    await expect(
-      page.getByRole("button", { name: "Dölj meddelandena" }),
-    ).toBeVisible();
+    await together();
+    await page.getByRole("button", { name: "Dölj meddelandena" }).click();
+    await expect(note).toHaveValue("Ringde.");
+    await together();
+    await page.getByRole("button", { name: "Visa meddelandena" }).click();
+    await expect(messages.getByRole("article")).not.toHaveCount(0);
     const facts = page.getByText(/^Historik/);
     await expect(facts).toBeHidden();
-    await page.getByRole("button", { name: "Visa ärendets uppgifter" }).click();
+    await page
+      .getByRole("button", { name: "Visa uppgifter och åtgärder" })
+      .click();
     await expect(facts).toBeVisible();
     await expect(note).toHaveValue("Ringde.");
     await noSideScroll(page);

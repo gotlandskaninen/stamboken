@@ -296,8 +296,78 @@ describe("WorkView: folded while a certificate is worked on (#787)", () => {
     render(view(item({ documents: [doc({ status: "ny" })] })));
     const facts = screen.getByRole("complementary", { name: "Ärendet" });
     expect(facts).toHaveAttribute("data-folded", "true");
-    fireEvent.click(fold("Visa ärendets uppgifter")!);
+    fireEvent.click(fold("Visa uppgifter och åtgärder")!);
     expect(facts).toHaveAttribute("data-folded", "false");
+  });
+
+  it("has the details open while the herd is to be chosen", () => {
+    const herd_choices = ["G9001", "G9002"].map((herd) => ({
+      herd,
+      genebank_id: 1,
+      suggested: false,
+    }));
+    render(
+      view(
+        item({ herd: null, herd_choices, documents: [doc({ status: "ny" })] }),
+      ),
+    );
+    expect(fold("Dölj uppgifter och åtgärder")).toBeInTheDocument();
+  });
+
+  it("has the messages open when an answer was moved in", () => {
+    const moved = {
+      id: 2,
+      kind: "svar",
+      at: "2026-11-25T10:00:00Z",
+      user: null,
+      detail: { moved_from: 7, text: "Här är baksidan." },
+    };
+    render(
+      view(
+        item({
+          ...written,
+          events: [...(written.events as object[]), moved] as never,
+          documents: [doc({ status: "ny" })],
+        }),
+      ),
+    );
+    expect(screen.getByText(/Flyttat från/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ångra flytten" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says on the folded lines what went wrong with the mails", () => {
+    const failed = {
+      sender_authenticated: false,
+      missing_proof: true,
+      events: [
+        {
+          ...(written.events as object[])[0],
+          detail: { not_saved: ["baksida.heic"], maybe_item: 7 },
+        },
+        {
+          id: 2,
+          kind: "fraga",
+          at: "2026-11-25T10:00:00Z",
+          user: me,
+          detail: { text: "Vilken färg?", to: "avsandaren" },
+          mail: { name: "Greta", herd: null, status: "bounced" },
+        },
+      ] as never,
+    };
+    render(
+      view(item({ ...written, ...failed, documents: [doc({ status: "ny" })] })),
+    );
+    expect(screen.getByText("Inte skickat")).toBeInTheDocument();
+    const warnings = document.querySelectorAll(
+      ".foldWarning, [class*=foldWarning]",
+    );
+    const said = [...warnings].map((w) => w.textContent).join(" ");
+    expect(said).toContain("Avsändaren är inte bekräftad");
+    expect(said).toContain("Bevis saknas");
+    expect(said).toContain("baksida.heic");
+    expect(said).toContain("Ärende 7");
   });
 
   it.each([
@@ -321,7 +391,7 @@ describe("WorkView: folded while a certificate is worked on (#787)", () => {
     );
     expect(screen.getByRole("article")).toHaveTextContent("Här är intyget.");
     expect(fold("Visa meddelandena")).toBeNull();
-    expect(fold("Visa ärendets uppgifter")).toBeNull();
+    expect(fold("Visa uppgifter och åtgärder")).toBeNull();
   });
 });
 

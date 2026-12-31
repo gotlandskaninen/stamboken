@@ -373,6 +373,7 @@ export function MailThread({
     return null;
   const Heading = pane ? "h3" : "h2";
   const latest = messages.at(-1);
+  const lostMail = messages.findLast((m) => m.badge?.tone === "lost");
   return (
     <section
       aria-label={t("queueDetail.messages")}
@@ -411,6 +412,14 @@ export function MailThread({
             ) : (
               <p>{t("queueDetail.noMessages")}</p>
             ))}
+          {folded && lostMail && (
+            <span data-tyck-till="dolj">
+              {lostMail !== latest && `${lostMail.title}: `}
+              <span className="sb-badge" data-tone="lost">
+                {lostMail.badge?.text}
+              </span>
+            </span>
+          )}
           <button
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"

@@ -358,8 +358,8 @@
     "fold": {
       "showMessages": "Show the messages",
       "hideMessages": "Hide the messages",
-      "showFacts": "Show the case details",
-      "hideFacts": "Hide the case details"
+      "showFacts": "Show details and actions",
+      "hideFacts": "Hide details and actions"
     },
     "back": "Back to list",
     "herd": "Herd {{herd}}",

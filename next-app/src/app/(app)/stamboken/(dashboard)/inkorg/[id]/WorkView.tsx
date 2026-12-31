@@ -109,6 +109,8 @@ import {
   MailFacts,
   SenderUnconfirmed,
   ForwardedBy,
+  RelatedCase,
+  SkippedFiles,
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
@@ -400,8 +402,14 @@ export function WorkView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
-  const [messagesOpen, setMessagesOpen] = useState(false);
-  const [factsOpen, setFactsOpen] = useState(false);
+  // an answer moved in is read, and moved back, before its photo is saved (#412)
+  const [messagesOpen, setMessagesOpen] = useState(
+    item.events.some((e) => e.detail?.moved_from !== undefined),
+  );
+  // open while the herd is to be chosen: once something is saved the server refuses it
+  const [factsOpen, setFactsOpen] = useState(
+    !item.herd && !!item.herd_choices?.length,
+  );
   const [answer, setAnswer] = useState("");
   const [why, setWhy] = useState("");
 
@@ -1231,6 +1239,19 @@ export function WorkView({
             >
               {t(`queueDetail.fold.${foldFacts ? "showFacts" : "hideFacts"}`)}
             </button>
+          )}
+          {foldFacts &&
+            (item.sender_authenticated === false || item.missing_proof) && (
+              <p className={styles.foldWarning}>
+                <SenderUnconfirmed item={item} />
+                {item.missing_proof && <strong> Bevis saknas.</strong>}
+              </p>
+            )}
+          {foldFacts && (
+            <dl className={styles.foldWarning}>
+              <RelatedCase item={item} newTab />
+              <SkippedFiles item={item} />
+            </dl>
           )}
           <dl className={styles.facts}>
             <dt>Läge</dt>

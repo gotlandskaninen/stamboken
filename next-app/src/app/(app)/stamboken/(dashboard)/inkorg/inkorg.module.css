@@ -301,16 +301,15 @@
 .mailThread[data-folded="true"] > .messageActions:not(:has(textarea)) {
   display: none;
 }
-.mailThread[data-folded="true"]:has(textarea) .foldLine button {
-  display: none;
-}
 .work > aside[data-folded="true"] {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
 }
 /* Ångra lies over the page and is never folded away */
-.work > aside[data-folded="true"] > :not(.docList, .foldFacts, .undoBar) {
+.work
+  > aside[data-folded="true"]
+  > :not(.docList, .foldFacts, .foldWarning, .undoBar) {
   display: none;
 }
 .work > aside[data-folded="true"] .docList {
@@ -323,6 +322,21 @@
   align-items: baseline;
   gap: 8px;
   padding-block: 6px;
+}
+dl.foldWarning:empty {
+  display: none;
+}
+.foldWarning dt {
+  font-weight: 600;
+}
+.foldWarning dd {
+  margin: 0;
+}
+.foldWarning {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
 }
 .formHead {
   display: flex;
@@ -345,7 +359,7 @@
   gap: 12px;
   min-width: 0;
 }
-@media (min-width: 1000px) {
+@media (min-width: 960px) {
   .work[data-working="true"] {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     grid-template-rows: none;
@@ -360,6 +374,16 @@
   .work[data-working="true"] > .mailThread:not([data-folded="true"]),
   .work[data-working="true"] > .mailThread:has(textarea) {
     grid-area: 2 / 1 / auto / -1;
+  }
+  /* open, or written in: a row of its own, and the photo stays beside the form */
+  .work[data-working="true"]:has(
+      > .mailThread:is(:not([data-folded="true"]), :has(textarea))
+    )
+    > aside {
+    grid-column: 1 / -1;
+  }
+  .work[data-working="true"] > .photoCard {
+    grid-column: 1;
   }
   .work[data-working="true"] > .registration {
     grid-column: 2;

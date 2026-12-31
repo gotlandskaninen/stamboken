@@ -358,8 +358,8 @@
     "fold": {
       "showMessages": "Visa meddelandena",
       "hideMessages": "Dölj meddelandena",
-      "showFacts": "Visa ärendets uppgifter",
-      "hideFacts": "Dölj ärendets uppgifter"
+      "showFacts": "Visa uppgifter och åtgärder",
+      "hideFacts": "Dölj uppgifter och åtgärder"
     },
     "back": "Tillbaka till listan",
     "herd": "Besättning {{herd}}",
