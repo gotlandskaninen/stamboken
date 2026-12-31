@@ -73,6 +73,12 @@ export function RabbitFacts({
   const missing = EXPECTED.filter((field) => !rabbit[field]);
   const weight = latest(rabbit.weights);
   const bodyfat = latest(rabbit.bodyfat);
+  // sold within the genebank although it has no certificate yet (#870)
+  const soldWithout =
+    !rabbit.certificate &&
+    !!rabbit.origin_herd &&
+    typeof rabbit.herd === "object" &&
+    rabbit.herd.herd !== rabbit.origin_herd.herd;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -97,6 +103,14 @@ export function RabbitFacts({
                   rabbit.paper_certificate_checked,
                 ).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }),
               })}
+            </div>
+          )}
+          {rabbit.paper_certificate_warning && (
+            <div className="sb-meta">
+              {t(
+                `individual.view.paperWarning.${rabbit.paper_certificate_warning}`,
+              )}
+              {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
             </div>
           )}
           {certificate}

@@ -122,6 +122,8 @@ export interface Individual extends LimitedIndividual {
   digital_certificate?: string | null;
   /** When the queue's handler found the paper certificate's photo and the registry in agreement (v2 GET only). */
   paper_certificate_checked?: string | null;
+  /** Its opposite (#870): the certificate it was put in from is wrong, "fel" once nobody waits for a corrected one. */
+  paper_certificate_warning?: "vantar" | "fel" | null;
   /** Ladda upp intyg (#532) for the one who keeps the rabbit or bred it: "vantar" while the queue has a photo. */
   paper_certificate_photo?: "ladda_upp" | "vantar" | null;
   /** The numbers it had before today's, oldest first (v2 GET only, #484). other_number: another rabbit's number

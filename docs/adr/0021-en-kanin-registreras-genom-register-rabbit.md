@@ -56,7 +56,7 @@ Regler för dagligt arbete:
 **Tillägg 2026-12-31 (#870).** Med `paper_waits` prövar `register_rabbit` intygsnumret som vanligt men skapar kaninen
 utan intyg. Bara inkorgen använder det, och bara när handläggaren har svarat att intyget är fel och raden fortfarande
 skiljer från Stamboken. Ärendet väntar tills det rättade intyget är inlagt eller fotot avfärdat, så kaninen glöms inte
-bort. En köpt kanin sparas inte så: försäljningen kräver ett intyg.
+bort. En köpt kanin sparas också så, med sin försäljning, och kaninens sida visar en varning tills intyget är rättat.
 
 ### Konsekvenser
 

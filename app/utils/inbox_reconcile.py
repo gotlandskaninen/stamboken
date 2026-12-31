@@ -669,14 +669,6 @@ def require_compared(item, document, before, compared, number, user):
         )
 
 
-def awaits_paper(wrong):
-    """#832: why a bought rabbit is not saved from a paper with these rows wrong, and what to do."""
-    return (
-        f"Intyget är fel för {_names(wrong)}. En köpt kanin sparas först när ett rättat intyg har kommit in. "
-        "Fråga uppfödaren om ett rättat intyg och ett nytt foto."
-    )
-
-
 def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks, user):
     """A new rabbit's number: the one Stamboken would give it in its litter (number_check, as for a reading)."""
     if not typed["paper_number"]:

@@ -29,12 +29,7 @@ export function whoIs(rows: { key: string }[]): string {
 export const SEND_CORRECTED =
   "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.";
 
-export function wrongPaperLetter(
-  subject: string,
-  rows: WrongRow[],
-  /** The rabbit is not in Stamboken until then. */
-  first = false,
-): string {
+export function wrongPaperLetter(subject: string, rows: WrongRow[]): string {
   const plain = rows.filter((r) => !r.mayBeAnother);
   const who = rows.filter((r) => r.mayBeAnother);
   const lines = (some: WrongRow[]) =>
@@ -45,7 +40,7 @@ export function wrongPaperLetter(
   return [
     ...(plain.length
       ? [
-          `Hej! Pappersintyget för ${subject} har fel uppgifter och behöver rättas${first ? " innan vi kan lägga in kaninen i Stamboken" : ""}:`,
+          `Hej! Pappersintyget för ${subject} har fel uppgifter och behöver rättas:`,
           ...lines(plain),
           SEND_CORRECTED,
         ]

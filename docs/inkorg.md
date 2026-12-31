@@ -1565,8 +1565,21 @@ står i `registry_kept` (fotot lästes fel) hindrar inget.
 
 - **Ny kanin**: registreras utan intyg, med Stambokens föräldrar.
 - **Kanin som finns**: ändringarna i `registry_changed` och tomma uppgifter som fylls i sparas. Intyget läggs inte in.
-- **Köpt kanin** (`sale` i kroppen): 409, `En köpt kanin sparas först när ett rättat intyg har kommit in. …`, och
-  `…/provspara` har samma text i `problem`. Formuläret låser Spara och har mejlet till uppfödaren där (#832).
+- **Köpt kanin** (`sale` i kroppen): kaninen och försäljningen registreras, intyget läggs inte in (Jonas 2026-12-31).
+  Också `…/forsaljningsbegaran` och `…/overlat` tar en kanin utan intyg medan ärendet väntar på ett rättat. På
+  kaninens sida går en kanin utan intyg fortfarande bara att sälja utanför genbanken.
+
+**Varningen på kaninen** är motsatsen till märkningen "Intyget kontrollerat". `GET /api/v2/individual/{nummer}` har
+`paper_certificate_warning`, och alla som ser kaninen ser den:
+
+| Värde | |
+|---|---|
+| `vantar` | ett ärende väntar på ett rättat intyg |
+| `fel` | ärendet stängdes utan rättat intyg, och kaninen har inget intyg |
+| `null` | annars, alltid när kaninen har ett digitalt intyg eller ett kontrollerat pappersintyg |
+
+Den räknas ut varje gång och lagras inte. Gallras ett stängt ärende försvinner `fel`; kaninens sida säger då "Inget
+intyg".
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
 stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räknas om varje gång ärendet läses:
@@ -1578,9 +1591,8 @@ stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räkn
 | `says` | vad intyget säger på de raderna |
 | `on_paper` | numren och raderna som intyget jämfördes med, också de som stämde. Formuläret börjar där nästa gång |
 | `settled` | varje rad som var fel stämmer nu, alltså har Stamboken rättats |
-| `holder` | besättningen som mejlet går till |
+| `holder` | besättningen som mejlet går till: uppfödarens för en kanin som registrerades här, också när den är såld |
 | `got` | `{"number", "digital"}` när kaninen har fått ett intyg sedan sparningen, annars `null`. Fotot kan då avfärdas |
-| `bare` | kaninen har inget intyg alls, så ingen försäljning erbjuds |
 
 Den som inte arbetar med ärendet, eller inte får se kaninen, får bara `event` och tomma värden.
 

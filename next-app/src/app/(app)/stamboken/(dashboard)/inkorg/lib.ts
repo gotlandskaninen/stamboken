@@ -180,8 +180,6 @@ export interface InboxDocument {
     holder?: string | null;
     /** The certificate the rabbit has got some other way since: the photo is not needed. */
     got?: { number: string; digital: boolean } | null;
-    /** The rabbit has no certificate at all, so no sale is registered. */
-    bare?: boolean;
   };
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;

@@ -1605,8 +1605,6 @@ def _save(item_id, document_id, body, user):
             new=action == "ny_kanin",
         )
         wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
-        if wrong and "sale" in body:  # #832: a bought rabbit; a misread row is only in registry_kept
-            raise inbox.InboxError(409, inbox_reconcile.awaits_paper(wrong))
     if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}
     if action == "ny_kanin":
@@ -1827,6 +1825,7 @@ AFTER_SAVE_SOLD = (
 )
 AFTER_SAVE = f"{AFTER_SAVE_SOLD} Visar intyget en försäljning registrerar du den också där."
 # #870: the paper is wrong
+WARNED = "Kaninens sida får en varning tills intyget är rättat."
 AFTER_SAVE_WRONG = "Ärendet står kvar. Efter Spara skriver du till uppfödaren om ett rättat intyg."
 
 
@@ -1932,7 +1931,8 @@ def _written(body, result, before, grant, user, item, document):
         if "name" in written:
             compared_only = "Kön"
         rest = f"{compared_only}, färg, kull och föräldrar jämförs bara. De ändras inte på kaninen."
-        return [*lines, rest, AFTER_SAVE_WRONG if wrong else AFTER_SAVE]
+        warned = [WARNED] if wrong and inbox.paper_warning(rabbit) else []
+        return [*lines, rest, *warned, AFTER_SAVE_WRONG if wrong else AFTER_SAVE]
     litter = Breeding.get_by_id(rabbit.breeding_id)
     father, mother = (view.number(parent) for parent in (litter.father, litter.mother))
     parents = f"far {father}, mor {mother}, född {litter.birth_date}"
@@ -1958,6 +1958,7 @@ def _written(body, result, before, grant, user, item, document):
         where,
         f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
+        *([WARNED] if inbox.paper_warning(rabbit) else []),
         AFTER_SAVE_WRONG if waits else AFTER_SAVE_SOLD if sold else AFTER_SAVE,
     ]
 
@@ -2088,7 +2089,7 @@ def _sell_rabbit(
         stored = da.get_individual(individual.number, user.uuid)
         if stored is None:
             raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
-        if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
+        if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer, waiting=True):
             raise _Refused(problem(400, "Ogiltig försäljning", error))
         record_sale(  # an inherited buyer was accepted with the first sale: read as it was, address or herd
             user,
@@ -2264,7 +2265,7 @@ def _sell(user, individual, herd, date, buyer, grant, *, field=None):
     stored = da.get_individual(individual.number, user.uuid)
     if stored is None:
         raise inbox.InboxError(404, "Kaninen finns inte i Stamboken.")
-    if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer):
+    if error := _validate_sale(stored, {"selling_date": date, "herd": herd}, user, buyer, waiting=True):
         raise _Refused(problem(400, "Ogiltig försäljning", error, **({"field": field} if field else {})))
     record_sale(user, individual.id, herd, date, buyer=buyer, grant=grant, notify=True)
     return current_holder_row(individual.id)

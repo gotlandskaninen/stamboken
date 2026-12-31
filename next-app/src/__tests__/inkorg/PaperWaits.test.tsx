@@ -84,6 +84,44 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     );
   });
 
+  const morfar = (kind: "skrivfel" | "foralder") => ({
+    ...WRONG,
+    rows: {
+      farfar: farfar("foralder"),
+      morfar: {
+        registry: "G9001-2015 Sten",
+        status: "skiljer" as const,
+        advice: { kind, text: "Råd om morfar." },
+      },
+    },
+    says: { farfar: "G9004-2011", morfar: "G9003-1912" },
+  });
+  const MORFAR =
+    "- Morfar: på intyget G9003-1912, i Stamboken G9001-2015 Sten\n";
+
+  it("asks for both in one letter when the father may be another and morfar is a slip", () => {
+    show(morfar("skrivfel"));
+    click("Skriv till uppfödaren om ett rättat intyg");
+    expect(letter().value).toBe(
+      "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas:\n" +
+        MORFAR +
+        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.\n" +
+        "Intyget och Stamboken skiljer sig också åt här:\n" +
+        LINE +
+        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
+    );
+  });
+
+  it("asks for the father and the mother in one question", () => {
+    show(morfar("foralder"));
+    click("Fråga uppfödaren vem som är far och mor");
+    expect(letter().value).toContain(
+      LINE +
+        MORFAR +
+        "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer.",
+    );
+  });
+
   it("writes to the herd that has the rabbit when that is not the breeder's", () => {
     show({ ...WRONG, holder: "G9005" });
     click("Skriv till den som har kaninen om ett rättat intyg");

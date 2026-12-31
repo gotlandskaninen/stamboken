@@ -165,7 +165,7 @@ Kod: `manager` · Legacy-manual: samma · Legacy: samma, "Manager" · Nytt UI: s
 **GX1 / MX1**\
 Två påhittade besättningar för kaniner som sålts till någon utanför genbanken, till exempel som
 sällskapsdjur: GX1 för gotlandskanin, MX1 för mellerudskanin. En kanin utan intyg kan bara säljas
-hit. Kaniner i GX1 och MX1 är inaktiva.\
+hit, utom i inkorgen medan ett felaktigt pappersintyg rättas (2026-12-31). Kaniner i GX1 och MX1 är inaktiva.\
 Kod: `OUTSIDE_GENEBANK_HERDS` · Legacy-manual: "GX1/MX1" · Legacy: "Utanför genbanken" · Nytt UI: "Utanför genbanken", "Såld utanför genbanken"
 
 **Inavelskoefficient (F)**\

@@ -669,16 +669,20 @@ sina egna kaniner blir du alltså avsändare.
      rättade intyget kommer. Utfärdar uppfödaren ett digitalt intyg under tiden står det på dokumentet,
      och du klickar **Avfärda fotot**.
 
-     **En köpt kanin** med fel intyg går inte att spara. Skriv till uppfödaren med knappen vid Spara,
-     och spara kaninen och försäljningen när det rättade intyget har kommit.
+     **En köpt kanin** med fel intyg sparas tillsammans med försäljningen. Kontrollera köparen och
+     säljdatumet mot försäljningsbeviset eller intyget. Är något av dem osäkert frågar du säljaren
+     innan du sparar. Mejlet om ett rättat intyg går till uppfödaren, inte till köparen.
+
+     **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
+     försvinner när det rättade intyget är inlagt eller kaninen har fått ett digitalt intyg. Avfärdar
+     du fotot och kaninen saknar intyg står varningen kvar.
 
      **När uppfödaren skickar ett rättat intyg:**
 
      1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
      2. Välj det nya fotot under **Dokument** och jämför raderna.
      3. Klicka **Spara och nästa**. Intyget läggs på kaninen, och det gamla fotot blir klart av sig
-        självt. Gäller det en köpt kanin är det gamla fotot inte sparat: välj det och klicka
-        **Avfärda**.
+        självt.
      4. Lägg bilden på kaninens sida som vanligt.
 
      **När du sparar** visar vad som ändras i Stamboken, med värdet före och efter, och vad som

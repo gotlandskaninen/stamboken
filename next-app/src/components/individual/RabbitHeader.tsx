@@ -39,6 +39,11 @@ function Badges({ rabbit }: { rabbit: Individual }) {
           {t("individual.view.checked")}
         </span>
       )}
+      {rabbit.paper_certificate_warning && (
+        <span className="sb-badge sb-badge-lera">
+          {t("individual.view.paperWrong")}
+        </span>
+      )}
       {/* Sold out of the genebank it was not bought by the one who reads this */}
       {origin && origin !== herd && !isOutsideGenebankHerd(herd ?? "") && (
         <span className="sb-badge sb-badge-himmel">

@@ -14,6 +14,49 @@ const rows = () =>
   );
 
 describe("RabbitFacts", () => {
+  it("säger att intyget är fel, och att en försäljning utan intyg inte är verifierad (#870)", () => {
+    const facts = (over: Partial<Individual>) => {
+      render(
+        <RabbitFacts
+          rabbit={
+            {
+              ...rabbit,
+              herd: { herd: "G1", herd_name: "", id: 1 },
+              origin_herd: { herd: "G1", herd_name: "", id: 1 },
+              ...over,
+            } as Individual
+          }
+          certificate={null}
+        />,
+      );
+      const [first] = rows();
+      cleanup();
+      return first;
+    };
+    const wrong =
+      "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.";
+    const unverified =
+      " Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.";
+    const sold = { origin_herd: { herd: "G2", herd_name: "", id: 2 } };
+    expect(facts({ paper_certificate_warning: "vantar" })).toBe(
+      `Intyg: Inget intyg${wrong}`,
+    );
+    expect(facts({ paper_certificate_warning: "vantar", ...sold })).toBe(
+      `Intyg: Inget intyg${wrong}${unverified}`,
+    );
+    expect(
+      facts({
+        paper_certificate_warning: "vantar",
+        certificate: "12",
+        ...sold,
+      }),
+    ).toBe(`Intyg: Pappersintyg 12${wrong}`);
+    expect(facts({ paper_certificate_warning: "fel" })).toBe(
+      "Intyg: Inget intygPappersintyget var fel och är inte rättat.",
+    );
+    expect(facts(sold)).toBe("Intyg: Inget intyg");
+  });
+
   it("visar bara det som är ifyllt, inga tomma rader", () => {
     render(<RabbitFacts rabbit={rabbit} certificate={null} />);
     expect(rows()).toEqual(["Intyg: Inget intyg"]);

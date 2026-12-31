@@ -168,7 +168,7 @@ def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
             t for t in rows if t.get("kind") != "ATTESTATION" or (t.get("date") or day) < day
         ]
     form = {"selling_date": sale_date.isoformat(), "herd": to_herd.herd}
-    return _validate_sale(individual, form, user)
+    return _validate_sale(individual, form, user, waiting=True)  # only the queue asks for one: _seller
 
 
 def holder_name(herd):
@@ -188,14 +188,18 @@ def find(user, herd_code, number):
     return herd, rabbit, _seller(rabbit, herd)
 
 
-def _seller(rabbit, herd, seller=None):
-    """The herd that holds the rabbit, which sells it to `herd`; 409 when there is no such sale to ask for."""
+def _seller(rabbit, herd, seller=None, *, waiting=False):
+    """
+    The herd that holds the rabbit, which sells it to `herd`; 409 when there is no such sale to ask for. `waiting`:
+    from the queue, where a rabbit that waits for a corrected certificate is sold too (#870).
+    """
     seller = seller or rabbit.current_herd
     if seller.id == herd.id:
         raise SaleRequestError(409, f"{rabbit.number} står redan i din besättning.", field="number")
     if not rabbit.alive:
         raise SaleRequestError(409, "Kaninen är registrerad som död.", field="number", code="dod")
-    if not (rabbit.certificate or rabbit.digital_certificate):  # as_dict's is_registered, which _validate_sale reads
+    certified = rabbit.certificate or rabbit.digital_certificate  # as_dict's is_registered, which _validate_sale reads
+    if not certified and not (waiting and inbox.rabbits_waiting_for_paper([rabbit.id])):
         raise SaleRequestError(409, NO_CERTIFICATE, field="number", code="utan_intyg")
     return seller
 
@@ -375,7 +379,7 @@ def _seller_for(rabbit, item):
     if holder.id == item.herd_id:
         raise SaleRequestError(409, f"{rabbit.number} står redan i {item.herd.herd}.", field="number")
     try:
-        return _seller(rabbit, item.herd)
+        return _seller(rabbit, item.herd, waiting=True)
     except SaleRequestError as exc:
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
         raise
@@ -521,7 +525,7 @@ def _create(
         locked = _lock_items(older)  # before the rabbit: the queue's order
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
-        seller = _seller(rabbit, herd)  # again under the lock
+        seller = _seller(rabbit, herd, waiting=item_id is not None)  # again under the lock
         if seller.herd != seller_code:
             raise SaleRequestError(409, OTHER_SELLER, field="number")
         member = inbox.herd_holder(seller.id)
@@ -1506,6 +1510,7 @@ def _held_json(item, rabbit, holder, user):
         else None
     )
     manager = item.herd_id is not None and inbox.manages(user, item.herd.genebank_id)
+    certified = rabbit.certificate or rabbit.digital_certificate or inbox.rabbits_waiting_for_paper([rabbit.id])
     if waiting is not None:
         escalation = _escalations(waiting).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()  # as escalated()
         own = waiting.inbox_item_id == item.id  # an answer here ends its document; another's is answered there
@@ -1537,7 +1542,7 @@ def _held_json(item, rabbit, holder, user):
         "herd": holder.herd,
         "decides": manager and waiting is None and _unreachable(holder, inbox.herd_holder(holder.id)) is not None,
         "waiting": waiting,
-        **({} if rabbit.certificate or rabbit.digital_certificate else {"uncertified": True}),
+        **({} if certified else {"uncertified": True}),
     }
 
 

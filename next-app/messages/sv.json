@@ -541,23 +541,18 @@
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
       "tell": {
         "holder": "Skriv till den som har kaninen att pappret behöver rättas",
-        "breeder": "Skriv till uppfödaren att pappret behöver rättas",
         "who": "Fråga uppfödaren vem som är {{parents}}",
         "seller": "Skriv till säljaren att pappret behöver rättas"
       },
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
       "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
-      "paperFirst": {
-        "why": "Intyget är fel för {{rows}}. Kaninen går inte att spara förrän ett rättat intyg har kommit in.",
-        "next": "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
-        "who": "Nästa steg: fråga uppfödaren vem som är {{parents}}."
-      },
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
       "naming": "Namnet blir {{name}} när du sparar.",
       "undoName": "Ändra inte namnet",
       "registered": {
         "why": "Kaninen registreras. Intyget läggs in när det är rättat.",
+        "sold": "Försäljningen registreras också. Är köparen eller säljdatumet osäkert: fråga säljaren innan du sparar.",
         "who": "Kontrollera vem som är {{parents}}: det kan vara en annan kanin."
       }
     },
@@ -1243,6 +1238,7 @@
       },
       "certificateBadge": "Intyg {{number}}",
       "checked": "Intyget kontrollerat",
+      "paperWrong": "Intyget behöver rättas",
       "bought": "Köpt · {{herd}}",
       "castrated": "Kastrerad {{date}}",
       "unknownSex": "Okänt kön",
@@ -1253,6 +1249,11 @@
       "digitalNoNumber": "Digitalt intyg, numret saknas",
       "paper": "Pappersintyg {{number}}",
       "paperChecked": "Kontrollerat {{date}}",
+      "paperWarning": {
+        "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.",
+        "fel": "Pappersintyget var fel och är inte rättat.",
+        "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat."
+      },
       "noCertificate": "Inget intyg",
       "weight": "Vikt",
       "bodyfat": "Hull",

@@ -402,7 +402,8 @@ def new_paper_asked(events, document):
 
 def require_seen_letter(item, document, seen):
     """
-    #832: a certificate the breeder is asked to correct is saved only from a view that shows the letter: an answer given before it (the photo was misread) no longer stands.
+    #832: a certificate the breeder is asked to correct is saved only from a view that shows the letter: an answer
+    given before it (the photo was misread) no longer stands.
     """
     if seen != new_paper_asked(item.events, document):
         raise InboxError(409, "Uppfödaren är ombedd att rätta intyget sedan sidan laddades. Ladda om sidan.")
@@ -2354,6 +2355,23 @@ def rabbits_waiting_for_paper(ids):
     return {d.individual_id: _held_number(said) for d, said in _waiting(Individual.id.in_(ids), bare)}
 
 
+def paper_warning(individual):
+    """
+    The opposite of the badge checked_at gives (Jonas 2026-12-31), for everyone who sees the rabbit: it was put in from
+    a certificate that is wrong. "vantar" while the queue waits for the corrected one, "fel" once the case was closed
+    without it and the rabbit still has none. None with a digital certificate or a checked paper one.
+    """
+    if individual.digital_certificate is not None or checked_at(individual) is not None:
+        return None
+    if _waiting(InboxDocument.individual == individual.id):
+        return "vantar"
+    if individual.certificate:
+        return None
+    documents = list(InboxDocument.select().where(InboxDocument.individual == individual.id))
+    wrong = wrong_decisions({d.item_id for d in documents}) if documents else {}
+    return "fel" if any(d.id in wrong for d in documents) else None
+
+
 def rabbit_waiting_for(certificate):
     """The id of the rabbit that a wrong certificate with the number `certificate` waits on (#870), or None."""
     said = InboxEvent.select(InboxEvent.item).where(
@@ -2869,8 +2887,9 @@ def _still_wrong(document, said, user):
     """
     #870: the rows a waiting certificate was saved as wrong on (`said`, from wrong_decisions) that still differ, as the
     table compares them now, and the certificate the rabbit has got some other way since (`got`: its breeder may issue
-    a digital one meanwhile). `settled`: each of them agrees now. `bare`: it has none, so it is not sold. Someone who
-    does not work the case, or may not read the rabbit, is told only that it waits.
+    a digital one meanwhile). `settled`: each of them agrees now. `holder`: the herd to write to, for a new rabbit its
+    breeder's also once it is sold. Someone who does not work the case, or may not read the rabbit, is told only that it
+    waits.
     """
     # pylint: disable-next=import-outside-toplevel  # it imports us
     from utils.inbox_reconcile import DIFFERS, MATCH, reconcile
@@ -2878,7 +2897,7 @@ def _still_wrong(document, said, user):
     waits = {"event": said["event"], "rows": {}, "says": {}, "on_paper": {}, "settled": False, "got": None}
     rabbit, wrong = document.individual, said["paper_wrong"]
     if not (can_handle(user, document.item.genebank_id) and _sees(user, rabbit)):
-        return {**waits, "holder": None, "bare": False}
+        return {**waits, "holder": None}
     litter = rabbit.breeding
     body = {"mode": "pappersintyg", "individual": rabbit.number, "paper_number": rabbit.number}
     if litter is not None:
@@ -2910,9 +2929,8 @@ def _still_wrong(document, said, user):
         "says": {key: wrong[key] for key in rows},
         "on_paper": on_paper,
         "settled": settled,
-        "holder": answer.get("holder"),
+        "holder": rabbit.origin_herd.herd if said.get("action") == "ny_kanin" else answer.get("holder"),
         "got": got,
-        "bare": rabbit.certificate is None and rabbit.digital_certificate is None,
     }
 
 

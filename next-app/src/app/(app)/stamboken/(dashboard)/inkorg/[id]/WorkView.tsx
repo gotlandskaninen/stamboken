@@ -592,8 +592,7 @@ export function WorkView({
       </p>
     );
   const saleOnPaper = doc?.status === "sparad" &&
-    doc.sale_ended !== "godkand" &&
-    !doc.paper_waits?.bare && (
+    doc.sale_ended !== "godkand" && (
       <details className={styles.history}>
         <summary>Visar intyget en försäljning?</summary>
         <SalePanel
