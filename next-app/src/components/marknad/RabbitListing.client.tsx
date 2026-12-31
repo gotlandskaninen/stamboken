@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dayText, type RabbitListingState } from "@/lib/marknad";
+import { dayText, NOT_ALLOWED, type RabbitListingState } from "@/lib/marknad";
 import { useUser } from "@/lib/user-context";
 import rabbit from "@/components/individual/rabbit.module.css";
 import { draftKey, forgetDraft } from "./draft";
@@ -78,12 +78,11 @@ export function RabbitListing({
       <Way href={`/stamboken/annonser/${id}`}>{t("ads.rabbit.continue")}</Way>
     );
   const button = `sb-btn sb-btn-secondary ${rabbit.button}`;
+  const notAllowed = NOT_ALLOWED[state];
   return (
-    <div
-      className={`${styles.onRabbit} ${state === "ej_kopplad" ? styles.after : ""}`}
-    >
-      {state === "ej_kopplad" ? (
-        <p>{t("ads.rabbit.notLinked")}</p>
+    <div className={`${styles.onRabbit} ${notAllowed ? styles.after : ""}`}>
+      {notAllowed ? (
+        <p>{t(notAllowed)}</p>
       ) : (
         <RemoveListing
           listingId={id!}

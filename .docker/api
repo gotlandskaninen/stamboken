@@ -23,6 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcairo2 \
     libgdk-pixbuf-2.0-0 \
     libffi-dev \
+    tesseract-ocr \
+    tesseract-ocr-swe \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

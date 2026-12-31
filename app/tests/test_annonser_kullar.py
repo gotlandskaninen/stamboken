@@ -22,6 +22,7 @@ from utils import mail, matrikel, registration_undo
 
 from tests.annonser_fixtures import AdTest
 from tests.concurrency import in_thread, run_all
+from tests.ht_helpers import count_queries
 from tests.test_bunny_v2_api import paper_number_for
 
 BORN = date(2026, 2, 1)
@@ -437,6 +438,20 @@ class TestOverTime(LitterTest):
         self.assertEqual((entry["state"], entry["expires_at"]), ("publik", self.fresh(ad).expires_at.isoformat()))
         self.assertEqual(annonser.on_litters(self.buyer(), self.herd.id), {})
         self.assertEqual(annonser.on_litters(self.owner, 999999), {})
+
+    def test_the_old_role_is_asked_about_once_for_all_litters(self):
+        user = self.user("gammal", ("owner", self.herd.id))
+
+        def queries():
+            with count_queries() as counter:
+                listed = annonser.on_litters(user, self.herd.id)
+            self.assertEqual({entry["state"] for entry in listed.values()}, {"ej_kopplad"})
+            return counter["n"]
+
+        before = queries()
+        for day in (1, 2, 3):
+            self.new_litter(born=date(2026, 3, day))
+        self.assertEqual(queries(), before)
 
 
 class TestPictures(LitterTest):
