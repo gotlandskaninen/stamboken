@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // #803: en registrering från inkorgen ångras på kaninens sida. Ärendet öppnas igen, säger att den är ångrad,
@@ -68,13 +68,14 @@ for (const width of [375, 1280]) {
       action: "ny_kanin",
       mother: "G1274-2050",
       father: "G1274-2055",
-      birth_date: "2022-12-10", // no other spec adds a litter that year: a later one would leave no number
+      // a year no other spec has litters in: a later one that year (mutation-correct-number) leaves no number
+      birth_date: "2023-12-30",
       litter_size: 4,
       litter_size6w: 4,
       sex: "female",
       color: "Viltgrå",
       paper_certificate: `68030${width % 100}`,
-      paper_number: "G1274-2281",
+      paper_number: "G1274-2311",
     };
     // the litter's number depends on what the herd has that year: Stamboken names it when the paper's differs
     const first = await page.request.post(`${base}/spara`, { data: paper });

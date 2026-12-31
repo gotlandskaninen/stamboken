@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // Seed (create_test_users.py, #117 block, then link_herd): test-member's herd is linked to her membership,

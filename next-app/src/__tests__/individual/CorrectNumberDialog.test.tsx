@@ -204,6 +204,19 @@ describe("Rätta nummer, kull eller föräldrar", () => {
     }
   });
 
+  it("says so and lets go when a call never reaches the server (#689)", async () => {
+    user.value = { is_admin: true };
+    correct
+      .mockResolvedValueOnce(ok(answer))
+      .mockRejectedValueOnce(new Error("offline"));
+    openMenu();
+    await toTiles();
+    const next = screen.getByRole("button", { name: "Fortsätt" });
+    fireEvent.click(next);
+    expect(await screen.findByText(/nå servern/)).toBeTruthy();
+    expect(next).toHaveProperty("disabled", false);
+  });
+
   it("offers Numret följer inte kullen instead when the number is off the litter", async () => {
     user.value = { is_admin: true };
     correct

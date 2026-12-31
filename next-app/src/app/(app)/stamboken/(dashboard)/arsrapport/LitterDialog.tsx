@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -34,6 +33,7 @@ import { reportError } from "./reportError";
 import { MISSING_RABBIT } from "./AddRabbit";
 import styles from "./arsrapport.module.css";
 import herdStyles from "../min-besattning/min-besattning.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 type Saved = { id: number; litters: Litter[] };
 type Counts = {
@@ -117,6 +117,7 @@ function useParentPicker<T extends Mother>(
     [options],
   );
   return {
+    changed: selected !== initial,
     value: options.find((p) => parentKey(p.parent) === selected) ?? null,
     onChange: (item: PaginatedIndividualItem | null) => {
       const option = options.find((p) => p === item);
@@ -495,11 +496,25 @@ function Body({
     setError(reportError("Kullen", "ändras", res.problem));
   };
 
+  // a draft brought back after the purchase dialog is unsent too
+  const dirty =
+    !receipt &&
+    (draft !== undefined ||
+      mother.changed ||
+      father.changed ||
+      fatherText !== "" ||
+      born !== (pending?.birth_date ?? "") ||
+      size !== String(pending?.litter_size ?? "") ||
+      size6w !== String(pending?.litter_size6w ?? "") ||
+      showMissingParent);
+
   const existing = same !== null ? litters.find((l) => l.id === same) : null;
 
   return (
-    <Dialog
+    <BackDialog
       open
+      busy={!!busy}
+      dirty={dirty}
       onClose={onClose}
       fullScreen={mobile}
       fullWidth
@@ -511,6 +526,7 @@ function Body({
         <IconButton
           aria-label="Stäng"
           onClick={onClose}
+          disabled={!!busy}
           sx={{ position: "absolute", right: 8, top: 8 }}
         >
           <CloseIcon />
@@ -711,6 +727,7 @@ function Body({
             type="button"
             className={`sb-btn ${styles.btn}`}
             onClick={onClose}
+            disabled={!!busy}
           >
             Klart
           </button>
@@ -720,6 +737,7 @@ function Body({
               type="button"
               className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
               onClick={onClose}
+              disabled={!!busy}
             >
               Avbryt
             </button>
@@ -738,6 +756,7 @@ function Body({
               type="button"
               className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
               onClick={onClose}
+              disabled={!!busy}
             >
               Avbryt
             </button>
@@ -752,7 +771,7 @@ function Body({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -764,7 +783,7 @@ interface ConfirmProps {
   litter: Litter | null; // a litter with a count missing or preliminary; null keeps the dialog closed
   change: (id: number, body: Counts) => Promise<ActionResult<Saved>>;
   onSaved: (litters: Litter[]) => void;
-  onClose: () => void;
+  onClose: (litterId?: number) => void;
 }
 
 // "Bekräfta antalet": the count alive at 6 weeks of a preliminary litter, as it is now or changed; a litter without
@@ -812,14 +831,16 @@ function ConfirmBody({
     }
     if (res.ok) {
       onSaved(res.data.litters);
-      onClose();
+      onClose(litter.id);
     } else setError(reportError("Antalet", "sparas", res.problem));
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={onClose}
+      busy={busy}
+      dirty={born !== "" || count !== String(litter.litter_size6w ?? "")}
+      onClose={() => onClose()}
       fullWidth
       maxWidth="xs"
       aria-labelledby="confirm-title"
@@ -849,6 +870,7 @@ function ConfirmBody({
               style={{ width: "100%", boxSizing: "border-box" }}
               inputMode="numeric"
               value={born}
+              disabled={busy}
               onChange={(e) => setBorn(e.target.value)}
             />
           </label>
@@ -862,6 +884,7 @@ function ConfirmBody({
             style={{ width: "100%", boxSizing: "border-box" }}
             inputMode="numeric"
             value={count}
+            disabled={busy}
             onChange={(e) => setCount(e.target.value)}
           />
         </label>
@@ -885,7 +908,8 @@ function ConfirmBody({
         <button
           type="button"
           className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-          onClick={onClose}
+          onClick={() => onClose()}
+          disabled={busy}
         >
           Avbryt
         </button>
@@ -898,7 +922,7 @@ function ConfirmBody({
           Bekräfta antalet
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

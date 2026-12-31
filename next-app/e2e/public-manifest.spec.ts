@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Installing the app used the legacy manifest, whose start_url "." is
 // /static/: a redirect loop on the public host (#220).

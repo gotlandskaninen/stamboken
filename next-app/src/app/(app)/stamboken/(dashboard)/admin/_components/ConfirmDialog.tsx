@@ -3,13 +3,13 @@
 import { useState } from "react";
 import {
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
   TextField,
 } from "@mui/material";
+import { BackDialog } from "@/components/BackDialog";
 
 export function ConfirmDialog({
   open,
@@ -50,7 +50,7 @@ export function ConfirmDialog({
     onClose();
   };
   return (
-    <Dialog open={open} onClose={close}>
+    <BackDialog open={open} busy={busy} onClose={close}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{body}</DialogContentText>
@@ -82,6 +82,6 @@ export function ConfirmDialog({
           {confirmLabel}
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

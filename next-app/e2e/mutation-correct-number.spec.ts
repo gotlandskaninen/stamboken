@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "../e2e-shared/test";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 
 // #484: the genebank manager moves a registered rabbit to a free place in its litter and back, and to the right

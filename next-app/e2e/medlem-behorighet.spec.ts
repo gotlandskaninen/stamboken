@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // A breeder who types a matrikel address is told so, not shown the error page (#474).
 for (const path of [

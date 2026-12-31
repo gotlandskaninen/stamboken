@@ -75,6 +75,21 @@ describe("LitterNumberUnlockDialog", () => {
     expect(changeLitterNumber).toHaveBeenCalledWith(7, 3, "prod", 0);
   });
 
+  it("keeps the number typed and lets go after a save that never reached the server (#689)", async () => {
+    vi.mocked(getLitterNumber).mockResolvedValue(info());
+    // Once: beforeEach hands the mock back to vitest, which calls it again as a teardown
+    vi.mocked(changeLitterNumber).mockRejectedValueOnce(new Error("offline"));
+    show();
+    const field = await screen.findByLabelText("Kullnummer");
+    fireEvent.change(field, { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ändra kullnumret" }));
+    expect(await screen.findByText(/nå servern/)).toBeTruthy();
+    expect(field).toHaveProperty("value", "3");
+    expect(
+      screen.getByRole("button", { name: "Ändra kullnumret" }),
+    ).not.toBeDisabled();
+  });
+
   it("refuses a number out of birth order and warns about registered rabbits", async () => {
     vi.mocked(getLitterNumber).mockResolvedValue(
       info({ litter_number: 2, low: 2, high: 4, registered: 2, renumbered: 2 }),

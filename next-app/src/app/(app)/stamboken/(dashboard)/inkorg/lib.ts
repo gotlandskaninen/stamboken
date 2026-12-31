@@ -152,6 +152,13 @@ export interface InboxDocument {
   first_sale?: { herd: string; date: string } | null;
   has_original?: boolean;
   has_copy: boolean;
+  /** The document whose copy the rabbit's page shows instead of this one's */
+  shown_copy?: {
+    item_id: number;
+    document_id: number;
+    /** A reopened document: confirming it makes its copy the shown one */
+    replaced_on_confirm?: boolean;
+  } | null;
   /** The copy was checked against the registry (the rabbit's badge), or null. */
   verified_at?: string | null;
   seen_correction?: number;
@@ -1427,7 +1434,7 @@ export function itemActions(
 type StepDoc = Pick<
   InboxDocument,
   "status" | "doc_type" | "cert_format" | "has_copy" | "registration_undone"
-> & { id?: number };
+> & { id?: number; shown_copy?: InboxDocument["shown_copy"] };
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
 const digital = (d: StepDoc) =>
@@ -1479,7 +1486,10 @@ export function klarSteps(item: { documents: StepDoc[] }) {
               done: d.status === "sparad" || d.status === "klar",
             },
             {
-              text: "Bilden ligger på kaninens sida",
+              // #859: another document's copy is the one on the page
+              text: d.shown_copy
+                ? "Kopian är gjord"
+                : "Bilden ligger på kaninens sida",
               done: d.status === "klar",
             },
           ]

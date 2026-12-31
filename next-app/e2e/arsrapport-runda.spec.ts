@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { takePaperForm } from "../e2e-shared/arsrapport";
 import { loginInline } from "../e2e-shared/auth";
 

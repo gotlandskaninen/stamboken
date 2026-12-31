@@ -1,12 +1,7 @@
 "use client";
 
 import React from "react";
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import {
   KIND_LABELS,
   isBeforeLatestSnapshot,
@@ -14,6 +9,7 @@ import {
   type HerdTrackingRow,
 } from "@/lib/herdTracking";
 import styles from "./VoidHerdTrackingDialog.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 export type VoidMode = "void" | "undoSale" | "undoOperation";
 
@@ -115,9 +111,11 @@ function VoidDialogContent({
   const replaced = !!row?.reason_replaced;
   const trimmed = replaced ? SYSTEM_REASON : reason.trim();
   return (
-    <Dialog
+    <BackDialog
       open={open}
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      dirty={reason.trim() !== ""}
+      onClose={onClose}
       fullWidth
       maxWidth="sm"
       slotProps={{ transition: { onExited } }}
@@ -186,6 +184,6 @@ function VoidDialogContent({
           {TITLES[mode]}
         </button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

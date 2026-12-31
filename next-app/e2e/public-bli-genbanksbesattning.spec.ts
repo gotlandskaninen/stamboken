@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 const VIEWPORTS = [
   { name: "mobile", width: 375, height: 812 },

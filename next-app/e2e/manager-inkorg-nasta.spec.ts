@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #742: "Nästa ärende" is the next row of the list one stands in; "Nästa lediga ärende" finds a free one.

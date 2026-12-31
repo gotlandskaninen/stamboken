@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 
 // Seed data (flask seed create), genebank 1:
 //   G1274-2112 "Visby Vilda"  (female, inactive) — parents G1274-1911 + G1274-1921

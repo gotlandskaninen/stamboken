@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Auth: storageState gk-owner. G1274-2311 "Visby Junior" stands in the owner's herd; this test only reads it
 // (as pedigree.spec does). The PDF is rendered for real: the route's own tests mock the renderer.

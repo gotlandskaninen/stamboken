@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -22,6 +21,7 @@ import type {
   RenumberLitterRef,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
+import { BackDialog } from "@/components/BackDialog";
 
 // The form of an individual number (G1274-2512): checked against Stamboken once typed
 export const PAPER_NUMBER = /^[A-Za-z]+\d+-\d{4,}$/;
@@ -75,9 +75,10 @@ export function NumberConflictDialog({
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={isSaving ? undefined : onClose}
+      busy={isSaving}
+      onClose={onClose}
       maxWidth="sm"
       fullWidth
       fullScreen={isMobile}
@@ -252,6 +253,6 @@ export function NumberConflictDialog({
           {paperIsRight ? t("common.close") : t("numberConflict.back")}
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

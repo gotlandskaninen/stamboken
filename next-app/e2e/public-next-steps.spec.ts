@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Needs the seeded CMS pages (docs/local-cms-testing.md); CI has an empty CMS.
 const SKIP = "CMS pages are not seeded";

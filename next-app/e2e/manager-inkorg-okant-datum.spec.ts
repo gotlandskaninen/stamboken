@@ -8,7 +8,7 @@ import {
   type Locator,
   type Page,
   type TestInfo,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #761: a certificate without a sale date. The inbox's handler asks the seller without one, and the seller gives it.

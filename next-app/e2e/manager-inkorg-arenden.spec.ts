@@ -1,4 +1,4 @@
-import { test, expect, request } from "@playwright/test";
+import { test, expect, request } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #697: a case the queue makes names itself and its rabbit, and says what to do, also at 375 px. The case is a

@@ -1,9 +1,9 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -38,6 +38,7 @@ import type { Grant, MembershipDetail, Person } from "../types";
 import { KopplaKontoDialog } from "./KopplaKontoDialog";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 /**
  * Kontaktcellen. E-postadressen sätter annars tabellens min-bredd: dess enda
@@ -172,7 +173,7 @@ export function PersonsCard({
 
   const run = ({ run: fn, errorTitle, success }: Mutation) => {
     startTransition(async () => {
-      const result = await fn();
+      const result = await fn().catch(netFailed);
       if (!result.ok) {
         notify(result.error, "error", errorTitle);
         return;
@@ -362,6 +363,7 @@ export function PersonsCard({
             type="button"
             className="sb-btn sb-btn-secondary sb-btn-sm"
             onClick={openAddPerson}
+            disabled={pending}
           >
             Lägg till person
           </button>
@@ -504,6 +506,7 @@ export function PersonsCard({
                         type="button"
                         className={`sb-btn sb-btn-ghost ${styles.btnXs}`}
                         onClick={() => openEditPerson(p)}
+                        disabled={pending}
                       >
                         Redigera
                       </button>
@@ -513,6 +516,7 @@ export function PersonsCard({
                         aria-label={`Fler åtgärder för ${personName(p) || "kontaktpersonen"}`}
                         aria-haspopup="menu"
                         aria-expanded={menuPerson?.id === p.id}
+                        disabled={pending}
                         onClick={(e) =>
                           setMenu({ anchor: e.currentTarget, person: p })
                         }
@@ -596,7 +600,13 @@ export function PersonsCard({
         )}
       </Menu>
 
-      <Dialog open={personOpen} onClose={() => setPersonOpen(false)} fullWidth>
+      <BackDialog
+        open={personOpen}
+        busy={pending}
+        dirty={JSON.stringify(personForm) !== JSON.stringify(openedForm)}
+        onClose={() => setPersonOpen(false)}
+        fullWidth
+      >
         <DialogTitle>
           {editPersonId === null
             ? "Lägg till person"
@@ -665,6 +675,7 @@ export function PersonsCard({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setPersonOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -682,10 +693,12 @@ export function PersonsCard({
             Spara
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog
+      <BackDialog
         open={grantPerson !== null}
+        busy={pending}
+        dirty={grantValidUntil !== ""}
         onClose={() => setGrantPersonId(null)}
         fullWidth
       >
@@ -746,6 +759,7 @@ export function PersonsCard({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setGrantPersonId(null)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -758,7 +772,7 @@ export function PersonsCard({
             {changesGrant ? "Ändra åtkomst" : "Ge åtkomst"}
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
       <KopplaKontoDialog
         open={linkPerson !== null}

@@ -1,4 +1,4 @@
-import { test } from "@playwright/test";
+import { test } from "../e2e-shared/test";
 import AxeBuilder from "@axe-core/playwright";
 import { appendFileSync, readdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
