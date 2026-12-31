@@ -2328,7 +2328,9 @@ class TestCorrectedCertificate(GmailTest, ProposalTest):
 
         wrong = {"registry_kept": {"farfar": "G9003-2011"}, "paper_wrong": ["farfar"]}
         resp = self.post(f"{path(old)}/spara", **self.body(old, **wrong))
-        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        born = db.Individual.get(db.Individual.number == "G9001-2511")
+        self.assertIsNone(born.certificate)  # #870: registered without the wrong one
 
         _, question = self.ask(item, old)
         self.reply(question, ("ny.jpg", JPEG, encoded(photo(seed=2))))
@@ -2340,13 +2342,13 @@ class TestCorrectedCertificate(GmailTest, ProposalTest):
         self.read_as(new)
         rows = self.post(f"{path(new)}/avstamning", mode="ny_kanin", **self.body(new)["compared"]).get_json()["rows"]
         self.assertEqual(rows["farfar"]["status"], "stammer")
-        resp = self.client.patch(f"/api/v2/inkorg{path(old)}", json={"dismissed": True})
+        body = {k: v for k, v in self.body(new).items() if k != "color"}
+        resp = self.post(f"{path(new)}/spara", **{**body, "action": "pappersintyg", "individual": "G9001-2511"})
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        resp = self.post(f"{path(new)}/spara", **self.body(new))
-        self.assertEqual(resp.status_code, 201, resp.get_json())
-        born = db.Individual.get(db.Individual.number == "G9001-2511")
-        self.assertEqual(db.InboxDocument.get_by_id(new.id).individual_id, born.id)
-        self.assertIsNone(db.InboxDocument.get_by_id(old.id).individual_id)
+        new, old = db.InboxDocument.get_by_id(new.id), db.InboxDocument.get_by_id(old.id)
+        self.assertEqual(new.individual_id, born.id)
+        self.assertIsNotNone(db.Individual.get_by_id(born.id).certificate)
+        self.assertIsNotNone(old.done_at)  # the wrong one has nothing left to do
 
 
 class TestChooseHerd(GmailTest):

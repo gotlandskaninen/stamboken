@@ -1816,7 +1816,16 @@ def number_check(
             & Individual.digital_certificate.is_null()
             & Individual.id.not_in(Bunny.select(Bunny.individual).where(Bunny.individual.is_null(False)))
         )
-        for sibling in siblings.order_by(Individual.number):
+        siblings = list(siblings.order_by(Individual.number))
+        if siblings:
+            from utils.inbox import (
+                rabbits_waiting_for_paper,  # pylint: disable=import-outside-toplevel  # it imports us
+            )
+
+            # its certificate is known, and being corrected (#870): the same rabbit again meets its number
+            waiting = rabbits_waiting_for_paper([s.id for s in siblings])
+            siblings = [s for s in siblings if s.id not in waiting]
+        for sibling in siblings:
             conflicts.append({"kind": "duplicate_rabbit", "paper": None, "stamboken": None, "holder": holder(sibling)})
     if individual is None and mother is not None and birth_date is not None:
         window = timedelta(days=DUPLICATE_LITTER_DAYS)

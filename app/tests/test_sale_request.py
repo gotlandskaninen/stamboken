@@ -1457,7 +1457,14 @@ class TestSaleRequestFromItem(SaleRequestCase):
         path = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/maskning"
         with mock.patch.object(inbox, "make_copy"):  # the photo has no file here
             refused = self.client.post(path, json=body)
-        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WRONG))
+            self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WAITS))
+            # #870: nor is it put on the rabbit without the mark
+            refused = self.client.post(path, json={**body, "matches_registry": False})
+        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WAITS))
+        self.assertEqual(document["paper_waits"]["says"], {"name": "Annat"})
+        self.assertEqual(
+            db.InboxItem.get_by_id(self.queue_item.id).state, "tagen"
+        )  # the sale is registered, the case waits for the paper
 
     def test_a_waiting_sale_says_that_the_paper_is_wrong(self):
         self.take()

@@ -903,6 +903,7 @@ def register_rabbit(
     correction_from=None,
     reason=None,
     released=NO_RELEASE,
+    paper_waits=False,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -922,6 +923,8 @@ def register_rabbit(
     A correction passes the individual released under lock, its previous post's after, and the original position
     when it must keep its number, and `released` as its preview had it (released_place). Its created(individual) may
     release the old litter and return its id for the post.
+    `paper_waits`: the inbox has found the paper wrong (#870). Every check of a paper registration stands, but the
+    rabbit gets no certificate until the breeder has corrected it.
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -1327,7 +1330,7 @@ def register_rabbit(
                 belly_color=belly_color,
                 hair_notes=hair_notes,
                 rex=rex,
-                paper_certificate=paper_certificate,
+                paper_certificate=None if paper_waits else paper_certificate,
                 signature=actor,
                 registration_key=registration_key,
                 individual=individual,

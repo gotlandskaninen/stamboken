@@ -57,6 +57,7 @@ from utils.inbox import (
     lock_item,
     note_registration_undone,
     parent_registered,
+    rabbits_waiting_for_paper,
     registration_items,
     release_undone_registration,
 )
@@ -199,6 +200,10 @@ def release_litter(breeding_id, user):
 NOT_ALLOWED = "Du får inte ångra den här registreringen."
 CHANGED = "Kaninen har ändrats sedan du öppnade registreringen. Ladda om sidan och försök igen."
 UNDONE = "Registreringen är redan ångrad."
+PAPER_BEING_CORRECTED = (
+    "Kaninen väntar på ett rättat intyg i inkorgen. Är något fel i Stamboken: ångra registreringen och registrera "
+    "kaninen igen."
+)
 SOLD = "Kaninen är såld. Registreringen kan inte ångras."
 MOVED = "Kaninen är såld eller flyttad till en annan besättning. Registreringen kan inte ångras."
 TOO_OLD = f"Registreringen gjordes för mer än 7 dagar sedan. {CONTACT_MANAGER}"
@@ -343,7 +348,8 @@ def registration_status(user, individual, grant=None, item=None):
     if block is not None:
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
-    status["can_undo"] = status["can_correct"] = True
+    status["can_undo"] = True
+    status["can_correct"] = not rabbits_waiting_for_paper([individual.id])  # correct_registration's rule
     status["values"] = _form_values(individual, posts[-1])
     return status
 
@@ -522,6 +528,8 @@ def correct_registration(
             user, individual, posts, note, litters, items = _locked_registration(
                 user, individual_id, "CorrectRegistration", None, reason, grant, item, target_id
             )
+            if rabbits_waiting_for_paper([individual.id]):  # a correction takes the certificate's number (#870)
+                _refuse(409, "Conflict", PAPER_BEING_CORRECTED)
             previous = _form_values(individual, posts[-1])
             if previous != shown:
                 _refuse(409, "rabbit_changed", "Någon har ändrat kaninen. Ladda om sidan.")

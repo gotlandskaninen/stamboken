@@ -2265,9 +2265,10 @@ PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontro
 
 def wrong_papers(item_ids):
     """
-    The ids of the documents whose certificate was last saved as wrong (#763), or said to be in the last sale asked for
-    since (#813): never marked as checked. A sale or a proof from the photo is a "sparad" too, and says nothing of the
-    paper; a sale asked for never takes back what a save said, for it could not say it before #813.
+    {document id: {row: what the paper says}} of the certificates last saved as wrong (#763), or said to be in the last
+    sale asked for since (#813): never marked as checked, and never put on the rabbit (#870). A sale or a proof from
+    the photo is a "sparad" too, and says nothing of the paper; a sale asked for never takes back what a save said,
+    for it could not say it before #813.
     """
     said = InboxEvent.select(InboxEvent.kind, InboxEvent.detail).where(
         InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("sparad", SALE_REQUEST_EVENT))
@@ -2277,12 +2278,46 @@ def wrong_papers(item_ids):
         detail = event.detail or {}
         if "document" not in detail or detail.get("action") in ("overlatelse", "bevis"):
             continue
-        wrong = bool(detail.get("paper_wrong"))
+        wrong = detail.get("paper_wrong")
         if event.kind == "sparad":
-            saved[detail["document"]], sold[detail["document"]] = wrong, False
+            saved[detail["document"]], sold[detail["document"]] = wrong, None
         else:
             sold[detail["document"]] = wrong
-    return {document for said_wrong in (saved, sold) for document, wrong in said_wrong.items() if wrong}
+    return {document: wrong for said_wrong in (saved, sold) for document, wrong in said_wrong.items() if wrong}
+
+
+PAPER_WAITS = (
+    "Intyget är fel, så fotot läggs inte på kaninen. Det läggs in när uppfödaren har skickat ett rättat intyg."
+)
+
+
+def waits_for_paper(document, wrong=None):
+    """#870: saved on its rabbit as wrong, and not put on it: the case waits for a corrected certificate."""
+    if document.individual_id is None or document.done_at is not None or document.public_path:
+        return False
+    return document.id in (wrong_papers([document.item_id]) if wrong is None else wrong)
+
+
+def rabbits_waiting_for_paper(ids):
+    """Those of the rabbits `ids` that have no certificate and wait for a corrected one (waits_for_paper)."""
+    bare = Individual.certificate.is_null() & Individual.digital_certificate.is_null()
+    documents = list(
+        InboxDocument.select()
+        .join(Individual, on=(InboxDocument.individual == Individual.id))
+        .where(Individual.id.in_(ids), bare, InboxDocument.done_at.is_null())
+    )
+    wrong = wrong_papers({d.item_id for d in documents}) if documents else {}
+    return {d.individual_id for d in documents if waits_for_paper(d, wrong)}
+
+
+def replace_wrong_papers(item, document):
+    """#870: the corrected certificate is saved: the photos of the wrong ones in the case have nothing left to do."""
+    others = item.documents.where(InboxDocument.individual == document.individual_id, InboxDocument.id != document.id)
+    wrong = wrong_papers([item.id])
+    for other in others:
+        if waits_for_paper(other, wrong):
+            other.done_at = now()
+            other.save()
 
 
 OTHER_RABBIT = "Dokumentet gäller en annan kanin. Ladda om sidan och kontrollera uppgifterna igen."
@@ -2383,6 +2418,8 @@ def confirm_mask(
             "Ett äldre intyg, eller ett utan format, maskas: dra en ram eller en ruta över säljare och köpare, eller "
             "kryssa i att fotot inte visar några. Har formatet ändrats i en annan flik, ladda om sidan.",
         )
+    if document.public_path is None and document.id in wrong_papers([item.id]):  # a copy made before may be redone
+        raise InboxError(409, PAPER_WAITS)
     if matches_registry is not None and not isinstance(matches_registry, bool):
         raise InboxError(400, "matches_registry är true eller false.")
     if seen_individual_id is not None and seen_individual_id != document.individual_id:  # also no comparison (#803)
@@ -2755,6 +2792,30 @@ def _shown_copy(document, rabbit):
     return {"item_id": shown.item_id, "document_id": shown.id, "replaced_on_confirm": document.done_at is None}
 
 
+def _still_wrong(document, said, user):
+    """
+    #870: the rows a waiting certificate was saved as wrong on that still differ, as the table compares them now, and
+    the certificate the rabbit has got some other way since (`got`: its breeder may issue a digital one meanwhile).
+    """
+    from utils.inbox_reconcile import DIFFERS, reconcile  # pylint: disable=import-outside-toplevel  # it imports us
+
+    rabbit = document.individual
+    litter = rabbit.breeding
+    body = {"mode": "pappersintyg", "individual": rabbit.number, "paper_number": rabbit.number}
+    if litter is not None:
+        body |= {key: parent.number for key in ("mother", "father") if (parent := getattr(litter, key)) is not None}
+        body["birth_date"] = str(litter.birth_date or "")
+    answer = reconcile(document.item, document, {**body, **said}, user)
+    rows = {key: answer["rows"][key] for key in said if answer["rows"].get(key, {}).get("status") == DIFFERS}
+    if rabbit.digital_certificate is not None:
+        got = {"number": str(rabbit.digital_certificate), "digital": True}
+    elif rabbit.certificate and rabbit.certificate not in (document.saved_certificate, said.get("paper_certificate")):
+        got = {"number": rabbit.certificate, "digital": False}
+    else:
+        got = None
+    return {"rows": rows, "says": {key: said[key] for key in rows}, "holder": answer.get("holder"), "got": got}
+
+
 def documents_json(documents, report=False, user=None):
     """The documents as the API answers them; with `user`, the proposal as that user may see it (_documents_shown)."""
     rabbits = {}
@@ -2833,6 +2894,7 @@ def documents_json(documents, report=False, user=None):
             "shown_copy": _shown_copy(d, rabbits[d.individual_id]) if d.individual_id in rabbits else None,
             "verified_at": _iso(d.verified_at),
             "paper_wrong": d.id in wrong,
+            **({"paper_waits": _still_wrong(d, wrong[d.id], user)} if user and waits_for_paper(d, wrong) else {}),
             **(
                 {"seen_correction": corrections[(d.item_id, d.individual_id)]}
                 if (d.item_id, d.individual_id) in corrections
