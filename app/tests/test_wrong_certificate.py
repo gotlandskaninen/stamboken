@@ -489,6 +489,13 @@ class TestTable(Table):
         }
         told = {"man": [("certificate_taken", rabbit.number, True)], "mman": [("certificate_taken", None, None)]}
         self.assertEqual(kinds, told)
+        [action] = [
+            a
+            for a in number_check(self.manager, "G9001-2599", paper_certificate=PAPER)["actions"]
+            if a["kind"] == "certificate_taken"
+        ]
+        self.assertIn(f"Intyget hör till kanin {rabbit.number}", action["text"])
+        self.assertIn(f"intygsnummer {PAPER} hör till den här kaninen", action["manager_message"])
 
     def test_the_photo_and_its_number_outlive_every_purge(self):
         self.arrange("gallrat")

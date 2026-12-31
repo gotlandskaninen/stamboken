@@ -2690,10 +2690,12 @@ export function WorkView({
               // #701: nothing bought is assumed of a colleague's item, so the box is closed. A certificate that is
               // wrong was saved before the sale could be asked for (#870).
               doc.paper_wrong && (
-                <details className={styles.history}>
-                  <summary>Är kaninen köpt?</summary>
-                  {boughtCard}
-                </details>
+                <div className={styles.card}>
+                  <details className={styles.history}>
+                    <summary>Är kaninen köpt?</summary>
+                    {boughtCard}
+                  </details>
+                </div>
               )
             ))}
         </section>

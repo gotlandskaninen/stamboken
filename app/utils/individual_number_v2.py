@@ -1990,10 +1990,12 @@ def _action(conflict, paper, stamboken, litter):
         if kind == "duplicate_rabbit" and conflict["paper"] is None:
             text = f"{where[0].upper()}{where[1:]} har samma föräldrar och födelsedatum men inget intyg. "
             text += "Är det samma kanin: registrera intyget på den. Annars: kontakta genbanksansvarig."
+        shown = paper
         if conflict.get("to_correct"):  # #870: nothing is registered on it but a corrected certificate, in the queue
             text = f"Intyget hör till {where}, och ska rättas. "
             text += "Är numret fel läst rättar genbanksansvarig det i inkorgen."
-        link, claim = rabbit, f"{paper} hör till den här kaninen, inte till {held.get('number') or 'den andra'}"
+            shown = f"intygsnummer {conflict['paper']}"
+        link, claim = rabbit, f"{shown} hör till den här kaninen, inte till {held.get('number') or 'den andra'}"
     message = None
     if claim is not None:
         facts = [f"besättning {herd}" if herd else None, f"mor {litter['mother'] or 'okänd'}"]
