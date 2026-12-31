@@ -47,3 +47,19 @@ it("keeps the server's order, and says which of the herd's rabbits are sold", ()
     per_page: 200,
   });
 });
+
+it("shows the whole list again for a rabbit already chosen", () => {
+  query.mockReturnValue({ data: { items: [] }, isFetching: false });
+  render(
+    <IndividualAutocomplete
+      label="Far"
+      sex="male"
+      genebankId={1}
+      herdId="G1"
+      value={{ number: "G1-1", name: "Bo" } as never}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByDisplayValue("G1-1 – Bo")).toBeTruthy();
+  expect(query.mock.lastCall![0]).toMatchObject({ search: "" });
+});
