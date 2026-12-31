@@ -1830,8 +1830,8 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
 - **Överst** – profilbilden, numret, namnet (**Namnlös** om kaninen inte har något), födelsedatum,
   ålder och färg. Är kaninen inte aktiv står det varför, till exempel "Inaktiv: inte
   årsrapporterad på 13 månader." Märkena visar kön, status och intygets nummer, och när det
-  gäller kaninen **Intyget kontrollerat**, **Köpt** med besättningen den kommer från och
-  **Kastrerad** med datum.
+  gäller kaninen **Intyget kontrollerat** eller **Intyget behöver rättas**, **Köpt** med
+  besättningen den kommer från och **Kastrerad** med datum.
 - **Knapparna** – **Ändra uppgifter**, **Sälj eller flytta** och **Rapportera död**, för den som
   har kaninen, genbanksansvarig och administratören. Kaninens namn går också att trycka på.
   Resten ligger under **Mer**: **Provpara**, **Skriv ut försäljningsbevis**, **Ångra
@@ -1846,6 +1846,9 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   för att se den större. **Förra** och **Nästa** bläddrar. Intyget ligger sist, för den som får se det.
   Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 - **Intyg** – numret på kaninens digitala intyg eller pappersintyg.
+  - **Intyget behöver rättas** ser alla när pappersintyget som skickades in är fel. Kaninen är
+    registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren: rätta intyget och
+    skicka in ett nytt foto med **Ladda upp intyg** på raden.
   - **Visa intyget** visar en kopia av pappersintyget, med säljarens och köparens uppgifter
     överstrukna, ovanpå sidan. **Förstora** gör texten läsbar och **Stäng** tar dig tillbaka.
     Knappen finns bara när kaninen har en kopia och du får se den. **Intyget kontrollerat**

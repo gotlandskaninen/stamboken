@@ -2309,7 +2309,9 @@ def waits_for_paper(document, wrong=None):
     """#870: saved on its rabbit as wrong, and not put on it: the case waits for a corrected certificate."""
     if document.individual_id is None or document.done_at is not None or document.public_path:
         return False
-    return document.id in (wrong_papers([document.item_id]) if wrong is None else wrong)
+    if document.id not in (wrong_papers([document.item_id]) if wrong is None else wrong):
+        return False
+    return not document.individual.voided  # undone, with its original erased: nothing waits (release_undone_…)
 
 
 SAVED_AS_WRONG = "Intyget är sparat som fel sedan sidan laddades. Ladda om sidan och jämför det igen."
@@ -2363,7 +2365,10 @@ def paper_warning(individual):
     """
     if individual.digital_certificate is not None or checked_at(individual) is not None:
         return None
-    if _waiting(InboxDocument.individual == individual.id):
+    # not once it has another certificate than when the wrong one was saved (`got` in _still_wrong)
+    if any(
+        individual.certificate == d.saved_certificate for d, _ in _waiting(InboxDocument.individual == individual.id)
+    ):
         return "vantar"
     if individual.certificate:
         return None
@@ -2372,8 +2377,18 @@ def paper_warning(individual):
     return "fel" if any(d.id in wrong for d in documents) else None
 
 
+def registered_from(item, rabbit):
+    """#870: the rabbit was registered from this case: a wrong certificate is its breeder's to correct, sold or not."""
+    papers = [d.id for d in item.documents.where(InboxDocument.individual == rabbit.id)]
+    return any(
+        (e.detail or {}).get("action") == "ny_kanin" and e.detail.get("document") in papers
+        for e in item.events.where(InboxEvent.kind == "sparad")
+    )
+
+
 def rabbit_waiting_for(certificate):
     """The id of the rabbit that a wrong certificate with the number `certificate` waits on (#870), or None."""
+    certificate = certificate.strip() if isinstance(certificate, str) else certificate  # as it is saved
     said = InboxEvent.select(InboxEvent.item).where(
         InboxEvent.kind == "sparad",
         fn.jsonb_extract_path_text(InboxEvent.detail, "on_paper", "paper_certificate") == certificate,
@@ -2929,7 +2944,7 @@ def _still_wrong(document, said, user):
         "says": {key: wrong[key] for key in rows},
         "on_paper": on_paper,
         "settled": settled,
-        "holder": rabbit.origin_herd.herd if said.get("action") == "ny_kanin" else answer.get("holder"),
+        "holder": answer.get("holder"),
         "got": got,
     }
 
@@ -3289,7 +3304,8 @@ def item_detail(item, user):
                 "at": _iso(e.at),
                 "kind": e.kind,
                 "user": _person(e.user_id, names),
-                "detail": e.detail,
+                # what is held back is only for those who see the rabbit: paper_waits (#870)
+                "detail": e.detail and {key: value for key, value in e.detail.items() if key != "on_paper"},
                 **({"mail": sent.get(e.id)} if e.kind == "fraga" else {}),
                 **({"from": answered_by.get(e.id)} if e.kind == "svar" else {}),
                 **({"to": names.get(e.detail["ask"])} if e.kind == NOTE_EVENT and "ask" in (e.detail or {}) else {}),

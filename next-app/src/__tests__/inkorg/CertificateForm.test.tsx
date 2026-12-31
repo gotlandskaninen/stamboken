@@ -2510,7 +2510,12 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
   });
 
   it("starts where it was when it was saved as wrong, and asks about the wrong row again (#870)", async () => {
-    vi.mocked(reconcileDocument).mockImplementation(answerFor);
+    vi.mocked(reconcileDocument).mockImplementation(
+      async (item, id, typed) => ({
+        ...(await answerFor(item, id, typed)),
+        holder: "G9001",
+      }),
+    );
     vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
     const waits = {
       event: 77,
@@ -2530,6 +2535,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
         // the reading has Stamboken's farfar where the paper has another, one character off
         doc={doc({ proposal: FOUND, paper_waits: waits })}
         savedOn="G9001-2411"
+        askBreeder={() => null}
         colors={["viltgrå"]}
         canSave
         onSaved={() => undefined}
@@ -2552,6 +2558,15 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       seen_wrong: 77,
       compared: { litter_size: "6", farfar: "G9004-2011" },
     });
+    // its breeder's to correct, also once the rabbit is sold
+    pick(WRONG);
+    await wait(250);
+    await wait(250);
+    expect(
+      screen.getByRole("button", {
+        name: "Skriv till uppfödaren att pappret behöver rättas",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("unlocks on 'Stamboken stämmer', sends the choice, and locks again when a value changes", async () => {

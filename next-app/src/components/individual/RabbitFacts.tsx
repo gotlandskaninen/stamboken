@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { FormerNumber, Individual } from "@/redux/api/apiSlice";
 import { bodyfatLabels } from "@/lib/bodyfatLabels";
 import { certificateName } from "@/lib/rabbit";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { HealthSection, latest } from "./HealthSection";
 import styles from "./rabbit.module.css";
 
@@ -81,7 +82,8 @@ export function RabbitFacts({
     !rabbit.certificate &&
     !!rabbit.origin_herd &&
     typeof rabbit.herd === "object" &&
-    rabbit.herd.herd !== rabbit.origin_herd.herd;
+    rabbit.herd.herd !== rabbit.origin_herd.herd &&
+    !isOutsideGenebankHerd(rabbit.herd.herd); // needs no certificate
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -111,12 +113,11 @@ export function RabbitFacts({
           {rabbit.paper_certificate_warning && (
             <div>
               {t(
-                `individual.view.paperWarning.${rabbit.paper_certificate_warning}`,
+                `individual.view.paperWarning.${breederHerd ? "breeder" : rabbit.paper_certificate_warning}`,
               )}
               {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
               {breederHerd && (
                 <>
-                  {` ${t("individual.view.paperWarning.correct")}`}
                   <br />
                   <NextLink
                     className={`${styles.textButton} ${styles.paperLink}`}

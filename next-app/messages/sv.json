@@ -540,6 +540,7 @@
       "askBreeder": "Skriv frågan till uppfödaren",
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
       "tell": {
+        "breeder": "Skriv till uppfödaren att pappret behöver rättas",
         "holder": "Skriv till den som har kaninen att pappret behöver rättas",
         "who": "Fråga uppfödaren vem som är {{parents}}",
         "seller": "Skriv till säljaren att pappret behöver rättas"
@@ -1253,7 +1254,7 @@
         "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.",
         "fel": "Pappersintyget var fel och är inte rättat.",
         "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
-        "correct": "Rätta intyget och skicka in ett nytt foto.",
+        "breeder": "Pappersintyget är fel. Rätta det och skicka in ett nytt foto.",
         "upload": "Ladda upp intyg"
       },
       "noCertificate": "Inget intyg",

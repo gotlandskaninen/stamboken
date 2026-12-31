@@ -1743,7 +1743,14 @@ function NewCertificateForm({
       onAsk={askBreeder && (() => openLetter("ask"))}
       telling={asking === "tell"}
       onTell={tell}
-      tellTo={buying ? "seller" : "holder"}
+      tellTo={
+        buying
+          ? "seller"
+          : // saved here before, and the API names its breeder, who may have sold it since (#870)
+            doc.paper_waits && !!tellHerd && tellHerd === breederHerd
+            ? "breeder"
+            : "holder"
+      }
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>

@@ -135,11 +135,11 @@ def _date(value):
         raise SaleRequestError(400, "Ange datumet som ÅÅÅÅ-MM-DD.", field="sale_date") from None
 
 
-def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
+def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False, waiting=False):
     """
     The register's rules for a sale (individuals._validate_sale), as the buyer sends and as the seller approves. With
     `later` (_registered_since) the rows from the sale date on are genbanksansvarig's to sort out; the age and the
-    other rules still hold (#542).
+    other rules still hold (#542). `waiting` as in _seller: only a request made in the queue.
     """
     from blueprints.individuals import _validate_sale  # pylint: disable=import-outside-toplevel  # it imports utils
 
@@ -168,7 +168,7 @@ def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
             t for t in rows if t.get("kind") != "ATTESTATION" or (t.get("date") or day) < day
         ]
     form = {"selling_date": sale_date.isoformat(), "herd": to_herd.herd}
-    return _validate_sale(individual, form, user, waiting=True)  # only the queue asks for one: _seller
+    return _validate_sale(individual, form, user, waiting=waiting)
 
 
 def holder_name(herd):
@@ -341,6 +341,7 @@ LATER_THAN_SALE = (  # as LATER_EVENT, to the queue's handler who registers at o
     "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
     "31 december. Skicka en försäljningsbegäran i stället, så avgör genbanksansvarig försäljningen."
 )
+SAVE_PAPER_FIRST = "Välj Pappersintyg på en kanin som finns och spara intyget först. Registrera försäljningen sedan."
 NOT_IN_GENEBANK = "Ingen kanin i genbanken har det individnumret eller intygsnumret. Kontrollera numret mot fotot."
 NUMBER_PARTS = re.compile(r"([A-Z]+\d+)[\s.\-–]+(\d+)")
 DIGITAL_NUMBER = re.compile(r"[1-9][0-9]{0,8}")  # an integer column; "0100533" is a paper number
@@ -385,6 +386,16 @@ def _seller_for(rabbit, item):
         raise
 
 
+def _paper_saved_first(rabbit, *documents):
+    """
+    #870: while a wrong certificate waits on the rabbit, a sale links no other photo to it: the certificate would not
+    be compared, nor its number saved. `documents`: those of the case that may be saved on the rabbit already.
+    """
+    saved = InboxDocument.select().where(InboxDocument.individual == rabbit.id, *documents)
+    if inbox.wrong_before(rabbit) and not saved.exists():
+        raise SaleRequestError(409, SAVE_PAPER_FIRST, field="number")
+
+
 def find_for_item(user, item, query):
     """
     What the handler's "Köpt kanin" shows before the request is sent: the rabbit `query` names in the item's genebank
@@ -396,7 +407,9 @@ def find_for_item(user, item, query):
     rabbit = _rabbit_by(query, item.genebank_id)
     if rabbit is None:
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
-    return _held_json(item, rabbit, _seller_for(rabbit, item), user)
+    seller = _seller_for(rabbit, item)
+    _paper_saved_first(rabbit, InboxDocument.item == item.id)
+    return _held_json(item, rabbit, seller, user)
 
 
 def create_for_item(
@@ -476,6 +489,7 @@ def create_for_item(
             decide=decide,
             signed=signed,
         )
+        _paper_saved_first(rabbit, InboxDocument.id == document.id)  # after _create: under the rabbit's lock
     except SaleRequestError as exc:
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
         raise
@@ -544,7 +558,8 @@ def _create(
             raise SaleRequestError(400, LATER_THAN_SALE, field="sale_date")
         later = later and not decide
         # undated: judged as sold today, the latest date there is, so only one that no date could save is refused
-        if error := _sale_refused(rabbit, herd, sale_date or arsrapport.today(), user, later=later or undated):
+        day, waiting = sale_date or arsrapport.today(), item_id is not None
+        if error := _sale_refused(rabbit, herd, day, user, later=later or undated, waiting=waiting):
             raise SaleRequestError(400, error, field="sale_date")
         proposal = (
             SaleProposal.select()
@@ -1105,7 +1120,8 @@ def approve(user, request_id, sale_date=None, as_manager=False) -> SaleRequest:
         if when is None:
             raise SaleRequestError(400, NO_DATE, field="sale_date")
         later = not manager and _registered_since(rabbit.id, when)
-        if error := _sale_refused(rabbit, request.to_herd, when, user, later=later):
+        waiting = request.inbox_item_id is not None
+        if error := _sale_refused(rabbit, request.to_herd, when, user, later=later, waiting=waiting):
             raise SaleRequestError(400, error, field="sale_date")
         if later:  # the seller's own date, when it differs from the buyer's, for genbanksansvarig to see
             _to_manager(request, "finns_kvar", user, seller_date=when if when != request.sale_date else None)

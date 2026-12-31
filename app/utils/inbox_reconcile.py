@@ -48,6 +48,7 @@ from utils.inbox import (
     manages,
     paper_certificate,
     rabbit_waiting_for,
+    registered_from,
     transcription_now,
     wrong_before,
 )
@@ -581,6 +582,8 @@ def reconcile(item, document, body, user):
                 rows[gp]["advice"] = advice
     answer = {"rows": {key: rows[key] for key in order}, "checks": checks}
     herd = rabbit.current_herd if existing and rabbit else None  # #763: who has it, to be told the paper is wrong
+    if herd and not body.get("buying") and registered_from(item, rabbit):  # its seller is who has it
+        herd = rabbit.origin_herd
     if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
         answer["holder"] = herd.herd
     if existing and rabbit and (before := wrong_before(rabbit)):  # the form asks about these as they were read (#870)

@@ -675,8 +675,8 @@ sina egna kaniner blir du alltså avsändare.
 
      **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
      försvinner när det rättade intyget är inlagt eller kaninen har fått ett digitalt intyg. Avfärdar
-     du fotot och kaninen saknar intyg står varningen kvar. Uppfödaren ser också "Rätta
-     intyget och skicka in ett nytt foto" med en länk. Ett foto därifrån blir ett eget ärende: spara
+     du fotot och kaninen saknar intyg står varningen kvar. Uppfödaren ser i stället
+     "Rätta det och skicka in ett nytt foto" med en länk. Ett foto därifrån blir ett eget ärende: spara
      det först, och avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
@@ -913,6 +913,9 @@ intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är d
 taget visas samma rader som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
 Stamboken gäller samma fråga, **Vad gäller?**, och knappen väntar tills du har valt. När begäran är
 skickad går svaren inte att ändra. Det du svarade står i ärendets historik.
+
+Väntar kaninen redan på ett rättat intyg står det att intyget ska sparas först. Välj **Pappersintyg
+på en kanin som finns**, jämför och spara. Sedan registrerar du försäljningen under maskningen.
 
 Titta sedan på fotot och svara på frågan om säljaren har undertecknat försäljningen på intyget.
 Frågan nämner besättningen som har kaninen i dag och besättningen som köper. Det är den

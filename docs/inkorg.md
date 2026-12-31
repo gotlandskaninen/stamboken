@@ -1566,8 +1566,9 @@ står i `registry_kept` (fotot lästes fel) hindrar inget.
 - **Ny kanin**: registreras utan intyg, med Stambokens föräldrar.
 - **Kanin som finns**: ändringarna i `registry_changed` och tomma uppgifter som fylls i sparas. Intyget läggs inte in.
 - **Köpt kanin** (`sale` i kroppen): kaninen och försäljningen registreras, intyget läggs inte in (Jonas 2026-12-31).
-  Också `…/forsaljningsbegaran` och `…/overlat` tar en kanin utan intyg medan ärendet väntar på ett rättat. På
-  kaninens sida går en kanin utan intyg fortfarande bara att sälja utanför genbanken.
+  Också `…/forsaljningsbegaran` och `…/overlat` tar en kanin utan intyg medan ärendet väntar på ett rättat, men bara
+  från ett intyg som är sparat på kaninen: annars 409, "Spara intyget först". På kaninens sida går en kanin utan intyg
+  fortfarande bara att sälja utanför genbanken.
 
 **Varningen på kaninen** är motsatsen till märkningen "Intyget kontrollerat". `GET /api/v2/individual/{nummer}` har
 `paper_certificate_warning`, och alla som ser kaninen ser den:
@@ -1576,7 +1577,7 @@ står i `registry_kept` (fotot lästes fel) hindrar inget.
 |---|---|
 | `vantar` | ett ärende väntar på ett rättat intyg |
 | `fel` | ärendet stängdes utan rättat intyg, och kaninen har inget intyg |
-| `null` | annars, alltid när kaninen har ett digitalt intyg eller ett kontrollerat pappersintyg |
+| `null` | annars: kaninen har ett digitalt intyg, ett kontrollerat pappersintyg eller ett annat intyg än när det felaktiga sparades |
 
 Den räknas ut varje gång och lagras inte. Gallras ett stängt ärende försvinner `fel`; kaninens sida säger då "Inget
 intyg". Den som har besättningen kaninen föddes i får också en länk till Ladda upp intyg. Ett foto därifrån blir ett

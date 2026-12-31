@@ -540,6 +540,7 @@
       "askBreeder": "Write the question to the breeder",
       "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
       "tell": {
+        "breeder": "Write to the breeder that the paper needs correcting",
         "holder": "Write to whoever has the rabbit that the paper needs correcting",
         "who": "Ask the breeder who is {{parents}}",
         "seller": "Write to the seller that the paper needs correcting"
@@ -1115,7 +1116,7 @@
         "vantar": "The paper certificate is wrong. We are waiting for a corrected certificate from the breeder.",
         "fel": "The paper certificate was wrong and has not been corrected.",
         "sold": "The sale is registered, but not verified until the certificate is corrected.",
-        "correct": "Correct the certificate and send in a new photo.",
+        "breeder": "The paper certificate is wrong. Correct it and send in a new photo.",
         "upload": "Upload certificate"
       },
       "noCertificate": "No certificate",

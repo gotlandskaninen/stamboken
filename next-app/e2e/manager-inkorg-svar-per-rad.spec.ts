@@ -372,6 +372,11 @@ for (const width of [375, 1280]) {
       }),
     ).toBeVisible();
 
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await expect(
+      page.getByText(`Väntar på svar från ${herd}`).first(),
+    ).toBeVisible();
+
     // everyone who sees the rabbit is warned; only the breeder is told to correct the certificate
     const upload = page.getByRole("main").getByRole("link", {
       name: "Ladda upp intyg",
@@ -391,7 +396,11 @@ for (const width of [375, 1280]) {
       await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
       await expect(
         page.getByText(
-          "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
+          `Pappersintyget är fel. ${
+            who === "uppfodare"
+              ? "Rätta det och skicka in ett nytt foto."
+              : "Vi väntar på ett rättat intyg från uppfödaren."
+          } Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.`,
         ),
       ).toBeVisible();
       await expect(upload).toHaveCount(who === "uppfodare" ? 1 : 0);
@@ -401,9 +410,6 @@ for (const width of [375, 1280]) {
         fullPage: true,
       });
     }
-    await expect(
-      page.getByText(/Rätta intyget och skicka in ett nytt foto\./),
-    ).toBeVisible();
     await upload.click();
     await expect(
       page.getByRole("heading", { name: "Ladda upp intyg", level: 1 }),

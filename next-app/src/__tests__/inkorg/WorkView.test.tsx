@@ -1261,7 +1261,10 @@ describe("WorkView: masking", () => {
         },
       });
     const props = () =>
-      certificateForm.mock.lastCall![0] as { onRefused(why: string): void };
+      certificateForm.mock.lastCall![0] as {
+        onRefused(why: string): void;
+        onSaved(saved: InboxDocument): void;
+      };
     const compare = () =>
       screen.getByRole("button", { name: "Jämför intyget igen" });
     const REFUSED = /^Det du sparade gick inte igenom/;
@@ -1278,6 +1281,12 @@ describe("WorkView: masking", () => {
     act(() => props().onRefused("Ladda om sidan."));
     rerender(view(item({ documents: [wrong(78)] })));
     expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+    // refused once, corrected and saved: nothing went wrong
+    fireEvent.click(compare());
+    act(() => props().onRefused("Numret är upptaget."));
+    act(() => props().onSaved(wrong(79)));
+    rerender(view(item({ documents: [wrong(79)] })));
+    expect(screen.queryByText(REFUSED)).toBeNull();
     expect(compare()).toBeVisible();
   });
 

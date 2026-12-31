@@ -1584,7 +1584,7 @@ def _save(item_id, document_id, body, user):
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
-    kept, change, texts, wrong = [], None, {}, {}
+    kept, change, texts, wrong, before = [], None, {}, {}, set()
     if action in ("ny_kanin", "pappersintyg"):  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
         if action == "pappersintyg":
@@ -1614,6 +1614,9 @@ def _save(item_id, document_id, body, user):
         result = _assign_certificate(body, user, grant, document, change, texts, wrong)
     else:
         raise inbox.InboxError(400, 'action är "ny_kanin" eller "pappersintyg".')
+    # read again under the rabbit's lock: another case may have saved a wrong one meanwhile
+    if action == "pappersintyg" and inbox.wrong_before(result[1]) - before:
+        raise inbox.InboxError(409, inbox.SAVED_AS_WRONG)
     if wrong:  # the preview tells it (_written)
         result = {**result[0], "paper_wrong": wrong}, result[1]
     written = result[0].get("written") or {}
@@ -2198,6 +2201,12 @@ def transfer(item_id, document_id):
                 raise inbox.InboxError(409, "Dokumentet är redan klart.")
             elif document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
+            if (
+                document.doc_type == "intyg"
+                and document.individual_id is None
+                and any(map(inbox.wrong_before, rabbits))
+            ):
+                raise inbox.InboxError(409, sale_request.SAVE_PAPER_FIRST)  # else its copy goes on uncompared (#870)
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles
                 raise inbox.InboxError(409, inbox.WAITING_ELSEWHERE)
             if document.doc_type == "intyg" and not inbox.manages(user, item.genebank_id):  # as in Köpt kanin (#734)

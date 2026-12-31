@@ -2507,6 +2507,7 @@ export function WorkView({
               }
               onSaved={(d) => {
                 setComparing(null);
+                setRefusedSave(null);
                 if (d.paper_waits) announce(mode, item.id, d.id, "sparad");
                 advance(d);
               }}

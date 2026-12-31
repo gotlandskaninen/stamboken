@@ -1045,16 +1045,19 @@ def _receipt_mail(params):
     return built
 
 
-def _require_held(rabbit_id, herd, user):
+def _require_held(rabbit_id, herd, user, registered_in=None):
     """
     The letter is to whoever has the rabbit: refused when `herd` no longer does, with where it is now when `user`
-    works in that genebank. The rabbit stays locked, so a sale waits for the letter.
+    works in that genebank. The rabbit stays locked, so a sale waits for the letter. A certificate to correct, of a
+    rabbit registered from the case `registered_in`, may also go to its breeder, whoever has it now (#870).
     """
     if isinstance(rabbit_id, bool) or not isinstance(rabbit_id, int):
         raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
     rabbit = Individual.select().where(Individual.id == rabbit_id).for_update().first()
     now = rabbit.current_herd if rabbit else None
     if now is not None and now.id == herd.id:
+        return
+    if rabbit and registered_in and rabbit.origin_herd_id == herd.id and inbox.registered_from(registered_in, rabbit):
         return
     if now is None or not inbox.can_handle(user, now.genebank_id):
         where = f"Kaninen står inte längre i besättning {herd.herd}."
@@ -1142,7 +1145,7 @@ def ask_breeder(
         if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
             raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
         if held_rabbit is not None:
-            _require_held(held_rabbit, chosen, user)
+            _require_held(held_rabbit, chosen, user, item if new_paper_for is not None else None)
         holder = inbox.herd_holder(chosen.id)
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")

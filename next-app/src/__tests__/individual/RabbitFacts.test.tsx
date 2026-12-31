@@ -55,16 +55,26 @@ describe("RabbitFacts", () => {
       "Intyg: Inget intygPappersintyget var fel och är inte rättat.",
     );
     expect(facts(sold)).toBe("Intyg: Inget intyg");
+    // sold outside the genebank, where no certificate is needed
+    expect(
+      facts({
+        paper_certificate_warning: "vantar",
+        ...sold,
+        herd: { herd: "GX1", herd_name: "", id: 3 },
+      }),
+    ).toBe(`Intyg: Inget intyg${wrong}`);
   });
 
   it("säger åt uppfödaren, och bara uppfödaren, att skicka in ett rättat intyg (#870)", () => {
     const wrong = { ...rabbit, paper_certificate_warning: "vantar" } as const;
     render(<RabbitFacts rabbit={wrong} certificate={null} />);
-    expect(screen.queryByText(/Rätta intyget/)).toBeNull();
+    expect(screen.queryByText(/Rätta det/)).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     cleanup();
     render(<RabbitFacts rabbit={wrong} certificate={null} breederHerd="G2" />);
-    screen.getByText(/Rätta intyget och skicka in ett nytt foto\./);
+    screen.getByText(
+      /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\.$/,
+    );
     expect(
       screen
         .getByRole("link", { name: "Ladda upp intyg" })
