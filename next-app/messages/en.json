@@ -555,7 +555,11 @@
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",
       "naming": "The name becomes {{name}} when you save.",
-      "undoName": "Do not change the name"
+      "undoName": "Do not change the name",
+      "registered": {
+        "why": "The rabbit is registered. The certificate is added when it has been corrected.",
+        "who": "Check who the {{parents}} is: it may be another rabbit."
+      }
     },
     "move": {
       "label": "Maybe an answer in another case",
@@ -572,6 +576,29 @@
       "question": "The question was",
       "movedFrom": "Moved from",
       "undoThere": "You can undo the move there."
+    },
+    "paperWaits": {
+      "title": {
+        "wrong": "Waiting for a corrected certificate",
+        "settled": "The certificate is right now",
+        "got": "The rabbit has got a certificate"
+      },
+      "why": {
+        "wrong": "is saved. The certificate is wrong, so its number and photo are added when the breeder has sent a corrected one.",
+        "settled": "has been corrected in Stamboken, so the certificate and Stamboken agree. Compare the certificate again and save it.",
+        "got": "has certificate {{certificate}} in Stamboken. The wrong certificate is no longer needed: dismiss the photo."
+      },
+      "asked": {
+        "breeder": "The breeder has been asked to correct the certificate. The new photo arrives here as a document of its own.",
+        "holder": "Whoever has the rabbit has been asked to have the certificate corrected. The new photo arrives here as a document of its own."
+      },
+      "write": {
+        "breeder": "Write to the breeder for a corrected certificate",
+        "holder": "Write to whoever has the rabbit for a corrected certificate"
+      },
+      "compare": "Compare the certificate again",
+      "compareWhen": "Was Stamboken wrong? Correct the rabbit there first. Then compare the certificate again.",
+      "dismiss": "Dismiss the photo"
     }
   },
   "common": {

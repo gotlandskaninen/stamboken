@@ -500,6 +500,7 @@ dokumentet. Andra poster har inte nyckeln.
 - `mask_version`: vilken maskning som är sparad. Ny för varje kopia; skickas tillbaka som `seen_mask_version`.
 - `paper_wrong`: den senaste sparningen (#763), eller en försäljningsbegäran efter den (#813), sa att intyget är fel och Stamboken stämmer.
   En försäljning eller ett bevis från samma foto ändrar det inte (#775).
+- `paper_waits`: dokumentet sparades så och väntar på ett rättat intyg (#870), se [Spara det intyget visar](#spara-det-intyget-visar).
 - `verified_at`: när handläggaren bekräftade kopian med "stämmer med registret"
   (`matches_registry` i [Maskning](#maskning-och-kopian-på-kaninen)), annars `null`. Dokumentet
   sparar också intygsnumret och individnumret det sparades med (`saved_certificate`, `saved_number`,
@@ -1557,15 +1558,37 @@ svar. Modern och fadern tas ur registreringens egna fält eller den valda kullen
 En förälder i kullen som användaren inte får se svarar som en som inte finns.
 En kropp utan `compared` sparas som förut, men `paper_wrong` utan `compared`, eller med en rad som är tom där, är 400. Svaren är "intyget är fel", "fotot lästes fel" och "Vet inte".
 
-**En ny kanin väntar på ett rättat intyg (#832).** Skiljer en rad i `paper_wrong` fortfarande svarar `…/spara` med
-`ny_kanin` 409 (`Intyget är fel för Farfar. En ny kanin sparas först när ett rättat intyg har kommit in. …`), och
-`…/provspara` med samma text i `problem`. Ingenting sparas. En rad som bara står i `registry_kept` (fotot lästes fel)
-hindrar inte. Formuläret låser Spara och visar skälet och knappen till mejlet vid Spara. Mejlet säger vad intyget och Stamboken har och
-ber om ett rättat intyg och ett nytt foto. Svarets foto blir ett nytt dokument i samma ärende, och det jämförs för sig.
-Av intyget citerar mejlet bara numret, som är det handläggaren har svarat för. Knappen finns också medan ärendet väntar på
-svar om något annat (#758), men inte när mejlet om just det här intyget är skickat.
-Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) frågar mejlet i stället vem det är, och knappen heter
-"Fråga uppfödaren vem som är far". Skiljer flera rader av olika skäl står båda delarna i samma mejl.
+**Ett felaktigt intyg läggs aldrig på kaninen (#870).** Skiljer en rad i `paper_wrong` fortfarande sparas kaninen, men
+varken intygsnumret eller fotot läggs på den. Servern avgör det, också när en försäljning godkänns. En rad som bara
+står i `registry_kept` (fotot lästes fel) hindrar inget.
+
+- **Ny kanin**: registreras utan intyg, med Stambokens föräldrar.
+- **Kanin som finns**: ändringarna i `registry_changed` och tomma uppgifter som fylls i sparas. Intyget läggs inte in.
+- **Köpt kanin** (`sale` i kroppen): 409, `En köpt kanin sparas först när ett rättat intyg har kommit in. …`, och
+  `…/provspara` har samma text i `problem`. Formuläret låser Spara och har mejlet till uppfödaren där (#832).
+
+Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
+stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räknas om varje gång ärendet läses:
+
+| Fält | |
+|---|---|
+| `rows` | raderna som sparades som fel och fortfarande skiljer, som i `…/avstamning`. Tomt när Stamboken har rättats |
+| `says` | vad intyget säger på de raderna |
+| `holder` | besättningen som mejlet går till |
+| `got` | `{"number", "digital"}` när kaninen har fått ett annat intyg under tiden, annars `null`. Fotot kan då avfärdas |
+
+Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett
+nytt foto. Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) varnar rutan vid Spara, och mejlet frågar
+vem det är. Skiljer flera rader av olika skäl står båda delarna i samma mejl. Av intyget citerar mejlet bara det
+handläggaren har svarat för.
+
+Svarets foto blir ett nytt dokument i samma ärende och jämförs för sig. Det sparas på samma kanin (`pappersintyg`), och de
+felaktiga dokumenten för kaninen i ärendet blir då klara. Är det Stamboken som är fel rättas den först, och sedan
+sparas samma dokument en gång till med `pappersintyg`.
+
+En kanin som väntar på ett rättat intyg räknas inte som en möjlig dubblett när ett syskon registreras. Registreringen
+kan ångras, men inte rättas (409), eftersom rättelsen skriver intygsnumret. Uppfödaren kan under tiden utfärda ett
+digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där bara för en kanin som har ett pappersintyg.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
 ändå numret som lästes, så att handläggaren svarar på om fotot lästes fel eller intyget är fel. En far- eller morförälder

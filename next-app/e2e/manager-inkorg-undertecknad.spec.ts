@@ -215,9 +215,9 @@ test("a row that differs is decided before the sale is registered", async ({
   // #813: or the paper is wrong, and the case's history says so
   await answer(page, "Antal födda", "Stamboken stämmer: intyget är fel");
   await register(page).click();
-  // the masking that follows offers no "Intyget kontrollerat"
+  // #870: the photo is not put on the rabbit, and the case waits for a corrected certificate
   await expect(
-    page.getByText("så det kan inte märkas som kontrollerat"),
+    page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
   ).toBeVisible({ timeout: 15_000 }); // the sale is saved first
   await expect(box(page)).toHaveCount(0);
   await page.getByText(/^Historik/).click();

@@ -817,6 +817,10 @@ describe("klarLeft (#599)", () => {
     expect(klarLeft({ documents: [d("sparad")] })).toEqual([
       "lägg bilden på kaninens sida",
     ]);
+    const paper_waits = { rows: {}, says: {} }; // #870
+    expect(klarLeft({ documents: [{ ...d("sparad"), paper_waits }] })).toEqual([
+      "lägg in det rättade intyget, eller avfärda fotot",
+    ]);
     expect(klarLeft({ documents: [d("vantar_foralder")] })).toEqual([
       "lägg in föräldern",
     ]);

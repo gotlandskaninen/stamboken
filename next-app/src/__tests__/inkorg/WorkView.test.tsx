@@ -1209,6 +1209,41 @@ describe("WorkView: masking", () => {
     ).toBeVisible();
   });
 
+  it("a certificate that waits for a corrected one has no masking, and is compared again or dismissed (#870)", async () => {
+    const waits = doc({
+      ...({ registration: { individual_id: 7, values: {} } } as object),
+      paper_waits: {
+        rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+        says: { farfar: "G9004-2011" },
+        holder: "G9001",
+      },
+    });
+    render(view(item({ documents: [waits] })));
+    expect(screen.getAllByText("Väntar på rättat intyg")).not.toHaveLength(0);
+    expect(screen.queryByLabelText(/^Jag har jämfört intyget/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Ångra" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Rätta" })).toBeNull();
+    certificateForm.mockClear();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Jämför intyget igen" }),
+    );
+    expect(certificateForm.mock.lastCall?.[0]).toMatchObject({
+      savedOn: "G9001-2512",
+    });
+    act(() =>
+      (certificateForm.mock.lastCall![0] as { onSkip(): void }).onSkip(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda fotot" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenCalledWith(
+        12,
+        31,
+        { dismissed: true, seen_cert_format: null },
+        "prod",
+      ),
+    );
+  });
+
   it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
     const saved = doc({ individual_id: 51 });
     const { rerender } = render(view(item({ documents: [saved] })));

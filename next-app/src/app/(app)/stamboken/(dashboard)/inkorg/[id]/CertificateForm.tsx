@@ -92,6 +92,7 @@ import {
 } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
+import { parentsOf, whoIs, wrongPaperLetter } from "./letter";
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -335,6 +336,8 @@ interface CertificateFormProps {
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
+  /** #870: the rabbit the certificate is saved on, when it is saved again. */
+  savedOn?: string;
   /** Hoppa över opens another document, so what is written here goes. */
   leavesOnSkip?: boolean;
 }
@@ -414,6 +417,7 @@ function NewCertificateForm({
   askBreeder,
   onSaved,
   onSkip,
+  savedOn,
   leavesOnSkip = true,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
@@ -441,12 +445,15 @@ function NewCertificateForm({
     el.focus();
   };
   const [mode, setModeState] = useState<SaveMode>(() =>
-    initialSaveMode(latest),
+    savedOn ? "pappersintyg" : initialSaveMode(latest),
   );
   // What the handler typed and what was filled in; `form` below adds the readings that differ from Stamboken.
-  const [own, setForm] = useState<CertForm>(() => initialCertForm(latest));
+  const [own, setForm] = useState<CertForm>(() => ({
+    ...initialCertForm(latest),
+    ...(savedOn && { individual: savedOn }),
+  }));
   // The boxes the handler has typed in, emptied or filled with a button: nothing is put there again.
-  const [edited, setEdited] = useState<RowKey[]>([]);
+  const [edited, setEdited] = useState<RowKey[]>(savedOn ? ["individual"] : []);
   const [ownGrandparents, setOwnGrandparents] = useState<Partial<Grandparents>>(
     {},
   );
@@ -462,6 +469,7 @@ function NewCertificateForm({
   const [choice, setChoice] = useState<boolean | null>(null);
   const buying =
     canBuy &&
+    !savedOn &&
     (choice ??
       (!touched &&
         (!doc.from_colleague || !!doc.held_elsewhere?.waiting) &&
@@ -476,7 +484,7 @@ function NewCertificateForm({
   const [edits, setVersion] = useState(0);
   // "Försök igen" after a failed comparison (#812): the `edits` it was clicked at, so a later change ends it
   const [again, setAgain] = useState<number | null>(null);
-  const [modePicked, setModePicked] = useState(false);
+  const [modePicked, setModePicked] = useState(!!savedOn);
   const setMode = (value: SaveMode) => {
     setTouched(true);
     setModePicked(true);
@@ -1180,18 +1188,6 @@ function NewCertificateForm({
   // #869: where the paper may have another father or mother, the breeder is asked who it is, never told who fits
   const mayBeAnother = (r: (typeof differs)[number]) =>
     last?.rows[r.key]?.advice?.kind === "foralder";
-  const parentsOf = (rows: typeof differs) =>
-    (["far", "mor"] as const).filter((p) =>
-      rows.some((r) => r.key.startsWith(p)),
-    );
-  const whoIs = (rows: typeof differs) => {
-    const [parent, other] = parentsOf(rows);
-    const who = other
-      ? "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer."
-      : `Vem är ${parent} till kaninen? Svara på det här mejlet med ${parent === "far" ? "hans" : "hennes"} nummer.`;
-    // the parents may be right all the same
-    return `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`;
-  };
   const named = (rows: typeof differs) =>
     listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
   const askWho = askRows.filter(mayBeAnother);
@@ -1228,33 +1224,24 @@ function NewCertificateForm({
       },
     )
     .join("\n")}`;
-  // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit. Of the paper
-  // only the number, which is what the handler has answered for: the name beside it may be another source's by now.
   const wrongWho = wrongNow.filter(mayBeAnother);
   const wrongPlain = wrongNow.filter((r) => !mayBeAnother(r));
-  const differing = (rows: typeof differs) =>
-    rows.map((r) => {
+  // #832: a bought rabbit is not saved from a paper that is wrong (the API refuses it too), so the letter says what
+  // Stamboken has also where it names no rabbit. Of the paper only the number, which is what the handler has answered
+  // for: the name beside it may be another source's by now. Any other new rabbit is saved first (#870, PaperWaits).
+  const awaitsPaper = isNew && wrongNow.length > 0 && !!sellTo;
+  const newPaperDraft = wrongPaperLetter(
+    subject,
+    wrongNow.map((r) => {
       const number = grandparents[r.key as keyof Grandparents] ?? ""; // the drafts are written for any row
-      return `- ${r.label}: på intyget ${normalNumber(number) ?? number}, i Stamboken ${r.registry}`;
-    });
-  const newPaperDraft = [
-    ...(wrongPlain.length
-      ? [
-          `${wrongPaper} innan vi kan lägga in kaninen i Stamboken:`,
-          ...differing(wrongPlain),
-          "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
-        ]
-      : []),
-    ...(wrongWho.length
-      ? [
-          wrongPlain.length
-            ? "Intyget och Stamboken skiljer sig också åt här:"
-            : `Hej! Pappersintyget för ${subject} och Stamboken skiljer sig åt:`,
-          ...differing(wrongWho),
-          whoIs(wrongWho),
-        ]
-      : []),
-  ].join("\n");
+      return {
+        ...r,
+        paper: normalNumber(number) ?? number,
+        mayBeAnother: mayBeAnother(r),
+      };
+    }),
+    true,
+  );
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const closedLine = useRef<HTMLParagraphElement>(null);
@@ -1278,7 +1265,7 @@ function NewCertificateForm({
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
         : [
-            wrongNow.length && tellHerd
+            wrongNow.length && tellHerd && (!isNew || awaitsPaper)
               ? isNew
                 ? newPaperDraft
                 : fixDraft
@@ -1305,8 +1292,6 @@ function NewCertificateForm({
   ];
   // With nothing left to fill in, the same recompute also runs the save and
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
-  // #832: a new rabbit is not saved from a paper that is wrong; the API refuses it too
-  const awaitsPaper = isNew && wrongNow.length > 0;
   // also while the case waits for another answer (#758), but not for this one
   const mayTell = canSave || !doc.new_paper_asked;
   const complete = canSave && lacking.length === 0 && !waiting && !awaitsPaper;
@@ -1566,46 +1551,48 @@ function NewCertificateForm({
             : "Jämför varje rad med fotot innan du sparar. Är en rad tom var tolkningen osäker, eller så avviker pappret från registret: skriv av den från fotot."}
         </p>
       )}
-      <div
-        className={`${styles.segment}`}
-        role="group"
-        aria-label="Vad ska sparas"
-      >
-        {(
-          [
-            ["ny_kanin", "Ny kanin"],
-            ["pappersintyg", "Pappersintyg på en kanin som finns"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            aria-pressed={!buying && mode === value}
-            onClick={() => {
-              setChoice(false);
-              setMode(value);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        {canBuy && (
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            aria-pressed={buying}
-            onClick={() => setChoice(true)}
-          >
-            Köpt kanin
-          </button>
-        )}
-      </div>
+      {!savedOn && (
+        <div
+          className={`${styles.segment}`}
+          role="group"
+          aria-label="Vad ska sparas"
+        >
+          {(
+            [
+              ["ny_kanin", "Ny kanin"],
+              ["pappersintyg", "Pappersintyg på en kanin som finns"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-pressed={!buying && mode === value}
+              onClick={() => {
+                setChoice(false);
+                setMode(value);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          {canBuy && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-pressed={buying}
+              onClick={() => setChoice(true)}
+            >
+              Köpt kanin
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
   const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const tell =
-    askBreeder && shown && (tellHerd || needsNumber)
+    askBreeder && shown && (tellHerd || needsNumber) && (!isNew || awaitsPaper)
       ? () => openLetter("tell")
       : undefined;
   const questions = differs.map((r) => ({
@@ -2150,6 +2137,15 @@ function NewCertificateForm({
               </div>
             ) : (
               !canSave && lockNote
+            )}
+            {isNew && wrongNow.length > 0 && !awaitsPaper && canSave && (
+              <div className={styles.note} role="status">
+                {wrongWho.length > 0 &&
+                  `${t("queueDetail.differs.registered.who", {
+                    parents: listed(parentsOf(wrongWho)),
+                  })} `}
+                {t("queueDetail.differs.registered.why")}
+              </div>
             )}
             {canSave && noList && unfetched && (
               <p className={styles.error}>

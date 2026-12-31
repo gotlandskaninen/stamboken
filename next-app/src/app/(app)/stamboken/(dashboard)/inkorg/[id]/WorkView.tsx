@@ -112,6 +112,7 @@ import {
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
+import { PaperWaits } from "./PaperWaits";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { AskedToLook } from "../AskedToLook";
@@ -461,11 +462,14 @@ export function WorkView({
       }
     });
   };
+  // #870: the certificate that was saved as wrong is compared again, once Stamboken is corrected
+  const [comparing, setComparing] = useState<number | null>(null);
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
   const [redo, setRedo] = useState(false);
   const masking =
     doc?.doc_type === "intyg" &&
+    !doc.paper_waits &&
     (doc.status === "sparad" || (redo && doc.status === "klar"));
   // The handler of an open item, and a manager or admin at any time once a copy exists.
   // The rabbit's genebank decides a copy's redo, as the API does, whatever the item's genebank.
@@ -582,6 +586,21 @@ export function WorkView({
         <strong>Försäljningen är registrerad.</strong>
       </p>
     );
+  const saleOnPaper = doc?.status === "sparad" &&
+    doc.sale_ended !== "godkand" && (
+      <details className={styles.history}>
+        <summary>Visar intyget en försäljning?</summary>
+        <SalePanel
+          key={doc.id}
+          itemId={item.id}
+          doc={doc}
+          herds={herds}
+          canSave={selling}
+          onDone={() => undefined}
+          addressRequired={!manages(user, null)}
+        />
+      </details>
+    );
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
@@ -645,6 +664,7 @@ export function WorkView({
   if (step !== shownStep) {
     setShownStep(step);
     setCorrection(null);
+    setComparing(null);
     setUndoing(undefined);
     setRotation(doc?.rotation ?? 0);
     setDrawnRects(doc ? initialRects(doc) : []);
@@ -1730,14 +1750,17 @@ export function WorkView({
               >
                 {t("individual.registration.undo")}
               </button>
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary"
-                disabled={pending}
-                onClick={openCorrection}
-              >
-                {t("individual.registration.correct")}
-              </button>
+              {/* a correction takes the certificate's number, which waits (#870) */}
+              {!doc?.paper_waits && (
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  disabled={pending}
+                  onClick={openCorrection}
+                >
+                  {t("individual.registration.correct")}
+                </button>
+              )}
             </div>
           )}
           {undoing && doc && undoCurrent && (
@@ -2335,25 +2358,77 @@ export function WorkView({
                   </p>
                 )}
               </div>
-              {doc.status === "sparad" && doc.sale_ended !== "godkand" && (
-                <details className={styles.history}>
-                  <summary>Visar intyget en försäljning?</summary>
-                  <SalePanel
-                    key={doc.id}
-                    itemId={item.id}
-                    doc={doc}
-                    herds={herds}
-                    canSave={selling}
-                    onDone={() => undefined}
-                    addressRequired={!manages(user, null)}
-                  />
-                </details>
-              )}
+              {saleOnPaper}
             </>
+          ) : doc.paper_waits && comparing !== doc.id ? (
+            <PaperWaits
+              key={doc.id}
+              itemId={item.id}
+              doc={{ ...doc, paper_waits: doc.paper_waits }}
+              asked={doc.new_paper_asked != null}
+              ask={
+                asks
+                  ? (text, herd, onDone) => (
+                      <AskBreeder
+                        itemId={item.id}
+                        replyTo={item.reply_to ?? null}
+                        breederHerd={herd}
+                        managers={item.can_ask_managers === true}
+                        documentId={unsavedAngle ? null : doc.id}
+                        crop={
+                          crop && cropFor === "differs"
+                            ? toApiRects([
+                                rotateRect(
+                                  crop,
+                                  (doc.rotation - rotation) / 90,
+                                ),
+                              ])[0]
+                            : null
+                        }
+                        turn={{ rotation: doc.rotation, straighten }}
+                        onFrame={frameFor("differs")}
+                        draft={text}
+                        about="tell"
+                        held={
+                          doc.individual_id != null
+                            ? { rabbit: doc.individual_id, onRefused: setError }
+                            : null
+                        }
+                        newPaperFor={doc.id}
+                        onClose={onDone}
+                      />
+                    )
+                  : undefined
+              }
+              onCompare={saving ? () => setComparing(doc.id) : undefined}
+              onDismiss={
+                saving
+                  ? () =>
+                      run(
+                        () =>
+                          updateDocument(
+                            item.id,
+                            doc.id,
+                            {
+                              dismissed: true,
+                              seen_cert_format: doc.cert_format,
+                            },
+                            mode,
+                          ),
+                        (d) => advance(d.document, true),
+                      )
+                  : undefined
+              }
+              onNext={() => advance(doc, true)}
+              pending={pending}
+            >
+              {saleOnPaper}
+            </PaperWaits>
           ) : doc.doc_type === "intyg" ? (
             <CertificateForm
               genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={doc.id}
+              savedOn={(doc.paper_waits && doc.individual) || undefined}
               itemId={item.id}
               doc={doc}
               colors={colors}
@@ -2410,8 +2485,13 @@ export function WorkView({
                 !item.ref_type &&
                 !item.documents.some((d) => d.doc_type === "arsblankett")
               }
-              onSaved={(d) => advance(d)}
-              onSkip={() => advance(doc, true)}
+              onSaved={(d) => {
+                setComparing(null);
+                advance(d);
+              }}
+              onSkip={() =>
+                doc.paper_waits ? setComparing(null) : advance(doc, true)
+              }
               leavesOnSkip={nextOpenDocument(docs, doc.id, true) !== null}
             />
           ) : doc.doc_type === "bevis" ? (

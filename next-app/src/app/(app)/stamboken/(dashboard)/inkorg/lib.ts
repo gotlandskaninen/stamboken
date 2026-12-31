@@ -164,6 +164,15 @@ export interface InboxDocument {
   seen_correction?: number;
   /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
   paper_wrong?: boolean;
+  /** #870: it is saved as wrong and waits for a corrected one: the rows that still differ, and what it says there. */
+  paper_waits?: {
+    rows: Reconciliation["rows"];
+    says: Partial<Record<RowKey, string>>;
+    /** The herd that has the rabbit, when the handler may write to it. */
+    holder?: string | null;
+    /** The certificate the rabbit has got some other way since: the photo is not needed. */
+    got?: { number: string; digital: boolean } | null;
+  };
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
@@ -855,8 +864,12 @@ export const undoneKept = (
 
 /** A document's status in words: one a sale request's answer made done says how the request ended (#450). */
 export function docStatusLabel(
-  d: Pick<InboxDocument, "status" | "sale_ended" | "registration_undone">,
+  d: Pick<
+    InboxDocument,
+    "status" | "sale_ended" | "registration_undone" | "paper_waits"
+  >,
 ): string {
+  if (d.paper_waits) return "Väntar på rättat intyg";
   if (undoneKept(d)) return "Registreringen ångrad";
   if (d.status === "avfardad" && d.sale_ended)
     return d.sale_ended === "godkand"
@@ -1433,7 +1446,12 @@ export function itemActions(
 
 type StepDoc = Pick<
   InboxDocument,
-  "status" | "doc_type" | "cert_format" | "has_copy" | "registration_undone"
+  | "status"
+  | "doc_type"
+  | "cert_format"
+  | "has_copy"
+  | "registration_undone"
+  | "paper_waits"
 > & { id?: number; shown_copy?: InboxDocument["shown_copy"] };
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
@@ -1457,13 +1475,15 @@ export function klarLeft(item: {
         ? bought
           ? `registrera köpet av ${bought.number} under Köpt kanin`
           : "avfärda fotot av det digitala intyget"
-        : d.status === "sparad"
-          ? "lägg bilden på kaninens sida"
-          : d.status === "vantar_foralder"
-            ? "lägg in föräldern"
-            : d.doc_type === "intyg"
-              ? "spara kaninen, lägg bilden på kaninens sida"
-              : "lägg in dokumentet";
+        : d.paper_waits
+          ? "lägg in det rättade intyget, eller avfärda fotot"
+          : d.status === "sparad"
+            ? "lägg bilden på kaninens sida"
+            : d.status === "vantar_foralder"
+              ? "lägg in föräldern"
+              : d.doc_type === "intyg"
+                ? "spara kaninen, lägg bilden på kaninens sida"
+                : "lägg in dokumentet";
     return [many ? `dokument ${i + 1}: ${what}` : what];
   });
   // the seller's answer closes the item itself (Codex 2026-12-20)
@@ -1487,9 +1507,11 @@ export function klarSteps(item: { documents: StepDoc[] }) {
             },
             {
               // #859: another document's copy is the one on the page
-              text: d.shown_copy
-                ? "Kopian är gjord"
-                : "Bilden ligger på kaninens sida",
+              text: d.paper_waits
+                ? "Intyget är rättat och inlagt"
+                : d.shown_copy
+                  ? "Kopian är gjord"
+                  : "Bilden ligger på kaninens sida",
               done: d.status === "klar",
             },
           ]

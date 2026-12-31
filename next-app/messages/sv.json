@@ -555,7 +555,11 @@
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
       "naming": "Namnet blir {{name}} när du sparar.",
-      "undoName": "Ändra inte namnet"
+      "undoName": "Ändra inte namnet",
+      "registered": {
+        "why": "Kaninen registreras. Intyget läggs in när det är rättat.",
+        "who": "Kontrollera vem som är {{parents}}: det kan vara en annan kanin."
+      }
     },
     "move": {
       "label": "Kanske ett svar i ett annat ärende",
@@ -572,6 +576,29 @@
       "question": "Frågan var",
       "movedFrom": "Flyttat från",
       "undoThere": "Där kan du ångra flytten."
+    },
+    "paperWaits": {
+      "title": {
+        "wrong": "Väntar på ett rättat intyg",
+        "settled": "Intyget stämmer nu",
+        "got": "Kaninen har fått ett intyg"
+      },
+      "why": {
+        "wrong": "är sparad. Intyget är fel, så numret och fotot läggs in när uppfödaren har skickat ett rättat intyg.",
+        "settled": "är rättad i Stamboken, så intyget och Stamboken säger samma sak. Jämför intyget igen och spara det.",
+        "got": "har {{kind}} {{certificate}} i Stamboken. Det felaktiga intyget behövs inte längre: avfärda fotot."
+      },
+      "asked": {
+        "breeder": "Uppfödaren är ombedd att rätta intyget. Det nya fotot kommer hit som ett eget dokument.",
+        "holder": "Den som har kaninen är ombedd att få intyget rättat. Det nya fotot kommer hit som ett eget dokument."
+      },
+      "write": {
+        "breeder": "Skriv till uppfödaren om ett rättat intyg",
+        "holder": "Skriv till den som har kaninen om ett rättat intyg"
+      },
+      "compare": "Jämför intyget igen",
+      "compareWhen": "Var det Stamboken som var fel? Rätta kaninen där först. Jämför sedan intyget igen.",
+      "dismiss": "Avfärda fotot"
     }
   },
   "common": {

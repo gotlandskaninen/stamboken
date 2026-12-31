@@ -599,8 +599,8 @@ sina egna kaniner blir du alltså avsändare.
        ändringshistorik och i ärendets historik.
      - **Stamboken stämmer: intyget är fel.** Pappret har verkligen fel uppgift, till exempel ett
        födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
-       vilken uppgift som är fel och vad det står på pappret. En ny kanin går inte att spara då: den
-       väntar på ett rättat intyg, se nedan.
+       vilken uppgift som är fel och vad det står på pappret. Kaninen sparas, men intyget läggs inte
+       in förrän det är rättat, se nedan.
      - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
        avskrift hade fel. Stamboken ändras inte.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
@@ -649,23 +649,36 @@ sina egna kaniner blir du alltså avsändare.
      Rådet gäller numren som står i rutorna. Svarar du att fotot lästes fel på en rad räknas rådet på
      de andra raderna om.
 
-     **Är intyget fel för en ny kanin** väntar kaninen på ett rättat intyg. **Spara och nästa** är
-     låst, och vid knappen står vilken uppgift som är fel. Klicka **Skriv till uppfödaren att pappret
-     behöver rättas** där. Mejlet är ifyllt: det säger vad som står på intyget, vad Stamboken har, och
-     ber om ett rättat intyg och ett nytt foto. Klicka **Skicka mejlet**, så väntar ärendet på
-     uppfödaren. Kan det vara fel far eller mor heter knappen **Fråga uppfödaren vem som är far**, och
-     mejlet frågar vem det är. Det föreslår ingen, så att svaret blir uppfödarens eget. Har ärendet flera intyg kan du skicka ett sådant mejl för vart och ett, också medan
-     ärendet väntar. Var det fotot som lästes fel, och intyget är rätt, byter du svar till **fotot lästes
-     fel** och sparar som vanligt.
+     **Är intyget fel** sparas kaninen ändå, men utan intyget. En ny kanin registreras med föräldrarna
+     som Stamboken har. Vid **Spara och nästa** står det att intyget läggs in när det är rättat. Kan
+     det vara fel far eller mor står det också där: kontrollera vem det är innan du sparar.
+
+     Efter Spara står **Väntar på ett rättat intyg** på dokumentet:
+
+     1. Klicka **Skriv till uppfödaren om ett rättat intyg**. Mejlet är ifyllt: det säger vad som står
+        på intyget, vad Stamboken har, och ber om ett rättat intyg och ett nytt foto. Kan det vara fel
+        far eller mor heter knappen **Fråga uppfödaren vem som är far**. Mejlet föreslår ingen, så att
+        svaret blir uppfödarens eget.
+     2. Klicka **Skicka mejlet**. Ärendet väntar på uppfödaren.
+
+     Var det Stamboken som var fel? Rätta kaninen där först. Klicka sedan **Jämför intyget igen** och
+     spara intyget.
+
+     Så länge kaninen väntar har den inget intyg i Stamboken. Uppfödaren ser den som en kanin utan
+     intyg, också i årsrapporten, och kan ändra dess uppgifter. Därför jämförs uppgifterna igen när det
+     rättade intyget kommer. Utfärdar uppfödaren ett digitalt intyg under tiden står det på dokumentet,
+     och du klickar **Avfärda fotot**.
+
+     **En köpt kanin** med fel intyg går inte att spara. Skriv till uppfödaren med knappen vid Spara,
+     och spara kaninen och försäljningen när det rättade intyget har kommit.
 
      **När uppfödaren skickar ett rättat intyg:**
 
-     1. Uppfödaren svarar på mejlet med ett nytt foto. Så länge väntar ärendet, och inget är sparat.
-        Det du har fyllt i finns kvar bara så länge du har sidan öppen.
-     2. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
-     3. Välj det gamla fotot under **Dokument** och klicka **Avfärda**, så sparas inte det felaktiga
-        intyget.
-     4. Välj det nya fotot, jämför raderna och spara kaninen från det.
+     1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
+     2. Välj det nya fotot under **Dokument** och jämför raderna.
+     3. Klicka **Spara och nästa**. Intyget läggs på kaninen, och det gamla fotot blir klart av sig
+        självt.
+     4. Lägg bilden på kaninens sida som vanligt.
 
      **När du sparar** visar vad som ändras i Stamboken, med värdet före och efter, och vad som
      markeras som fel på intyget. Har kaninen inget namn i Stamboken finns knappen **Lägg in namnet
