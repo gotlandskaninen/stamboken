@@ -68,6 +68,7 @@ def paginated_individuals():
     herd_id = request.args.get("herd_id", None)
     include_historical = request.args.get("include_historical", "false").lower() == "true"
     rex = request.args.get("rex", "").lower() == "true"
+    parents = request.args.get("parents", "").lower() == "true"
 
     result = da.get_paginated_individuals(
         user_id,
@@ -82,6 +83,7 @@ def paginated_individuals():
         herd_id=herd_id,
         include_historical=include_historical,
         rex=rex,
+        parents=parents,
     )
     if result is None:
         return jsonify({"status": "error", "message": "Not authenticated"}), 401

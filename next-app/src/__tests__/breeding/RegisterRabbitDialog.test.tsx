@@ -95,7 +95,7 @@ vi.mock("@/redux/api/apiSlice", async () => {
   return {
     ...actual,
     useFetchIndividualsQuery: ({ sex }: { sex: string }) => ({
-      data: {
+      currentData: {
         items: [
           sex === "female"
             ? parent("G1-1911", "Saga", "female")

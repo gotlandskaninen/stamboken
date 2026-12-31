@@ -69,7 +69,7 @@ const statusLabels: Record<string, string> = {
 
 /**
  * Async Autocomplete for selecting individuals from the paginated API.
- * Searches server-side with debounce, shows status badges, sorts herd's own first.
+ * Searches server-side with debounce and shows status badges; the server sorts.
  */
 export function IndividualAutocomplete({
   id,
@@ -106,8 +106,7 @@ export function IndividualAutocomplete({
       : `${option.number} – ${option.name}`;
   };
   const query =
-    search &&
-    minChars === 0 &&
+    (!search || minChars === 0) && // the one chosen is no search: opened again, the whole list is there
     value &&
     typeof value !== "string" &&
     inputValue === getOptionLabel(value)
@@ -141,32 +140,34 @@ export function IndividualAutocomplete({
     };
   }, [search, canSearch, query, debouncedSearch]);
 
-  const { data, isFetching: fetchingIndividuals } = useFetchIndividualsQuery(
+  // currentData, not data: that keeps the last answer's rabbits while the next is fetched, or fails
+  const {
+    currentData,
+    isFetching: fetchingIndividuals,
+    isError,
+  } = useFetchIndividualsQuery(
     {
       sex,
       search: debouncedSearch,
       genebank_id: genebankId,
       herd_id: herdId,
       include_historical: includeHistorical,
-      per_page: 20,
+      parents: true, // the server puts the herd's active ones first, and leaves out the old until searched for
+      per_page: 200,
       sort: "name",
       order: "asc",
     },
     { skip: !!search || !genebankId },
   );
 
-  // Sort active individuals first for breeding selection — keeps dead/inactive
-  // rabbits available but visually deprioritized alongside the opacity styling.
-  const options = search
-    ? (result?.items ?? [])
-    : [...(data?.items || [])].sort((a, b) => {
-        if (a.status === "active" && b.status !== "active") return -1;
-        if (a.status !== "active" && b.status === "active") return 1;
-        return 0;
-      });
+  const typing = query !== debouncedSearch;
+  const options =
+    (search ? result?.items : typing ? null : currentData?.items) ?? [];
 
-  const isFetching = search ? canSearch && !result : fetchingIndividuals;
-  const emptyText = result?.failed
+  const isFetching = search
+    ? canSearch && !result
+    : typing || fetchingIndividuals;
+  const emptyText = (search ? result?.failed : isError)
     ? "Sökningen misslyckades. Försök igen."
     : noOptionsText;
   // MUI suppresses noOptionsText in freeSolo mode. Show it as field help when the search finishes.
@@ -190,6 +191,10 @@ export function IndividualAutocomplete({
       openOnFocus
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
+      onKeyDown={(event) => {
+        // half a search is no answer: Enter would send the form with the one chosen before
+        if (event.key === "Enter" && !freeSolo && query) event.preventDefault();
+      }}
       inputValue={inputValue}
       onInputChange={(event, text, reason) => {
         const typed = reason === "input" || reason === "clear";
@@ -211,6 +216,11 @@ export function IndividualAutocomplete({
         const { key, ...rest } = props;
         const emphasized = option.status === emphasizedStatus;
         const isOwnHerd = herdId && option.herd === herdId;
+        const left =
+          !search &&
+          currentData?.herd_list &&
+          !isOwnHerd &&
+          ["active", "inactive"].includes(option.status ?? "");
         return (
           <Box
             component="li"
@@ -224,7 +234,8 @@ export function IndividualAutocomplete({
                 sx={{
                   fontWeight: isOwnHerd ? "bold" : "normal",
                   opacity:
-                    option.status && option.status !== "active" && !emphasized
+                    left ||
+                    (option.status && option.status !== "active" && !emphasized)
                       ? 0.6
                       : 1,
                 }}
@@ -244,12 +255,14 @@ export function IndividualAutocomplete({
             {option.status && (
               <Chip
                 label={
-                  search
-                    ? (statusLabels[option.status] ?? option.status)
-                    : option.status
+                  left
+                    ? "Flyttad"
+                    : (statusLabels[option.status] ?? option.status)
                 }
                 size="small"
-                color={statusColors[option.status] || "default"}
+                color={
+                  left ? "default" : statusColors[option.status] || "default"
+                }
                 variant={isOwnHerd ? "filled" : "outlined"}
                 sx={{
                   fontSize: emphasized ? "var(--sb-fs-xs)" : "0.7em",

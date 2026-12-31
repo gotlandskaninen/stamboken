@@ -40,6 +40,7 @@ export interface PaginatedIndividualsResponse {
   page: number;
   per_page: number;
   total_pages: number;
+  herd_list?: boolean; // with parents: only rabbits that are or were in the herd
 }
 
 export interface FetchIndividualsParams {
@@ -54,6 +55,7 @@ export interface FetchIndividualsParams {
   herd_id?: string | null;
   rex?: boolean;
   include_historical?: boolean;
+  parents?: boolean; // the choices for a litter's mother or father (#875)
 }
 
 // Based on old theherdbook interfaces
@@ -728,6 +730,7 @@ export const apiSlice = createApi({
         if (params.rex) searchParams.set("rex", "true");
         if (params.include_historical)
           searchParams.set("include_historical", "true");
+        if (params.parents) searchParams.set("parents", "true");
         const qs = searchParams.toString();
         return `/individuals${qs ? `?${qs}` : ""}`;
       },
