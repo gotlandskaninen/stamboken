@@ -41,6 +41,17 @@ MIN_SHARE = 0.75  # of the form's words read on the photo, those that fit
 MIDDLE, MIN_SIDE = 460, 4  # that fit on each side of the form's middle: one column says nothing of where the other lies
 MIN_HEIGHT = 320  # a quarter of the form, that those that fit span
 STEADY = 0.2 * ROW  # a box moves less than this, whichever fifth of the labels is left out: no few labels decide it
+# The rabbits of the pedigree have the same labels, so each needs its own heading read: another certificate that shows
+# under a folded one fits as well, a generation off.
+HEADINGS = {
+    "father": "FAR",
+    "mother": "MOR",
+    "farfar": "FARFAR",
+    "farmor": "FARMOR",
+    "morfar": "MORFAR",
+    "mormor": "MORMOR",
+}
+ALSO_ELSEWHERE = {"FAR", "MOR", "ANTAL", "EFTER"}  # once on the map, but read in other places too on real photos
 FIRST_REACH, REACH, FITS = 16, 26, 8  # which label on the photo is which on the map, and whether it fits there
 
 
@@ -138,8 +149,8 @@ def _pairs(matrix, labels, form):
 def _fit_form(labels, form):
     """
     (homography from the photo to the map, the map's labels that fit, the homographies without each fifth of the
-    labels, the error), or None when it is not sure. The error is held out: each fifth is measured against the fit
-    without it.
+    labels, the error, whether it is this form for sure), or None. The error is held out: each fifth is measured
+    against the fit without it.
     """
     on_map = [word for word, _, _ in form["labels"]]
     once = {word: (x, y) for word, x, y in form["labels"] if on_map.count(word) == 1}
@@ -164,22 +175,38 @@ def _fit_form(labels, form):
     held_by = there[np.linalg.norm(_project(matrix, read) - there, axis=1) < FITS]
     known = sum(word in on_map for word, _, _ in labels)
     error = np.percentile(errors, 90)
+    sure = len(held_by) >= max(MIN_LABELS, MIN_SHARE * known) and error <= MAX_ERROR
+    return matrix, held_by, without, error, sure
+
+
+def _spread(held_by):
+    """The labels that fit cover enough of the form to say where the rest of it lies."""
     left = np.count_nonzero(held_by[:, 0] < MIDDLE)
-    sure = (
-        len(held_by) >= max(MIN_LABELS, MIN_SHARE * known)
-        and min(left, len(held_by) - left) >= MIN_SIDE
-        and np.ptp(held_by[:, 1]) >= MIN_HEIGHT
-        and error <= MAX_ERROR
-    )
-    return (matrix, held_by, without, error) if sure else None
+    return min(left, len(held_by) - left) >= MIN_SIDE and np.ptp(held_by[:, 1]) >= MIN_HEIGHT
 
 
-def _held(box, labels):
+def _twice(labels, form, matrix):
+    """A word the form has once was read in two places: there is more than one certificate on the photo."""
+    on_map = [word for word, _, _ in form["labels"]]
+    once = {word for word in on_map if on_map.count(word) == 1} - ALSO_ELSEWHERE
+    for word in once:
+        places = _project(matrix, [label[1:] for label in labels if label[0] == word] or [(0, 0)])
+        if np.ptp(places, axis=0).max() > ROW:
+            return True
+    return False
+
+
+def _held(field, form, labels):
     """
+    The heading was read, for a rabbit of the pedigree. And for every field:
     A label was read and fits in the field's own row, or in the rows on both sides of it. The forms differ by a row
     here and there, and a photo may show half a form: the fit says nothing of a row where nothing was read.
     """
-    _, top, _, bottom = box
+    if field in HEADINGS:
+        heading = next(label[1:] for label in form["labels"] if label[0] == HEADINGS[field])
+        if not (labels == heading).all(axis=1).any():
+            return False
+    _, top, _, bottom = form["fields"][field]
     y = labels[:, 1]
     own = ((y > top - 5) & (y < bottom)).any()
     return bool(own or (((y > top - ROW) & (y < top)).any() and ((y >= bottom) & (y < bottom + ROW)).any()))
@@ -193,25 +220,29 @@ def _corners(matrix, box):
 
 def place(labels):
     """
-    (form, {field: its four corners on the image}) from the labels read on an image, or None when no form fits well
-    enough. A field is left out when a fifth of the labels would move it, when no label near it holds it in place, or
-    when another form that also fits has it somewhere else, or not at all.
+    (form, {field: its four corners on the image}) from the labels read on an image, or None. The form most labels fit
+    is the one on the photo: when it is not sure there are no boxes, whatever another form says. A field is left out
+    when a fifth of the labels would move it, when no label near it holds it in place, or when another form that also
+    fits has it somewhere else, or not at all.
     """
     fits = [(name, *fit) for name, form in forms().items() if (fit := _fit_form(labels, form))]
     if not fits:
         return None
     fits.sort(key=lambda fit: (-len(fit[2]), fit[4]))  # the upper halves of two forms differ by a word or two
-    name, matrix, held_by, without, _ = fits[0]
+    name, matrix, held_by, without, _, sure = fits[0]
+    form = forms()[name]
+    if not sure or not _spread(held_by) or _twice(labels, form, matrix):
+        return None
     boxes = {}
-    for field, box in forms()[name]["fields"].items():
+    for field, box in form["fields"].items():
         corners = _corners(matrix, box)
 
         def within(limit, against, there, corners=corners):
             return np.abs(_project(matrix, _corners(against, there)) - _project(matrix, corners)).max() < limit
 
-        others = [(forms()[other]["fields"].get(field), against) for other, against, *_ in fits[1:]]
+        others = [(forms()[other]["fields"].get(field), against) for other, against, *_, sure in fits[1:] if sure]
         if (
-            _held(box, held_by)
+            _held(field, form, held_by)
             and all(within(STEADY, against, box) for against in without)
             and all(there and within(ROW / 4, against, there) for there, against in others)
         ):
@@ -322,9 +353,19 @@ def frame_next():
         f"{found['form']}, {len(found['boxes'])} fields" if found else "no frames",
     )
     if found:
-        with DB_PROXY.atomic():
-            _lock_item(InboxDocument.get_or_none(InboxDocument.id == document.id) or document)  # moved meanwhile (#412)
-            # only while it has the original that was read: one purged meanwhile gets no boxes
-            same = (InboxDocument.id == document.id) & (InboxDocument.original_path == document.original_path)
-            InboxDocument.update(field_frames=found).where(same).execute()
+        _store(document, found)
     return document.id
+
+
+def _store(read, found):
+    """
+    The boxes are written under the lock of the item the document is in, which may be another by now (#412), and only
+    while it has the original that was read: one purged meanwhile gets none.
+    """
+    same = (InboxDocument.id == read.id) & (InboxDocument.original_path == read.original_path)
+    while document := InboxDocument.get_or_none(same):
+        with DB_PROXY.atomic():
+            _lock_item(document)
+            here = same & (InboxDocument.item == document.item_id)  # not moved while the lock was awaited
+            if InboxDocument.update(field_frames=found).where(here).execute():
+                return

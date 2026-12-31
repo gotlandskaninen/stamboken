@@ -2955,8 +2955,13 @@ datormallen. Det nya pappersintyget och de digitala intygen har ingen karta och 
 - nio av tio etiketter ligger inom 0,15 radhöjder från där de andra etiketterna säger att de ska ligga, och
 - rutan flyttar sig mindre än 0,2 radhöjder när en femtedel av etiketterna tas bort, vilken femtedel det än är.
 
+Den blankett som flest etiketter passar är den på fotot. Klarar den inte gränserna sparas inga rutor, även om en
+annan blankett gör det. Det gäller också när ett ord som blanketten bara har en gång lästes på två ställen: då
+ligger det mer än ett intyg på fotot.
+
 Ett enskilt fält lämnas bort när det når utanför fotot, när ingen etikett lästes på dess egen rad (eller på
-raderna både ovanför och nedanför), och när två blanketter passar in men har fältet på olika ställen.
+raderna både ovanför och nedanför), och när två blanketter passar in men har fältet på olika ställen. En
+förälder eller far- och morförälder får ingen ruta om rubriken ovanför ("Farmor") inte lästes.
 
 **När.** Jobbet `inbox_interpret` läser ett foto per körning, före bildtolkningen och aldrig samtidigt med den.
 Fotot som bildtolkningen tar härnäst går först, annars det äldsta som väntar. Det gäller samma intyg som

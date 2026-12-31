@@ -155,10 +155,31 @@ class TestPlace(FramesTest):
         with mock.patch.object(inbox_frames, "MIN_HEIGHT", 0):
             self.assertIsNotNone(inbox_frames.place(labels))
 
+    def test_the_form_that_fits_best_but_shows_too_little_is_not_replaced_by_another(self):
+        # The green form cut at y=490 spans too little, and the typed one, whose rows lie wider apart, enough.
+        labels = [label for label in inbox_frames.forms()[GREEN]["labels"] if label[2] < 490]
+        only_typed = {TYPED: inbox_frames.forms()[TYPED]}
+        with mock.patch.object(inbox_frames, "forms", return_value=only_typed):
+            self.assertIn("litter_size", inbox_frames.place(labels)[1])
+        self.assertIsNone(inbox_frames.place(labels))
+
+    def test_another_certificate_under_a_folded_one(self):
+        # The one behind lies a generation lower: its farfar is where the front one's farmor would be.
+        form = inbox_frames.forms()[GREEN]["labels"]
+        front = [tuple(label) for label in form if label[2] < 644]
+        behind = [(word, x, y + 147) for word, x, y in form if 644 < y + 147 < 880]
+        self.assertIsNone(inbox_frames.place(front + behind))
+        with mock.patch.object(inbox_frames, "_twice", return_value=False):
+            self.assertIsNotNone(inbox_frames.place(front + behind))
+        unread = [label for label in behind if label[0] not in ("FARFAR", "MORFAR")]  # nothing read in two places
+        _, boxes = inbox_frames.place(front + unread)
+        self.assertIn("farfar", boxes)
+        self.assertFalse({"farmor", "mormor"} & set(boxes))
+
     def test_labels_most_of_which_lie_elsewhere_give_no_boxes(self):
         # As when the wrong form happens to fit a part of the photo.
         rnd = np.random.default_rng(3)
-        strays = [(word, *(rnd.random(2) * SIZE)) for word, _, _ in inbox_frames.forms()[GREEN]["labels"][::2]]
+        strays = [("NAMN", *(rnd.random(2) * SIZE)) for _ in range(30)]  # a word the form has many times
         labels = printed(GREEN) + strays
         self.assertIsNone(inbox_frames.place(labels))
         with mock.patch.object(inbox_frames, "MIN_SHARE", 0):
@@ -264,6 +285,20 @@ class TestRead(FramesTest):
             with self.subTest(bottom):
                 found = self.find(image.crop((0, 0, SIZE[0], round(bottom * SCALE))))
                 self.assert_boxes(found["boxes"], TYPED)
+
+    def test_the_top_of_the_form_gives_no_box_in_the_wrong_place(self):
+        for bottom in (440, 490, 540):
+            with self.subTest(bottom):
+                found = self.find(drawn(GREEN).crop((0, 0, SIZE[0], round(bottom * SCALE))))
+                if found:
+                    self.assert_boxes(found["boxes"], GREEN)
+
+    def test_two_certificates_one_under_the_other_give_no_boxes(self):
+        form = drawn(GREEN)
+        photo_of_two = Image.new("RGB", (SIZE[0], round(880 * SCALE)))
+        photo_of_two.paste(form, (0, round(147 * SCALE)))
+        photo_of_two.paste(form.crop((0, 0, SIZE[0], round(640 * SCALE))), (0, 0))
+        self.assertIsNone(self.find(photo_of_two))
 
     def test_a_field_cut_off_the_photo_is_left_out_when_the_photo_is_straightened(self):
         # The white corners of the straightened photo have room for it, but it is not on the photo.
@@ -443,6 +478,22 @@ class TestJob(InboxTest):
         ):
             inbox_frames.frame_next()
         self.assertEqual(locked, [item.id, other.id])
+        self.assertTrue(self.stored(document))
+
+    def test_a_photo_moved_while_the_lock_is_awaited_is_written_under_its_new_item(self):
+        item, (document,) = self.uploaded()
+        other, _ = self.uploaded(Image.new("RGB", SIZE, (200, 200, 200)))
+        lock, locked = inbox_frames._lock_item, []  # pylint: disable=protected-access
+
+        def move_and_lock(doc):
+            locked.append(doc.item_id)
+            if len(locked) == 2:  # the lock before the boxes are written; the first is the claim's
+                db.InboxDocument.update(item=other).where(db.InboxDocument.id == document.id).execute()
+            lock(doc)
+
+        with mock.patch.object(inbox_frames, "_lock_item", side_effect=move_and_lock):
+            inbox_frames.frame_next()
+        self.assertEqual(locked, [item.id, item.id, other.id])
         self.assertTrue(self.stored(document))
 
     def test_only_a_certificate_with_nothing_saved_in_an_open_item_is_read(self):
