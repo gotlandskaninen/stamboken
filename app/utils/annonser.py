@@ -633,6 +633,7 @@ def _choose(ad, had, picks, unasked):
     out (`unasked`) starts as chosen_from_start.
     """
     kept = _chosen(ad)
+
     def before(photo):
         if photo.individual_id in had:
             return photo.id in kept
