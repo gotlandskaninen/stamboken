@@ -55,6 +55,7 @@ export function MoveAnswer({
     <section
       className={styles.moveAnswer}
       aria-label={t("queueDetail.move.label")}
+      data-keep
     >
       <p>
         <strong>{t("queueDetail.move.maybe")}</strong>{" "}

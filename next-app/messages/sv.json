@@ -362,6 +362,7 @@
       "hideFacts": "Dölj uppgifter och åtgärder"
     },
     "back": "Tillbaka till listan",
+    "wholeCase": "Visa hela ärendet",
     "herd": "Besättning {{herd}}",
     "elapsed": "Inkom för {{age}} sedan",
     "next": "Nästa ärende",
@@ -391,6 +392,7 @@
     "zoomIn": "Zooma in",
     "photos": "Foton",
     "erased": "Originalet är raderat.",
+    "enlarge": "Klicka på fotot för att förstora",
     "photoCount": "Foto {{index}} av {{total}}",
     "selectPhoto": "Välj foto",
     "photo": "Foto {{index}}",

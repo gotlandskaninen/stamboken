@@ -380,6 +380,37 @@ describe("what a waiting case waits for (#758)", () => {
   });
 });
 
+describe("what the overview may not cut away (#868)", () => {
+  const kept = () =>
+    Array.from(document.querySelectorAll("[data-keep]"), (e) => e.textContent);
+  it("an answer nobody has checked who wrote, and only that one", () => {
+    const reply = { id: 60, state: "ny", unverified: true };
+    show(
+      item([], {
+        maybe_replies: [reply, { ...reply, id: 61, unverified: false }],
+      }),
+    );
+    expect(kept()).toHaveLength(1);
+    expect(kept()[0]).toMatch(/ärende 60.*Avsändaren är inte bekräftad/);
+  });
+  it("a mail that did not reach all it went to", () => {
+    show(
+      item([
+        event(
+          1,
+          "fraga",
+          { text: "Fråga", to: "genbanksansvarig" },
+          {
+            user: you,
+            mail: { name: null, status: "bounced", reached: "sent" },
+          },
+        ),
+      ]),
+    );
+    expect(kept().join()).toMatch(/kom inte fram/);
+  });
+});
+
 describe("mayAsk", () => {
   const may = (rest: Record<string, unknown>, id = 7) =>
     mayAsk(item([], rest), { id, is_admin: false } as never);

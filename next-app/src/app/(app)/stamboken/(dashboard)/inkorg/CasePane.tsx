@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatTime } from "@/lib/inkorg";
 import { AccountRef } from "./AccountRef";
@@ -39,6 +40,7 @@ import {
   type QueueUser,
 } from "./lib";
 import styles from "./inkorg.module.css";
+import { CaseView } from "./caseView";
 import { SexCase } from "./SexCase";
 import { CaseTask } from "./CaseTask";
 import { WriteNote } from "./WriteNote";
@@ -80,6 +82,8 @@ export function CasePane({
   now: number;
 }) {
   const { t, i18n } = useTranslation();
+  const view = useContext(CaseView);
+  const [trips, setTrips] = useState(0); // back from the whole case
   const arrivalSubject = item.events.find((e) => e.kind === "inkommen")?.detail
     ?.subject;
   const subject = queueSubject(
@@ -161,6 +165,11 @@ export function CasePane({
         scroll={false}
         prefetch={false}
         className={`sb-btn sb-btn-secondary ${styles.caseBack}`}
+        onClick={(event) => {
+          if (!view?.back()) return;
+          event.preventDefault();
+          setTrips((n) => n + 1);
+        }}
       >
         {t("queueDetail.back")}
       </Link>
@@ -210,6 +219,11 @@ export function CasePane({
           })}
         </span>
       </div>
+      {item.sender_authenticated === false && (
+        <p className={styles.opened}>
+          <SenderUnconfirmed item={item} paneT={t} />
+        </p>
+      )}
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
@@ -237,67 +251,94 @@ export function CasePane({
       </div>
       {/* maybe an answer to another case (#412): what it says and where it belongs come before its photos */}
       {item.answer_to && thread}
-      {item.documents.length > 0 && (
-        <CasePhotos itemId={item.id} documents={item.documents} />
-      )}
-      {skipped.map(({ event, files }) => (
-        <section key={event.id} className={styles.caseSkipped}>
-          <h3>
-            {event.kind === "svar"
-              ? t("queueDetail.skippedReply", { date: formatTime(event.at) })
-              : t("queueDetail.skipped")}
-          </h3>
-          {files.map((file, i) => (
-            <p key={i} data-tyck-till="dolj">
-              {file}
-            </p>
+      {/* #868: from 1100 px the photo stands beside the text, which is cut where the window ends */}
+      <div
+        className={styles.caseBody}
+        data-photo={item.documents.length > 0 || undefined}
+      >
+        {item.documents.length > 0 && (
+          <CasePhotos
+            itemId={item.id}
+            documents={item.documents}
+            onOpen={view?.open}
+            trips={trips}
+          />
+        )}
+        <div className={styles.caseText} data-case-text>
+          {skipped.map(({ event, files }) => (
+            <section key={event.id} className={styles.caseSkipped} data-keep>
+              <h3>
+                {event.kind === "svar"
+                  ? t("queueDetail.skippedReply", {
+                      date: formatTime(event.at),
+                    })
+                  : t("queueDetail.skipped")}
+              </h3>
+              {files.map((file, i) => (
+                <p key={i} data-tyck-till="dolj">
+                  {file}
+                </p>
+              ))}
+              {event.kind === "inkommen" && canAsk && (
+                <AskForAttachment
+                  key={`${user.id}-${item.id}`}
+                  itemId={item.id}
+                  userId={user.id}
+                />
+              )}
+            </section>
           ))}
-          {event.kind === "inkommen" && canAsk && (
-            <AskForAttachment itemId={item.id} />
+          <SexCase key={`${user.id}-${item.id}`} item={item} userId={user.id} />
+          {!item.answer_to && thread}
+          {mentioned.length > 0 && (
+            <section className={styles.caseSection} data-cuts>
+              <h3>{t("queueDetail.mentioned")}</h3>
+              <RabbitLinks numbers={mentioned} newTab />
+            </section>
           )}
-        </section>
-      ))}
-      <SexCase key={item.id} item={item} />
-      {!item.answer_to && thread}
-      {mentioned.length > 0 && (
-        <section className={styles.caseSection}>
-          <h3>{t("queueDetail.mentioned")}</h3>
-          <RabbitLinks numbers={mentioned} newTab />
-        </section>
-      )}
-      <section className={styles.caseSection}>
-        <h3>{t("queueDetail.about")}</h3>
-        <dl className={styles.caseFacts}>
-          <dt>{t("queueDetail.sender")}</dt>
-          <dd data-tyck-till="dolj">
-            {/* senderText shows item.sender's name first. */}
-            {item.sender ? (
-              <AccountRef person={item.sender} user={user} />
-            ) : (
-              senderText(item) || t("queue.unknownSender")
-            )}
-            <SenderUnconfirmed item={item} paneT={t} />
-            <ForwardedBy item={item} paneT={t} />
-          </dd>
-          <dt>{t("queueDetail.kind")}</dt>
-          <dd>
-            {item.sex_change
-              ? t("sexCase.kind")
-              : caseSort(item)
-                ? t(`queue.cases.${item.ref_type}.kind`)
-                : t(`queue.kinds.${item.kind}`, {
-                    defaultValue: kindLabel(item.kind),
-                  })}
-          </dd>
-          <dt>{t("queueDetail.received")}</dt>
-          <dd>{formatTime(item.received_at)}</dd>
-          <RelatedCase item={item} paneT={t} newTab />
-        </dl>
-        <OtherCases item={item} user={user} paneT={t} />
-        <Link href={`/stamboken/inkorg/${item.id}`} prefetch={false}>
-          {t("queueDetail.registration")}
-        </Link>
-      </section>
+          <section className={styles.caseSection} data-cuts>
+            <h3>{t("queueDetail.about")}</h3>
+            <dl className={styles.caseFacts}>
+              <dt>{t("queueDetail.sender")}</dt>
+              <dd data-tyck-till="dolj">
+                {/* senderText shows item.sender's name first. */}
+                {item.sender ? (
+                  <AccountRef person={item.sender} user={user} />
+                ) : (
+                  senderText(item) || t("queue.unknownSender")
+                )}
+                <ForwardedBy item={item} paneT={t} />
+              </dd>
+              <dt>{t("queueDetail.kind")}</dt>
+              <dd>
+                {item.sex_change
+                  ? t("sexCase.kind")
+                  : caseSort(item)
+                    ? t(`queue.cases.${item.ref_type}.kind`)
+                    : t(`queue.kinds.${item.kind}`, {
+                        defaultValue: kindLabel(item.kind),
+                      })}
+              </dd>
+              <dt>{t("queueDetail.received")}</dt>
+              <dd>{formatTime(item.received_at)}</dd>
+              <RelatedCase item={item} paneT={t} newTab />
+            </dl>
+            <OtherCases item={item} user={user} paneT={t} />
+            <Link href={`/stamboken/inkorg/${item.id}`} prefetch={false}>
+              {t("queueDetail.registration")}
+            </Link>
+          </section>
+        </div>
+        {view && (
+          <button
+            type="button"
+            className={`sb-btn sb-btn-secondary ${styles.wholeCase}`}
+            onClick={() => view.open()}
+          >
+            {t("queueDetail.wholeCase")}
+          </button>
+        )}
+      </div>
     </article>
   );
 }
