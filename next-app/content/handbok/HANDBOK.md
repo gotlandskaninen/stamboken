@@ -1131,12 +1131,13 @@ till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde i
 
 **På en bred skärm** rullar bara sidan. Raden med **Inkorg**, **Sök besättning** och genvägarna
 ligger kvar överst, och det öppna ärendet står kvar bredvid listan när du rullar. Fotot visas helt,
-bredvid texten. Får inte allt plats står det **Visa hela ärendet** under texten. Då får ärendet hela
-bredden och listan göms. Ett klick på fotot gör samma sak, och i det hela ärendet förstorar ett klick
-fotot. **Tillbaka till listan** visar listan igen, på samma ställe. Hela ärendet visas direkt när
-det som måste synas inte får plats, till exempel att avsändaren inte är bekräftad eller att en fil
-inte sparades, och när ett formulär är öppet. Får det då inte plats, eller är formuläret kvar
-öppet, stänger **Tillbaka till listan** ärendet.
+bredvid texten. Är mejlet långt visas början av det, och knapparna står alltid kvar under. **Visa hela
+ärendet** visar resten: då får ärendet hela bredden och listan göms. Ett klick på fotot gör samma sak,
+och ett klick till förstorar fotot. **Tillbaka till listan** visar listan igen, på samma ställe.
+
+Hela ärendet visas direkt när ett formulär är öppet, och när något du måste se inte får plats, till
+exempel att avsändaren inte är bekräftad eller att ett mejl inte gick fram. Då stänger **Tillbaka till
+listan** ärendet. Det du har börjat skriva finns kvar när du öppnar ärendet igen.
 
 **Grupperna.** Varje ärende står bara på ett ställe, och en tom grupp visas inte:
 

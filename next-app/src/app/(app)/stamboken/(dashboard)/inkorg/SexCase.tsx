@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import {
+  caseKey,
+  forgetDraft,
+  keepDraft,
+  recallDraft,
+} from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import { decideSexChange } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import { askBreeder } from "./[id]/ask";
@@ -35,15 +41,25 @@ const clock = (at: string) =>
  * A request to change a rabbit's sex (#682), read, asked about and decided in its item. The decision is the rabbit
  * page's own action (#368), so the rules are the same.
  */
-export function SexCase({ item }: { item: InboxDetail }) {
-  return item.sex_change ? <Case item={item} change={item.sex_change} /> : null;
+export function SexCase({
+  item,
+  userId,
+}: {
+  item: InboxDetail;
+  userId: number;
+}) {
+  return item.sex_change ? (
+    <Case item={item} userId={userId} change={item.sex_change} />
+  ) : null;
 }
 
 function Case({
   item,
+  userId,
   change,
 }: {
   item: InboxDetail;
+  userId: number;
   change: NonNullable<InboxDetail["sex_change"]>;
 }) {
   const { t } = useTranslation();
@@ -53,6 +69,15 @@ function Case({
   const [open, setOpen] = useState<"reject" | "ask" | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const key = caseKey(userId, mode, item.id, "kon");
+  useEffect(() => {
+    const kept = recallDraft<{ open: "reject" | "ask"; text: string }>(key);
+    if (!kept?.text || !kept.open) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
+    setOpen(kept.open);
+    setText(kept.text);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [key]);
 
   const name = item.sender?.name ?? t("sexCase.someone");
   const rabbit = change.name
@@ -67,6 +92,7 @@ function Case({
     .find((e) => e.kind === "kon_godkand" || e.kind === "kon_avslagen");
 
   const show = (next: "reject" | "ask" | null) => {
+    forgetDraft(key);
     setOpen(next);
     setText("");
     setError(null);
@@ -81,8 +107,10 @@ function Case({
         approve ? undefined : text.trim(),
         mode,
       );
-      if (r.success) setOpen(null);
-      else
+      if (r.success) {
+        forgetDraft(key);
+        setOpen(null);
+      } else
         setError(r.error === "unexpected_error" ? t("sexCase.error") : r.error);
       router.refresh(); // decided by us or by someone else meanwhile: show it
     });
@@ -216,7 +244,12 @@ function Case({
               required
               maxLength={open === "ask" ? 2000 : 1000}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (e.target.value.trim())
+                  keepDraft(key, { open, text: e.target.value });
+                else forgetDraft(key);
+              }}
               autoFocus
             />
           </label>

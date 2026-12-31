@@ -271,19 +271,19 @@ export function CasePane({
                 </p>
               ))}
               {event.kind === "inkommen" && canAsk && (
-                <AskForAttachment itemId={item.id} />
+                <AskForAttachment itemId={item.id} userId={user.id} />
               )}
             </section>
           ))}
-          <SexCase key={item.id} item={item} />
+          <SexCase key={item.id} item={item} userId={user.id} />
           {!item.answer_to && thread}
           {mentioned.length > 0 && (
-            <section className={styles.caseSection}>
+            <section className={styles.caseSection} data-cuts>
               <h3>{t("queueDetail.mentioned")}</h3>
               <RabbitLinks numbers={mentioned} newTab />
             </section>
           )}
-          <section className={styles.caseSection}>
+          <section className={styles.caseSection} data-cuts>
             <h3>{t("queueDetail.about")}</h3>
             <dl className={styles.caseFacts}>
               <dt>{t("queueDetail.sender")}</dt>

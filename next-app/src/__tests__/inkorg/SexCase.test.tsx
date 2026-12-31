@@ -55,7 +55,7 @@ const item = (extra: Partial<InboxDetail> = {}) =>
 const show = (it: InboxDetail) =>
   render(
     <ModeProvider mode="prod">
-      <SexCase item={it} />
+      <SexCase item={it} userId={3} />
     </ModeProvider>,
   );
 
@@ -70,6 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -88,6 +89,21 @@ describe("SexCase (#682)", () => {
         /i besättning G2 .* den 22 december kl\. 11\.49\..*behöver du godkänna/,
       ),
     ).toBeVisible();
+  });
+
+  it("keeps what is written when the case is left, until one cancels (#868)", async () => {
+    const first = show(item());
+    click("Avslå");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Titta igen" },
+    });
+    first.unmount();
+    const second = show(item());
+    expect(await screen.findByRole("textbox")).toHaveValue("Titta igen");
+    click("Avbryt");
+    second.unmount();
+    show(item());
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 
   it("says so for an old request without a reason", () => {

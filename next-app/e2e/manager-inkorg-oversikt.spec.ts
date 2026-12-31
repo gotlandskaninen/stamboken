@@ -40,6 +40,7 @@ const make = (photo: [number, number] | null, lines: number): number =>
 let tall: number;
 let usual: number;
 let bare: number;
+test.setTimeout(90_000); // the dev server draws a long list slowly
 test.beforeAll(() => {
   for (let i = 0; i < 6; i++) make(null, 1); // a list longer than the window
   tall = make([900, 1600], 40);
@@ -94,7 +95,7 @@ for (const [width, height] of [
       const pane = page.locator('article[aria-labelledby="case-subject"]');
       await expect(
         pane.getByRole("heading", { name: new RegExp(`^#${tall} `) }),
-      ).toBeVisible();
+      ).toBeVisible({ timeout: 20_000 });
       await expect
         .poll(async () => Math.abs((await top(page, tall)) - before))
         .toBeLessThan(3);
@@ -169,6 +170,88 @@ for (const [width, height] of [
       await page.reload();
       await expect(note).toHaveValue("Ring upp uppfödaren.");
       await expect(view).toHaveAttribute("data-view", "full");
+    });
+
+    test("the buttons, the end of the page, and a second row", async ({
+      page,
+    }) => {
+      await open(page, `${inbox}&arende=${tall}&grupp=mina`);
+      const pane = page.locator('article[aria-labelledby="case-subject"]');
+      const title = page.getByRole("heading", { level: 1 });
+      const within = async () => {
+        const bar = (await title.locator("..").boundingBox())!;
+        const box = (await pane.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+      };
+      await expect(pane.locator('[data-cut="true"]').first()).toBeVisible({
+        timeout: 20_000,
+      }); // measured: the page answers
+      // 40 lines of mail: the mail is cut, not the buttons under it
+      const write = pane.getByRole("button", { name: "Skriv anteckning" });
+      const text = (await pane.locator("[data-case-text]").boundingBox())!;
+      const button = (await write.boundingBox())!;
+      expect(button.y + button.height).toBeLessThanOrEqual(
+        text.y + text.height,
+      );
+
+      await page.evaluate(() =>
+        window.scrollTo(0, document.documentElement.scrollHeight),
+      );
+      await within();
+      const footer = page.locator("footer span").first();
+      const words = (await footer.boundingBox())!;
+      expect(words.x + words.width).toBeLessThanOrEqual(
+        (await pane.boundingBox())!.x,
+      );
+
+      // a second row, half under the edge of the window, stays where it was clicked
+      const row = page.locator(`#case-row-${usual}`);
+      await row.evaluate((el) =>
+        window.scrollBy(
+          0,
+          el.getBoundingClientRect().top - window.innerHeight + 40,
+        ),
+      );
+      const before = await top(page, usual);
+      // by hand: click() would scroll the row into view first
+      await page.mouse.click((await row.boundingBox())!.x + 200, before + 15);
+      await expect(
+        pane.getByRole("heading", { name: new RegExp(`^#${usual} `) }),
+      ).toBeVisible({ timeout: 20_000 });
+      expect(Math.abs((await top(page, usual)) - before)).toBeLessThan(3);
+      await within();
+    });
+
+    test("the keyboard goes into what is cut, and the reader stays when the window changes", async ({
+      page,
+    }) => {
+      const pane = page.locator('article[aria-labelledby="case-subject"]');
+      const write = pane.getByRole("button", { name: "Skriv anteckning" });
+      await open(page, `${inbox}&arende=${tall}&grupp=mina`);
+      const history = pane.getByRole("link", {
+        name: "Visa registrering och historik",
+      });
+      const view = page.locator("[data-view]");
+      await expect(pane.locator('[data-cut="true"]').first()).toBeVisible({
+        timeout: 20_000,
+      });
+      await write.focus();
+      for (let i = 0; i < 8; i++) {
+        if (await history.evaluate((el) => el === document.activeElement))
+          break;
+        await page.keyboard.press("Tab");
+      }
+      await expect(history).toBeFocused();
+      await expect(view).toHaveAttribute("data-view", "full");
+      await expect(history).toBeInViewport({ ratio: 1 });
+      // the window changes: the reader stays
+      const y = await page.evaluate(() => window.scrollY);
+      await page.setViewportSize({ width, height: height - 40 });
+      await page.waitForTimeout(300); // nothing is to happen
+      expect(
+        Math.abs((await page.evaluate(() => window.scrollY)) - y),
+      ).toBeLessThan(60);
     });
 
     test("a usual photo and no photo", async ({ page }) => {

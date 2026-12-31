@@ -120,6 +120,32 @@ describe("the overview's open case", () => {
     expect(view(container)).toBe("cut");
   });
 
+  it("closes with the first click once the window is under 1100 px", () => {
+    const { container } = render(browser(14));
+    click("whole");
+    wide = false;
+    click("back");
+    expect(screen.getByRole("button", { name: "back" })).toHaveAttribute(
+      "data-back",
+      "false",
+    );
+    expect(view(container)).toBe("full");
+  });
+
+  it("closes with the first click when it does not fit cut", () => {
+    const { container } = render(browser(14));
+    click("whole");
+    const article = container.querySelector("article")!;
+    Object.defineProperty(article, "scrollHeight", { value: 900 });
+    Object.defineProperty(article, "clientHeight", { value: 500 });
+    click("back");
+    expect(screen.getByRole("button", { name: "back" })).toHaveAttribute(
+      "data-back",
+      "false",
+    );
+    expect(view(container)).toBe("full");
+  });
+
   it("has nothing to switch under 1100 px", () => {
     wide = false;
     const { container } = render(browser(14));
@@ -141,18 +167,52 @@ describe("fitCase", () => {
   };
   const bottom = (el: Element, y: number) =>
     (el.getBoundingClientRect = () => ({ bottom: y }) as DOMRect);
+  const thread = (inside = "", after = "") => {
+    const el = article(
+      `<div data-case-text><div data-cuts>${inside}</div>${after}</div>`,
+    );
+    const cuts = el.querySelector("[data-cuts]")!;
+    bottom(el.firstElementChild!, 400);
+    bottom(cuts, 300);
+    return { el, cuts };
+  };
 
-  it("marks a cut text, which may stay cut", () => {
-    const el = article("<div data-case-text></div>");
-    size(el.firstElementChild!, 900, 300);
+  it("marks what is cut, which may stay cut", () => {
+    const { el, cuts } = thread();
+    size(cuts, 900, 300);
     expect(fitCase(el)).toBeNull();
-    expect(el.dataset.cut).toBe("true");
+    expect(cuts).toHaveAttribute("data-cut", "true");
+    expect(el).not.toHaveAttribute("data-whole"); // "Visa hela ärendet"
   });
 
-  it("says when what must be seen is cut away", () => {
-    const el = article("<div data-case-text><p data-keep></p></div>");
-    bottom(el.firstElementChild!, 300);
-    bottom(el.querySelector("p")!, 400);
+  it("says that all of it shows", () => {
+    const { el, cuts } = thread();
+    expect(fitCase(el)).toBeNull();
+    expect(cuts).toHaveAttribute("data-cut", "false");
+    expect(el).toHaveAttribute("data-whole");
+  });
+
+  it.each([
+    [310, "fit"], // below the edge
+    [290, "fit"], // in the fade
+    [260, null],
+  ])("says when what must be seen ends at %i of 300", (y, why) => {
+    const { el, cuts } = thread("<p data-keep></p>");
+    size(cuts, 900, 300);
+    bottom(el.querySelector("p")!, y);
+    expect(fitCase(el)).toBe(why);
+  });
+
+  it("says when the buttons under the messages do not fit", () => {
+    const { el } = thread("", "<div data-keep></div>");
+    bottom(el.querySelector("[data-keep]")!, 420);
+    expect(fitCase(el)).toBe("fit");
+  });
+
+  it("says when something was unfolded in what is cut", () => {
+    const { el, cuts } = thread("<details open></details>");
+    size(cuts, 900, 300);
+    bottom(el.querySelector("details")!, 500);
     expect(fitCase(el)).toBe("fit");
   });
 

@@ -9,26 +9,47 @@ export const CaseView = createContext<{
 } | null>(null);
 
 const FORM = "form, textarea"; // nobody writes in a box that is cut
+const FADE = 32; // the height of the fade in inkorg.module.css
 
 export const hasForm = (article: Element) => !!article.querySelector(FORM);
 
+/** Whether `el` lies, wholly or in part, in what is cut from the case. */
+export function isCutAway(el: Element) {
+  const part = el.closest<HTMLElement>("[data-cuts]");
+  const box = part ?? el.closest("[data-case-text]");
+  if (!box) return false;
+  const end =
+    box.getBoundingClientRect().bottom -
+    (part?.dataset.cut === "true" ? FADE : 0);
+  return el.getBoundingClientRect().bottom > end + 1;
+}
+
 /**
- * Why the cut case cannot stay cut: a form is open in it, or what must be seen does not fit. Marks the case
- * `data-cut` when something of it is left out, which shows "Visa hela ärendet".
+ * Why the cut case cannot stay cut: a form is open in it, or what must be seen (`data-keep`) or was just unfolded does
+ * not fit. Marks what is cut (`data-cuts`) with `data-cut`, and the case with `data-whole` when nothing is, which
+ * takes "Visa hela ärendet" away.
  */
 export function fitCase(article: HTMLElement): "fit" | "form" | null {
   if (hasForm(article)) return "form";
-  delete article.dataset.cut; // measured without the button
-  const text = article.querySelector("[data-case-text]");
-  if (text && text.scrollHeight > text.clientHeight + 1)
-    article.dataset.cut = "true";
+  const cut = () =>
+    Array.from(article.querySelectorAll<HTMLElement>("[data-cuts]")).filter(
+      (part) => {
+        const over = part.scrollHeight > part.clientHeight + 1;
+        part.dataset.cut = String(over);
+        return over;
+      },
+    ).length > 0;
+  article.dataset.whole = "true"; // measured without the button
+  if (cut()) {
+    delete article.dataset.whole;
+    cut(); // the button takes room too
+  }
   if (article.scrollHeight > article.clientHeight + 1) return "fit";
-  const out = Array.from(article.querySelectorAll("[data-keep]")).some(
-    (keep) =>
-      keep.getBoundingClientRect().bottom >
-      (keep.closest("[data-case-text]") ?? article).getBoundingClientRect()
-        .bottom +
-        1,
-  );
-  return out ? "fit" : null;
+  return Array.from(
+    article.querySelectorAll(
+      '[data-keep], [data-cuts][data-cut="true"] details[open]',
+    ),
+  ).some(isCutAway)
+    ? "fit"
+    : null;
 }

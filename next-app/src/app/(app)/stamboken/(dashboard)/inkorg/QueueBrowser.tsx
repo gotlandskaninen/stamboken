@@ -48,10 +48,13 @@ import { formatDay, formatTime } from "@/lib/inkorg";
 import { AssignItem } from "./QueueControls";
 import { QueueUndoStatus } from "./QueueUndo";
 import { JustOpened } from "./JustOpened";
-import { CaseView, fitCase, hasForm } from "./caseView";
+import { CaseView, fitCase, hasForm, isCutAway } from "./caseView";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
+
+/** Why the open case is full (#868): asked for, the keyboard went into what is cut, it does not fit, a form is open. */
+type Reason = "asked" | "focus" | "fit" | "form";
 
 // "Vad betyder lägena?" (#599): one row per label, and the colour key by who acts next.
 const STATE_HELP = [
@@ -345,7 +348,7 @@ export function QueueBrowser({
   // #868: the case that is full, and why; the next case is cut again
   const [full, setFull] = useState<{
     id: number;
-    why: "asked" | "fit" | "form";
+    why: Reason;
   } | null>(null);
   const why = full && full.id === selected ? full.why : null;
   // where the page stood when the whole case was shown, and whether to go back there
@@ -357,6 +360,28 @@ export function QueueBrowser({
   const previous = useRef<{ selected: number | null; query: string } | null>(
     null,
   );
+  // The row on top may take two lines: what stands or stops under it follows its height. Before the effects that scroll.
+  useEffect(() => {
+    const bar = header.current;
+    if (!bar || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const set = () => {
+      const stays = getComputedStyle(bar).position === "sticky";
+      root.style.setProperty("--inbox-head", `${bar.offsetHeight}px`);
+      // the bars above it come and go: they are read where they are set
+      root.style.scrollPaddingTop = stays
+        ? "calc(56px + var(--mode-band-height, 0px) + var(--new-version-height, 0px) + var(--inbox-head) + 12px)"
+        : "";
+    };
+    set();
+    const seen = new ResizeObserver(set);
+    seen.observe(bar);
+    return () => {
+      seen.disconnect();
+      root.style.removeProperty("--inbox-head");
+      root.style.scrollPaddingTop = "";
+    };
+  }, []);
   useEffect(() => {
     const last = previous.current;
     previous.current = { selected, query };
@@ -385,7 +410,7 @@ export function QueueBrowser({
       if (scrolled.current !== null) window.scrollTo?.(0, scrolled.current);
     }
   }, [selected, query]);
-  const show = (reason: "asked" | "fit" | "form") => {
+  const show = (reason: Reason) => {
     if (selected === null || why || !window.matchMedia(WIDE_LAYOUT).matches)
       return false;
     returnTo.current = { y: window.scrollY, go: false };
@@ -407,9 +432,9 @@ export function QueueBrowser({
         ? null
         : new ResizeObserver(() => measure());
     const watch = () => {
-      el.querySelectorAll("article, article > *, [data-case-text] > *").forEach(
-        (part) => sizes?.observe(part),
-      );
+      el.querySelectorAll(
+        "article, article > *, [data-case-text] > *, [data-cuts] > *",
+      ).forEach((part) => sizes?.observe(part));
       measure();
     };
     const changes = new MutationObserver(watch);
@@ -417,7 +442,7 @@ export function QueueBrowser({
       subtree: true,
       childList: true,
       characterData: true,
-      attributeFilter: ["width", "height", "open", "hidden"], // not data-cut, which measuring sets
+      attributeFilter: ["width", "height", "open", "hidden"], // not what measuring sets
     });
     watch();
     return () => {
@@ -429,11 +454,11 @@ export function QueueBrowser({
     const el = pane.current;
     if (why && el) {
       const at = document.activeElement;
-      if (why === "form" && at && el.contains(at))
-        at.scrollIntoView?.({ block: "nearest" });
+      if (why !== "asked" && at !== el && el.contains(at))
+        at?.scrollIntoView?.({ block: "nearest" });
       else {
         el.scrollIntoView?.({ block: "start" });
-        if (!el.contains(at)) el.focus({ preventScroll: true });
+        el.focus({ preventScroll: true }); // the button that was pressed is gone
       }
     } else if (returnTo.current.go) {
       returnTo.current.go = false;
@@ -443,37 +468,23 @@ export function QueueBrowser({
         ?.focus({ preventScroll: true });
     }
   }, [why, selected]);
-  // a case that did not fit may fit another window
-  useEffect(() => {
-    const again = () => setFull((now) => (now?.why === "fit" ? null : now));
-    window.addEventListener("resize", again);
-    return () => window.removeEventListener("resize", again);
-  }, []);
-  // the row on top may take two lines: what stands or stops under it follows its height
-  useEffect(() => {
-    const bar = header.current;
-    if (!bar || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const seen = new ResizeObserver(() => {
-      const stays = getComputedStyle(bar).position === "sticky";
-      root.style.setProperty("--inbox-head", `${bar.offsetHeight}px`);
-      root.style.scrollPaddingTop = stays
-        ? `${parseFloat(getComputedStyle(bar).top) + bar.offsetHeight + 12}px`
-        : "";
-    });
-    seen.observe(bar);
-    return () => {
-      seen.disconnect();
-      root.style.removeProperty("--inbox-head");
-      root.style.scrollPaddingTop = "";
-    };
-  }, []);
   const view = {
     open: () => show("asked"),
     back: () => {
       const article = pane.current?.querySelector("article");
+      if (!why || !article || !window.matchMedia(WIDE_LAYOUT).matches)
+        return false;
       // one that does not fit, or has a form open, cannot be cut: the link then closes it, as under 1100 px
-      if (!why || why === "fit" || !article || hasForm(article)) return false;
+      const grid = article.closest<HTMLElement>("[data-view]");
+      if (!grid || hasForm(article)) return false;
+      const y = window.scrollY;
+      grid.dataset.view = "cut"; // to measure it, before anything is drawn
+      const no = fitCase(article);
+      grid.dataset.view = "full";
+      if (no) {
+        window.scrollTo?.(0, y);
+        return false;
+      }
       returnTo.current.go = true;
       setFull(null);
       return true;
@@ -767,14 +778,11 @@ export function QueueBrowser({
       onClickCapture={(e) => {
         if (e.target instanceof Element && e.target.closest("a"))
           cancelSearch();
-        if (selected === null) {
-          scrolled.current = window.scrollY;
-          const row =
-            e.target instanceof Element &&
-            e.target.closest('a[id^="case-row-"]');
-          if (row)
-            held.current = { id: row.id, top: row.getBoundingClientRect().top };
-        }
+        if (selected === null) scrolled.current = window.scrollY;
+        const row =
+          e.target instanceof Element && e.target.closest('a[id^="case-row-"]');
+        if (row)
+          held.current = { id: row.id, top: row.getBoundingClientRect().top };
       }}
     >
       <header ref={header} className={styles.inboxHeader}>
@@ -991,14 +999,11 @@ export function QueueBrowser({
             aria-label={t("queue.caseLabel")}
             onFocus={(event) => {
               // the keyboard reaches what is cut away: show it
-              const box = event.target.closest("[data-case-text]");
               if (
-                box &&
                 event.target.matches(":focus-visible") &&
-                event.target.getBoundingClientRect().bottom >
-                  box.getBoundingClientRect().bottom + 1
+                isCutAway(event.target)
               )
-                show("asked");
+                show("focus");
             }}
           >
             <CaseView.Provider value={view}>
