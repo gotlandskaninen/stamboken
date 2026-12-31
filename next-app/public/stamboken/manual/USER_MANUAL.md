@@ -437,7 +437,7 @@ Dog modern enligt Stamboken före födseln, eller fadern mer än 38 dagar före,
 2. Klicka **+ Ny kull**.
 3. Välj **Mor** och **Far**.
    Listorna visar först besättningens aktiva kaniner, sedan de som har funnits i besättningen
-   i år eller förra året men har sålts eller dött. Äldre kaniner och hanar i andra besättningar
+   i år eller förra året men har flyttat eller dött. Äldre kaniner och hanar i andra besättningar
    hittar du genom att skriva numret eller namnet.
 4. Fyll i **Födelsedatum**, **Antal födda** och gärna **Antal vid 6 veckor** och
    **Anteckningar**. **Antal vid 6 veckor** kan du fylla i senare med **Redigera** på

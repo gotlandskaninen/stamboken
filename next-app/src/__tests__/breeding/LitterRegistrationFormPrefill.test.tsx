@@ -21,7 +21,13 @@ vi.mock("@/components/herd/useFirstLitter", () => ({
 vi.mock("@/redux/api/apiSlice", async () => ({
   ...(await vi.importActual<object>("@/redux/api/apiSlice")),
   useFetchIndividualsQuery: () => ({
-    data: { items: [], total_count: 0, page: 1, per_page: 20, total_pages: 0 },
+    currentData: {
+      items: [],
+      total_count: 0,
+      page: 1,
+      per_page: 20,
+      total_pages: 0,
+    },
     isFetching: false,
   }),
 }));
