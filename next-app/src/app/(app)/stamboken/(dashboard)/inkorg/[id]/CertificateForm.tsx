@@ -506,8 +506,7 @@ function NewCertificateForm({
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
     latest?.fields[key]?.value ?? latest?.fields[key]?.read;
-  // The rabbit Köpt kanin shows. Its herd may be another than when the rows were compared: they are compared anew, and
-  // the letter to the seller waits for that (#813).
+  // The rabbit Köpt kanin shows. Its herd may be another than when the rows were compared: they are compared anew.
   const [bought, setBought] = useState(doc.held_elsewhere ?? null);
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [edits, setVersion] = useState(0);
@@ -1265,7 +1264,7 @@ function NewCertificateForm({
         );
       },
     )
-    .join("\n")}${buying ? "" : `\n${SEND_CORRECTED}`}`; // #870: the case waits for it once saved
+    .join("\n")}\n${SEND_CORRECTED}`; // #870: the case waits for it once saved
   const wrongWho = wrongNow.filter(mayBeAnother);
   const wrongPlain = wrongNow.filter((r) => !mayBeAnother(r));
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
@@ -1625,7 +1624,7 @@ function NewCertificateForm({
   );
   const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const tell =
-    askBreeder && shown && !isNew && (tellHerd || needsNumber)
+    askBreeder && shown && !isNew && !buying && (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
   const questions = differs.map((r) => ({
@@ -1759,14 +1758,12 @@ function NewCertificateForm({
       telling={asking === "tell"}
       onTell={tell}
       tellTo={
-        buying
-          ? "seller"
-          : // its last certificate was wrong, and the API names its breeder, who may have sold it since (#870)
-            (doc.paper_waits || wrongBefore) &&
-              !!tellHerd &&
-              tellHerd === breederHerd
-            ? "breeder"
-            : "holder"
+        // its last certificate was wrong, and the API names its breeder, who may have sold it since (#870)
+        (doc.paper_waits || wrongBefore) &&
+        !!tellHerd &&
+        tellHerd === breederHerd
+          ? "breeder"
+          : "holder"
       }
       numbers={
         needsNumber
@@ -1834,7 +1831,7 @@ function NewCertificateForm({
                 },
               }
             : null,
-          asking === "tell" && !buying,
+          asking === "tell",
         )}
       {asking && !letterNow && failed && (
         <p role="status" className={styles.note}>
@@ -1920,6 +1917,16 @@ function NewCertificateForm({
               (letterOwn ? t("queueDetail.ask.unsent") : null)
             }
             waiting={waiting}
+            // #870: a sale carries no word that the certificate is wrong; a digital one is never saved as a paper's
+            saveFirst={
+              wrongNow.length &&
+              !DIGITAL_FORMATS.includes(doc.cert_format ?? "")
+                ? () => {
+                    setChoice(false);
+                    setMode("pappersintyg");
+                  }
+                : undefined
+            }
             onRefused={() => setVersion((v) => v + 1)}
             extra={skiljerBody({ ...form, ...grandparents })}
             onFound={(found) => {

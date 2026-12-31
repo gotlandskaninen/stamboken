@@ -393,10 +393,10 @@ def uncompared_paper(document, rabbit, searched):
 
 def _paper_saved_first(rabbit, documents, searched):
     """
-    #870: while a wrong certificate waits on the rabbit, a sale links no other photo to it: the certificate would not
-    be compared, nor its number saved. `documents`: those the sale may be registered from.
+    #870: until a rabbit put in from a wrong certificate has a corrected one, checked, a sale links no other photo to
+    it: the certificate would not be compared, nor its number saved. `documents`: those the sale may be registered from.
     """
-    if all(uncompared_paper(d, rabbit, searched) for d in documents) and inbox.wrong_before(rabbit):
+    if all(uncompared_paper(d, rabbit, searched) for d in documents) and inbox.compare_first(rabbit):
         raise SaleRequestError(409, SAVE_PAPER_FIRST, field="number")
 
 
@@ -480,6 +480,12 @@ def create_for_item(
         wrong = inbox_reconcile.paper_wrong(compared, paper_wrong, kept, registry_kept)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
+    # #870: a wrong certificate is saved as one, with its number and what it was compared with; the sale is then
+    # registered from the same case
+    if wrong and document.individual_id is not None:  # saved in another tab
+        raise SaleRequestError(409, "Intyget är redan sparat på kaninen. Ladda om sidan.")
+    if wrong and uncompared_paper(document, rabbit, number):
+        raise SaleRequestError(409, SAVE_PAPER_FIRST)
     _seller_for(rabbit, item)
     try:
         request = _create(
@@ -500,11 +506,8 @@ def create_for_item(
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
     if kept:
         sent["registry_kept"] = kept
-    if wrong:  # #813: what the paper says on the rows it has wrong, as …/spara records it
+    if wrong:  # #813: a digital certificate's photo, never put on the rabbit: for the case's history
         sent["paper_wrong"] = wrong
-        if document.verified_at is not None:  # masked and marked in another tab: the badge goes
-            document.verified_at = document.verified_by = None
-            document.save()
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))
@@ -849,12 +852,11 @@ def _ended(request, state, user, told, note):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
-            # #813: the paper is as wrong as the handler said in the sale, so its copy is not marked as checked
-            # #870: not while a wrong certificate waits on the rabbit, saved since the request: the sale stands, and
-            # the photo is left for its handler to compare
-            if not inbox.wrong_before(request.individual):
-                number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
-                inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
+            # #870: not when a wrong certificate was saved on the rabbit since the request: the sale stands, and the
+            # photo is left for its handler to compare
+            if not inbox.compare_first(request.individual):
+                number = _paper_number(document, request)
+                inbox.saved(item, document, None, request.individual, "pappersintyg", number)
             inbox.drop_sale_reading(document)
         elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
@@ -1676,7 +1678,7 @@ def held_elsewhere(item, documents, user):
         if (held := sent or _held(item, document)) is None:
             continue
         # #870: a photo to be saved and compared first (_paper_saved_first) is not shown as a purchase
-        if sent or not (uncompared_paper(document, held[0], None) and inbox.wrong_before(held[0])):
+        if sent or not (uncompared_paper(document, held[0], None) and inbox.compare_first(held[0])):
             found[document.id] = _held_json(item, *held, user)
     return found
 

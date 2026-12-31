@@ -66,8 +66,7 @@ export function SkiljerBox({
   telling: boolean;
   /** Write to who has the rabbit that the paper needs correcting; left out when this handler may not ask. */
   onTell?: () => void;
-  /** Whom that letter goes to: in Köpt kanin the seller (#813). */
-  tellTo: "breeder" | "holder" | "seller";
+  tellTo: "breeder" | "holder";
   /**
    * The rabbit's number has to be chosen before a letter: the ones read off the photo and by the sender, none when
    * neither is a number. Null when the number is known.
@@ -143,13 +142,7 @@ export function SkiljerBox({
           >
             {t(`queueDetail.differs.tell.${tellTo}`)}
           </button>
-          <p>
-            {t(
-              tellTo === "seller"
-                ? "queueDetail.differs.tellNoteSale"
-                : "queueDetail.differs.tellNote",
-            )}
-          </p>
+          <p>{t("queueDetail.differs.tellNote")}</p>
         </div>
       )}
       {newName && (

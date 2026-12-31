@@ -83,6 +83,7 @@ from utils.individual_number_v2 import (
     PAPER_NUMBER_REQUIRED,
     RosterActionError,
     digital_holder,
+    has_certificate,
     parse_number,
     rabbits_numbered,
 )
@@ -1474,7 +1475,8 @@ def _require_free_number(certificate, individual):
     """The checks AssignPaperCertificate makes of the number, for a certificate saved as wrong (#870)."""
     if refused := inbox_reconcile.not_a_certificate(certificate):
         raise inbox.InboxError(400, refused)
-    taken = Individual.select().where(Individual.certificate == certificate, Individual.id != individual.id).exists()
+    inbox.lock_certificate(certificate)
+    taken = Individual.select().where(has_certificate(certificate), Individual.id != individual.id).exists()
     if taken or inbox.rabbit_waiting_for(certificate) not in (None, individual.id):
         raise inbox.InboxError(409, f"Intygsnumret {certificate} finns redan på en annan kanin.")
 
@@ -2208,7 +2210,7 @@ def transfer(item_id, document_id):
             elif document.herd_tracking_id is not None or inbox.sold_through_request(document):  # or by its request
                 raise inbox.InboxError(409, inbox.SOLD_THROUGH)
             if any(  # else its copy goes on uncompared (#870)
-                sale_request.uncompared_paper(document, r, r.number) and inbox.wrong_before(r) for r in rabbits
+                sale_request.uncompared_paper(document, r, r.number) and inbox.compare_first(r) for r in rabbits
             ):
                 raise inbox.InboxError(409, sale_request.SAVE_PAPER_FIRST)
             if inbox.waiting_buyer(document) not in (None, Herd.get(Herd.herd == herd).id):  # its own: it settles

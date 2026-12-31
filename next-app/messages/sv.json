@@ -548,11 +548,9 @@
       "tell": {
         "breeder": "Skriv till uppfödaren att pappret behöver rättas",
         "holder": "Skriv till den som har kaninen att pappret behöver rättas",
-        "who": "Fråga uppfödaren vem som är {{parents}}",
-        "seller": "Skriv till säljaren att pappret behöver rättas"
+        "who": "Fråga uppfödaren vem som är {{parents}}"
       },
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
-      "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
       "naming": "Namnet blir {{name}} när du sparar.",

@@ -1347,6 +1347,16 @@ def digital_holder(value):
     )
 
 
+def plain_certificate(number):
+    """A certificate number as compared: 620801 A is 620801a."""
+    return re.sub(r"\s", "", str(number)).upper()
+
+
+def has_certificate(number):
+    """The rabbits with that paper certificate, however it is written; a legacy row may hold spaces."""
+    return fn.UPPER(fn.REGEXP_REPLACE(Individual.certificate, r"\s", "", "g")) == plain_certificate(number)
+
+
 def parse_number(number):
     """(herd, year digits, litter number, position) of an individual number, or None when it has another form."""
     if not isinstance(number, str) or len(number.strip()) > Individual.number.max_length:
@@ -1794,9 +1804,7 @@ def number_check(
         conflicts.append({"kind": "number_taken", "paper": canonical, "stamboken": stamboken, "holder": holder(taken)})
     owner = None
     if paper_certificate:
-        owner = Individual.get_or_none(
-            (fn.TRIM(Individual.certificate) == paper_certificate) & others
-        )  # a legacy row may hold spaces
+        owner = Individual.get_or_none(has_certificate(paper_certificate) & others)
         # one held back until it is corrected is taken too (#870)
         if owner is None and (waiting := inbox.rabbit_waiting_for(paper_certificate)) is not None:
             owner = Individual.get_or_none((Individual.id == waiting) & others)

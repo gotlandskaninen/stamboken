@@ -55,6 +55,7 @@ from utils.herd_tracking import (
 )
 from utils.inbox import (
     PAPER_IN_QUEUE,
+    lock_certificate,
     lock_item,
     note_registration_undone,
     parent_registered,
@@ -535,6 +536,8 @@ def correct_registration(
             # one with a certificate, and another waiting: that one's number is held back
             number = args.get("paper_certificate") if args.get("certificate_type") == "paper" else None
             number = number.strip() if isinstance(number, str) else None  # register_rabbit refuses anything else
+            if number:
+                lock_certificate(number)
             if number and number != individual.certificate and rabbit_waiting_for(number) is not None:
                 _refuse(409, "Conflict", PAPER_IN_QUEUE)
             previous = _form_values(individual, posts[-1])

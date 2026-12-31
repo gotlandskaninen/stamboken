@@ -548,11 +548,9 @@
       "tell": {
         "breeder": "Write to the breeder that the paper needs correcting",
         "holder": "Write to whoever has the rabbit that the paper needs correcting",
-        "who": "Ask the breeder who is {{parents}}",
-        "seller": "Write to the seller that the paper needs correcting"
+        "who": "Ask the breeder who is {{parents}}"
       },
       "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
-      "tellNoteSale": "Optional. If you send it, the case waits for an answer: take the case again to register the sale.",
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",
       "naming": "The name becomes {{name}} when you save.",

@@ -2777,49 +2777,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       });
     });
 
-    it("keeps the paper-is-wrong choice in Köpt kanin, and sends it with the sale (#813)", async () => {
-      // the same rabbit in both views: its certificate, not yet asked for
-      const held = {
-        id: 7,
-        number: "G9001-2411",
-        name: "Kanel",
-        herd: "G9001",
-        waiting: null,
-      };
-      await shownWith({
-        doc: doc({ proposal: FOUND, held_elsewhere: held }),
-        buyer: "G9002",
-      });
-      const tab = (name: string) =>
-        fireEvent.click(screen.getByRole("button", { name }));
-      tab("Pappersintyg på en kanin som finns");
-      type("Individnummer i Stamboken", "G9001-2411");
-      await wait(250);
-      pick(WRONG);
-      tab("Köpt kanin");
-      await wait(250);
-      expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
-      expect(radio(WRONG)).toHaveAttribute("aria-pressed", "true");
-      fireEvent.change(
-        screen.getByLabelText(/Säljdatum/, { selector: "input" }),
-        { target: { value: "2026-06-01" } },
-      );
-      fireEvent.click(screen.getByLabelText(/^Nej eller osäkert/));
-      vi.mocked(createSaleRequest).mockResolvedValue({
-        ok: true,
-        data: { id: 5, state: "vantar" },
-      });
-      fireEvent.click(
-        screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
-      );
-      await wait(0);
-      expect(vi.mocked(createSaleRequest).mock.lastCall?.[8]).toMatchObject({
-        registry_kept: { litter_size: "5" },
-        paper_wrong: ["litter_size"],
-      });
-    });
-
-    it("writes to the seller that the paper needs correcting, from Köpt kanin (#813)", async () => {
+    it("saves a wrong certificate on the rabbit before its sale, from Köpt kanin (#870)", async () => {
       await shownWith(
         {
           doc: doc({ proposal: FOUND, held_elsewhere: held }),
@@ -2828,26 +2786,50 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
         },
         false,
       );
-      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
-        ...(await answerFor(
-          args[0],
-          args[1],
-          args[2] as Record<string, string>,
-        )),
-        holder: "G9002",
-      }));
-      type("Namn", "Elsa"); // asked again, now with the holder
+      type("Namn", "Elsa");
       await wait(250);
+      const send = () =>
+        screen.queryByRole("button", { name: /^Skicka försäljningsbegäran/ });
+      expect(send()).toBeInTheDocument();
       pick(WRONG);
-      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      expect(send()).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Skriv till/ })).toBeNull(); // the letter comes once it is saved
+      expect(screen.getByText(/^Intyget är fel\. Spara det/)).toBeVisible();
+      vi.mocked(findSaleRabbit).mockResolvedValue({ ok: true, data: held });
+      fireEvent.submit(
+        screen.getByRole("form", { name: "Försäljningsbegäran" }),
+      );
+      await wait(0);
+      expect(createSaleRequest).not.toHaveBeenCalled();
       fireEvent.click(
+        screen.getByRole("button", { name: "Spara intyget på kaninen först" }),
+      );
+      await wait(250);
+      expect(
         screen.getByRole("button", {
-          name: "Skriv till säljaren att pappret behöver rättas",
+          name: "Pappersintyg på en kanin som finns",
         }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(input("Individnummer i Stamboken")).toHaveValue(held.number);
+      expect(radio(WRONG)).toHaveAttribute("aria-pressed", "true"); // what she answered is still there
+    });
+
+    it("sells from a digital certificate's photo, which is never saved as a paper's (#870)", async () => {
+      await shownWith(
+        {
+          doc: doc({
+            proposal: FOUND,
+            held_elsewhere: held,
+            cert_format: "digitalt_v2",
+          }),
+          buyer: "G9001",
+        },
+        false,
       );
-      expect(screen.getByTestId("ask")).toHaveTextContent(
-        "har fel uppgifter och behöver rättas",
-      );
+      pick(WRONG);
+      expect(
+        screen.getByRole("button", { name: /^Skicka försäljningsbegäran/ }),
+      ).toBeInTheDocument();
     });
 
     it("opens a new letter when the other one is asked for", async () => {
@@ -5891,12 +5873,12 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     for (const answered of [true, false]) {
       await toBuying();
       if (answered)
-        for (const row of ["Antal födda", "Farfar"]) pick(WRONG, row);
+        for (const row of ["Antal födda", "Farfar"]) pick(MISREAD, row);
       fireEvent.click(button("Köpt kanin")!);
       await settle();
       for (const row of ["Antal födda", "Farfar"])
         if (answered)
-          expect(radio(WRONG, row)).toHaveAttribute("aria-pressed", "true");
+          expect(radio(MISREAD, row)).toHaveAttribute("aria-pressed", "true");
         else expect(question(row)).toBeNull();
       expect(screen.queryByLabelText("Farfar")).toBeNull(); // still no box for it there
       fireEvent.change(
@@ -5907,7 +5889,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       fireEvent.click(send()!);
       await wait(0);
       const sent = vi.mocked(createSaleRequest).mock.lastCall?.[8];
-      expect(sent?.paper_wrong ?? []).toEqual(
+      expect(Object.keys(sent?.registry_kept ?? {})).toEqual(
         answered ? expect.arrayContaining(["litter_size", "farfar"]) : [],
       );
       if (answered)
@@ -5917,43 +5899,6 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
         });
       cleanup();
     }
-  });
-
-  it("the letter to the seller follows a rabbit that has moved since, when it is searched for again", async () => {
-    await toBuying({
-      askBreeder: (
-        text: string,
-        herd: string,
-        _done: () => void,
-        blocked: unknown,
-      ) => (
-        <p data-testid="to" data-blocked={!!blocked}>
-          {herd}
-        </p>
-      ),
-    });
-    pick(WRONG, "Antal födda");
-    fireEvent.click(button("Köpt kanin")!);
-    await settle();
-    fireEvent.click(button("Skriv till säljaren att pappret behöver rättas")!);
-    const to = () => screen.getByTestId("to");
-    expect(to()).toHaveTextContent("G9002");
-    expect(to().dataset.blocked).toBe("false");
-    vi.mocked(findSaleRabbit).mockResolvedValue({
-      ok: true,
-      data: { ...bought, herd: "G9005" },
-    });
-    vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
-      ...(await twoRows(args[0], args[1], args[2] as Record<string, string>)),
-      holder: "G9005",
-    }));
-    fireEvent.click(button("Sök")!);
-    await wait(0);
-    expect(screen.getByText(/står i besättning G9005/)).toBeInTheDocument();
-    expect(to().dataset.blocked).toBe("true"); // not sent on what was known before
-    await settle();
-    expect(to()).toHaveTextContent("G9005");
-    expect(to().dataset.blocked).toBe("false");
   });
 
   it("why Spara is locked stands beside it, and what is typed is there after the click (#827)", async () => {

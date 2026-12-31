@@ -59,7 +59,7 @@ from utils.herd_tracking import HerdTrackingError, _buyer_key
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, _genebank_of_letter, build_proposal, sale_part
 from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
-from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
+from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number, plain_certificate
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.mail import (
@@ -382,8 +382,11 @@ def release_undone_registration(individual_id, user):
 def require_current_undo(item, document, seen_undo):
     """
     #803: a document an undo released is saved again only from a view that shows that undo (a save sent before it
-    would register the rabbit anew), and only while its original is still there.
+    would register the rabbit anew), and only while its original is still there. One saved on a rabbit since has its
+    own check (require_seen_wrong).
     """
+    if document.individual_id is not None:
+        return
     events = item.events.where(InboxEvent.kind == "registrering_angrad").order_by(InboxEvent.id.desc())
     released = next((e.id for e in events if document.id in (e.detail or {}).get("documents", ())), None)
     if released is None:
@@ -2269,8 +2272,8 @@ PAPER_WRONG = "Intyget är markerat som fel, så det kan inte märkas som kontro
 
 def wrong_papers(item_ids):
     """
-    {document id: {row: what the paper says}} of the certificates last saved as wrong (#763), or said to be in the last
-    sale asked for since (#813): never marked as checked, and never put on the rabbit (#870).
+    {document id: {row: what the paper says}} of the certificates last saved as wrong (#763): never marked as checked,
+    and never put on the rabbit (#870).
     """
     return {document: said["paper_wrong"] for document, said in wrong_decisions(item_ids).items()}
 
@@ -2278,23 +2281,18 @@ def wrong_papers(item_ids):
 def wrong_decisions(item_ids):
     """
     wrong_papers with the whole event that said so: {document id: {"event": its id, **detail}}. A sale or a proof from
-    the photo is a "sparad" too, and says nothing of the paper; a sale asked for never takes back what a save said,
-    for it could not say it before #813.
+    the photo is a "sparad" too, and says nothing of the paper; nor does a sale asked for (create_for_item).
     """
-    said = InboxEvent.select(InboxEvent.id, InboxEvent.kind, InboxEvent.detail).where(
-        InboxEvent.item.in_(item_ids), InboxEvent.kind.in_(("sparad", SALE_REQUEST_EVENT))
+    said = InboxEvent.select(InboxEvent.id, InboxEvent.detail).where(
+        InboxEvent.item.in_(item_ids), InboxEvent.kind == "sparad"
     )
-    saved, sold = {}, {}
+    wrong = {}
     for event in said.order_by(InboxEvent.id):
         detail = event.detail or {}
         if "document" not in detail or detail.get("action") in ("overlatelse", "bevis"):
             continue
-        wrong = {"event": event.id, **detail} if detail.get("paper_wrong") else None
-        if event.kind == "sparad":
-            saved[detail["document"]], sold[detail["document"]] = wrong, None
-        else:
-            sold[detail["document"]] = wrong
-    return {document: wrong for said_wrong in (saved, sold) for document, wrong in said_wrong.items() if wrong}
+        wrong[detail["document"]] = {"event": event.id, **detail} if detail.get("paper_wrong") else None
+    return {document: said for document, said in wrong.items() if said}
 
 
 PAPER_WAITS = (
@@ -2357,32 +2355,39 @@ def rabbits_waiting_for_paper(ids):
     return {d.individual_id: _held_number(said) for d, said in _waiting(Individual.id.in_(ids), bare)}
 
 
+def _paper_saves(individual):
+    """
+    ({document id: document} of the rabbit's photos, their saves as its certificate, those of the saves, or later
+    decisions, that said it is wrong). With a certificate, only what was held back from the rabbit is wrong: before #870
+    a wrong one was put on it all the same.
+    """
+    documents = {d.id: d for d in InboxDocument.select().where(InboxDocument.individual == individual.id)}
+    if not documents:
+        return documents, [], []
+    saves = [
+        event
+        for event in InboxEvent.select()
+        .where(InboxEvent.item.in_({d.item_id for d in documents.values()}), InboxEvent.kind == "sparad")
+        .order_by(InboxEvent.id)
+        if (event.detail or {}).get("document") in documents and event.detail.get("action") in PAPER_SAVES
+    ]
+    held = "on_paper" if individual.certificate else "paper_wrong"
+    return documents, saves, [event for event in saves if event.detail.get(held)]
+
+
 def paper_warning(individual):
     """
     The opposite of the badge checked_at gives (Jonas 2026-12-31), for everyone who sees the rabbit: it was put in from
     a certificate that is wrong. "vantar" while the queue waits for the corrected one, "kontrolleras" once that is
     saved and until its copy is checked, "fel" once the case was closed without it. None with a digital certificate or
-    a checked paper one; a number typed by hand is neither.
+    a paper one checked since; a number typed by hand is neither.
     """
     if individual.digital_certificate is not None or checked_at(individual) is not None:
         return None
-    documents = {d.id: d for d in InboxDocument.select().where(InboxDocument.individual == individual.id)}
-    items = {d.item_id for d in documents.values()}
-    if not items:
-        return None
-    saves = [
-        (event.id, event.detail)
-        for event in InboxEvent.select().where(InboxEvent.item.in_(items), InboxEvent.kind == "sparad")
-        if (event.detail or {}).get("document") in documents and event.detail.get("action") in PAPER_SAVES
-    ]
-    decisions = wrong_decisions(items)
-    # with a certificate, only what was held back from the rabbit: before #870 a wrong one was put on it all the same
-    wrong = [event for event, detail in saves if "on_paper" in detail]
-    if not individual.certificate:
-        wrong += [said["event"] for document, said in decisions.items() if document in documents]
+    documents, saves, wrong = _paper_saves(individual)
     if not wrong:
         return None
-    later = {detail["document"] for event, detail in saves if event > max(wrong)} - set(decisions)
+    later = {event.detail["document"] for event in saves if event.id > wrong[-1].id}
     corrected = [documents[document] for document in later]
     if any(d.verified_at for d in corrected):  # though the rabbit has another number since
         return None
@@ -2391,51 +2396,75 @@ def paper_warning(individual):
     return "vantar" if _waiting(InboxDocument.individual == individual.id) else "fel"
 
 
+def compare_first(rabbit):
+    """#870: no photo goes on the rabbit as its paper certificate through a sale: it is saved, and compared, first."""
+    return bool(wrong_before(rabbit)) or paper_warning(rabbit) is not None
+
+
 PAPER_SAVES = ("ny_kanin", "pappersintyg")
-OTHER_PAPER = "Det här är ett annat papper: det felaktiga intyget hade nummer {}. Jämför numret med fotot."
+OTHER_PAPER = (
+    "Det här är ett annat papper: det felaktiga intyget hade nummer {}. Jämför numret med fotot. Är originalet borta: "
+    "be om en kopia med samma nummer."
+)
 
 
 def other_paper(document, individual, certificate):
     """
-    Why `document` is not the corrected certificate of a rabbit that waits for one, or None: the same paper is
-    corrected, so its number never changes (Jonas 2026-12-31). The wrong one itself may have been misread.
+    Why `document` is not the corrected certificate of a rabbit put in from a wrong one, or None: the same paper is
+    corrected, or a copy of it, so its number never changes, not when the wrong photo is dismissed either (Jonas
+    2026-12-31). The wrong one itself may have been misread; and the certificate the rabbit had then is its own.
     """
-    waiting = _waiting(InboxDocument.individual == individual.id)
-    held = [number for _, said in waiting if (number := _held_number(said))]
-
-    def plain(number):
-        return re.sub(r"\s", "", number).upper()
-
-    if not held or any(d.id == document.id for d, _ in waiting) or plain(certificate) in map(plain, held):
+    photos = {d.id: d for d in InboxDocument.select().where(InboxDocument.individual == individual.id)}
+    decisions = wrong_decisions({d.item_id for d in photos.values()}) if photos else {}
+    held = {d: number for d, said in decisions.items() if d in photos and (number := _held_number(said))}
+    own = [photos[d].saved_certificate for d in held if photos[d].saved_certificate]
+    if not held or document.id in held:
         return None
-    return OTHER_PAPER.format(" eller ".join(dict.fromkeys(held)))
+    if plain_certificate(certificate) in map(plain_certificate, [*held.values(), *own]):
+        return None
+    return OTHER_PAPER.format(" eller ".join(dict.fromkeys(held.values())))
 
 
 def registered_from(item, rabbit):
     """
-    #870: the rabbit was registered from this case, or in another from a certificate that was wrong (the breeder's next
-    photo may be a case of its own): a wrong certificate is its breeder's to correct, sold or not.
+    #870: the rabbit was registered or sold from this case, or registered in another from a certificate that was wrong
+    (the breeder's next photo may be a case of its own): a wrong certificate is its breeder's to correct, sold or not.
     """
     papers = {d.id: d.item_id for d in InboxDocument.select().where(InboxDocument.individual == rabbit.id)}
     registered = InboxEvent.select().where(
         InboxEvent.item.in_(set(papers.values())),
-        InboxEvent.kind == "sparad",
-        InboxEvent.detail.contains({"action": "ny_kanin"}),
+        ((InboxEvent.kind == "sparad") & InboxEvent.detail.contains({"action": "ny_kanin"}))
+        | (InboxEvent.kind == SALE_REQUEST_EVENT),
     )
     return any(
         e.detail.get("document") in papers and (e.item_id == item.id or e.detail.get("paper_wrong")) for e in registered
     )
 
 
+def lock_certificate(certificate):
+    """
+    Until the transaction ends: no other save takes or holds back this certificate number. Two rabbits have no lock in
+    common, and a number held back is on no rabbit, where the unique column would stop it (#870).
+    """
+    DB_PROXY.execute_sql(
+        "SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (_CERTIFICATE_LOCK, plain_certificate(certificate))
+    )
+
+
+_CERTIFICATE_LOCK = 0x48424345  # "HBCE": classid of the advisory lock on a paper certificate's number
+
+
 def rabbit_waiting_for(certificate):
     """The id of the rabbit that a wrong certificate with the number `certificate` waits on (#870), or None."""
-    certificate = certificate.strip() if isinstance(certificate, str) else certificate  # as it is saved
+    number = plain_certificate(certificate)
+    on_paper = fn.jsonb_extract_path_text(InboxEvent.detail, "on_paper", "paper_certificate")
     said = InboxEvent.select(InboxEvent.item).where(
         InboxEvent.kind == "sparad",
-        fn.jsonb_extract_path_text(InboxEvent.detail, "on_paper", "paper_certificate") == certificate,
+        fn.regexp_replace(on_paper, r"\D", "", "g") == re.sub(r"\D", "", number),  # its letters are compared below
     )
     waiting = _waiting(InboxDocument.item.in_(said))
-    return next((d.individual_id for d, said in waiting if _held_number(said) == certificate), None)
+    held = ((d.individual_id, _held_number(said)) for d, said in waiting)
+    return next((rabbit for rabbit, on in held if on and plain_certificate(on) == number), None)
 
 
 def wrong_before(individual):
@@ -2663,14 +2692,18 @@ def may_publish(user, individual, grant=None):
 def checked_at(individual):
     """
     When the copy shown on the rabbit was found to agree with the registry, while the rabbit still has the paper
-    certificate that was checked; None otherwise. The badge everyone who sees the rabbit sees.
+    certificate that was checked, and nobody has found it wrong since (#870); None otherwise. The badge everyone who
+    sees the rabbit sees.
     """
     copy = paper_certificate(individual)
     # A rabbit with a digital certificate shows that one, even beside an old paper number: not the one checked.
     if copy is None or copy.verified_at is None or not individual.certificate or individual.digital_certificate:
         return None
     same = copy.saved_certificate == individual.certificate and copy.saved_number == individual.number.upper()
-    return copy.verified_at if same else None
+    if not same:
+        return None
+    _, _, wrong = _paper_saves(individual)
+    return None if wrong and wrong[-1].at > copy.verified_at else copy.verified_at
 
 
 NOT_YOUR_RABBIT = "Bara den som har kaninen och uppfödaren kan ladda upp kaninens intyg."
@@ -2975,7 +3008,7 @@ def _still_wrong(document, said, user):
     # one it had already when the paper was saved is no reason to stop waiting
     if rabbit.digital_certificate is not None and str(rabbit.digital_certificate) != typed.get("digital_certificate"):
         got = {"number": str(rabbit.digital_certificate), "digital": True}
-    elif rabbit.certificate and rabbit.certificate != document.saved_certificate:
+    elif rabbit.certificate and rabbit.certificate != document.saved_certificate and paper_warning(rabbit) != "vantar":
         got = {"number": rabbit.certificate, "digital": False}
     else:
         got = None
@@ -3019,7 +3052,7 @@ def documents_json(documents, report=False, user=None):
     checked = report_checks(item_ids) if report and documents else {}
     dismissed = dismissed_documents({d.item_id for d in documents}) if report and documents else set()
     turned = turned_since_reading(documents)
-    wrong = wrong_decisions(item_ids) if documents else {}  # a sale says so before the rabbit has the photo (#813)
+    wrong = wrong_decisions(item_ids) if documents else {}
     left = [d for d in documents if d.id in wrong and d.individual_id and d.done_at and not d.public_path]
     replaced = {d.id for d in left} - (dismissed_documents({d.item_id for d in left}) if left else set())
     shown = {d.id: _documents_shown(d, user) for d in documents}

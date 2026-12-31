@@ -76,7 +76,12 @@ from utils.inbox_proposal import (
 )
 from utils.inbox_proposal import UNSURE as UNSURE_SOURCE
 from utils.individual_commands import roles_for, state_for
-from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, digital_holder, parse_number
+from utils.individual_number_v2 import (
+    PAPER_NUMBER_REQUIRED,
+    digital_holder,
+    has_certificate,
+    parse_number,
+)
 from utils.individual_policy import allowed
 
 MATCH, DIFFERS, UNSURE, NOTHING = "stammer", "skiljer", "osaker", "ingen"
@@ -1115,7 +1120,7 @@ def _certificate(view, typed, rabbit, empty, checks, marked, other=None):
     if own:
         checks.append(_check(False, f"{rabbit.number} har redan intyg {own} i Stamboken."))
         return {"registry": own, "status": DIFFERS, "note": OTHER, "value": own}
-    holder = Individual.get_or_none(Individual.certificate == value)
+    holder = Individual.get_or_none(has_certificate(value))
     if holder is None and (waiting := rabbit_waiting_for(value)) not in (None, rabbit and rabbit.id):  # #870
         holder = Individual.get_by_id(waiting)
     if holder is None and digital:  # its check says what saving does

@@ -1413,70 +1413,36 @@ class TestSaleRequestFromItem(SaleRequestCase):
         event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT)
         self.assertNotIn("paper_wrong", event.detail)
 
-    def test_a_signed_sale_records_the_wrong_paper_too(self):
+    def test_a_wrong_paper_is_saved_before_its_sale(self):  # #870, Codex 2026-12-31
+        """A sale never says that the certificate is wrong: saved as one, its number and what differs are kept."""
         self.take()
         answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}, "paper_wrong": ["name"]}
-        response = self.from_item(signed=True, **answer)
-        self.assertEqual(response.status_code, 201, response.get_json())
-        event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT)
-        self.assertEqual((event.detail["paper_wrong"], event.detail["registry_kept"]), ({"name": "Annat"}, ["name"]))
-        self.assertEqual(db.Individual.get_by_id(self.rabbit.id).name, "Kanel")
+        for signed in (False, True):
+            with self.subTest(signed=signed):
+                refused = self.from_item(signed=signed, **answer)
+                self.assertEqual(refused.status_code, 409, refused.get_json())
+                self.assertIn("spara intyget först", refused.get_json()["detail"])
+        self.assertEqual(db.SaleRequest.select().count(), 0)
+        path = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+        body = {"action": "pappersintyg", "individual": self.rabbit.number, "paper_number": self.rabbit.number}
+        body |= {"paper_certificate": self.rabbit.certificate, "compared_rabbit": self.rabbit.id, **answer}
+        saved = self.client.post(f"{path}/spara", json=body)
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        sold = self.from_item(signed=True)
+        self.assertEqual(sold.status_code, 201, sold.get_json())
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.assertEqual((rabbit.current_herd.id, rabbit.name), (self.queue_item.herd_id, "Kanel"))
+        self.assertEqual(inbox.paper_warning(rabbit), "vantar")
         [document] = self.detail()["documents"]
-        self.assertTrue(document["paper_wrong"])  # also after the sale has saved the photo on the rabbit
-
-    def test_a_paper_said_to_be_wrong_in_a_sale_is_never_marked_as_checked(self):
-        self.take()
-        item, document = self.queue_item, self.document_id
-
-        def said(kind, **detail):
-            inbox.log_event(item, self.manager, kind, document=document, **detail)
-            return document in inbox.wrong_papers([item.id])
-
-        wrong = {"registry_kept": ["name"], "paper_wrong": {"name": "Annat"}}
-        self.assertTrue(said(sale_request.SENT, **wrong))
-        self.assertFalse(said(sale_request.SENT, registry_kept=["name"]))  # asked anew: the photo was misread
-        self.assertTrue(said("sparad", action="pappersintyg", **wrong))
-        # a sale before this could not say that the paper is wrong, so it takes nothing back
-        self.assertTrue(said(sale_request.SENT, registry_kept=["name"]))
-        self.assertTrue(said(sale_request.SENT, **wrong))
-        self.assertFalse(said("sparad", action="pappersintyg"))  # the latest save counts
-
-    def test_the_approved_sale_keeps_the_wrong_paper_from_being_marked_as_checked(self):
-        """#813: the approval saves the photo on the rabbit, and the masking comes after it."""
-        self.take()
-        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}, "paper_wrong": ["name"]}
-        response = self.from_item(**answer)
-        self.assertEqual(response.status_code, 201, response.get_json())
-        self.assertEqual(self.answer(response.get_json()["id"], "godkann").status_code, 200)
-        self.assertIsNotNone(db.InboxDocument.get_by_id(self.document_id).individual_id)
-        [document] = self.detail()["documents"]
-        self.assertTrue(document["paper_wrong"])
-        saved = db.InboxEvent.get(db.InboxEvent.kind == "sparad")
-        self.assertEqual(saved.detail["paper_wrong"], {"name": "Annat"})
-        body = {"rotation": 0, "mask_rects": [{"x": 0, "y": 0.5, "w": 1, "h": 0.5}], "matches_registry": True}
-        path = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}/maskning"
-        with mock.patch.object(inbox, "make_copy"):  # the photo has no file here
-            refused = self.client.post(path, json=body)
-            self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WAITS))
-            # #870: nor is it put on the rabbit without the mark
-            refused = self.client.post(path, json={**body, "matches_registry": False})
-        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, inbox.PAPER_WAITS))
         self.assertEqual(document["paper_waits"]["says"], {"name": "Annat"})
-        self.assertEqual(
-            db.InboxItem.get_by_id(self.queue_item.id).state, "tagen"
-        )  # the sale is registered, the case waits for the paper
+        self.assertEqual(document["paper_waits"]["holder"], rabbit.origin_herd.herd)  # its breeder's to correct, sold
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "tagen")
+        other = db.InboxDocument(id=-1)
+        self.assertIsNotNone(inbox.other_paper(other, rabbit, "9999"))  # and the corrected one has the same number
+        self.assertIsNone(inbox.other_paper(other, rabbit, self.rabbit.certificate))
 
-    def test_a_waiting_sale_says_that_the_paper_is_wrong(self):
-        self.take()
-        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}, "paper_wrong": ["name"]}
-        request_id = self.from_item(**answer).get_json()["id"]
-        self.assertIsNone(db.InboxDocument.get_by_id(self.document_id).individual_id)
-        self.assertTrue(self.detail()["documents"][0]["paper_wrong"])
-        self.assertEqual(self.answer(request_id, "avvisa", reason="Inte såld.").status_code, 200)
-        self.assertTrue(self.detail()["documents"][0]["paper_wrong"])
-
-    def sold_when_checked(self, **extra):
-        """The photo was masked and marked as checked in another tab, and the sale is sent from an older one."""
+    def test_an_older_tab_does_not_say_that_a_saved_paper_is_wrong(self):  # #870, Codex 2026-12-31
+        """Masked and marked in another tab: its copy would stay on the rabbit."""
         self.take()
         db.InboxDocument.update(
             individual=self.rabbit.id,
@@ -1487,21 +1453,12 @@ class TestSaleRequestFromItem(SaleRequestCase):
             saved_certificate=self.rabbit.certificate,
             saved_number=self.rabbit.number,
         ).where(db.InboxDocument.id == self.document_id).execute()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}}
+        refused = self.from_item(**answer, paper_wrong=["name"])
+        self.assertEqual(refused.status_code, 409, refused.get_json())
         self.assertIsNotNone(inbox.checked_at(db.Individual.get_by_id(self.rabbit.id)))
-        response = self.from_item(compared={"name": "Annat"}, registry_kept={"name": "Kanel"}, **extra)
-        self.assertEqual(response.status_code, 201, response.get_json())
-        document = db.InboxDocument.get_by_id(self.document_id)
-        self.assertEqual(document.verified_at is None, document.verified_by_id is None)
-        return inbox.checked_at(db.Individual.get_by_id(self.rabbit.id))
-
-    def test_a_paper_said_to_be_wrong_loses_its_mark_as_checked(self):
-        self.assertIsNone(self.sold_when_checked(paper_wrong=["name"]))
-
-    def test_a_paper_said_to_be_wrong_in_a_signed_sale_loses_its_mark_as_checked(self):
-        self.assertIsNone(self.sold_when_checked(paper_wrong=["name"], signed=True))
-
-    def test_a_misread_photo_keeps_its_mark_as_checked(self):
-        self.assertIsNotNone(self.sold_when_checked())
+        self.assertEqual(self.from_item(**answer).status_code, 201)  # misread: it keeps its mark
+        self.assertIsNotNone(inbox.checked_at(db.Individual.get_by_id(self.rabbit.id)))
 
     # #734: the seller signed the sale on the paper certificate, so any handler registers it and nobody is asked.
 

@@ -76,6 +76,7 @@ from utils.individual_number_v2 import (
     ReleasedRabbit,
     RosterAliveExceeds6w,
     conflict_extensions,
+    has_certificate,
     kept_litter_number,
     litter_mismatch,
     litter_year,
@@ -1023,13 +1024,15 @@ class AssignPaperCertificate(PolicyCommand):
             return
         if looks_like_date(value):  # #607: before the lookup, which would find another date's rabbit
             raise IndividualRefused(NOT_A_CERTIFICATE)
-        if Individual.select().where(Individual.certificate == value).exists():
+        inbox.lock_certificate(value)
+        another = has_certificate(value) & (Individual.id != ctx.stored.id)
+        if Individual.select().where((Individual.certificate == value) | another).exists():
             logger.warning(
                 f"User: {ctx.user.id} trying to change {ctx.stored.id}:{ctx.stored.number} "
                 f"intyg number already exists {value}"
             )
             raise IndividualRefused("Individual certificate already exists")
-        if (waiting := inbox.rabbit_waiting_for(str(value).strip())) is not None:
+        if (waiting := inbox.rabbit_waiting_for(value)) is not None:
             if waiting != ctx.stored.id:
                 raise IndividualRefused("Individual certificate already exists")
             if not self.corrected:
