@@ -691,7 +691,8 @@ def _branch(registry, raw, struck, role, fields, checks, explained):
         source = DEVIATES if how == READ else UNSURE
         fields[role] = _field(source, read=text)
         for gp_key, gp_text, theirs, _ in grandparents:
-            fields[gp_key] = _field(source, read=gp_text or None, registry=theirs.number if theirs else None)
+            # they differ whichever number the parent has: asked about once the handler has written it (#856)
+            fields[gp_key] = _field(DEVIATES, read=gp_text or None, registry=theirs.number if theirs else None)
         if texts := _grandparent_texts(registry, raw, struck, role, rabbit, grandparents):
             checks.extend({**_check(False, text), "explains": True} for text in texts)
             explained.add(role)  # the number is then not said to be untried for this parent too
