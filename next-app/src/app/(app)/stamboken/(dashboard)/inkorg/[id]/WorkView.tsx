@@ -402,14 +402,21 @@ export function WorkView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
-  // an answer moved in is read, and moved back, before its photo is saved (#412)
-  const [messagesOpen, setMessagesOpen] = useState(
-    item.events.some((e) => e.detail?.moved_from !== undefined),
-  );
-  // open while the herd is to be chosen: once something is saved the server refuses it
-  const [factsOpen, setFactsOpen] = useState(
-    !item.herd && !!item.herd_choices?.length,
-  );
+  // Read before anything is saved, so the messages are open: an answer moved in, which can be moved back only until then
+  // (#412), and the letter that asked for a new paper (#832). Folded by the reader they open again when there is more.
+  const mustRead = [
+    ...item.events
+      .filter((e) => e.detail?.moved_from !== undefined)
+      .map((e) => `event ${e.id}`),
+    ...docs.flatMap((d) => (d.new_paper_asked ? [d.new_paper_asked] : [])),
+  ].join();
+  const [messages, setMessages] = useState({ mustRead: "", open: false });
+  const messagesOpen =
+    messages.mustRead === mustRead ? messages.open : mustRead !== "";
+  const [factsChosen, setFactsOpen] = useState(false);
+  // once something is saved the server refuses to choose the herd
+  const choosesHerd = !item.herd && !!item.herd_choices?.length;
+  const factsOpen = factsChosen || choosesHerd;
   const [answer, setAnswer] = useState("");
   const [why, setWhy] = useState("");
 
@@ -1147,7 +1154,11 @@ export function WorkView({
           t={t}
           lang={i18n.language}
           folded={foldMessages}
-          onFold={working ? () => setMessagesOpen((o) => !o) : undefined}
+          onFold={
+            working
+              ? () => setMessages({ mustRead, open: !messagesOpen })
+              : undefined
+          }
         >
           {(asks || item.note_choices || item.answer_to) && (
             <>
@@ -1230,7 +1241,7 @@ export function WorkView({
             </>
           )}
 
-          {working && (
+          {working && !choosesHerd && (
             <button
               type="button"
               className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.foldFacts}`}

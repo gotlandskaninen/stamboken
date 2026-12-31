@@ -300,21 +300,27 @@ describe("WorkView: folded while a certificate is worked on (#787)", () => {
     expect(facts).toHaveAttribute("data-folded", "false");
   });
 
-  it("has the details open while the herd is to be chosen", () => {
+  // the same view, given newer data: a colleague's change, or the reader's own
+  it("opens the details when the herd is to be chosen after all", () => {
+    const mine = { documents: [doc({ status: "ny" })] };
+    const { rerender } = render(view(item(mine)));
+    const facts = screen.getByRole("complementary", { name: "Ärendet" });
+    expect(facts).toHaveAttribute("data-folded", "true");
     const herd_choices = ["G9001", "G9002"].map((herd) => ({
       herd,
       genebank_id: 1,
       suggested: false,
     }));
-    render(
-      view(
-        item({ herd: null, herd_choices, documents: [doc({ status: "ny" })] }),
-      ),
-    );
-    expect(fold("Dölj uppgifter och åtgärder")).toBeInTheDocument();
+    rerender(view(item({ ...mine, herd: null, herd_choices })));
+    expect(facts).toHaveAttribute("data-folded", "false");
+    expect(fold("Dölj uppgifter och åtgärder")).toBeNull();
   });
 
-  it("has the messages open when an answer was moved in", () => {
+  it("opens the messages when an answer is moved in, also after they were folded", () => {
+    const mine = { ...written, documents: [doc({ status: "ny" })] };
+    const { rerender } = render(view(item(mine)));
+    fireEvent.click(fold("Visa meddelandena")!);
+    fireEvent.click(fold("Dölj meddelandena")!);
     const moved = {
       id: 2,
       kind: "svar",
@@ -322,19 +328,20 @@ describe("WorkView: folded while a certificate is worked on (#787)", () => {
       user: null,
       detail: { moved_from: 7, text: "Här är baksidan." },
     };
-    render(
-      view(
-        item({
-          ...written,
-          events: [...(written.events as object[]), moved] as never,
-          documents: [doc({ status: "ny" })],
-        }),
-      ),
-    );
+    const events = [...(written.events as object[]), moved] as never;
+    rerender(view(item({ ...mine, events })));
     expect(screen.getByText(/Flyttat från/)).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Ångra flytten" }),
     ).toBeInTheDocument();
+    fireEvent.click(fold("Dölj meddelandena")!);
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("has the messages open when a new paper was asked for (#832)", () => {
+    const old = doc({ status: "ny", new_paper_asked: 5 });
+    render(view(item({ ...written, documents: [old] })));
+    expect(screen.getByRole("article")).toBeInTheDocument();
   });
 
   it("says on the folded lines what went wrong with the mails", () => {
