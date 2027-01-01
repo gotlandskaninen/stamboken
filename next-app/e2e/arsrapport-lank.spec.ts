@@ -462,7 +462,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
 
   await expect(
     page.getByText(
-      "Kaninen är registrerad i Stamboken nu. Den finns kvar även om du drar tillbaka rapporten.",
+      "M9202-2421 och M9202-2521 är registrerade. De finns kvar även om du drar tillbaka rapporten.",
     ),
   ).toBeVisible({ timeout: 30_000 });
   await expect(rows(page)).toHaveCount(8, { timeout: 30_000 });

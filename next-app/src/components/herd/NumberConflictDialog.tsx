@@ -40,6 +40,8 @@ interface NumberConflictDialogProps {
   litter?: RenumberLitterRef;
   /** A genebank helper registering through an inbox item */
   inbox?: boolean;
+  /** The report's personal link: the links here ask for a login, so they are left out. */
+  linked?: boolean;
   /** Where Kullar och parningar returns to (individ:<id>, or a /stamboken/ path); this page when absent */
   tillbaka?: string;
 }
@@ -57,6 +59,7 @@ export function NumberConflictDialog({
   isSaving,
   litter: litterRef,
   inbox,
+  linked,
   tillbaka,
 }: NumberConflictDialogProps) {
   const { t } = useTranslation();
@@ -136,6 +139,7 @@ export function NumberConflictDialog({
               return (
                 <Typography component="li" variant="body2" key={i}>
                   {litterRef &&
+                  !linked &&
                   (c.kind === "litter_order" ||
                     c.kind === "litter_number_taken") ? (
                     <RenumberExplanation
@@ -205,7 +209,12 @@ export function NumberConflictDialog({
               <Alert severity="info">
                 {t("numberConflict.nothingWritten")}
               </Alert>
-              {check.actions.length === 0 && (
+              {/* without the link, an action with no message would leave no way on */}
+              {(check.actions.length === 0 ||
+                (linked &&
+                  check.actions.some(
+                    (a) => a.self_service && !a.manager_message,
+                  ))) && (
                 <Typography variant="body2">
                   {t("numberConflict.contactManager")}
                 </Typography>
@@ -216,7 +225,7 @@ export function NumberConflictDialog({
                   sx={{ display: "flex", flexDirection: "column", gap: 1 }}
                 >
                   <Typography variant="body2">{action.text}</Typography>
-                  {action.self_service && (
+                  {action.self_service && !linked && (
                     <Button
                       component={Link}
                       href={action.self_service}

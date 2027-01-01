@@ -40,8 +40,10 @@ import styles from "./arsrapport.module.css";
 
 export const MISSING_RABBIT = "Lägg till en kanin som saknas";
 export const ADD_FROM_CERTIFICATE = `Saknas en kanin? Välj ${MISSING_RABBIT}.`;
-export const RABBIT_SAVED =
-  "Kaninen är registrerad i Stamboken nu. Den finns kvar även om du drar tillbaka rapporten.";
+export const rabbitSavedText = (numbers: string[]) =>
+  numbers.length > 1
+    ? `${numbers.slice(0, -1).join(", ")} och ${numbers.at(-1)} är registrerade. De finns kvar även om du drar tillbaka rapporten.`
+    : `${numbers[0]} är registrerad. Den finns kvar även om du drar tillbaka rapporten.`;
 export { MAX_BYTES }; // PurchaseDialog reads it from here
 export const PHOTO_FIRST = "Ladda upp fotot av intyget först.";
 const PHOTO_SENDING = "Fotot laddas upp. Spara när det är klart.";
@@ -586,6 +588,7 @@ export function AddRabbitDialog({
             <RegisterFromCertificate
               key={top.id}
               mode="ny_kanin"
+              linked={env === undefined}
               variant="member"
               herd={herd}
               form={top.form}
@@ -652,7 +655,8 @@ export function AddRabbitPrompt({
   onOpen,
 }: {
   lead: boolean;
-  saved: boolean;
+  /** The numbers registered from the dialog, as Stamboken gave them. */
+  saved: string[];
   onOpen: () => void;
 }) {
   return (
@@ -667,7 +671,7 @@ export function AddRabbitPrompt({
           {MISSING_RABBIT}
         </button>
       </p>
-      {saved && <p role="status">{RABBIT_SAVED}</p>}
+      {saved.length > 0 && <p role="status">{rabbitSavedText(saved)}</p>}
     </>
   );
 }

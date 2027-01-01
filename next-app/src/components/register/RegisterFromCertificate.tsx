@@ -236,6 +236,7 @@ const litterLabel = (l: ParentLitter) =>
 export function RegisterFromCertificate({
   mode,
   variant,
+  linked,
   herd,
   form,
   onChange,
@@ -263,6 +264,8 @@ export function RegisterFromCertificate({
 }: {
   mode: SaveMode;
   variant?: Variant;
+  /** The report's personal link: no login, so nothing may lead to a page that asks for one. */
+  linked?: boolean;
   /** The herd registered for, when known: its genebank shows in the empty number fields. */
   herd?: string;
   form: CertForm;
@@ -703,7 +706,7 @@ export function RegisterFromCertificate({
           {formError}
         </p>
       )}
-      {orderRefused && explainLitter && (
+      {orderRefused && explainLitter && !linked && (
         <RenumberExplanation litter={explainLitter} inbox={!member} />
       )}
       {errors.paper_number && <p className={styles.muted}>{conflictHint}</p>}
@@ -727,6 +730,7 @@ export function RegisterFromCertificate({
           check={conflict.check}
           litter={explainLitter}
           inbox={!member}
+          linked={linked}
           isSaving={pending}
           onUseStambokenNumber={() =>
             submit({

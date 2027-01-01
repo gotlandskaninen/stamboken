@@ -115,3 +115,38 @@ describe("NumberConflictDialog a number held for a wrong certificate (#870)", ()
     ).toBeTruthy();
   });
 });
+
+describe("NumberConflictDialog through the report's personal link", () => {
+  afterEach(cleanup);
+  const blocked = {
+    ...check("birth_year", null),
+    actions: [
+      {
+        text: "Rätta födelsedatumet.",
+        self_service: "/stamboken/min-besattning",
+      },
+    ],
+  } as unknown as NumberCheck;
+
+  it.each([false, true])(
+    "offers Gå dit only with a login (linked: %s)",
+    (linked) => {
+      render(
+        <NumberConflictDialog
+          check={blocked}
+          linked={linked}
+          onUseStambokenNumber={() => {}}
+          onClose={() => {}}
+          isSaving={false}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Pappret stämmer" }));
+      expect(screen.queryByRole("link", { name: "Gå dit" }) === null).toBe(
+        linked,
+      );
+      expect(screen.queryByText("Kontakta genbanksansvarig.") === null).toBe(
+        !linked,
+      );
+    },
+  );
+});
