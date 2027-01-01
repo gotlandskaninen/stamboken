@@ -164,6 +164,23 @@ export interface InboxDocument {
   seen_correction?: number;
   /** #763: the handler said that the certificate is wrong and Stamboken right: never marked as checked. */
   paper_wrong?: boolean;
+  /** #870: done because the corrected certificate was saved. */
+  replaced?: boolean;
+  /** #870: it is saved as wrong and waits for a corrected one: the rows that still differ, and what it says there. */
+  paper_waits?: {
+    /** The save that said so: the answer to it is refused once another has been given. */
+    event: number;
+    rows: Reconciliation["rows"];
+    says: Partial<Record<RowKey, string>>;
+    /** What the handler compared it with, also where it agreed: a new comparison starts there. */
+    on_paper: Partial<Record<RowKey, string>>;
+    /** Every row it was wrong on agrees now. */
+    settled: boolean;
+    /** The herd that has the rabbit, when the handler may write to it. */
+    holder?: string | null;
+    /** The certificate the rabbit has got some other way since: the photo is not needed. */
+    got?: { number: string; digital: boolean } | null;
+  };
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */
@@ -255,6 +272,8 @@ export type Check = {
   fill?: { key: RowKey; value: string };
   /** A link to this rabbit's page, which has its copy of the paper certificate. */
   rabbit?: string;
+  /** The rows it is about: nothing to say once the certificate is said to be wrong there (#870). */
+  about?: RowKey[];
 };
 export type Proposal = {
   fields: Partial<Record<string, ProposedField>>;
@@ -855,8 +874,14 @@ export const undoneKept = (
 
 /** A document's status in words: one a sale request's answer made done says how the request ended (#450). */
 export function docStatusLabel(
-  d: Pick<InboxDocument, "status" | "sale_ended" | "registration_undone">,
+  d: Pick<
+    InboxDocument,
+    "status" | "sale_ended" | "registration_undone" | "paper_waits" | "replaced"
+  >,
 ): string {
+  if (d.paper_waits)
+    return d.paper_waits.got ? "Fotot behövs inte" : "Väntar på rättat intyg";
+  if (d.replaced) return "Ersatt av det rättade intyget";
   if (undoneKept(d)) return "Registreringen ångrad";
   if (d.status === "avfardad" && d.sale_ended)
     return d.sale_ended === "godkand"
@@ -1433,7 +1458,12 @@ export function itemActions(
 
 type StepDoc = Pick<
   InboxDocument,
-  "status" | "doc_type" | "cert_format" | "has_copy" | "registration_undone"
+  | "status"
+  | "doc_type"
+  | "cert_format"
+  | "has_copy"
+  | "registration_undone"
+  | "paper_waits"
 > & { id?: number; shown_copy?: InboxDocument["shown_copy"] };
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
@@ -1457,13 +1487,17 @@ export function klarLeft(item: {
         ? bought
           ? `registrera köpet av ${bought.number} under Köpt kanin`
           : "avfärda fotot av det digitala intyget"
-        : d.status === "sparad"
-          ? "lägg bilden på kaninens sida"
-          : d.status === "vantar_foralder"
-            ? "lägg in föräldern"
-            : d.doc_type === "intyg"
-              ? "spara kaninen, lägg bilden på kaninens sida"
-              : "lägg in dokumentet";
+        : d.paper_waits
+          ? d.paper_waits.got
+            ? "avfärda fotot"
+            : "lägg in det rättade intyget, eller avfärda fotot"
+          : d.status === "sparad"
+            ? "lägg bilden på kaninens sida"
+            : d.status === "vantar_foralder"
+              ? "lägg in föräldern"
+              : d.doc_type === "intyg"
+                ? "spara kaninen, lägg bilden på kaninens sida"
+                : "lägg in dokumentet";
     return [many ? `dokument ${i + 1}: ${what}` : what];
   });
   // the seller's answer closes the item itself (Codex 2026-12-20)
@@ -1487,9 +1521,13 @@ export function klarSteps(item: { documents: StepDoc[] }) {
             },
             {
               // #859: another document's copy is the one on the page
-              text: d.shown_copy
-                ? "Kopian är gjord"
-                : "Bilden ligger på kaninens sida",
+              text: d.paper_waits
+                ? d.paper_waits.got
+                  ? "Fotot är avfärdat"
+                  : "Intyget är rättat och inlagt"
+                : d.shown_copy
+                  ? "Kopian är gjord"
+                  : "Bilden ligger på kaninens sida",
               done: d.status === "klar",
             },
           ]
@@ -1723,6 +1761,8 @@ export type Reconciliation = {
   checks: (Proposal["checks"][number] & { adds?: boolean })[];
   /** #763: the herd that has the compared rabbit. */
   holder?: string;
+  /** #870: the rows that a certificate waiting on the rabbit is wrong on: compared as they are read. */
+  wrong_before?: RowKey[];
 };
 /**
  * What Spara would write, from the save itself run and rolled back

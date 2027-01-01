@@ -14,6 +14,112 @@ const rows = () =>
   );
 
 describe("RabbitFacts", () => {
+  it("säger att intyget är fel, och att en försäljning utan intyg inte är verifierad (#870)", () => {
+    const facts = (over: Partial<Individual>) => {
+      render(
+        <RabbitFacts
+          rabbit={
+            {
+              ...rabbit,
+              herd: { herd: "G1", herd_name: "", id: 1 },
+              origin_herd: { herd: "G1", herd_name: "", id: 1 },
+              ...over,
+            } as Individual
+          }
+          certificate={null}
+        />,
+      );
+      const [first] = rows();
+      cleanup();
+      return first;
+    };
+    const wrong =
+      "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.";
+    const unverified =
+      " Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.";
+    const sold = { origin_herd: { herd: "G2", herd_name: "", id: 2 } };
+    expect(facts({ paper_certificate_warning: "vantar" })).toBe(
+      `Intyg: Inget intyg${wrong}`,
+    );
+    expect(facts({ paper_certificate_warning: "vantar", ...sold })).toBe(
+      `Intyg: Inget intyg${wrong}${unverified}`,
+    );
+    expect(
+      facts({
+        paper_certificate_warning: "vantar",
+        certificate: "12",
+        ...sold,
+      }),
+    ).toBe(`Intyg: Pappersintyg 12${wrong}`);
+    expect(facts({ paper_certificate_warning: "fel" })).toBe(
+      "Intyg: Inget intygPappersintyget var fel och är inte rättat.",
+    );
+    expect(facts(sold)).toBe("Intyg: Inget intyg");
+    // sold outside the genebank, where no certificate is needed
+    expect(
+      facts({
+        paper_certificate_warning: "vantar",
+        ...sold,
+        herd: { herd: "GX1", herd_name: "", id: 3 },
+      }),
+    ).toBe(`Intyg: Inget intyg${wrong}`);
+  });
+
+  it("säger åt uppfödaren, och bara uppfödaren, att skicka in ett rättat intyg (#870)", () => {
+    const wrong = { ...rabbit, paper_certificate_warning: "vantar" } as const;
+    render(<RabbitFacts rabbit={wrong} certificate={null} />);
+    expect(screen.queryByText(/Rätta det/)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    render(<RabbitFacts rabbit={wrong} certificate={null} breederHerd="G2" />);
+    screen.getByText(
+      /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\.$/,
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Ladda upp intyg" })
+        .getAttribute("href"),
+    ).toBe("/stamboken/inskick/ny?herd=G2");
+    cleanup();
+    // sold: the paper went with it, so only the breeder is told to agree with the buyer
+    const sold = {
+      ...wrong,
+      herd: { herd: "G3" },
+      origin_herd: { herd: "G2" },
+    } as Individual;
+    render(<RabbitFacts rabbit={sold} certificate={null} breederHerd="G2" />);
+    screen.getByText(
+      /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\. Köparen har kanske pappret\. Kom överens om hur det ska rättas\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
+    );
+    cleanup();
+    render(<RabbitFacts rabbit={sold} certificate={null} />);
+    expect(screen.queryByText(/Köparen har kanske/)).toBeNull();
+    cleanup();
+    const sent = { ...rabbit, paper_certificate_warning: "kontrolleras" };
+    render(
+      <RabbitFacts
+        rabbit={sent as Individual}
+        certificate={null}
+        breederHerd="G2"
+      />,
+    );
+    screen.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det.");
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    // sent from this page, and not compared yet: nothing more to send
+    const waits = {
+      ...rabbit,
+      paper_certificate_warning: "fel",
+      paper_certificate_photo: "vantar",
+    } as Individual;
+    render(<RabbitFacts rabbit={waits} certificate={null} breederHerd="G2" />);
+    screen.getByText("Pappersintyget var fel och är inte rättat.");
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+    render(<RabbitFacts rabbit={rabbit} certificate={null} breederHerd="G2" />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("visar bara det som är ifyllt, inga tomma rader", () => {
     render(<RabbitFacts rabbit={rabbit} certificate={null} />);
     expect(rows()).toEqual(["Intyg: Inget intyg"]);

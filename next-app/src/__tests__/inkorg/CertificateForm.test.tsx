@@ -2512,6 +2512,66 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     expect(question("Intygsnummer")).toBeNull();
   });
 
+  it("starts where it was when it was saved as wrong, and asks about the wrong row again (#870)", async () => {
+    vi.mocked(reconcileDocument).mockImplementation(
+      async (item, id, typed) => ({
+        ...(await answerFor(item, id, typed)),
+        holder: "G9001",
+      }),
+    );
+    vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
+    const waits = {
+      event: 77,
+      rows: {},
+      says: { litter_size: "6" },
+      on_paper: {
+        litter_size: "6",
+        farfar: "G9004-2011",
+        paper_number: "G9001-2421", // Stamboken's was chosen over it
+        paper_certificate: "620801",
+      },
+      settled: false,
+    };
+    render(
+      <CertificateForm
+        itemId={12}
+        // the reading has Stamboken's farfar where the paper has another, one character off
+        doc={doc({ proposal: FOUND, paper_waits: waits })}
+        savedOn="G9001-2411"
+        askBreeder={() => null}
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    await wait(250);
+    expect(vi.mocked(reconcileDocument).mock.lastCall?.[2]).toMatchObject({
+      individual: "G9001-2411",
+      paper_number: "G9001-2421",
+      paper_certificate: "620801",
+      litter_size: "6",
+      farfar: "G9004-2011",
+    });
+    expect(spara()).toBeDisabled();
+    pick(MISREAD);
+    await wait(250);
+    await wait(250);
+    expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject({
+      seen_wrong: 77,
+      compared: { litter_size: "6", farfar: "G9004-2011" },
+    });
+    // its breeder's to correct, also once the rabbit is sold
+    pick(WRONG);
+    await wait(250);
+    await wait(250);
+    expect(
+      screen.getByRole("button", {
+        name: "Skriv till uppfödaren att pappret behöver rättas",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("unlocks on 'Stamboken stämmer', sends the choice, and locks again when a value changes", async () => {
     await shownWith();
     pick(MISREAD);
@@ -2677,6 +2737,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       expect(box.dataset.herd).toBe("G9005");
       expect(box.value).toContain("behöver rättas");
       expect(box.value).toContain("- Antal födda: på intyget 6, rätt är 5");
+      expect(ask.mock.lastCall?.at(-1)).toBe(true); // so the case knows once it is saved (#870)
     });
 
     it("asks again when the value changes, and another answer takes the letter away", async () => {
@@ -2716,49 +2777,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
       });
     });
 
-    it("keeps the paper-is-wrong choice in Köpt kanin, and sends it with the sale (#813)", async () => {
-      // the same rabbit in both views: its certificate, not yet asked for
-      const held = {
-        id: 7,
-        number: "G9001-2411",
-        name: "Kanel",
-        herd: "G9001",
-        waiting: null,
-      };
-      await shownWith({
-        doc: doc({ proposal: FOUND, held_elsewhere: held }),
-        buyer: "G9002",
-      });
-      const tab = (name: string) =>
-        fireEvent.click(screen.getByRole("button", { name }));
-      tab("Pappersintyg på en kanin som finns");
-      type("Individnummer i Stamboken", "G9001-2411");
-      await wait(250);
-      pick(WRONG);
-      tab("Köpt kanin");
-      await wait(250);
-      expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
-      expect(radio(WRONG)).toHaveAttribute("aria-pressed", "true");
-      fireEvent.change(
-        screen.getByLabelText(/Säljdatum/, { selector: "input" }),
-        { target: { value: "2026-06-01" } },
-      );
-      fireEvent.click(screen.getByLabelText(/^Nej eller osäkert/));
-      vi.mocked(createSaleRequest).mockResolvedValue({
-        ok: true,
-        data: { id: 5, state: "vantar" },
-      });
-      fireEvent.click(
-        screen.getByRole("button", { name: "Skicka försäljningsbegäran" }),
-      );
-      await wait(0);
-      expect(vi.mocked(createSaleRequest).mock.lastCall?.[8]).toMatchObject({
-        registry_kept: { litter_size: "5" },
-        paper_wrong: ["litter_size"],
-      });
-    });
-
-    it("writes to the seller that the paper needs correcting, from Köpt kanin (#813)", async () => {
+    it("saves a wrong certificate on the rabbit before its sale, from Köpt kanin (#870)", async () => {
       await shownWith(
         {
           doc: doc({ proposal: FOUND, held_elsewhere: held }),
@@ -2767,26 +2786,50 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
         },
         false,
       );
-      vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
-        ...(await answerFor(
-          args[0],
-          args[1],
-          args[2] as Record<string, string>,
-        )),
-        holder: "G9002",
-      }));
-      type("Namn", "Elsa"); // asked again, now with the holder
+      type("Namn", "Elsa");
       await wait(250);
+      const send = () =>
+        screen.queryByRole("button", { name: /^Skicka försäljningsbegäran/ });
+      expect(send()).toBeInTheDocument();
       pick(WRONG);
-      expect(screen.queryByRole("button", { name: TELL })).toBeNull();
+      expect(send()).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Skriv till/ })).toBeNull(); // the letter comes once it is saved
+      expect(screen.getByText(/^Intyget är fel\. Spara det/)).toBeVisible();
+      vi.mocked(findSaleRabbit).mockResolvedValue({ ok: true, data: held });
+      fireEvent.submit(
+        screen.getByRole("form", { name: "Försäljningsbegäran" }),
+      );
+      await wait(0);
+      expect(createSaleRequest).not.toHaveBeenCalled();
       fireEvent.click(
+        screen.getByRole("button", { name: "Spara intyget på kaninen först" }),
+      );
+      await wait(250);
+      expect(
         screen.getByRole("button", {
-          name: "Skriv till säljaren att pappret behöver rättas",
+          name: "Pappersintyg på en kanin som finns",
         }),
+      ).toHaveAttribute("aria-pressed", "true");
+      expect(input("Individnummer i Stamboken")).toHaveValue(held.number);
+      expect(radio(WRONG)).toHaveAttribute("aria-pressed", "true"); // what she answered is still there
+    });
+
+    it("sells from a digital certificate's photo, which is never saved as a paper's (#870)", async () => {
+      await shownWith(
+        {
+          doc: doc({
+            proposal: FOUND,
+            held_elsewhere: held,
+            cert_format: "digitalt_v2",
+          }),
+          buyer: "G9001",
+        },
+        false,
       );
-      expect(screen.getByTestId("ask")).toHaveTextContent(
-        "har fel uppgifter och behöver rättas",
-      );
+      pick(WRONG);
+      expect(
+        screen.getByRole("button", { name: /^Skicka försäljningsbegäran/ }),
+      ).toBeInTheDocument();
     });
 
     it("opens a new letter when the other one is asked for", async () => {
@@ -4149,6 +4192,38 @@ describe("#809: an answer for each row, about what the paper says", () => {
     expect(await saved()).toMatchObject(body);
   });
 
+  it("has a field for a grandparent that was wrong and cannot be read, and saves with it (#870)", async () => {
+    for (const farfar of [
+      undefined,
+      { value: null, source: "osäker" as const, read: "G90?" },
+    ]) {
+      await open({
+        proposal: { ...READ, fields: { ...READ.fields, farfar } } as Proposal,
+      });
+      expect(screen.queryByLabelText("Farfar")).toBeNull(); // written on the photo, as before
+      vi.mocked(reconcileDocument).mockImplementation(
+        async (item, id, typed) => ({
+          ...(await respond(item, id, typed)),
+          wrong_before: ["farfar"],
+        }),
+      );
+      pick(WRONG, "Namn");
+      pick(WRONG, "Födelsedatum");
+      await settle();
+      expect(spara()).toBeDisabled();
+      expect(screen.getByText(/Kvar att fylla i/)).toHaveTextContent("farfar");
+      type("Farfar", "G9003-2011");
+      await settle();
+      const body = {
+        seen_wrong_before: ["farfar"],
+        compared: expect.objectContaining({ farfar: "G9003-2011" }),
+      };
+      expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject(body);
+      expect(await saved()).toMatchObject(body);
+      cleanup();
+    }
+  });
+
   it("uses what the handler reads on the photo, not the misreading", async () => {
     await open();
     pick(WRONG, "Födelsedatum");
@@ -4168,7 +4243,8 @@ describe("#809: an answer for each row, about what the paper says", () => {
     fireEvent.click(screen.getByRole("button", { name: TELL }));
     expect(box().value).toBe(
       "Hej! Pappersintyget för G9001-2219 har fel uppgifter och behöver rättas:\n" +
-        `- Födelsedatum: på intyget 2021-01-01, rätt är ${BORN}. ${TIP}`,
+        `- Födelsedatum: på intyget 2021-01-01, rätt är ${BORN}. ${TIP}\n` +
+        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
     );
     expect(await saved()).toMatchObject({
       compared: expect.objectContaining({ birth_date: "2021-01-01" }),
@@ -4462,9 +4538,12 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     canSave = true,
     asked = null as number | null,
     ask = letterStub,
+    buyer = undefined as string | undefined,
   }) => (
     <CertificateForm
       itemId={12}
+      canBuy={!!buyer}
+      buyer={buyer}
       doc={doc({ proposal, new_paper_asked: asked })}
       colors={["viltgrå"]}
       canSave={canSave}
@@ -4474,11 +4553,11 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       onSkip={() => undefined}
     />
   );
-  const open = async (proposal = READ) => {
+  const open = async (proposal = READ, buyer?: string) => {
     vi.mocked(reconcileDocument).mockImplementation(respond);
     vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
     vi.mocked(saveCertificate).mockResolvedValue({ ok: false } as never);
-    const view = render(shownForm({ proposal }));
+    const view = render(shownForm({ proposal, buyer }));
     await wait(250);
     return view;
   };
@@ -4526,51 +4605,67 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     fillPaper();
     await wait(250);
   };
-  const spara = () => screen.getByRole("button", { name: "Spara och nästa" });
+  const spara = () =>
+    screen.getByRole("button", { name: /^Spara (och nästa|kaninen och)/ });
 
-  it("is not saved from a paper that is wrong, and says at Spara what to do (#832)", async () => {
-    const { rerender } = await open();
+  it("is saved without the certificate that is wrong, and the letter comes after (#870)", async () => {
+    await open();
     await fillNew();
-    expect(spara()).toBeDisabled();
-    vi.mocked(trySave).mockClear();
     pick(WRONG, "Farfar");
     await wait(250);
-    expect(spara()).toBeDisabled();
-    expect(vi.mocked(trySave)).not.toHaveBeenCalled();
-    const why =
-      /^Intyget är fel för farfar\. Kaninen går inte att spara förrän ett rättat intyg har kommit in\./;
-    const note = screen.getByText(why);
-    expect(note).toHaveTextContent(
-      "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
+    const note = screen.getByText(
+      "Kaninen registreras. Intyget läggs in när det är rättat.",
     );
-    const form = spara().closest("form")!;
-    expect(form).toContainElement(note);
-    expect(screen.queryByText(/^Frivilligt/)).toBeNull();
-    const write = screen.getByRole("button", {
-      name: "Skriv till uppfödaren att pappret behöver rättas",
+    expect(spara().closest("form")).toContainElement(note);
+    expect(
+      screen.queryByRole("button", { name: /^Skriv till uppfödaren/ }),
+    ).toBeNull();
+    fireEvent.click(spara());
+    await wait(0);
+    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+      action: "ny_kanin",
+      registry_kept: { farfar: "G9002-2015 Gustav" },
+      paper_wrong: ["farfar"],
     });
-    expect(form).toContainElement(write);
-    fireEvent.click(write);
-    expect(box().dataset.herd).toBe("G9001");
-    expect(box().value).toBe(
-      "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n" +
-        "- Farfar: på intyget G9003-1911, i Stamboken G9002-2015 Gustav\n" +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+  });
+
+  it("saves a bought rabbit and its sale also from a paper that is wrong (Jonas 2026-12-31)", async () => {
+    await open(READ, "G9005");
+    await fillNew();
+    fireEvent.change(
+      screen.getByLabelText(/Säljdatum/, { selector: "input" }),
+      { target: { value: "2026-06-01" } },
     );
-    // sent: the case waits, and nothing at Spara says that it can be saved anyway
-    rerender(shownForm({ canSave: false, asked: 7 }));
+    pick(WRONG, "Farfar");
     await wait(250);
+    expect(
+      screen.getByText(/^Kaninen registreras\. Intyget läggs in/),
+    ).toHaveTextContent(
+      "Försäljningen registreras också. Är köparen eller säljdatumet osäkert: fråga säljaren innan du sparar.",
+    );
+    expect(spara()).toBeEnabled();
+    // written once the rabbit is saved (PaperWaits)
     expect(
       screen.queryByRole("button", { name: /^Skriv till upp/ }),
     ).toBeNull();
-    expect(screen.getByText(why)).not.toHaveTextContent("Nästa steg");
-    expect(screen.queryByText("Klicka på Arbeta vidare")).toBeNull();
-    expect(spara()).toBeDisabled();
+    fireEvent.click(spara());
+    await wait(0);
+    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+      action: "ny_kanin",
+      paper_wrong: ["farfar"],
+      sale: { buyer: "G9005", date: "2026-06-01" },
+    });
   });
 
   describe("#869: what is likeliest, a slip or another father or mother", () => {
     type Kind = "skrivfel" | "foralder" | "oklart";
-    const advise = async (farfar: Kind, morfar?: Kind, ask = letterStub) => {
+    // the letter about a wrong paper is written after Spara (#870, PaperWaits)
+    const advise = async (
+      farfar: Kind,
+      morfar?: Kind,
+      ask = letterStub,
+      buyer: string | undefined = "G9005",
+    ) => {
       vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
       vi.mocked(reconcileDocument).mockImplementation(
         async (item, id, typed) => {
@@ -4604,6 +4699,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
         shownForm({
           proposal: { ...READ, fields: { ...READ.fields, ...fields } } as never,
           ask,
+          buyer,
         }),
       );
       await wait(250);
@@ -4612,16 +4708,10 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     };
     const click = (name: string) =>
       fireEvent.click(screen.getByRole("button", { name }));
-    const FARFAR =
-      "- Farfar: på intyget G9003-1911, i Stamboken G9002-2015 Gustav\n";
-    const MORFAR =
-      "- Morfar: på intyget G9003-1912, i Stamboken G9001-2015 Sten\n";
     const WHO_FATHER =
       "Vem är far till kaninen? Svara på det här mejlet med hans nummer.";
     const OR_CORRECT =
       " Är något fel på intyget: rätta det och skicka med ett nytt foto.";
-    const CORRECT =
-      "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.";
 
     it("is said on the row, and chooses nothing", async () => {
       await advise("foralder");
@@ -4636,21 +4726,40 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       expect(spara()).toBeDisabled();
     });
 
-    it("asks the breeder who the father is, without naming one that fits", async () => {
-      await advise("foralder");
+    it("leaves out what the checks say of a row once the certificate is said to be wrong there (#870)", async () => {
+      await advise("foralder", undefined, letterStub, "");
+      vi.mocked(reconcileDocument).mockImplementation(
+        async (item, id, typed) => ({
+          ...(await respond(item, id, typed)),
+          checks: [
+            { ok: false, text: "Olika föräldrar.", about: ["farfar"] },
+            { ok: true, text: "Intygsnumret är ledigt." },
+          ],
+        }),
+      );
+      await fillNew();
+      expect(screen.getByText("Olika föräldrar.")).toBeVisible();
+      pick(WRONG, "Farfar");
+      await wait(250);
+      expect(screen.queryByText("Olika föräldrar.")).toBeNull();
+      expect(screen.getByText("Intygsnumret är ledigt.")).toBeVisible();
+    });
+
+    it("warns at Spara that it may be another father, of a rabbit that is registered (#870)", async () => {
+      await advise("foralder", undefined, letterStub, "");
+      await fillNew();
       pick(WRONG, "Farfar");
       await wait(250);
       expect(
-        screen.getByText(/^Intyget är fel för farfar\./),
-      ).toHaveTextContent("Nästa steg: fråga uppfödaren vem som är far.");
-      click("Fråga uppfödaren vem som är far");
-      expect(box().value).toBe(
-        "Hej! Pappersintyget för G9001-2511 och Stamboken skiljer sig åt:\n" +
-          FARFAR +
-          WHO_FATHER +
-          OR_CORRECT, // he may be right all the same
+        screen.getByText(/Kaninen registreras\. Intyget läggs in/),
+      ).toHaveTextContent(
+        "Kontrollera vem som är far: det kan vara en annan kanin.",
       );
-      expect(spara()).toBeDisabled(); // #832 stands
+      expect(spara()).toBeEnabled();
+    });
+
+    it("asks the breeder who the father is, without naming one that fits", async () => {
+      await advise("foralder");
       pick(UNSURE, "Farfar");
       await wait(250);
       click("Skriv frågan till uppfödaren");
@@ -4662,33 +4771,8 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       );
     });
 
-    it.each(["skrivfel", "oklart"] as const)(
-      "asks for a corrected certificate when the advice is %s",
-      async (kind) => {
-        await advise(kind);
-        pick(WRONG, "Farfar");
-        await wait(250);
-        click("Skriv till uppfödaren att pappret behöver rättas");
-        expect(box().value).toContain(FARFAR + CORRECT);
-        expect(box().value).not.toContain("Vem är");
-      },
-    );
-
     it("asks for both in one letter when the father may be another and morfar is a slip", async () => {
       await advise("foralder", "skrivfel");
-      pick(WRONG, "Farfar");
-      pick(WRONG, "Morfar");
-      await wait(250);
-      click("Skriv till uppfödaren att pappret behöver rättas");
-      expect(box().value).toBe(
-        "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n" +
-          MORFAR +
-          CORRECT +
-          "\nIntyget och Stamboken skiljer sig också åt här:\n" +
-          FARFAR +
-          WHO_FATHER +
-          OR_CORRECT,
-      );
       pick(UNSURE, "Farfar");
       pick(UNSURE, "Morfar");
       await wait(250);
@@ -4715,9 +4799,9 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     it("holds the open letter until the advice counts the row said to be misread", async () => {
       const ask = vi.fn(letterStub);
       await advise("skrivfel", "skrivfel", ask);
-      pick(WRONG, "Farfar");
+      pick(UNSURE, "Farfar");
       await wait(250);
-      click("Skriv till uppfödaren att pappret behöver rättas");
+      click("Skriv frågan till uppfödaren");
       const blocked = () => ask.mock.lastCall?.[3];
       expect(blocked()).toBe(false);
       vi.mocked(reconcileDocument).mockResolvedValue(null); // the request fails
@@ -4725,19 +4809,6 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       expect(blocked()).toBe(true); // before it is even sent
       await wait(250);
       expect(blocked()).toMatch(/\S/); // says why
-    });
-
-    it("asks for the father and the mother in one question", async () => {
-      await advise("foralder", "foralder");
-      pick(WRONG, "Farfar");
-      pick(WRONG, "Morfar");
-      await wait(250);
-      click("Fråga uppfödaren vem som är far och mor");
-      expect(box().value).toContain(
-        FARFAR +
-          MORFAR +
-          "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer.",
-      );
     });
   });
 
@@ -4760,21 +4831,6 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     expect(spara()).toBeDisabled();
   });
 
-  it("has the letter also while the case waits for the answer about another certificate (#758)", async () => {
-    const { rerender } = await open();
-    rerender(shownForm({ canSave: false }));
-    await fillNew();
-    pick(WRONG, "Farfar");
-    await wait(250);
-    expect(spara()).toBeDisabled();
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Skriv till uppfödaren att pappret behöver rättas",
-      }),
-    );
-    expect(box().value).toContain("Rätta intyget och svara");
-  });
-
   // Codex 2026-12-30: the proposal takes a number one character off for the registry's
   const nearly = (read: string, number?: string): Proposal => ({
     ...READ,
@@ -4785,7 +4841,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     },
   });
 
-  it("asks about a farfar one character off, and is not saved when the paper is what is wrong", async () => {
+  it("asks about a farfar one character off, and may be saved when the paper is what is wrong", async () => {
     vi.mocked(reconcileDocument).mockClear();
     await open(nearly("G9012 2015"));
     await fillNew();
@@ -4796,8 +4852,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     expect(spara()).toBeDisabled();
     pick(WRONG, "Farfar");
     await wait(250);
-    expect(spara()).toBeDisabled();
-    expect(screen.getByText(/^Intyget är fel för farfar\./)).toBeVisible();
+    expect(spara()).toBeEnabled();
     pick(MISREAD, "Farfar");
     await wait(250);
     fireEvent.click(spara());
@@ -4840,6 +4895,28 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     expect(vi.mocked(reconcileDocument).mock.lastCall?.[2]).toMatchObject({
       mode: "pappersintyg",
       farfar: "G9002-2015",
+    });
+  });
+
+  it("compares it as it was read where the rabbit's last certificate was wrong (#870)", async () => {
+    await open(nearly("G9012 2015"));
+    vi.mocked(reconcileDocument).mockImplementation(
+      async (item, id, typed) => ({
+        ...(await respond(item, id, typed)),
+        wrong_before: ["farfar", "father"],
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    type("Individnummer i Stamboken", "G9001-2411");
+    await wait(250);
+    await wait(250); // asked again with what the first answer told
+    expect(vi.mocked(reconcileDocument).mock.lastCall?.[2]).toMatchObject({
+      mode: "pappersintyg",
+      farfar: "G9012-2015",
     });
   });
 
@@ -5159,46 +5236,6 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     expect(radio(MISREAD, "Farfar")).toBeInTheDocument();
   });
 
-  it("the letter to the breeder says what the paper has, not how the photo was read (#832)", async () => {
-    await open({
-      proposal: farfar({ read: "G9003 19 11", number: "G9003-1911" }),
-    });
-    type("Individnummer på pappret", "G9001-2511");
-    pick(WRONG, "Farfar");
-    await settle();
-    fireEvent.click(
-      button("Skriv till uppfödaren att pappret behöver rättas")!,
-    );
-    expect(letter().value).toContain(
-      `- Farfar: på intyget G9003-1911, i Stamboken ${REGISTRY} Gustav`,
-    );
-  });
-
-  it("the letter to the breeder quotes only the number that was answered for, whoever read the name (#832)", async () => {
-    // Codex 2026-12-30: the same number from the sender, with another name, kept the answer and changed the letter
-    await open(
-      senders(
-        {
-          farfar: {
-            genbanksnr: "G9003",
-            ar_kull_individ: "1911",
-            namn: "Stenfar",
-          },
-        },
-        {},
-      ),
-    );
-    type("Individnummer på pappret", "G9001-2511");
-    pick(WRONG, "Farfar");
-    await settle();
-    await fillWithSenders();
-    fireEvent.click(
-      button("Skriv till uppfödaren att pappret behöver rättas")!,
-    );
-    expect(letter().value).toContain("- Farfar: på intyget G9003-1911, i");
-    expect(letter().value).not.toMatch(/Stamfar|Stenfar/);
-  });
-
   it("3: an answer is for the rabbit whose number is on the paper", async () => {
     await open();
     pick(WRONG, "Farfar");
@@ -5321,14 +5358,12 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   });
 
   it("5: the other letter does not replace a text the handler has written without asking", async () => {
-    await open();
+    await toBuying({ askBreeder: realLetter });
     await ask();
     fireEvent.change(letter(), { target: { value: "Min egen text" } });
     pick(WRONG, "Farfar");
     await settle();
-    fireEvent.click(
-      button("Skriv till uppfödaren att pappret behöver rättas")!,
-    );
+    fireEvent.click(button(TELL)!);
     expect(letter().value).toBe("Min egen text");
     fireEvent.click(button("Gör om mejlet")!);
     expect(letter().value).toContain("har fel uppgifter och behöver rättas");
@@ -5395,21 +5430,12 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   });
 
   it("another letter goes to its own recipient", async () => {
-    await open();
-    vi.mocked(reconcileDocument).mockImplementation(async (item, id, typed) => {
-      const answer = await respond(item, id, typed);
-      const farmor = { ...answer.rows.farfar!, registry: "G9002-2016 Greta" };
-      return { ...answer, rows: { ...answer.rows, farmor } };
-    });
+    await toBuying({ askBreeder: realLetter });
     await ask();
-    type("Farmor", "G9003-1912");
-    await settle();
-    pick(WRONG, "Farmor");
+    pick(WRONG, "Antal födda");
     const to = (name: string) => screen.getByRole("radio", { name });
     fireEvent.click(to("Genbankens andra genbanksansvariga"));
-    fireEvent.click(
-      button("Skriv till uppfödaren att pappret behöver rättas")!,
-    );
+    fireEvent.click(button(TELL)!);
     expect(letter().value).toContain("behöver rättas");
     expect(to("Uppfödaren eller en annan besättning")).toBeChecked();
   });
@@ -5796,6 +5822,28 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       holder: "G9002",
     };
   };
+  const realLetter = (
+    ...[text, herd, onDone, blocked, about, onOwn, held]: Parameters<
+      NonNullable<React.ComponentProps<typeof CertificateForm>["askBreeder"]>
+    >
+  ) => (
+    <AskBreeder
+      itemId={12}
+      replyTo={null}
+      breederHerd={herd}
+      held={held}
+      managers
+      about={about}
+      onOwn={onOwn}
+      documentId={null}
+      crop={null}
+      turn={null}
+      onFrame={() => undefined}
+      draft={text}
+      blocked={blocked}
+      onClose={onDone}
+    />
+  );
   const toBuying = async (props = {}) => {
     vi.mocked(reconcileDocument).mockImplementation(twoRows);
     vi.mocked(createSaleRequest).mockResolvedValue({
@@ -5825,12 +5873,12 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
     for (const answered of [true, false]) {
       await toBuying();
       if (answered)
-        for (const row of ["Antal födda", "Farfar"]) pick(WRONG, row);
+        for (const row of ["Antal födda", "Farfar"]) pick(MISREAD, row);
       fireEvent.click(button("Köpt kanin")!);
       await settle();
       for (const row of ["Antal födda", "Farfar"])
         if (answered)
-          expect(radio(WRONG, row)).toHaveAttribute("aria-pressed", "true");
+          expect(radio(MISREAD, row)).toHaveAttribute("aria-pressed", "true");
         else expect(question(row)).toBeNull();
       expect(screen.queryByLabelText("Farfar")).toBeNull(); // still no box for it there
       fireEvent.change(
@@ -5841,7 +5889,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
       fireEvent.click(send()!);
       await wait(0);
       const sent = vi.mocked(createSaleRequest).mock.lastCall?.[8];
-      expect(sent?.paper_wrong ?? []).toEqual(
+      expect(Object.keys(sent?.registry_kept ?? {})).toEqual(
         answered ? expect.arrayContaining(["litter_size", "farfar"]) : [],
       );
       if (answered)
@@ -5851,43 +5899,6 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
         });
       cleanup();
     }
-  });
-
-  it("the letter to the seller follows a rabbit that has moved since, when it is searched for again", async () => {
-    await toBuying({
-      askBreeder: (
-        text: string,
-        herd: string,
-        _done: () => void,
-        blocked: unknown,
-      ) => (
-        <p data-testid="to" data-blocked={!!blocked}>
-          {herd}
-        </p>
-      ),
-    });
-    pick(WRONG, "Antal födda");
-    fireEvent.click(button("Köpt kanin")!);
-    await settle();
-    fireEvent.click(button("Skriv till säljaren att pappret behöver rättas")!);
-    const to = () => screen.getByTestId("to");
-    expect(to()).toHaveTextContent("G9002");
-    expect(to().dataset.blocked).toBe("false");
-    vi.mocked(findSaleRabbit).mockResolvedValue({
-      ok: true,
-      data: { ...bought, herd: "G9005" },
-    });
-    vi.mocked(reconcileDocument).mockImplementation(async (...args) => ({
-      ...(await twoRows(args[0], args[1], args[2] as Record<string, string>)),
-      holder: "G9005",
-    }));
-    fireEvent.click(button("Sök")!);
-    await wait(0);
-    expect(screen.getByText(/står i besättning G9005/)).toBeInTheDocument();
-    expect(to().dataset.blocked).toBe("true"); // not sent on what was known before
-    await settle();
-    expect(to()).toHaveTextContent("G9005");
-    expect(to().dataset.blocked).toBe("false");
   });
 
   it("why Spara is locked stands beside it, and what is typed is there after the click (#827)", async () => {
@@ -5993,45 +6004,7 @@ describe("#809: the question, the letter and the save read the same row (Codex 2
   });
 
   it("a letter to another herd than the one that has the rabbit says nothing of who has it", async () => {
-    await open(); // a new rabbit's breeder: it is in no herd yet
-    pick(WRONG, "Farfar");
-    if (button("G9001-2511 (fotot)")) {
-      fireEvent.click(button("G9001-2511 (fotot)")!);
-      await settle();
-    }
-    fireEvent.click(
-      button("Skriv till uppfödaren att pappret behöver rättas")!,
-    );
-    fireEvent.click(button("Skicka mejlet")!);
-    await wait(0);
-    expect(vi.mocked(askBreeder).mock.lastCall?.[6] ?? null).toBeNull();
-    cleanup();
-    await toBuying({
-      askBreeder: (
-        ...[text, herd, onDone, blocked, about, onOwn, held]: Parameters<
-          NonNullable<
-            React.ComponentProps<typeof CertificateForm>["askBreeder"]
-          >
-        >
-      ) => (
-        <AskBreeder
-          itemId={12}
-          replyTo={null}
-          breederHerd={herd}
-          held={held}
-          managers
-          about={about}
-          onOwn={onOwn}
-          documentId={null}
-          crop={null}
-          turn={null}
-          onFrame={() => undefined}
-          draft={text}
-          blocked={blocked}
-          onClose={onDone}
-        />
-      ),
-    });
+    await toBuying({ askBreeder: realLetter });
     pick(WRONG, "Antal födda");
     fireEvent.click(button(TELL)!);
     fireEvent.change(screen.getByLabelText("Besättningen som ska få frågan"), {
@@ -7222,13 +7195,14 @@ describe("CertificateForm's rows that differ: what is filled in and what waits (
     await settle();
     pick(WRONG, "Farfar");
     await settle();
-    expect(spara()).toBeDisabled();
+    expect(spara()).toBeEnabled();
     rerender(form(at("G9003-2011")));
     await settle();
     expect(rowOf("Farfar")).toHaveTextContent(
       "Intyget är fel: där står G9003-2017",
     );
-    expect(spara()).toBeDisabled();
+    expect(spara()).toBeEnabled();
+    expect(await payload()).toMatchObject({ paper_wrong: ["farfar"] });
     openRow("Farfar");
     pick(MISREAD, "Farfar"); // the handler's own change
     await settle();

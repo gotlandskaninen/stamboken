@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import annonser, number_assets, rabbit_photo
+from utils import annonser, number_assets, rabbit_photo, wrong_certificate
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -199,6 +199,10 @@ def release_litter(breeding_id, user):
 NOT_ALLOWED = "Du får inte ångra den här registreringen."
 CHANGED = "Kaninen har ändrats sedan du öppnade registreringen. Ladda om sidan och försök igen."
 UNDONE = "Registreringen är redan ångrad."
+PAPER_BEING_CORRECTED = (
+    "Kaninens intyg är fel och ska rättas i inkorgen. Är något fel i Stamboken: ångra registreringen och registrera "
+    "kaninen igen."
+)
 SOLD = "Kaninen är såld. Registreringen kan inte ångras."
 MOVED = "Kaninen är såld eller flyttad till en annan besättning. Registreringen kan inte ångras."
 TOO_OLD = f"Registreringen gjordes för mer än 7 dagar sedan. {CONTACT_MANAGER}"
@@ -343,9 +347,16 @@ def registration_status(user, individual, grant=None, item=None):
     if block is not None:
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
-    status["can_undo"] = status["can_correct"] = True
+    status["can_undo"] = True
+    status["can_correct"] = not _paper_to_correct(individual)  # correct_registration's rule
     status["values"] = _form_values(individual, posts[-1])
     return status
+
+
+def _paper_to_correct(individual):
+    """#870: its only certificate is wrong. Dismissed or not, a corrected one is what gives it a number."""
+    bare = individual.certificate is None and individual.digital_certificate is None
+    return bare and wrong_certificate.is_wrong(individual)
 
 
 def _refuse(status, title, detail):
@@ -522,6 +533,13 @@ def correct_registration(
             user, individual, posts, note, litters, items = _locked_registration(
                 user, individual_id, "CorrectRegistration", None, reason, grant, item, target_id
             )
+            if _paper_to_correct(individual):  # a correction takes the certificate's number (#870)
+                _refuse(409, "Conflict", PAPER_BEING_CORRECTED)
+            # one with a certificate, and another that is wrong: the number is not chosen here
+            number = args.get("paper_certificate") if args.get("certificate_type") == "paper" else None
+            number = number.strip() if isinstance(number, str) else None  # register_rabbit refuses anything else
+            if number and (refused := wrong_certificate.refused_by_hand(number, individual)):
+                _refuse(409, "Conflict", refused)
             previous = _form_values(individual, posts[-1])
             if previous != shown:
                 _refuse(409, "rabbit_changed", "Någon har ändrat kaninen. Ladda om sidan.")

@@ -272,9 +272,13 @@ export function AskBreeder({
             crop && turn && documentId !== null
               ? { document: documentId, crop, ...turn }
               : null;
-          // another herd that the handler has typed is asked whether it has the rabbit or not
+          // another herd that the handler has typed is asked whether it has the rabbit or not, but a certificate is
+          // corrected by the breeder alone, so the server is told which rabbit it is
           const asHolder =
-            to === "innehavaren" && chosen === breederHerd ? held : null;
+            to === "innehavaren" &&
+            (chosen === breederHerd || newPaperFor !== null)
+              ? held
+              : null;
           // a lost connection says nothing of whether the mail went: the text stays, and one looks before sending again
           const res = await askBreeder(
             itemId,
@@ -292,8 +296,13 @@ export function AskBreeder({
             keep(lost ? { unsure: target } : {});
           if (!res || lost) return setUnsure(target);
           if (res.ok) close();
-          // shown beside the letter, which may be written anew or closed when the rows are compared again
-          else if (asHolder && res.problem.status === 409)
+          // shown beside the letter, which may be written anew or closed when the rows are compared again; of a herd
+          // the handler typed it is said here, by the field
+          else if (
+            asHolder &&
+            chosen === breederHerd &&
+            res.problem.status === 409
+          )
             asHolder.onRefused(res.problem.detail);
           else setError(res.problem.detail);
         });

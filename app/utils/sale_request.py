@@ -32,6 +32,7 @@ import utils.arsrapport as arsrapport
 import utils.inbox as inbox
 import utils.inbox_reconcile as inbox_reconcile
 import utils.purchase_notice as purchase_notice
+from utils import wrong_certificate
 from utils.buyer_mail import sv_date
 from utils.data_access import individual_death_status
 from utils.database import (
@@ -135,11 +136,11 @@ def _date(value):
         raise SaleRequestError(400, "Ange datumet som ÅÅÅÅ-MM-DD.", field="sale_date") from None
 
 
-def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
+def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False, waiting=False):
     """
     The register's rules for a sale (individuals._validate_sale), as the buyer sends and as the seller approves. With
     `later` (_registered_since) the rows from the sale date on are genbanksansvarig's to sort out; the age and the
-    other rules still hold (#542).
+    other rules still hold (#542). `waiting` as in _seller: only a request made in the queue.
     """
     from blueprints.individuals import _validate_sale  # pylint: disable=import-outside-toplevel  # it imports utils
 
@@ -168,7 +169,7 @@ def _sale_refused(rabbit, to_herd, sale_date, user, *, later=False):
             t for t in rows if t.get("kind") != "ATTESTATION" or (t.get("date") or day) < day
         ]
     form = {"selling_date": sale_date.isoformat(), "herd": to_herd.herd}
-    return _validate_sale(individual, form, user)
+    return _validate_sale(individual, form, user, waiting=waiting)
 
 
 def holder_name(herd):
@@ -188,14 +189,18 @@ def find(user, herd_code, number):
     return herd, rabbit, _seller(rabbit, herd)
 
 
-def _seller(rabbit, herd, seller=None):
-    """The herd that holds the rabbit, which sells it to `herd`; 409 when there is no such sale to ask for."""
+def _seller(rabbit, herd, seller=None, *, waiting=False):
+    """
+    The herd that holds the rabbit, which sells it to `herd`; 409 when there is no such sale to ask for. `waiting`:
+    from the queue, where a rabbit that waits for a corrected certificate is sold too (#870).
+    """
     seller = seller or rabbit.current_herd
     if seller.id == herd.id:
         raise SaleRequestError(409, f"{rabbit.number} står redan i din besättning.", field="number")
     if not rabbit.alive:
         raise SaleRequestError(409, "Kaninen är registrerad som död.", field="number", code="dod")
-    if not (rabbit.certificate or rabbit.digital_certificate):  # as_dict's is_registered, which _validate_sale reads
+    certified = rabbit.certificate or rabbit.digital_certificate  # as_dict's is_registered, which _validate_sale reads
+    if not certified and not (waiting and inbox.rabbits_waiting_for_paper([rabbit.id])):
         raise SaleRequestError(409, NO_CERTIFICATE, field="number", code="utan_intyg")
     return seller
 
@@ -337,6 +342,7 @@ LATER_THAN_SALE = (  # as LATER_EVENT, to the queue's handler who registers at o
     "Kaninen har en registrerad händelse på säljdatumet eller senare, till exempel säljarens Finns kvar den "
     "31 december. Skicka en försäljningsbegäran i stället, så avgör genbanksansvarig försäljningen."
 )
+SAVE_PAPER_FIRST = "Välj Pappersintyg på en kanin som finns och spara intyget först. Registrera försäljningen sedan."
 NOT_IN_GENEBANK = "Ingen kanin i genbanken har det individnumret eller intygsnumret. Kontrollera numret mot fotot."
 NUMBER_PARTS = re.compile(r"([A-Z]+\d+)[\s.\-–]+(\d+)")
 DIGITAL_NUMBER = re.compile(r"[1-9][0-9]{0,8}")  # an integer column; "0100533" is a paper number
@@ -375,10 +381,24 @@ def _seller_for(rabbit, item):
     if holder.id == item.herd_id:
         raise SaleRequestError(409, f"{rabbit.number} står redan i {item.herd.herd}.", field="number")
     try:
-        return _seller(rabbit, item.herd)
+        return _seller(rabbit, item.herd, waiting=True)
     except SaleRequestError as exc:
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
         raise
+
+
+def uncompared_paper(document, rabbit, searched):
+    """A sale would put the photo on the rabbit as its paper certificate, which nobody has saved there."""
+    return document.doc_type == "intyg" and document.individual_id is None and _paper(document, rabbit, searched)
+
+
+def _paper_saved_first(rabbit, documents, searched):
+    """
+    #870: until a rabbit put in from a wrong certificate has a corrected one, checked, a sale links no other photo to
+    it: the certificate would not be compared, nor its number saved. `documents`: those the sale may be registered from.
+    """
+    if all(uncompared_paper(d, rabbit, searched) for d in documents) and not wrong_certificate.may_attach(rabbit):
+        raise SaleRequestError(409, SAVE_PAPER_FIRST, field="number")
 
 
 def find_for_item(user, item, query):
@@ -392,7 +412,9 @@ def find_for_item(user, item, query):
     rabbit = _rabbit_by(query, item.genebank_id)
     if rabbit is None:
         raise SaleRequestError(404, NOT_IN_GENEBANK, field="number")
-    return _held_json(item, rabbit, _seller_for(rabbit, item), user)
+    seller = _seller_for(rabbit, item)
+    _paper_saved_first(rabbit, item.documents.where(InboxDocument.doc_type == "intyg"), query)
+    return _held_json(item, rabbit, seller, user)
 
 
 def create_for_item(
@@ -459,6 +481,12 @@ def create_for_item(
         wrong = inbox_reconcile.paper_wrong(compared, paper_wrong, kept, registry_kept)
     except inbox.InboxError as exc:
         raise SaleRequestError(exc.status, exc.detail) from None
+    # #870: a wrong certificate is saved as one, with its number and what it was compared with; the sale is then
+    # registered from the same case
+    if wrong and document.individual_id is not None:  # saved in another tab
+        raise SaleRequestError(409, "Intyget är redan sparat på kaninen. Ladda om sidan.")
+    if wrong and uncompared_paper(document, rabbit, number):
+        raise SaleRequestError(409, SAVE_PAPER_FIRST)
     _seller_for(rabbit, item)
     try:
         request = _create(
@@ -472,17 +500,15 @@ def create_for_item(
             decide=decide,
             signed=signed,
         )
+        _paper_saved_first(rabbit, [document], number)  # after _create: under the rabbit's lock
     except SaleRequestError as exc:
         exc.detail = HANDLER_TEXTS.get(exc.detail, exc.detail)
         raise
     sent = {"request": request.id, "number": rabbit.number, "seller": request.from_herd.herd, "document": document.id}
     if kept:
         sent["registry_kept"] = kept
-    if wrong:  # #813: what the paper says on the rows it has wrong, as …/spara records it
+    if wrong:  # #813: a digital certificate's photo, never put on the rabbit: for the case's history
         sent["paper_wrong"] = wrong
-        if document.verified_at is not None:  # masked and marked in another tab: the badge goes
-            document.verified_at = document.verified_by = None
-            document.save()
     sent["searched"] = number.strip()  # as typed or read: a digital certificate's number gets no copy (_copy_follows)
     if decide:  # _ended finds the document by the event, and closes the item when nothing is left
         inbox.log_event(item, user, SENT, **sent, direct=True, **({"signed": True} if signed else {}))
@@ -521,7 +547,7 @@ def _create(
         locked = _lock_items(older)  # before the rabbit: the queue's order
         lock_individual_for_edit(rabbit.id)
         rabbit = Individual.get_by_id(rabbit.id)
-        seller = _seller(rabbit, herd)  # again under the lock
+        seller = _seller(rabbit, herd, waiting=item_id is not None)  # again under the lock
         if seller.herd != seller_code:
             raise SaleRequestError(409, OTHER_SELLER, field="number")
         member = inbox.herd_holder(seller.id)
@@ -540,7 +566,8 @@ def _create(
             raise SaleRequestError(400, LATER_THAN_SALE, field="sale_date")
         later = later and not decide
         # undated: judged as sold today, the latest date there is, so only one that no date could save is refused
-        if error := _sale_refused(rabbit, herd, sale_date or arsrapport.today(), user, later=later or undated):
+        day, waiting = sale_date or arsrapport.today(), item_id is not None
+        if error := _sale_refused(rabbit, herd, day, user, later=later or undated, waiting=waiting):
             raise SaleRequestError(400, error, field="sale_date")
         proposal = (
             SaleProposal.select()
@@ -826,9 +853,11 @@ def _ended(request, state, user, told, note):
             # #602: the bought rabbit's photo goes to it, and its masked copy follows, as for a paper on a rabbit
             # that exists ("Pappersintyg på en kanin som finns"): the request was for this rabbit, read off this paper
             # by Stamboken (None): the seller or a page view settled it, nobody saved the paper by hand
-            # #813: the paper is as wrong as the handler said in the sale, so its copy is not marked as checked
-            number, wrong = _paper_number(document, request), (sent.detail or {}).get("paper_wrong")
-            inbox.saved(item, document, None, request.individual, "pappersintyg", number, paper_wrong=wrong)
+            # #870: not when a wrong certificate was saved on the rabbit since the request, nor when the request says
+            # that this one is wrong: the sale stands, and the photo is left for its handler to compare
+            if wrong_certificate.may_attach(request.individual, sent.detail):
+                number = _paper_number(document, request)
+                inbox.saved(item, document, None, request.individual, "pappersintyg", number)
             inbox.drop_sale_reading(document)
         elif document.done_at is None and document.individual_id is None:
             document.done_at = inbox.now()
@@ -904,11 +933,14 @@ def _copy_follows(item, document, request, sent, state):
     """
     if state != "godkand" or item.state not in inbox.OPEN_STATES or document.doc_type != "intyg":
         return False
+    return _paper(document, request.individual, (sent.detail or {}).get("searched"))
+
+
+def _paper(document, rabbit, searched):
+    """The photo is kept and of a paper certificate: named so, or, with no format set, by _digital_photo."""
     if document.original_path is None or document.cert_format in inbox.DIGITAL_FORMATS:
         return False
-    if document.cert_format is not None:  # the handler has named a paper
-        return True
-    return not _digital_photo(document, request.individual, (sent.detail or {}).get("searched"))
+    return document.cert_format is not None or not _digital_photo(document, rabbit, searched)
 
 
 def _digital_photo(document, rabbit, searched):
@@ -1101,7 +1133,8 @@ def approve(user, request_id, sale_date=None, as_manager=False) -> SaleRequest:
         if when is None:
             raise SaleRequestError(400, NO_DATE, field="sale_date")
         later = not manager and _registered_since(rabbit.id, when)
-        if error := _sale_refused(rabbit, request.to_herd, when, user, later=later):
+        waiting = request.inbox_item_id is not None
+        if error := _sale_refused(rabbit, request.to_herd, when, user, later=later, waiting=waiting):
             raise SaleRequestError(400, error, field="sale_date")
         if later:  # the seller's own date, when it differs from the buyer's, for genbanksansvarig to see
             _to_manager(request, "finns_kvar", user, seller_date=when if when != request.sale_date else None)
@@ -1506,6 +1539,7 @@ def _held_json(item, rabbit, holder, user):
         else None
     )
     manager = item.herd_id is not None and inbox.manages(user, item.herd.genebank_id)
+    certified = rabbit.certificate or rabbit.digital_certificate or inbox.rabbits_waiting_for_paper([rabbit.id])
     if waiting is not None:
         escalation = _escalations(waiting).where(InboxItem.state.in_(inbox.OPEN_STATES)).first()  # as escalated()
         own = waiting.inbox_item_id == item.id  # an answer here ends its document; another's is answered there
@@ -1537,7 +1571,7 @@ def _held_json(item, rabbit, holder, user):
         "herd": holder.herd,
         "decides": manager and waiting is None and _unreachable(holder, inbox.herd_holder(holder.id)) is not None,
         "waiting": waiting,
-        **({} if rabbit.certificate or rabbit.digital_certificate else {"uncertified": True}),
+        **({} if certified else {"uncertified": True}),
     }
 
 
@@ -1641,7 +1675,11 @@ def held_elsewhere(item, documents, user):
     """
     found = {}
     for document in documents:
-        if (held := _sent_for(item, document) or _held(item, document)) is not None:
+        sent = _sent_for(item, document)
+        if (held := sent or _held(item, document)) is None:
+            continue
+        # #870: a photo to be saved and compared first (_paper_saved_first) is not shown as a purchase
+        if sent or not (uncompared_paper(document, held[0], None) and not wrong_certificate.may_attach(held[0])):
             found[document.id] = _held_json(item, *held, user)
     return found
 

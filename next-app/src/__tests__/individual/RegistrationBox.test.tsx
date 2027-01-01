@@ -126,6 +126,21 @@ describe("Registreringen", () => {
     expect(correct).toHaveBeenCalledOnce();
   });
 
+  it("offers no correction, in words either, while its certificate is corrected (#870)", () => {
+    show({ ...available, can_correct: false });
+    expect(
+      screen.getByText(
+        "Registrerade du fel? Du kan ångra till och med 2026-12-15.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+    show({ ...available, can_correct: false, needs_reason: true });
+    expect(
+      screen.getByText("Du kan ångra registreringen om du anger en anledning."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Rätta" })).toBeNull();
+  });
+
   it("hides the box when the server closes the herd's window", () => {
     show(
       blocked(

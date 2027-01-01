@@ -359,6 +359,8 @@ export interface NumberCheck {
     paper: string | null;
     stamboken: string | null;
     holder: NumberCheckHolder | null;
+    /** The holder has no such number yet: its certificate is wrong and waits to be corrected (#870) */
+    to_correct?: boolean;
   }[];
   choices: ("use_stamboken_number" | "paper_is_right")[];
   actions: {
