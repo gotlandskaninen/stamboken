@@ -2580,7 +2580,7 @@ function ReportFormBody({
           Rapporterar du åt någon annan? Fortsätt då här utan att logga in.
         </p>
       )}
-      {(link || helpButton) && (
+      {!isPaper && (
         <p
           className={styles.lead}
           style={{
@@ -2598,6 +2598,17 @@ function ReportFormBody({
             >
               Registerutdraget (PDF)
             </a>
+          )}
+          {link ? (
+            <a
+              href={reportLinkPath(
+                `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/blankett.pdf`,
+              )}
+            >
+              Blanketten på papper (PDF)
+            </a>
+          ) : (
+            <Link href="/stamboken/blanketter">Blanketten på papper</Link>
           )}
           {helpButton}
         </p>

@@ -408,4 +408,6 @@ svarar 409.
 `GET /api/v2/arsrapport/blankett.pdf` skickar filen
 `<PRIVATE_UPLOAD_FOLDER>/arsrapport/arsblankett.pdf` (som standard `/app/skyddat/arsrapport/`).
 Drift bygger PDF:en med `blanketter/arsrapport/make.py` i drift-repot och kopierar den dit. Finns
-filen inte blir svaret 404 med texten "Blanketten finns inte på servern än."
+filen inte blir svaret 404 med texten "Blanketten finns inte på servern än." Medlemmen hämtar den under
+**Resurser** > **Blanketter**. Den personliga länken har ingen inloggning och hämtar samma fil från
+`GET /api/v2/arsrapport/besattning/<herd>/<year>/blankett.pdf`, så länge länken gäller och rundan är öppen.

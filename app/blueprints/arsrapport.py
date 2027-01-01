@@ -721,6 +721,20 @@ def undo_account_link(herd, year, link_id):
 @arsrapport_bp.route("/v2/arsrapport/blankett.pdf", methods=["GET"])
 @json_login_required
 def blank_form():
+    return _blank_form()
+
+
+# [Next.js] The same form from the report's own page, where the personal link has no login (#908).
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/blankett.pdf", methods=["GET"])
+@report_actor_required
+def report_blank_form(herd, year):
+    _report_target(herd, year)
+    response = _blank_form()
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _blank_form():
     path = inbox.private_path(arsrapport.BLANK_FORM)
     if not os.path.isfile(path):
         return problem(404, "Hittades inte", "Blanketten finns inte på servern än.")

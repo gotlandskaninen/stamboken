@@ -1,7 +1,7 @@
 # Blanketterna under Resurser
 
 `/stamboken/blanketter` visar föreningens blanketter för den som har en besättning (och för genbanksansvarig och
-systemansvarig), med datormallen och det tomma försäljningsbeviset. Beviset hämtas från den publika adressen (nedan). `GET /api/v2/blanketter/<namn>.pdf` lämnar ut filen och skriver en rad i aktivitetsloggen.
+systemansvarig), med blanketten för årsrapporten, datormallen och det tomma försäljningsbeviset. Årsrapportens blankett hämtas från `GET /api/v2/arsrapport/blankett.pdf` (`docs/arsrapport.md`) och beviset hämtas från den publika adressen (nedan). `GET /api/v2/blanketter/<namn>.pdf` lämnar ut filen och skriver en rad i aktivitetsloggen.
 
 Filerna byggs i föreningens driftrepo och läggs under `PRIVATE_UPLOAD_FOLDER/blanketter/`, aldrig i det här repot:
 
