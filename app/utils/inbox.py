@@ -2241,7 +2241,10 @@ def unread(item):
 
 
 def reinterpret(item, document, user):
-    """ "Tolka igen", after a turn: the certificate waits for the image reading again, its old proposal gone."""
+    """
+    "Tolka igen", after a turn: the certificate waits for the image reading again, its old proposal gone. What was read
+    stays until there is a new reading, so that a parent misread is still asked about if none comes (#874).
+    """
     require_handler(item, user)
     if not interpreter.enabled():
         raise InboxError(409, "Bildtolkningen är avstängd.")
@@ -2253,7 +2256,8 @@ def reinterpret(item, document, user):
     if document.original_path is None:
         raise InboxError(409, "Originalet är raderat.")
     document.interpretation_status, document.attempts = "vantar", 0
-    document.interpretation = document.proposal = document.interpreter = document.interpreted_at = None
+    drop_sale_reading(document)
+    document.proposal = document.interpreter = document.interpreted_at = None
     document.field_frames = document.field_frames or None
     document.save()
     log_event(item, user, "tolka_igen", document=document.id)

@@ -1068,18 +1068,14 @@ function NewCertificateForm({
       const taken = row?.suggested?.rabbits.find((r) => r.number === value);
       // read again since, and nothing else is read now: what the handler saw on the paper stands
       const given = answers.find((a) => a.key === key && a.asks);
-      // and while it is read again, and if that fails, the last reading still counts
-      const field = latest ? undefined : reading?.fields[key];
-      const before = wasRead(field) && numberRead(field, numberLetter);
       const asks =
         row?.asks ??
         taken?.asks ??
-        (given && given.answer !== "misread" ? given.asks : undefined) ??
-        (before ? [{ number: before, from: "photo" as const }] : undefined);
+        (given && given.answer !== "misread" ? given.asks : undefined);
       const base = { key, label: labelOf(key), registry: value, raw: value };
-      // the letter aside, as the API
+      // the letter aside, as the API: one only, for GX1 is not G1
       const digits = (text: string) =>
-        (normalNumber(text) ?? text).replace(/^[A-Z]+/, "");
+        (normalNumber(text) ?? text).replace(/^[A-Z]/, "");
       if (asks?.length && value && digits(value) !== digits(asks[0].number)) {
         const id = parentId(key, asks, value);
         const paper = answers.find((a) => a.id === id)?.paper;
@@ -1119,6 +1115,8 @@ function NewCertificateForm({
         chosen.includes(side.id) &&
         // that photo, as read then, and not since a corrected certificate was asked for
         side.takeRead === r.asks[0].number &&
+        // nor once the handler has answered: a click says less than an answer
+        !answers.some((a) => a.key === r.key && a.asks) &&
         !doc.new_paper_asked
         ? "misread"
         : null;
@@ -1249,10 +1247,7 @@ function NewCertificateForm({
     ...keptNow.filter((r) => !r.asks).map((r) => [r.key, r.raw]),
   ]);
   const parentsRead = Object.fromEntries(
-    readRows
-      // misread, and nothing that is read now says so: nothing for the API to have an answer about
-      .filter((r) => answerOf(r) === "wrong" || last?.rows[r.key]?.asks)
-      .map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
+    readRows.map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
   );
   // The rabbit first compared for this number: the free texts are filled in on that one only, also after a refusal
   // asks again and the number has passed to another (#729).
@@ -1302,9 +1297,7 @@ function NewCertificateForm({
             keptNow.filter((r) => !r.asks).map((r) => [r.key, r.raw]),
           ),
           ...paperWrong,
-          ...(Object.keys(parentsRead).length
-            ? { parents_read: parentsRead }
-            : {}),
+          ...(readRows.length ? { parents_read: parentsRead } : {}),
         };
   const SAYS = {
     paper: "på intyget",

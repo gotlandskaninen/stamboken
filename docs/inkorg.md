@@ -1165,7 +1165,8 @@ registreringen aldrig väntar på den; jobbet `inbox_wake` väcker varje timme d
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/tolka-igen`
 
 "Tolka igen", till exempel när fotot har vridits rätt: dokumentet väntar på tolkningen igen
-(`interpretation_status: "vantar"`), med två nya försök, och det gamla förslaget tas bort. Se
+(`interpretation_status: "vantar"`), med två nya försök, och det gamla förslaget tas bort. Det som lästes
+sparas tills en ny tolkning finns, utan säljare och köpare, så att en far eller mor som skiljer fortfarande frågas om (#874). Se
 [Tolkning](#tolkning). Händelsen `tolka_igen` loggas.
 
 **Vem:** handläggaren (posten i ett läge med handläggare).
@@ -1515,6 +1516,9 @@ registreras med, också när de kommer från `breeding_id` och när `compared` s
 - Inget svar: 409 med vad som lästes. Ett svar om ett nummer som inte längre är läst: 409, ladda om. Annan form: 400.
 - `wrong` står kvar när fotot har tolkats om och inget annat nummer läses (tolkningen misslyckades, eller läste det som
   registreras): handläggaren har sett pappret. Läses ett tredje nummer frågas det igen.
+- Medan fotot tolkas om ger `ny_kanin` 409 (`Fotot tolkas om. Vänta tills det är klart och ladda om sidan.`). Misslyckas
+  omtolkningen gäller den förra läsningen, också efter att sidan laddats om. Läser den nya tolkningen inget nummer alls
+  ställs ingen fråga: inget är läst. En första tolkning väntar sparandet inte på.
 - Ett nummer utan bokstav räknas till genbanken i kaninens nummer, som i `…/avstamning`, inte till postens.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
