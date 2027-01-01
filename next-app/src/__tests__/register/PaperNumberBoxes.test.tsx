@@ -79,6 +79,8 @@ describe("PaperNumberBoxes", () => {
   it("writes another herd's number whole", () => {
     render(<Form prefix="G1274-26" />);
     paste("G1398-2611");
-    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("G1398-2611");
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
+      "G1398-2611",
+    );
   });
 });
