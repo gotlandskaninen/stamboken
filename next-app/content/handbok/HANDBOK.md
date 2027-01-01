@@ -641,6 +641,14 @@ sina egna kaniner blir du alltså avsändare.
      är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
+     **Är faderns eller moderns nummer fel läst eller skrivet** söker Stamboken efter vem det kan vara. Hittas
+     någon står det i raden, till exempel "Troligen G1398-2011 Fårö Grundare. Farfar, farmor och namnet
+     stämmer. Två siffror i numret har bytt plats." Jämför med fotot. Är det rätt kanin klickar du **Fyll i
+     G1398-2011**. Inget fylls i av sig självt, och raden säger sedan vad som lästes. Kan det vara flera
+     står högst tre, och hur många till som passar. Syskon går bara att skilja åt på namnet: står inget namn på
+     intyget frågar du uppfödaren. Förslaget kan komma också när numret finns i Stamboken, om resten av
+     intyget pekar på en annan kanin.
+
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
      - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
        fadern eller modern. Är numret troligen avskrivet från en annan ruta på intyget säger raden
@@ -726,7 +734,8 @@ sina egna kaniner blir du alltså avsändare.
    något i formuläret.
 
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
-   ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
+   ett tecken ifrån; klicka en för att fylla i den. Vet Stamboken mer om vem fadern eller modern är
+   står förslaget där i stället. På en osäker rad fyller **Ta inläst** i det
    tolkningen läste, med numret skrivet som i Stamboken (G1 2511 blir G1-2511). Är ett fält tomt fast
    insändaren har skrivit något där fyller **Ta insändarens** i det. Under raderna
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"

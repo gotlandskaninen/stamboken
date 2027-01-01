@@ -1321,7 +1321,7 @@ värde för raden: ett nummer med kaninens namn, ett datum ÅÅÅÅ-MM-DD, ett a
   är `G1-2511`), datum som ÅÅÅÅ-MM-DD.
 - `skiljer`: det inskrivna är något annat, eller ett nummer som inte finns i registret
   (`registry: "finns inte"`). `near` listar då kaninerna vars besättningsnummer är ett tecken ifrån,
-  med samma individsiffror. Ingen av dem väljs.
+  med samma individsiffror. Ingen av dem väljs. Har raden `suggested` (#874, se nedan) utelämnas `near`.
 - `osaker`: inget är inskrivet, men tolkningen läste något där (`read` i dokumentets `proposal`).
 - `ingen`: registret har inget att jämföra med, eller inget är inskrivet eller läst.
 
@@ -1429,7 +1429,7 @@ väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på rade
 - Fel förälder på pappret eller i avskriften: far- och morföräldrarna på pappret är i registret
   föräldrar till en annan kanin som kan vara föräldern enligt rådet nedan ("Farfar och farmor på pappret
   är föräldrar till G2-1712 Olle."). Högst fem. Vid `ny_kanin`
-  frågar raden "Menar du G2-1712?" och har `fill` för föräldern.
+  frågar raden "Menar du G2-1712?" och har `fill` för föräldern, om inte förälderns rad redan har `suggested` (#874).
 - Föräldern i fel kull: far- och morföräldrarna på pappret har en kull född samma dag som
   förälderns kull.
 - Makulerad: registrets far- eller morförälder är makulerad, så numret kan inte slås upp ("Farfar:
@@ -1462,6 +1462,28 @@ ruta. Alla mejl ber uppfödaren kontrollera hela intyget och rätta samma papper
 
 Svarar handläggaren "fotot lästes fel" på en rad skickar formuläret raden i `misread` (radernas nycklar med komma
 emellan). Rådet på de andra raderna, och kontrollerna, blir då som om Stambokens värde stod där. Raden jämförs som förut.
+
+**Trolig far eller mor (#874).** Vid `ny_kanin` kan raderna `father` och `mother` ha `suggested`: vem föräldern troligen
+är när numret lästes eller skrevs fel. Inget fylls i. Handläggaren klickar "Fyll i …", och raden jämförs sedan som
+vanligt. Modellen som läser fotot får aldrig något ur Stamboken; sökningen görs efteråt, lika för det
+bildtolkningen läste och det insändaren skrev.
+
+```json
+"suggested": {
+  "rabbits": [{"number": "G2-1711", "text": "Troligen G2-1711 Olle. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer."}],
+  "more": 0
+}
+```
+
+- Sökningen är den i #869 (kön, ålder, levde, besättning), bland barnen till far- och morföräldrarna på pappret. Är
+  ett namn läst söks också kaniner vars nummer är ett tecken från det lästa eller har två tecken som bytt plats.
+- Båda far- eller morföräldrarna, eller namnet, måste stämma. Numret ensamt räcker aldrig. Säger namnet
+  eller en far- eller morförälder emot är kaninen ute. I namnet får en bokstav skilja i ord på minst fem bokstäver.
+- Bara de som passar bäst visas, högst tre. `more` är hur många till som passar lika bra, också de som anroparen
+  inte får se eller som har för få uppgifter i Stamboken för att jämföras; de nämns inte.
+- Texten börjar med "Troligen" när bara en passar och namnet stämmer, annars med "Kan vara". Syskon i samma kull skiljs
+  bara åt av namnet.
+- Passar den vars nummer redan står i rutan lika bra kommer inget förslag.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får
