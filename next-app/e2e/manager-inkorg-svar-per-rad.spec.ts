@@ -58,6 +58,22 @@ const save = (page: Page) =>
 const plan = (page: Page) =>
   page.getByRole("region", { name: "När du sparar" });
 
+/** A picture drawn in the page, as a file to choose. */
+const drawnPhoto = async (page: Page) => ({
+  name: "intyg.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 600;
+      canvas.getContext("2d")!.fillText("Rättat intyg", 40, 80);
+      return canvas.toDataURL("image/png").split(",")[1];
+    }),
+    "base64",
+  ),
+});
+
 const noSideScroll = async (page: Page) =>
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -433,7 +449,7 @@ for (const width of [375, 1280]) {
     await noSideScroll(page);
 
     // everyone who sees the rabbit is warned, and its breeder and its holder are told what is theirs to do
-    const upload = page.getByRole("main").getByRole("link", {
+    const upload = page.getByRole("main").getByRole("button", {
       name: "Ladda upp intyg",
     });
     const as = async (username: string) => {
@@ -512,14 +528,39 @@ for (const width of [375, 1280]) {
       "Rätta originalet så som vi har skrivit till dig. Ladda sedan upp ett foto av det.",
       1,
     );
+    // #878: the corrected copy, sent from the rabbit's page, lands in the case that waits
     await upload.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(rabbit);
+    await dialog
+      .getByLabel("Välj en fil")
+      .setInputFiles(await drawnPhoto(page));
+    await dialog
+      .getByRole("checkbox", { name: /stämmer med pappersintyget/ })
+      .check();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("kopare-skickar.png") });
+    await dialog.getByRole("button", { name: "Skicka" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
     await expect(
-      page.getByRole("heading", { name: "Ladda upp intyg", level: 1 }),
+      page.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det."),
     ).toBeVisible();
-
-    // the buyer answers with a corrected copy, in the same case
+    await expect(upload).toHaveCount(0);
+    await page.screenshot({
+      path: info.outputPath("kopare-skickat.png"),
+      fullPage: true,
+    });
+    await page.goto("/stamboken/inskick");
+    await expect(page.getByText("Under arbete")).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("kopare-inskick.png"),
+      fullPage: true,
+    });
     fixture(TEST_USERS.manager.username, {
       answer: item,
+      uploaded: true,
       reading: {
         ...reading,
         farfar: { genbanksnr: herd, ar_kull_individ: "2011", namn: "Gustav" },
@@ -548,6 +589,67 @@ for (const width of [375, 1280]) {
     expect((await rabbitOf(page, rabbit)).paper_certificate_warning).toBe(
       "kontrolleras",
     );
+  });
+
+  // #851: the corrected certificate came by post, as a case of its own
+  test(`a photo is put in the case that waits for it, and back, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const { item, rabbit, reading } = fixture(TEST_USERS.manager.username, {
+      new: true,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await answer(page, "Farfar", WRONG);
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await field(page, "Färg").selectOption({ index: 1 });
+    await expect(page.getByText(REGISTERED)).toBeVisible();
+    await save(page).click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    const other = fixture(TEST_USERS.manager.username, {
+      answer: item,
+      post: true,
+      reading,
+    }).item;
+    await page.goto(`/stamboken/inkorg/${other}`);
+    await expect(
+      page.getByText(
+        `Ärende ${item} väntar på ett rättat intyg för ${rabbit}.`,
+      ),
+    ).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("annat-arende-vantar.png"),
+      fullPage: true,
+    });
+    await expect(async () => {
+      await page
+        .getByRole("button", { name: `Lägg fotot i ärende ${item}` })
+        .click({ timeout: 1000 });
+      await expect(page).toHaveURL(new RegExp(`/inkorg/${item}$`), {
+        timeout: 10_000,
+      });
+    }).toPass();
+    const undo = page.getByRole("button", { name: "Ångra flytten" });
+    await expect(undo).toBeVisible();
+    await expect(page.getByRole("button", { name: /^2\b/ })).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("flyttat-foto.png"),
+      fullPage: true,
+    });
+    await undo.click();
+    await expect(page).toHaveURL(new RegExp(`/inkorg/${other}$`));
+    await expect(
+      page.getByRole("button", { name: `Lägg fotot i ärende ${item}` }),
+    ).toBeVisible();
   });
 
   // #850: nobody can mail the breeder, so the handler prints the letter and notes that it is sent
