@@ -228,7 +228,7 @@ class TestTheInbox(TrialTest):
         trial = self.trial(self.body())
         self.assertFalse(trial["refused"], trial)
         self.assertIn(ONE, trial["plan"])
-        self.assertEqual(trial["mark_dead"], {"count": 1, "alive": 4})
+        self.assertEqual(trial["mark_dead"], {"count": 1, "alive": 4, "rows": None, "text": ONE})
         self.assertEqual(self.fates(), ALIVE)
         untold = self.call("spara", self.body())
         self.assertEqual((untold.status_code, untold.get_json()["title"]), (422, "roster_alive_exceeds_6w"))
@@ -245,6 +245,7 @@ class TestTheInbox(TrialTest):
         chosen = {"count": 1, "alive": 4, "rows": [self.rows[3].id]}
         again = self.trial(self.body(mark_dead=chosen))
         self.assertIn(ONE.replace("1 unge", "Unge 4"), again["plan"])
+        self.assertEqual(again["mark_dead"]["rows"], trial["mark_dead"]["rows"])  # still there to choose among
         saved = self.call("spara", self.body(mark_dead=chosen))
         self.assertEqual(saved.status_code, 201, saved.get_json())
         self.assertEqual(self.fates(), ["registered", "undecided", "undecided", "died", "undecided"])

@@ -283,7 +283,7 @@ class Registered(NamedTuple):
     litter_created: bool
     number_check: dict | None
     replayed: bool = False  # a retry with a known registration_key: the rabbit it made, nothing written
-    marked_dead: tuple = (0, None)  # the kits of the kullista marked dead with it, and the line that tells it (#931)
+    marked_dead: dict | None = None  # the kits of the kullista marked dead with it (roster_deaths.settle, #931)
 
 
 class _Scope:
@@ -1325,7 +1325,7 @@ def register_rabbit(
                 unlisted_alive = unlisted_individuals(breeding).where(alive).count()  # alive kits outside the rows
                 reviving = 1 + unlisted_alive
             try:
-                marked, marked_line = roster_deaths.settle(
+                marked, marked_dead = roster_deaths.settle(
                     breeding, mark_dead, reviving=reviving, taking=row, released=released
                 )
                 _first_certificate(breeding, reviving=reviving)
@@ -1387,4 +1387,4 @@ def register_rabbit(
         raise scope.unusable(certificate_type) from exc
     except DataError as exc:
         raise RosterActionError(422, "Unprocessable Entity", "Ett fält är för långt.") from exc
-    return Registered(individual, breeding, litter_created, check, marked_dead=(len(marked), marked_line))
+    return Registered(individual, breeding, litter_created, check, marked_dead=marked_dead)

@@ -18,6 +18,7 @@ import {
 import type { CorrectionBody } from "../../min-besattning/actions";
 import { useMode } from "@/lib/mode-context";
 import { CoatChoice } from "@/components/herd/CoatChoice";
+import { MarkDead, markDeadOf, useMarkDead } from "@/components/herd/MarkDead";
 import {
   ProposalChecks,
   RegisterFromCertificate,
@@ -549,6 +550,8 @@ function NewCertificateForm({
       setOwnGrandparents((g) => ({ ...g, [key]: value }));
     else setForm((f) => ({ ...f, [key]: value }));
   };
+  const markDead = useMarkDead(); // #931
+  const { setOffer } = markDead;
   const [answer, setAnswer] = useState<{
     version: string;
     misread?: string;
@@ -1518,6 +1521,7 @@ function NewCertificateForm({
     if (!result) setAgain(null);
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
+    if (trial && !trial.busy) setOffer(trial.mark_dead ?? null);
     if (result)
       setAnswer({
         version: sent.version,
@@ -1525,7 +1529,7 @@ function NewCertificateForm({
         result,
         trial,
       });
-  }, [itemId, doc.id, env]);
+  }, [itemId, doc.id, env, setOffer]);
   useEffect(() => {
     typed.current = {
       version,
@@ -1545,6 +1549,7 @@ function NewCertificateForm({
               seen_wrong: doc.paper_waits?.event, // #870
               ...skiljerBody({ ...form, ...grandparents }),
               ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
+              ...markDead.body,
             }
           : null,
     };
@@ -2155,7 +2160,7 @@ function NewCertificateForm({
         rex={rex}
         colors={colors}
         lookup={noLookup}
-        canSave={complete && !comparing}
+        canSave={complete && !comparing && markDead.ready}
         submitLabel={
           sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
         }
@@ -2174,6 +2179,7 @@ function NewCertificateForm({
                 seen_wrong: doc.paper_waits?.event, // #870
                 seen_wrong_before: last?.wrong_before,
                 original_gone: (mayBeCopy && originalGone) || undefined,
+                ...markDead.body,
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -2185,6 +2191,12 @@ function NewCertificateForm({
           else {
             onRefused?.(res.problem.detail);
             setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
+            const told = markDeadOf(res.problem);
+            if (told) {
+              setOffer(told); // #931: saved before "När du sparar" had told it, or changed since
+              const detail = `${told.text} Inget är sparat än. Läs under När du sparar och spara igen.`;
+              return { ok: false, problem: { ...res.problem, detail } };
+            }
           }
           return res;
         }}
@@ -2316,6 +2328,16 @@ function NewCertificateForm({
               />
             )}
             {skiljer}
+            {complete && markDead.offer?.rows && (
+              <MarkDead
+                offer={markDead.offer}
+                chosen={markDead.chosen}
+                onChange={(ids) => {
+                  setVersion((v) => v + 1); // the trial save tells what it marks
+                  markDead.setChosen(ids);
+                }}
+              />
+            )}
             {early && (
               <section
                 className={styles.plan}

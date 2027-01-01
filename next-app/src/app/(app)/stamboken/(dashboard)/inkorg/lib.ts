@@ -7,6 +7,7 @@ import type {
   NumberCheck,
   SaleRequest,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import type { MarkDeadOffer } from "@/components/herd/MarkDead";
 import { OUTSIDE_GENEBANK_HERDS } from "@/utils/saleRules";
 
 export type ItemState =
@@ -1825,6 +1826,8 @@ export type TrialSave = {
   refused: boolean;
   busy?: boolean;
   problem?: { title: string; detail: string };
+  /** #931: the kits of the kullista the save marks as dead, which Spara sends back. */
+  mark_dead?: MarkDeadOffer;
 };
 
 /** The lines of "När du sparar"; null for a trial that could not be had. */
@@ -1833,6 +1836,12 @@ export function trialLines(trial: TrialSave | null): string[] | null {
   if (trial.busy)
     return [
       "Stamboken väntade på en annan ändring i samma besättning. Rutan visas igen när du ändrar något.",
+    ];
+  if (trial.refused && trial.mark_dead)
+    return [
+      trial.mark_dead.count === 1
+        ? "Svara först på vilken unge som är död."
+        : "Svara först på vilka ungar som är döda.",
     ];
   if (trial.problem)
     return [`Spara avvisas: ${problemText({ status: 400, ...trial.problem })}`];
@@ -2129,7 +2138,7 @@ const RULE_TEXT: Record<string, string> = {
   certificate_quota_exceeded:
     "Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
   roster_alive_exceeds_6w:
-    "Kullistan har fler levande ungar än antalet levande vid 6 veckor. Markera de döda ungarna i kullistan först.",
+    "Kullen har fler levande kaniner än antalet levande efter 6 veckor. Rätta antalet, eller markera i kullistan vilka som är döda.",
 };
 
 /** The problem's detail for the user: rule keys in words, everything else as the API wrote it. */

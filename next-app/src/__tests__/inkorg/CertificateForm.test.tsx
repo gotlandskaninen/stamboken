@@ -653,6 +653,100 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(plan).not.toHaveAttribute("data-state");
   });
 
+  const complete = () => {
+    type("Intygsnummer", "P-1");
+    type("Far", "G9002 2311");
+    type("Födelsedatum", "2025-05-10");
+    fillPaper();
+  };
+  const MARKS = {
+    count: 1,
+    alive: 4,
+    rows: null,
+    text: "1 unge i kullistan markeras som död, så att kullen har 4 levande efter 6 veckor.",
+  };
+
+  it("sends back the kits När du sparar told it marks as dead (#931)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: [MARKS.text],
+      refused: false,
+      mark_dead: MARKS,
+    });
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 409,
+        title: "mark_dead_changed",
+        detail: "Kullistan har ändrats.",
+        extensions: { mark_dead: { ...MARKS, count: 2, text: "2 ungar…" } },
+      },
+    });
+    show(doc());
+    complete();
+    await wait(250);
+    expect(screen.queryByRole("group", { name: /död/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Spara och nästa" }));
+    await wait(0);
+    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject({
+      mark_dead: { count: 1, alive: 4 },
+    });
+    expect(
+      screen.getByText(
+        /^2 ungar… Inget är sparat än\. Läs under När du sparar/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks which kit is dead when they can be told apart, and waits for the answer (#931)", async () => {
+    const rows = [2, 3].map((n) => ({
+      id: 70 + n,
+      name: `Unge ${n}`,
+      text: `Unge ${n}: hona`,
+    }));
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: [],
+      refused: true,
+      problem: { title: "roster_alive_exceeds_6w", detail: "…" },
+      mark_dead: { ...MARKS, rows, text: "Välj vilken unge som är död." },
+    });
+    show(doc());
+    complete();
+    await wait(250);
+    const save = screen.getByRole("button", { name: "Spara och nästa" });
+    expect(save).toBeDisabled();
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent("Svara först på vilken unge som är död.");
+    const box = screen.getByRole("group", { name: "Vilken unge är död?" });
+    expect(box).toHaveTextContent(
+      "Kullistan har 5 levande ungar, men kullen hade 4 levande efter 6 veckor.",
+    );
+    const told = "Unge 3 i kullistan markeras som död.";
+    vi.mocked(trySave).mockResolvedValue({
+      plan: [told],
+      refused: false,
+      mark_dead: { ...MARKS, rows, text: told },
+    });
+    const third = within(box).getByRole("radio", { name: "Unge 3: hona" });
+    fireEvent.click(third);
+    await wait(250);
+    expect(third).toBeChecked(); // the same box, so the focus stays in it
+    const chosen = { mark_dead: { count: 1, alive: 4, rows: [73] } };
+    expect(vi.mocked(trySave).mock.lastCall?.[2]).toMatchObject(chosen);
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent(told);
+    vi.mocked(saveCertificate).mockResolvedValue({
+      ok: false,
+      problem: { status: 500, title: "x", detail: "x" },
+    });
+    fireEvent.click(save);
+    await wait(0);
+    expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject(chosen);
+  });
+
   it("words a refusal as Spara words it, and says when the trial failed", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
     vi.mocked(trySave).mockResolvedValueOnce({

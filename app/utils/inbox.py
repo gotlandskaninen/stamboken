@@ -4596,7 +4596,7 @@ def saved(
     texts_written=(),
     on_paper=None,
     original_gone=False,
-    marked_dead=0,
+    marked_dead=None,
 ):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and

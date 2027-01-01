@@ -1420,19 +1420,19 @@ def _mark_dead(body, individual, user, grant):
     nothing of the litter is told to one who may not write on the rabbit: the command refuses her.
     """
     if individual.certificate or individual.digital_certificate or individual.breeding_id is None:
-        return 0, None
+        return None
     if not inbox.may_publish(user, individual, grant):
-        return 0, None
+        return None
     try:
         lock_individual_for_edit(individual.id)
         litter = Breeding.get_by_id(Individual.get_by_id(individual.id).breeding_id)
-        marked, line = roster_deaths.settle(litter, body.get("mark_dead"))
+        marked, told = roster_deaths.settle(litter, body.get("mark_dead"))
     except HerdTrackingError as exc:  # its litter changed since it was read
         raise _Refused(_command_problem(exc)) from None
     except RosterActionError as exc:
         raise _Refused(problem(exc.status, exc.title, exc.detail, **exc.extra)) from None
     roster_deaths.log_marked(individual, litter, user, marked)
-    return len(marked), line
+    return told
 
 
 def _is_count(value):
@@ -1693,9 +1693,7 @@ def _save(item_id, document_id, body, user):
     if wrong:  # the preview tells it (_written)
         result = {**result[0], "paper_wrong": wrong}, result[1]
     written = result[0].get("written") or {}
-    marked_dead, marked_line = result[0].pop("marked_dead", (0, None))
-    if marked_line:  # the preview tells it (_written)
-        result = {**result[0], "marked_dead": marked_dead, "marked_dead_line": marked_line}, result[1]
+    marked_dead = result[0].get("marked_dead")  # the preview tells it (_written)
     inbox.saved(
         item,
         document,
@@ -1709,7 +1707,7 @@ def _save(item_id, document_id, body, user):
         texts_written=[key for key in written if key != "name"],
         on_paper={**inbox_reconcile.held_back(body), **parents} if wrong else None,
         original_gone=bool(before) and not wrong and body.get("original_gone") is True,
-        marked_dead=marked_dead,
+        marked_dead=marked_dead and marked_dead["count"],
     )
     if not wrong:
         inbox.replace_wrong_papers(item, document)
@@ -1845,7 +1843,7 @@ def _correct_document(item_id, document_id, *, trial=False):
             registered = correct_registration(
                 user,
                 grant.document.individual_id,
-                {**(roster_deaths.trial(values) if trial else values), "certificate_type": "paper"},
+                {**values, "certificate_type": "paper"},
                 shown=body.get("shown"),
                 reason=body.get("reason"),
                 grant=grant,
@@ -1862,14 +1860,11 @@ def _correct_document(item_id, document_id, *, trial=False):
             ).where(InboxDocument.id == document_id).execute()
             inbox.close_if_done(item, user)
             if trial:
-                count, line = registered.marked_dead
-                told = {"mark_dead": {"count": count, "alive": registered.litter.litter_size6w}} if count else {}
-                plan = f"Registreringen rättas till {rabbit.number} med pappersintyg {rabbit.certificate}."
-                raise _Trial([plan, *([line] if line else [])], told)
+                raise _Trial([f"Registreringen rättas till {rabbit.number} med pappersintyg {rabbit.certificate}."])
             document = inbox.document_of(item, document_id)  # the command may have cleared its check
             answer = _with_item((registration_response(registered, rabbit.certificate, None), rabbit), item, document)
     except _Trial as done:
-        return jsonify({"plan": done.args[0], "refused": False, **done.args[1]})
+        return jsonify({"plan": done.args[0], "refused": False})
     except (inbox.InboxError, RosterActionError) as exc:
         refused = problem(exc.status, exc.title, exc.detail, **getattr(exc, "extra", {}))
         return jsonify(_refusal(refused[0].get_json(), "ny_kanin")) if trial else _placed(refused)
@@ -1927,7 +1922,9 @@ def try_save(item_id, document_id):
             DB_PROXY.execute_sql("SET LOCAL lock_timeout = '2s'")
             before = _certificates_before(body)
             result, item, document, grant = _save(item_id, document_id, roster_deaths.trial(body), user)
-            raise _Trial(_written(body, result, before, grant, user, item, document), _told(result))
+            # #931: what the plan tells of the kullista, which Spara sends back: marked only as it was told
+            told = {"mark_dead": result[0]["marked_dead"]} if result[0].get("marked_dead") else {}
+            raise _Trial(_written(body, result, before, grant, user, item, document), told)
     except _Trial as trial:
         return jsonify({"plan": trial.args[0], "refused": False, **trial.args[1]})
     except _Refused as refused:
@@ -1950,14 +1947,6 @@ def _certificates_before(body):
         and Individual.get_or_none((Individual.number == number) & not_voided())
     )
     return (rabbit.certificate, rabbit.digital_certificate) if rabbit else None
-
-
-def _told(result):
-    """#931: what the plan tells of the kullista, which Spara sends back: marked only as it was told."""
-    if "marked_dead_line" not in result[0]:
-        return {}
-    litter = Breeding.get_by_id(Individual.get_by_id(result[1].id).breeding_id)
-    return {"mark_dead": {"count": result[0]["marked_dead"], "alive": litter.litter_size6w}}
 
 
 def _refusal(answer, action):
@@ -2007,8 +1996,8 @@ def _written(body, result, before, grant, user, item, document):
         born = result[0].get("litter_size_added")
         if born is not None:
             lines.append(f"Kullens antal födda blir {born}.")
-        if "marked_dead_line" in result[0]:
-            lines.append(result[0]["marked_dead_line"])
+        if marked_dead := result[0].get("marked_dead"):
+            lines.append(marked_dead["text"])
         for key, (seen, new) in written.items():  # #701, #729: the save took it, so it did change
             if seen:
                 lines.append(f"{inbox_reconcile.THE[key].capitalize()} ändras från {seen} till {new}.")
@@ -2051,7 +2040,7 @@ def _written(body, result, before, grant, user, item, document):
         f"Kullen har sedan {litter.litter_size} födda. Antalet levande efter 6 veckor är inte bekräftat."
         if litter.litter_size6w is None or litter.litter_size6w_preliminary
         else f"Kullen har sedan {litter.litter_size} födda och {litter.litter_size6w} levande efter 6 veckor.",
-        *([result[0]["marked_dead_line"]] if "marked_dead_line" in result[0] else []),
+        *([marked_dead["text"]] if (marked_dead := result[0].get("marked_dead")) else []),
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
         *([WARNED] if wrong_certificate.warning(rabbit) else []),
         AFTER_SAVE_WRONG if waits else AFTER_SAVE_SOLD if sold else AFTER_SAVE,

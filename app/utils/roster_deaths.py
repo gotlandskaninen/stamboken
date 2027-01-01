@@ -92,7 +92,8 @@ def settle(breeding, shown, *, reviving=0, taking=None, released=NO_RELEASE):
     Mark the kits too many as dead, before the first certificate of a rabbit in the locked `breeding` is validated.
     `shown`: {count, alive, rows}, what the form told and the kits chosen in it; None: the form told nothing. `taking`
     is the row the registration takes, never marked, `reviving` as validate_first_certificate has it. Returns the
-    marked rows as [{id, fate}] and the line that tells it. Too few kits to mark: nothing, and the validation refuses.
+    marked rows as [{id, fate}] and what was marked, as a refusal has it ({count, alive, rows, text}). Too few kits to
+    mark: nothing and None, and the validation refuses.
     """
     if shown is not None and not isinstance(shown, Trial) and not _well_formed(shown):
         raise RosterActionError(400, "Bad Request", "mark_dead måste vara {count, alive, rows}.", field="mark_dead")
@@ -119,9 +120,9 @@ def settle(breeding, shown, *, reviving=0, taking=None, released=NO_RELEASE):
         if len(chosen) != count or len(picked) != count:
             chosen = None
     told_now = isinstance(shown, Trial) or (shown or {}).get("count") == count and shown["alive"] == alive
+    offer = {"count": count, "alive": alive, "rows": described, "text": told(count, alive)}
     if chosen is None or not told_now:
         refusal = RosterAliveExceeds6w(alive + count, alive)
-        offer = {"count": count, "alive": alive, "rows": described, "text": told(count, alive)}
         if described is not None:
             which = "vilken unge som är död" if count == 1 else f"vilka {count} ungar som är döda"
             offer["text"] = (
@@ -136,8 +137,10 @@ def settle(breeding, shown, *, reviving=0, taking=None, released=NO_RELEASE):
     for row in chosen:
         row.fate = "died"
         row.save()
-    names = [row["name"] for row in described if row["id"] in {m["id"] for m in marked}] if described else None
-    return marked, told(count, alive, names)
+    if described is not None:
+        ids = {row.id for row in chosen}
+        offer["text"] = told(count, alive, [row["name"] for row in described if row["id"] in ids])
+    return marked, offer
 
 
 def _log(command, individual_id, breeding_id, actor, rows, undoes=None):

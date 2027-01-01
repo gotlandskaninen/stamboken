@@ -869,6 +869,11 @@
     "footerEuLogoAlt": "EU - Europäischer Landwirtschaftsfonds für die Entwicklung des ländlichen Raums",
     "footerLogoAlt": "Föreningen Gotlandskaninen Logo"
   },
+  "markDead": {
+    "which_one": "Welches Jungtier ist tot?",
+    "which_other": "Welche {{count}} Jungtiere sind tot?",
+    "why": "Die Wurfliste hat {{listed}} lebende Jungtiere, aber der Wurf hatte {{alive}} lebende nach 6 Wochen."
+  },
   "litterRoster": {
     "title": "Wurfliste",
     "countOf": "{{added}} von {{born}}",
@@ -907,7 +912,8 @@
     "notAdded": "Nicht in der Wurfliste",
     "addN": "+ {{count}} hinzufügen",
     "dragTooltip": "Zum Umsortieren ziehen",
-    "syncWarning": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen als tot, bevor eine Urkunde ausgestellt werden kann.",
+    "syncWarning_one": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen als tot, bevor eine Urkunde ausgestellt werden kann.",
+    "syncWarning_other": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen als tot, bevor eine Urkunde ausgestellt werden kann.",
     "markDeadChoose": "Kaninchen zum Markieren als tot wählen",
     "markDeadHint": "Die letzten unentschiedenen Jungtiere sind vorausgewählt. Ändern Sie die Auswahl, falls andere gestorben sind.",
     "markDeadConfirm": "{{count}} als tot markieren",

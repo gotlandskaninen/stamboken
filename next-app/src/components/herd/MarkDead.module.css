@@ -1,0 +1,35 @@
+.box {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+  background: var(--sb-card);
+  padding: 8px 12px 12px;
+}
+
+p.box {
+  padding-top: 12px;
+}
+
+.box legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.box p {
+  margin: 0;
+}
+
+.box label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.box input {
+  flex: none;
+}
