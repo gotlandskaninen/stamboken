@@ -1522,8 +1522,10 @@ registreras med, också när de kommer från `breeding_id` och när `compared` s
 - Inget svar: 409 med vad som lästes. Ett svar om ett nummer som inte längre är läst: 409, ladda om. Annan form: 400.
 - `wrong` står kvar när fotot har tolkats om och inget annat nummer läses (tolkningen misslyckades, eller läste det som
   registreras): handläggaren har sett pappret. Läses ett tredje nummer frågas det igen.
-- Medan fotot tolkas om ger `ny_kanin` 409 (`Fotot tolkas om. Vänta tills det är klart och ladda om sidan.`). Misslyckas
-  omtolkningen gäller den förra läsningen, också efter att sidan laddats om. Läser den nya tolkningen inget nummer alls
+- Medan fotot tolkas om ger `ny_kanin` 409 (`Fotot tolkas om. Vänta tills det är klart och ladda om sidan.`), i högst 15
+  minuter efter "Tolka igen" (`READ_AGAIN_WAIT`): två försök kan ta en timme, kön före kommer till, och står jobbet still
+  blir det aldrig klart. Har tiden gått, eller misslyckas omtolkningen, gäller den förra läsningen, också efter att sidan
+  laddats om. Läser den nya tolkningen inget nummer alls
   ställs ingen fråga: inget är läst. En första tolkning väntar sparandet inte på.
 - Ett nummer utan bokstav räknas till genbanken i kaninens nummer, som i `…/avstamning`, inte till postens.
 

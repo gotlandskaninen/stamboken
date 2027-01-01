@@ -4,7 +4,7 @@ for (`compared` + `registry_kept`); a differing row not kept is a 409, from …/
 """
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 from uuid import uuid4
 
@@ -517,6 +517,12 @@ class TestAParentReadAsAnother(NewRabbitCase):
             self.assertEqual(self.post(f"{self.path}/tolka-igen").status_code, 200)
             self.assertEqual(self.asks(), asks)
             self.refused(self.save("misread", "G9003-2331"), "tolkas om")
+            # the image reading does not answer: after a while the last reading counts
+            asked = db.InboxEvent.update(at=inbox.now() - inbox.READ_AGAIN_WAIT - timedelta(seconds=1))
+            asked.where(db.InboxEvent.kind == "tolka_igen").execute()
+            self.refused(self.save(), "Bildtolkningen läste far som G9003-2331")
+            trial = self.save("misread", "G9003-2331", verb="provspara").get_json()
+            self.assertFalse(trial["refused"], trial)
             cut = mock.Mock(side_effect=interpreter.AnswerCut)
             with (
                 mock.patch.object(interpreter, "prepare_image"),

@@ -2245,6 +2245,22 @@ def unread(item):
     return item.ref_type == "kopanmalan" or bool(item.ref_data and item.ref_data.get(PURPOSE))
 
 
+# The image reading may take an hour to give up (two attempts of up to 15 minutes, twice each, after those before it in
+# the queue), and never does when its job has stopped.
+READ_AGAIN_WAIT = timedelta(minutes=15)
+
+
+def read_again(document):
+    """The document waits for a reading asked for with "Tolka igen", for READ_AGAIN_WAIT at most."""
+    asked = InboxEvent.select().where(
+        (InboxEvent.item == document.item_id)
+        & (InboxEvent.kind == "tolka_igen")
+        & (InboxEvent.detail.contains({"document": document.id}))
+        & (InboxEvent.at > now() - READ_AGAIN_WAIT)
+    )
+    return document.interpretation_status == "vantar" and asked.exists()
+
+
 def reinterpret(item, document, user):
     """
     "Tolka igen", after a turn: the certificate waits for the image reading again, its old proposal gone. What was read
