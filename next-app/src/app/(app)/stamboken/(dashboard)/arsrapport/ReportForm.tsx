@@ -2685,16 +2685,22 @@ function ReportFormBody({
               Registerutdraget (PDF)
             </a>
           )}
-          {link ? (
+          {link || view.source === "link" ? (
             <a
               href={reportLinkPath(
                 `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/blankett.pdf`,
               )}
+              download
             >
               Blanketten på papper (PDF)
             </a>
           ) : (
-            <Link href="/stamboken/blanketter">Blanketten på papper</Link>
+            <span>
+              <a href="/stamboken/blanketter" target="_blank" rel="noopener">
+                Blanketten på papper
+              </a>{" "}
+              (öppnas i ny flik)
+            </span>
           )}
           {helpButton}
         </p>

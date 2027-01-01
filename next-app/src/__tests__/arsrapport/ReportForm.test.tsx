@@ -229,6 +229,13 @@ describe("paper omissions", () => {
   const sendAnswer = () =>
     fireEvent.click(screen.getByRole("button", { name: "Skicka svar" }));
 
+  it("opens the page with the blank form in a new tab", () => {
+    render(<ReportForm env="prod" view={view()} actions={actions()} />);
+    const form = screen.getByRole("link", { name: "Blanketten på papper" });
+    expect(form.getAttribute("href")).toBe("/stamboken/blanketter");
+    expect(form.getAttribute("target")).toBe("_blank");
+  });
+
   // #686: these answers are neither drafted nor stored in the browser.
   it("warns before the page is left with an answer that is not sent", () => {
     render(
