@@ -224,6 +224,9 @@ describe("a moved answer among the messages (#412)", () => {
     expect(screen.getByText(/Där kan du ångra flytten\.$/)).toBeVisible();
     expect(screen.queryByText("Inga meddelanden än.")).toBeNull();
     cleanup();
+    thread({ ...emptied(12), kind: "upload" } as InboxDetail); // #878
+    expect(screen.getByText(/^Fotot är flyttat till/)).toBeVisible();
+    cleanup();
     thread(emptied(null));
     expect(screen.queryByText(/^Svaret är flyttat till/)).toBeNull();
   });

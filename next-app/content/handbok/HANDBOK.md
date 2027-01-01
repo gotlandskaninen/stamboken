@@ -1093,7 +1093,7 @@ sina egna kaniner blir du alltså avsändare.
      Ett foto därifrån läggs i ärendet som väntar, precis som ett svar på mejlet.
 
      **Kommer det rättade intyget på annat sätt**, till exempel med post, blir det ett eget ärende. Har Stamboken
-     läst kaninens nummer på fotot står det överst bland meddelandena vilket ärende som väntar på intyget. Jämför
+     läst kaninens nummer på fotot står det under avsändarens meddelande vilket ärende som väntar på intyget. Jämför
      numret med fotot och klicka **Lägg fotot i ärende** med numret. Blev det fel klickar du **Ångra flytten**
      under fotots meddelande i det andra ärendet.
 
