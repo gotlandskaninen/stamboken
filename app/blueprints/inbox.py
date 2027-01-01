@@ -80,10 +80,10 @@ from utils.individual_commands import (
 )
 from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
-    PAPER_NUMBER_REQUIRED,
     RosterActionError,
     digital_holder,
     parse_number,
+    paper_number_problem,
 )
 from utils.legacy_compat import NOT_PROMOTED
 from utils.matrikel import resolve_own_membership
@@ -1178,6 +1178,14 @@ _FIELD_BY_DETAIL = (
     (re.compile(r"antal födda|^Kullen har (\d+ födda|redan \d+ kaniner)", re.I), "litter_size"),
     (re.compile(r"^Födelsedatum"), "birth_date"),
     (re.compile(r"^name must"), "name"),
+    # before the certificate's: these name the certificate number too
+    (
+        re.compile(
+            r"^Individnumret börjar med besättningen|^Det här är intygsnumret"
+            r"|^Individnumret ska skrivas|numret på intyget är"
+        ),
+        "paper_number",
+    ),
     (
         re.compile(
             r"intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists|^Ser inte ut som ett intyg",
@@ -1185,7 +1193,6 @@ _FIELD_BY_DETAIL = (
         ),
         "paper_certificate",
     ),
-    (re.compile(r"som det står på pappersintyget|^Individnumret ska skrivas|numret på intyget är"), "paper_number"),
     (re.compile(r"färg|color", re.I), "color"),
     (re.compile(r"^Kaninen finns inte"), "individual"),
 )
@@ -1435,7 +1442,7 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None):
     if not isinstance(certificate, str) or not certificate.strip() or len(certificate) > 20:
         raise inbox.InboxError(400, "Ange intygsnumret (paper_certificate), högst 20 tecken.")
     if parse_number(paper_number) is None:
-        raise inbox.InboxError(400, PAPER_NUMBER_REQUIRED)
+        raise inbox.InboxError(400, paper_number_problem(paper_number, certificate))
     if (individual.certificate or individual.digital_certificate) and not _same_number(paper_number, individual):
         # A certified rabbit's number is never checked by the command (_verify_number): the paper must be its own.
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")

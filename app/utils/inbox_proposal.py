@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 from utils.database import Breeding, Color, Herd, Individual, not_voided
 from utils.individual_commands import open_mating
-from utils.individual_number_v2 import DUPLICATE_LITTER_DAYS, number_check
+from utils.individual_number_v2 import DUPLICATE_LITTER_DAYS, number_check, unpaired
 
 READ, DERIVED, DEVIATES, UNSURE = "läst", "härlett", "avviker", "osäker"
 # Each parent: its key on the certificate, its father's and its mother's, the sexes it may have, its label.
@@ -116,7 +116,7 @@ def _parse_number(entry, letter):
     Written in one field ("G1274-2512") it is split. Letters read as digits, or a letter that is not the
     genebank's, make it swapped: such a number is never läst.
     """
-    herd, ind = _text(entry.get("genbanksnr")), _text(entry.get("ar_kull_individ"))
+    herd, ind = unpaired(_text(entry.get("genbanksnr"))), unpaired(_text(entry.get("ar_kull_individ")))
     if not ind and (both := re.fullmatch(r"(.+?)[\s\-–]+(\S{4,5})", herd)):
         herd, ind = both[1], both[2]
     prefix = re.fullmatch(r"([A-Za-z]?)\s*(.+)", herd)

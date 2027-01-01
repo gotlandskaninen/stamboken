@@ -1670,7 +1670,8 @@
     "copy": "Kopiera meddelandet",
     "copied": "Kopierat",
     "paperNumber": "Individnummer på pappret",
-    "paperNumberHelp": "Skriv numret som det står på pappersintyget."
+    "paperNumberHelp": "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
+    "isCertificateNumber": "Det här är intygsnumret. Skriv individnumret här, till exempel G1-2611."
   },
   "tour": {
     "start": "Visa runt",

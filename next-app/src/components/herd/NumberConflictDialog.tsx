@@ -24,7 +24,8 @@ import type {
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
 
 // The form of an individual number (G1274-2512): checked against Stamboken once typed
-export const PAPER_NUMBER = /^[A-Za-z]+\d+-\d{4,}$/;
+// the server also reads year, litter and kit in pairs: 26 01 01 (#927)
+export const PAPER_NUMBER = /^[A-Za-z]+\d+-(\d{4,}|\d{2} ?\d{2} ?0\d)$/;
 // An empty number field shows the form, never a number that looks saved (#444); the genebank from a herd's code
 export const numberForm = (herd?: string | null) =>
   `${herd?.match(/^[GM]/)?.[0] ?? "G/M"}XXXX-XXXX`;
