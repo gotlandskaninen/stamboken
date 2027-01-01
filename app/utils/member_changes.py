@@ -20,7 +20,6 @@ import utils.report_code as report_code
 from utils.arsrapport import ArsrapportError
 from utils.database import (
     DB_PROXY,
-    Herd,
     MatrikelAudit,
     Member,
     MemberChangeRequest,
@@ -29,7 +28,7 @@ from utils.database import (
 )
 from utils.login_code import AddressTaken
 from utils.mail import address_hash, verify_link
-from utils.matrikel import _invalidate_genebanks, set_member_email
+from utils.matrikel import set_member_email
 from utils.members import (
     CONSENT_TEXT_VERSION,
     consent_from_answer,

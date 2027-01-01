@@ -19,7 +19,6 @@ import utils.arsrapport_pdf as arsrapport_pdf
 import utils.arsrapport_remind as remind
 import utils.certificate_check as certificate_check
 import utils.inbox as inbox
-import utils.member_changes as member_changes
 import utils.purchase_notice as purchase_notice
 import utils.sale_proposal as sale_proposal
 import utils.sale_request as sale_request
@@ -43,7 +42,7 @@ from utils.herd_tracking import HerdTrackingError
 from utils.inbox_reconcile import View
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
-from utils.matrikel import LinkError, resolve_own_membership
+from utils.matrikel import resolve_own_membership
 from utils.registration import MotherUnavailable, finish_registration, register_rabbit
 from utils.report_code import CodeActor, actor_key
 
