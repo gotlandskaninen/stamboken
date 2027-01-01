@@ -370,7 +370,7 @@ describe("RabbitRow", () => {
     expect(onNextWeight).toHaveBeenCalledWith(1);
   });
 
-  it("opens the sale dialog for a link, whose sale shows as a proposal", () => {
+  it("offers Ändra for a waiting sale, and not for one the link may not change", () => {
     const onSell = vi.fn();
     render(<RabbitRow {...props({ canSell: false, onSell })} />);
     fireEvent.click(screen.getByLabelText("Såld"));

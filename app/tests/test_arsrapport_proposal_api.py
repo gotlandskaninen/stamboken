@@ -66,6 +66,7 @@ class ProposalApiTest(ArsrapportTest):
         self.buyer_member = self.main_member(self.g9002, "g9002@example.invalid")
         self.code = report_code.issue_code(self.h, self.round_, self.member, now=arsrapport.now())
         self.a, self.b, self.c = self.rabbits(self.h, 3)  # female, male, female
+        self.old_link_sales()
 
     def day(self, n):
         self.at(DAY0 + timedelta(days=n))

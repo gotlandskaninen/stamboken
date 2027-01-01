@@ -179,7 +179,7 @@ describe("registration from the report", () => {
     ).toBeChecked();
   });
 
-  it("a rabbit registered as sold opens the sale dialog for a link too, whose sale is a proposal", async () => {
+  it("a rabbit registered as sold opens the sale dialog for a link too, whose sale Skicka registers (#897)", async () => {
     where = "sald";
     render(
       <ReportForm

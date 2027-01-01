@@ -24,9 +24,10 @@ import { ReportStatus } from "./ReportStatus";
 import { DETAIL_ID, SubmittedDetails } from "./SubmittedDetails";
 import styles from "./arsrapport.module.css";
 
-const WITHDRAW_TEXT =
-  "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som väntar tas bort. Det du fyllt i finns kvar.";
-// A role that may sell also undoes the sales Skicka registered (withdraw: keep_sales is false); an approved proposal
+// Through the link only the sales reported through it go (FB5, #897).
+const WITHDRAW_LINK_TEXT =
+  "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som rapporterades via länken ångras, och de som väntar tas bort. Övriga försäljningar står kvar. Det du fyllt i finns kvar.";
+// A login undoes every sale Skicka registered; an approved proposal
 // is the manager's and stays. Jonas 2026-11-29, #329.
 const WITHDRAW_SELLER_TEXT =
   "Rapporten dras tillbaka. Kaninerna räknas inte som levande 31 december förrän du skickar igen. Försäljningar som registrerades när rapporten skickades ångras, och de som väntar tas bort. Det du fyllt i finns kvar.";
@@ -340,7 +341,7 @@ export function Receipt({
         <DialogTitle id="wd-title">Dra tillbaka rapporten</DialogTitle>
         <DialogContent className={styles.detail}>
           <p style={{ margin: 0 }}>
-            {view.can_sell ? WITHDRAW_SELLER_TEXT : WITHDRAW_TEXT}
+            {view.access === "code" ? WITHDRAW_LINK_TEXT : WITHDRAW_SELLER_TEXT}
           </p>
           <p style={{ margin: 0 }}>
             Vill du bara rätta något? Använd Ändra i stället.

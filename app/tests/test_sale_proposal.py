@@ -204,6 +204,7 @@ class ProposalTest(ArsrapportTest):
         return db.SaleProposal.get(db.SaleProposal.submission == receipt["submission_id"])
 
     def test_erasure_waits_for_an_uncommitted_report_and_rechecks(self):
+        self.old_link_sales()
         buyer = {**BUYER, "email": "test@example.org", "contact_consent": True}
         with mock.patch.object(settings.mail, "link_secret", "test-link-secret"), ThreadPoolExecutor(1) as worker:
             token = self.purged_contact_and_link(buyer)
@@ -214,7 +215,7 @@ class ProposalTest(ArsrapportTest):
                     return buyer_mail.erase_by_link(token)
 
             erasure = None
-            propose = arsrapport._propose
+            propose = arsrapport._follow_proposals
 
             def erase_before_commit(*args):
                 nonlocal erasure
@@ -222,7 +223,7 @@ class ProposalTest(ArsrapportTest):
                 erasure = worker.submit(erase)
                 self.assert_address_waiter()
 
-            with mock.patch.object(arsrapport, "_propose", erase_before_commit):
+            with mock.patch.object(arsrapport, "_follow_proposals", erase_before_commit):
                 pending = self.assert_proposal_receipt(submit())
             with self.assertRaises(HerdTrackingConflict):
                 erasure.result(timeout=10)
@@ -239,9 +240,13 @@ class ProposalTest(ArsrapportTest):
                 self.assertEqual(buyer_mail.erase_by_link(token), "removed")
                 response = worker.submit(submit)
                 self.assert_address_waiter()
-            self.assertIsNone(self.assert_proposal_receipt(response.result(timeout=10)).buyer)
+            response = response.result(timeout=10)
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            summary = {"salda": 1, "vantar": 0, "kvar": 0, "doda": 0, "ej_angivna": 0}  # registered, as a login's sale
+            self.assertEqual(response.get_json()["summary"], summary)
 
     def test_report_waits_for_a_direct_sale_and_keeps_the_proposed_buyer(self):
+        self.old_link_sales()
         buyer = {**BUYER, "email": "test@example.org", "contact_consent": True}
         with mock.patch.object(settings.mail, "link_secret", "test-link-secret"), ThreadPoolExecutor(1) as worker:
             submit = self.report_form(buyer)
@@ -252,6 +257,7 @@ class ProposalTest(ArsrapportTest):
             self.assertEqual(self.assert_proposal_receipt(response.result(timeout=10)).buyer["email"], buyer["email"])
 
     def test_report_lock_timeout_is_generic_and_the_same_submission_can_be_retried(self):
+        self.old_link_sales()
         buyer = {**BUYER, "email": "test@example.org", "contact_consent": True}
         with mock.patch.object(settings.mail, "link_secret", "test-link-secret"), ThreadPoolExecutor(1) as worker:
             submit = self.report_form(buyer)
