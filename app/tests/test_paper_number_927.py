@@ -9,9 +9,9 @@ from tests.test_number_check import CREATE, NumberCheckMixin
 from tests.database_test import DatabaseTest
 from utils.individual_number_v2 import parse_number
 
-CERTIFICATE_AS_NUMBER = "Det här är intygsnumret. Skriv individnumret här, till exempel G1-2611."
+CERTIFICATE_AS_NUMBER = "Det här är intygsnumret. Skriv individnumret här, till exempel G1274-2611."
 PAPER_NUMBER_REQUIRED = (
-    "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer."
+    "Individnumret börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer."
 )
 
 
@@ -35,7 +35,7 @@ class TestPaperNumber927(NumberCheckMixin, DatabaseTest):
     def test_an_unnumbered_litter_takes_nothing_from_another_years_number(self):
         litter = self._litter(date(2025, 4, 3), None, **self._parents())
         self._login()
-        for typed in ("G1-23441", "G1-24441"):  # another herd is refused before the check
+        for typed in ("G1-23999", "G1-24441"):  # another herd is refused before the check
             data = self._check(breeding_id=litter.id, paper_number=typed, paper_certificate="P-1").get_json()
             self.assertEqual(data.get("stamboken_number"), "G1-2511", data)
 
@@ -52,8 +52,8 @@ class TestPaperNumber927(NumberCheckMixin, DatabaseTest):
         self._login()
         before = self._written()
         for litter in ({"breeding_id": numbered.id}, new):
-            for typed in ("G1-23441", "23441"):
-                body = {**litter, "paper_number": typed, "paper_certificate": "23441"}
+            for typed in ("G1-23999", "23999"):
+                body = {**litter, "paper_number": typed, "paper_certificate": "23999"}
                 response = self._check(**body)
                 self.assertEqual(
                     (response.status_code, response.get_json()["detail"]), (400, CERTIFICATE_AS_NUMBER), body
@@ -77,8 +77,8 @@ class TestPaperNumber927(NumberCheckMixin, DatabaseTest):
         self._login()
         before = self._written()
         body = {"breeding_id": litter.id, "sex": "female", "color": "bleighe", "litter_size6w": 4}
-        body.update(certificate_type="paper", paper_certificate="23441")
-        for typed in ("G1-23441", "23441"):
+        body.update(certificate_type="paper", paper_certificate="23999")
+        for typed in ("G1-23999", "23999"):
             response = self.client.post(CREATE, json={**body, "paper_number": typed})
             self.assertEqual((response.status_code, response.get_json()["detail"]), (400, CERTIFICATE_AS_NUMBER), typed)
         self.assertEqual(self._written(), before)

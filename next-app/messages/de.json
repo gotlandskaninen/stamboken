@@ -1234,8 +1234,8 @@
     "copy": "Nachricht kopieren",
     "copied": "Kopiert",
     "paperNumber": "Individualnummer auf dem Papier",
-    "paperNumberHelp": "Die Individuennummer beginnt mit dem Bestand, zum Beispiel G1972-2611. Die Zertifikatsnummer gehört in das Feld Zertifikatsnummer.",
-    "isCertificateNumber": "Das ist die Zertifikatsnummer. Hier die Individuennummer eintragen, zum Beispiel G1-2611."
+    "paperNumberHelp": "Die Individuennummer beginnt mit dem Bestand, zum Beispiel G1274-2611. Die Zertifikatsnummer gehört in das Feld Zertifikatsnummer.",
+    "isCertificateNumber": "Das ist die Zertifikatsnummer. Hier die Individuennummer eintragen, zum Beispiel G1274-2611."
   },
   "tour": {
     "start": "Rundgang",

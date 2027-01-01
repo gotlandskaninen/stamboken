@@ -323,7 +323,7 @@ it("shows the litter controls and paper number hint for an invalid paper number"
   ).toBeVisible();
   expect(
     screen.getByText(
-      "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
+      "Individnumret börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer.",
     ),
   ).toBeVisible();
   expect(screen.getByLabelText("Kull")).toBeVisible();

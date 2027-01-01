@@ -1768,7 +1768,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     const field = screen.getByRole("textbox", {
       name: /^Individnummer på pappret/,
     });
-    fireEvent.change(field, { target: { value: "G1-23441" } });
+    fireEvent.change(field, { target: { value: "G1-23999" } });
     expect(
       await screen.findByText(
         "Det här är intygsnumret. Skriv individnumret här.",
