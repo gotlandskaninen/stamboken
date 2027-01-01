@@ -4,10 +4,12 @@ page, by the handler's click when only the number on the photo says which rabbit
 """
 
 import io
+from unittest.mock import patch
 
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_purge as inbox_purge
+from peewee import OperationalError
 from tests.inbox_fixtures import encoded, photo
 from tests.test_wrong_certificate import Table
 
@@ -134,6 +136,13 @@ class TestCorrectedPhoto(Table):
         item, document = self.sent(rabbit)
         self.assertEqual((item.state, document.item_id), ("ny", item.id))
         self.assertIsNone(self.offered(item))
+
+    def test_a_move_that_fails_leaves_the_photo_as_a_case_of_its_own(self):
+        rabbit = self.arrange("vantar")
+        with patch("utils.inbox_move_answer.move", side_effect=OperationalError("deadlock detected")):
+            item, document = self.sent(rabbit)
+        self.assertEqual((item.state, document.item_id), ("ny", item.id))
+        self.assertEqual(self.offered(item)["id"], self.queue_item.id)
 
     def test_by_mail_or_post_the_handler_moves_it(self):
         rabbit = self.arrange("vantar")

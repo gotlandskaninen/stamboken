@@ -233,10 +233,9 @@ fotot.
    **Skriv till uppfödaren om ett rättat intyg**. Gäller felet far eller mor heter knappen
    **Fråga uppfödaren vem som är far** (eller mor). Är kaninen såld skriver du två brev, se nedan.
 4. Läs mejlet och klicka **Skicka mejlet**. Det är ifyllt och ber om ett foto av det rättade intyget.
-5. När svaret kommer: välj det nya fotot under **Dokument**. Fyll i **Individnummer i
-   Stamboken** igen, och jämför sedan raderna. Kommer
-   fotot som ett eget ärende: kontrollera nummer och intygsnummer, spara det, och klicka sedan
-   **Avfärda fotot** i det gamla (**Arbeta vidare** först om det väntar).
+5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna. Kommer
+   fotot som ett eget ärende, till exempel med posten: kontrollera numret och klicka
+   **Lägg fotot i ärende** med numret på ärendet som väntar.
 6. Kontrollera att intygsnumret är samma som förut. Visar fotot en rättad kopia för att originalet är
    borta: kryssa i **Originalet är borta. Fotot visar en rättad kopia med samma nummer.**
    Klicka **Spara och nästa**.

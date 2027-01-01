@@ -13,7 +13,7 @@ import logging
 from datetime import date, datetime
 from itertools import takewhile
 
-from peewee import fn
+from peewee import PeeweeException, fn
 
 from utils import inbox
 from utils.database import DB_PROXY, Individual, InboxDocument, InboxEvent, InboxItem, Member, Notice, User
@@ -242,6 +242,8 @@ def bring_to_waiting_case(item_id):
             Notice.delete().where(Notice.item == item.id, Notice.kind == "ny_post").execute()  # "svar" says it
     except inbox.InboxError as exc:
         logger.info("The photo in item %s stays there: %s", item_id, exc.detail)
+    except PeeweeException:  # a deadlock, say: the photo is saved, so its sender is not told that it failed
+        logger.exception("The photo in item %s stays there", item_id)
 
 
 def _wait_again(target, state, since, day, answers, *, nothing_else):
