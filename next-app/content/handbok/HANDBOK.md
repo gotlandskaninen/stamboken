@@ -219,7 +219,7 @@ fotot.
 
 1. Fyll i ärendet som vanligt, se
    [Lägga ett pappersintyg på en kanin som finns](#lägga-ett-pappersintyg-på-en-kanin-som-finns) eller
-   [Registrera en ny kanin](#registrera-en-ny-kanin-från-ett-pappersintyg). Klicka sedan på raden
+   [Registrera en ny kanin](#registrera-en-ny-kanin-från-ett-pappersintyg). Klicka sedan på varje rad
    som är fel och **Stamboken stämmer: intyget är fel**.
 2. Står det att du ska kontrollera vem som är far eller mor, gör det först. Klicka sedan
    **Spara och nästa**. Kaninen sparas utan intyget.
@@ -227,7 +227,8 @@ fotot.
    Gäller felet far eller mor heter knappen **Fråga uppfödaren vem som är far** (eller mor).
 4. Läs mejlet och klicka **Skicka mejlet**. Uppfödaren säger vad som är rätt. Den som har
    originalet rättar det. Är originalet borta rättas en kopia med samma nummer.
-5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna. Skickar
+5. När svaret kommer: välj det nya fotot under **Dokument**. Fyll i **Individnummer i
+   Stamboken** igen, och jämför sedan raderna. Skickar
    uppfödaren fotot från kaninens sida blir det ett eget ärende, ”Från kaninens sida” och
    numret. Spara det först och klicka sedan **Avfärda fotot** i det gamla ärendet.
 6. Kontrollera att intygsnumret är samma som förut. Klicka **Spara och nästa**.
@@ -255,7 +256,8 @@ kanin, se [Registrera en ny kanin från ett pappersintyg](#registrera-en-ny-kani
    klicka **Registrera försäljningen**.
 4. Maskera sedan bilden och klicka **Stäng ärendet**. Då är du klar.
 5. Nej eller osäkert: klicka **Nej eller osäkert, fråga säljaren först**.
-6. Säljaren ska skriva säljdatumet. Står det på pappret: fyll i **Säljdatum**. Annars kryssar du
+6. Säljaren ska skriva säljdatumet. Står datumet på pappret: fyll i det under **Säljdatum**.
+   Annars kryssar du
    **Datumet är okänt**, och säljaren skriver datumet när hen godkänner.
 7. Klicka **Skicka försäljningsbegäran**. Ärendet väntar på svar. Stäng det inte.
 
@@ -876,7 +878,9 @@ sina egna kaniner blir du alltså avsändare.
      kanin som finns**, som byter läge och fyller i numret. Vid **Intygsnummer** står "ledigt" när numret är ledigt.
    - **Pappersintyg på en kanin som finns**: skriv kaninens nummer vid **Individnummer i
      Stamboken**. Då visar I Stamboken det Stamboken har om kaninen, rad för rad, så att du ser om
-     pappret stämmer med den. Bara de tre numren överst sparas. Får kaninen sitt första intyg och
+     pappret stämmer med den. De tre numren överst sparas. Resten jämförs, men
+     färguppgifter som saknas i Stamboken och det du svarar **Intyget stämmer: ändra i
+     Stamboken** på sparas också. Får kaninen sitt första intyg och
      saknar kullen ett bekräftat antal levande efter 6 veckor sparas också antalen från pappret.
      Saknas bara antal födda fyller du i det på kullen. Har kaninen en
      platshållare från det gamla registret i stället för intyg (SAKNAS-… eller FOUNDER-…) står **intyg saknas**, och
@@ -961,7 +965,7 @@ sina egna kaniner blir du alltså avsändare.
      intyget finns i Stamboken, men har andra föräldrar där än på intyget. Fadern eller modern är då
      redan ifylld. Jämför också det numret med fotot, för det kan vara det som är fel läst. Frågan
      kommer också när bara en siffra skiljer: titta på fotot om det är tolkningen eller intyget som har fel. Kaninen
-     är inte registrerad än, så båda mejlen går till uppfödaren. Är rutan för individnumret tom
+     är inte registrerad än, så frågan går till uppfödaren. Är rutan för individnumret tom
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
@@ -1100,8 +1104,8 @@ sina egna kaniner blir du alltså avsändare.
    uppfödaren, se [När pappret och Stamboken har olika individnummer](https://gotlandskaninen.se/stamboken-online/manual#när-pappret-och-stamboken-har-olika-individnummer).
    Stämmer pappret lämnar du ärendet till genbanksansvarig.
    Har kaninen redan samma intygsnummer i Stamboken, som de flesta kaniner från det gamla
-   registret, ändras ingenting i registret: fotot kopplas till kaninen så att kopian kan läggas
-   på den. Det får också en genbankshjälpare göra.
+   registret, ändras inte intyget: fotot kopplas till kaninen så att kopian kan läggas på den.
+   Får du ändra kaninen sparas också färguppgifter som saknas och det du har valt att ändra. Det får också en genbankshjälpare göra.
 
    Är bildtolkningen på har Stamboken redan läst fotot. Det som lästes och som registret
    bekräftar är ifyllt. Rader där tolkningen var osäker, eller där det lästa avviker från
@@ -1194,12 +1198,13 @@ sina egna kaniner blir du alltså avsändare.
    över** går till nästa dokument utan att spara.
 8. Rutan **Klart när** visar vad som återstår för varje dokument: för ett intyg att kaninen är
    sparad och att bilden ligger på kaninens sida (eller, när en nyare kopia visas där, att kopian
-   är gjord), för andra dokument att det är inlagt. Knappen
+   är gjord), för andra dokument att det är inlagt. Är intyget fel står det i stället att intyget är rättat
+   och inlagt, eller att fotot är avfärdat. Knappen
    **Stäng ärendet** finns alltid på ett ärende som är ditt. Den är grå tills allt är gjort, och
    raden under den säger vad som är kvar, till exempel "Kvar: spara kaninen, lägg bilden på
    kaninens sida." Är allt gjort står
    där "Allt är gjort." Klicka på knappen, så stängs ärendet, det läggs under **Klara** och den som skickade in får
-   besked. Att bekräfta maskningen stänger inte ärendet. Avfärdar du det sista dokumentet
+   besked, om hen inte redan har fått det. Att bekräfta maskningen stänger inte ärendet. Avfärdar du det sista dokumentet
    stängs ärendet av sig självt. Står en köpt kanin fortfarande hos säljaren blir ärendet inte klart: under
    **Läge** står till exempel "G9002-2512 står i G9002. Registrera försäljningen till G9001 innan
    ärendet blir klart." Registrera försäljningen i rutan **Köpt kanin** under maskningen, eller
@@ -1310,7 +1315,7 @@ ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler 
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
 är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
 Ett intyg vars begäran är besvarad har statusen **Försäljningen registrerad** eller **Försäljningen
-avvisad**, och ett godkänt intyg kan inte öppnas igen. Ett godkänt pappersintyg i ett öppet ärende
+avvisad**, och ett godkänt intyg kan inte öppnas igen, om det inte är markerat som fel. Ett godkänt pappersintyg i ett öppet ärende
 står i stället som **Inlagt, maskning kvar** tills kopian är gjord. Ligger en begäran som ärendet har skickat hos
 genbanksansvarig, och är du genbanksansvarig, svarar du direkt i ärendet med **Svara i säljarens
 ställe**. Har köparen själv begärt kaninen leder **Öppna begäran** till det ärendet. Har ärendet
@@ -1606,7 +1611,8 @@ vänster och raderna du avgör bredvid. På en bred skärm står resten av intyg
 kolumn till höger, annars under raderna. På en telefon står allt under varandra.
 
 Annars är det tre kolumner på en dator, under varandra på en telefon. Till vänster dokumenten med sin
-status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart eller Avfärdat),
+status (Att lägga in, Väntar på förälder, Inlagt, maskning kvar, Klart, Avfärdat, Väntar på rättat intyg, Fotot behövs inte, Ersatt av
+det rättade intyget eller Registreringen ångrad),
 ärendets läge, handläggare och avsändare, de hopfällda
 **Fler ärenden** och **Kaniner i Stamboken**, knapparna som ärendets läge och din
 roll tillåter, och **Historik**, som är hopfälld tills du öppnar den. Överst till höger om dem står meddelandena, på en telefon allra först. Under
