@@ -323,7 +323,7 @@ describe("Svara och Fråga någon annan", () => {
 
   it("tells which rabbit it is when a certificate is to be corrected, also to a herd the handler typed (#870)", async () => {
     const onRefused = vi.fn();
-    askBreeder.mockResolvedValue({
+    askBreeder.mockResolvedValueOnce({
       ok: false,
       problem: { status: 409, detail: "Mejlet är inte skickat." },
     });
