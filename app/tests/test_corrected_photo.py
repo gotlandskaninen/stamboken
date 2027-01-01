@@ -248,7 +248,10 @@ class TestCorrectedPhoto(Table):
         item, document, _ = self.other_case()
         self.reads(document, rabbit.number)
         self.assertIsNotNone(self.offered(item))
-        self.digitalt(rabbit)
+        # issued before #919, which ended the wait
+        db.Individual.update(digital_certificate=100900).where(db.Individual.id == rabbit.id).execute()
+        ended = {"ended_at": inbox.now(), "ended_how": "digitalt"}
+        db.WrongCertificate.update(**ended).where(db.WrongCertificate.individual == rabbit.id).execute()
         self.assertIsNotNone(self.shown()["paper_waits"]["got"])
         self.assertIsNone(self.offered(item))
 

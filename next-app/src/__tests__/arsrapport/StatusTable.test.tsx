@@ -15,12 +15,10 @@ vi.mock("@/lib/mode-context", () => ({ useMode: () => "demo" }));
 const newLink = vi.fn();
 const sendReminder = vi.fn();
 const saleProposals = vi.fn();
-const undoAccountLink = vi.fn();
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/actions", () => ({
   setOnTime: vi.fn(),
   newLink: (...a: unknown[]) => newLink(...a),
   sendReminder: (...a: unknown[]) => sendReminder(...a),
-  undoAccountLink: (...a: unknown[]) => undoAccountLink(...a),
   saleProposals: (...a: unknown[]) => saleProposals(...a),
   approveSale: vi.fn(),
   rejectSale: vi.fn(),
@@ -313,8 +311,7 @@ describe("StatusTable", () => {
       expect(newLink).toHaveBeenCalledWith("G9001", 2026, "demo"),
     );
   });
-  it("shows the link's change flags without values, and Koppla bort asks first (5.1, 5.14)", async () => {
-    undoAccountLink.mockResolvedValue({ ok: true, data: { ok: true } });
+  it("shows the link's change flags without values, and unlinks nothing (5.1, 5.14)", async () => {
     const flagged: StatusRow = {
       ...sent,
       flags: {
@@ -332,9 +329,7 @@ describe("StatusTable", () => {
       filter: "alla" as const,
       env: "demo" as const,
     };
-    const { unmount } = render(
-      <StatusTable {...props} view={view([flagged])} canEdit={false} />,
-    );
+    render(<StatusTable {...props} view={view([flagged])} canEdit />);
     for (const text of [
       "Ändring väntar på bekräftelse",
       "Nytt bankkonto för stödet bekräftades inte",
@@ -350,16 +345,7 @@ describe("StatusTable", () => {
       /^Medlemmen kan nu logga in i Stamboken\./,
     ])
       expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.queryByText("Koppla bort inloggningen")).toBeNull(); // a helper sees, but does not undo
-    unmount();
-    render(<StatusTable {...props} view={view([flagged])} canEdit />);
-    fireEvent.click(screen.getByText("Koppla bort inloggningen"));
-    expect(screen.getByText(/Andra behörigheter påverkas inte\./)).toBeTruthy();
-    expect(undoAccountLink).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Koppla bort" }));
-    await waitFor(() =>
-      expect(undoAccountLink).toHaveBeenCalledWith("G9002", 2026, 41, "demo"),
-    );
+    expect(screen.queryByText("Koppla bort inloggningen")).toBeNull(); // #922
   });
   it.each([
     ["avslutar", /Medlemmen ska bekräfta innan medlemskapet avslutas\.$/],
@@ -388,25 +374,25 @@ describe("StatusTable", () => {
     },
   );
 
-  it.each([
-    [true, /klicka på Koppla bort inloggningen\.$/],
-    [false, /säg till genbanksansvarig\.$/],
-  ])("tells whoever can unlink (%s) what to do (#899)", (canEdit, end) => {
-    const linked = { ...sent, flags: { ...sent.flags, nytt_konto: 41 } };
-    render(
-      <StatusTable
-        view={view([linked])}
-        year={2026}
-        genebankId={1}
-        filter="alla"
-        env="demo"
-        canEdit={canEdit}
-      />,
-    );
-    expect(screen.getByText(/^Medlemmen kan nu logga in/).textContent).toMatch(
-      end,
-    );
-  });
+  it.each([true, false])(
+    "says where a wrong person is unlinked, to every role (canEdit %s, #922)",
+    (canEdit) => {
+      const linked = { ...sent, flags: { ...sent.flags, nytt_konto: 41 } };
+      render(
+        <StatusTable
+          view={view([linked])}
+          year={2026}
+          genebankId={1}
+          filter="alla"
+          env="demo"
+          canEdit={canEdit}
+        />,
+      );
+      expect(screen.getByText(/^Medlemmen kan nu logga in/).textContent).toBe(
+        "Medlemmen kan nu logga in i Stamboken. Du behöver inte göra något. Är det fel person kopplas inloggningen bort i matrikeln.",
+      );
+    },
+  );
 
   it("offers Ny länk only to a manager", () => {
     show(false);

@@ -10,13 +10,13 @@ here; the rules are for the rabbit.
 |                                                | is saved after it                                                |
 | Its copy is found to agree (checked)           | ended, "kontrollerat"; open again if the copy is taken off, or   |
 |                                                | made anew without that (not when Stamboken is corrected since)   |
-| A digital certificate is issued (digital)      | ended, "digitalt"                                                |
 | The registration is undone (forget)            | gone                                                             |
 
 A photo dismissed, or a case closed, changes nothing here. While a row is open the rabbit takes no other certificate
 number than the paper's, and that one only with a corrected photo; no other rabbit gets it; the letter goes to the
 breeder; and the rabbit's page has a warning (warning). The same paper is corrected, or a copy of it, so its number
-never changes (Jonas 2026-12-31).
+never changes (Jonas 2026-12-31). A rabbit with a paper certificate gets no digital one (#919); before that, one ended
+the rows ("digitalt"). A rabbit that had one when its paper was saved as wrong keeps it.
 """
 
 from datetime import datetime, timezone
@@ -102,14 +102,10 @@ def corrected(document, individual):
     ).execute()
 
 
-def _end(individual_id, how, **fields):
-    ended = {"ended_at": datetime.now(timezone.utc), "ended_how": how, **fields}
-    WrongCertificate.update(**ended).where(_rows(individual_id)).execute()
-
-
 def checked(document):
     """The copy of `document` was found to agree with Stamboken: also an older one, compared again."""
-    _end(document.individual_id, "kontrollerat", corrected_by=document.id)
+    ended = {"ended_at": datetime.now(timezone.utc), "ended_how": "kontrollerat", "corrected_by": document.id}
+    WrongCertificate.update(**ended).where(_rows(document.individual_id)).execute()
 
 
 def unchecked(document):
@@ -117,11 +113,6 @@ def unchecked(document):
     WrongCertificate.update(ended_at=None, ended_how=None).where(
         WrongCertificate.corrected_by == document.id, WrongCertificate.ended_how == "kontrollerat"
     ).execute()
-
-
-def digital(individual):
-    """The rabbit got a digital certificate."""
-    _end(individual.id, "digitalt")
 
 
 def forget(individual_id):

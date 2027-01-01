@@ -60,7 +60,15 @@ from utils.inbox import (
     registration_items,
     release_undone_registration,
 )
-from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
+from utils.individual_commands import (
+    HAS_PAPER,
+    UNDO_WINDOW,
+    _herd_roles,
+    actor_role,
+    assign_certificate_number,
+    has_paper,
+    state_for,
+)
 from utils.individual_correction import CORRECTED, corrected_since
 from utils.individual_number_v2 import (
     ReleasedRabbit,
@@ -552,6 +560,8 @@ def correct_registration(
                 )
             if previous["certificate_type"] == "digital" and args.get("certificate_type") == "paper":
                 _refuse(400, "Bad Request", "Ångra registreringen och registrera kaninen igen med pappersintyget.")
+            if args.get("certificate_type") == "digital" and has_paper(individual):
+                _refuse(409, "Conflict", HAS_PAPER)
             if individual.digital_certificate is not None and individual.cert_state() != CertState.DIGITAL:
                 _refuse(409, "Conflict", ONLY_V2_CORRECTED)
 

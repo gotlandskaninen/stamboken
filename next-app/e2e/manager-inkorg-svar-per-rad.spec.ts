@@ -777,6 +777,49 @@ for (const width of [375, 1280]) {
     );
   });
 
+  // #919
+  test(`a rabbit whose paper certificate is wrong gets no digital one, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const password = crypto.randomUUID();
+    const { item, rabbit, logins } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      password,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    const as = async (user: { username: string; password: string }) => {
+      await loginInline(page, page.context(), user);
+      await page
+        .context()
+        .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    };
+    await as(TEST_USERS.manager);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await opened(page, "Farfar");
+    await answer(page, "Farfar", WRONG);
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await field(page, "Färg").selectOption({ index: 1 });
+    await save(page).click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+
+    const issue = page.getByRole("button", { name: "Utfärda digitalt intyg" });
+    await as({ username: logins[0], password });
+    await page.goto(`/stamboken/individ/${rabbit}`);
+    await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
+    await expect(
+      page.getByRole("main").getByRole("button", { name: "Ladda upp intyg" }),
+    ).toBeVisible();
+    await expect(issue).toHaveCount(0);
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("uppfodaren.png"),
+      fullPage: true,
+    });
+  });
+
   // #851: the corrected certificate came by post, as a case of its own
   test(`a photo is put in the case that waits for it, and back, at ${width} px`, async ({
     page,

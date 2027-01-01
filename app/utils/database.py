@@ -2845,7 +2845,7 @@ class WrongCertificate(BaseModel):
     corrected_by = ForeignKeyField(InboxDocument, null=True, backref="+")  # the corrected certificate's photo
     self_corrected = BooleanField(default=False)  # this photo itself was saved as right since: no longer a wrong one
     ended_at = TimestampTZField(null=True)
-    ended_how = TextField(null=True)  # kontrollerat or digitalt
+    ended_how = TextField(null=True)  # kontrollerat, or digitalt (before #919)
 
     class Meta:
         table_name = "inbox_wrong_certificate"  # inbox_*: no data in the demo (sync-demo-db.sh)

@@ -333,7 +333,7 @@ class CodeApiTest(CodeApiCase):
 HERD_RULES = "/api/v2/arsrapport/besattning/<herd>/<int:year>"
 CLOSED_DAY = date(2026, 4, 1)  # the day after the round's end_date
 # These ask for the genebank's own right and read no link; everything else goes through _report_target.
-MANAGERS_ONLY = {"/i-tid", "/kontokoppling/<int:link_id>/hav", "/ny-lank", "/paminnelse", "/forslag"}
+MANAGERS_ONLY = {"/i-tid", "/ny-lank", "/paminnelse", "/forslag"}
 # A closed link reaches these routes after a login only, which it has not: a login without a right does.
 LOGIN_FIRST = {"/konto", "/kontakt", "/epost/kod", "/epost/verifiera", "/publicering"}
 SECRET = "Hemligt"

@@ -2,12 +2,12 @@ import { test, expect, request } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #593: genbanksansvarig rättar ett digitalt intyg och ångrar rättelsen, i 1280 och 375 px.
-// Kör i manager-tests mot den seedade e2e-stacken. G1274-2257 (test-gk-owners) används inte av
-// någon annan spec. Den får ett digitalt intyg första gången; varje körning byter namn, rättar
-// och ångrar, så specen går att köra om mot samma seed.
+// Kör i manager-tests mot den seedade e2e-stacken. G1274-2065 (test-gk-owners) har inget
+// intyg, och ingen annan spec ändrar den (provparning.spec.ts har den som hane). Den får ett digitalt
+// intyg första gången; varje körning byter namn, rättar och ångrar, så specen går att köra om mot samma seed.
 
 const API = process.env.E2E_API_URL ?? "http://localhost:9090";
-const RABBIT = process.env.E2E_RATTA_RABBIT ?? "G1274-2257";
+const RABBIT = process.env.E2E_RATTA_RABBIT ?? "G1274-2065";
 
 test.describe.configure({ mode: "serial" });
 
@@ -22,9 +22,8 @@ test.beforeAll(async () => {
   expect((await login.json()).username).toBe(TEST_USERS.owner.username);
   const rabbit = await (await owner.get(`/api/v2/individual/${RABBIT}`)).json();
   if (!rabbit.digital_certificate) {
-    // the breeder makes the paper certificate digital
-    const res = await owner.patch(`/api/v2/certificates/update/${RABBIT}`, {
-      data: { individual_id: rabbit.id },
+    const res = await owner.post(`/api/v2/certificates/issue/${RABBIT}`, {
+      data: { id: rabbit.id },
     });
     expect(res.ok(), await res.text()).toBeTruthy();
   }
@@ -48,7 +47,7 @@ for (const { width, height } of [
       await expect(correct).toBeVisible();
     }
 
-    const name = `Visby Test-08 ${width}-${Date.now() % 100000}`;
+    const name = `Visby Test-16 ${width}-${Date.now() % 100000}`;
     await page.getByRole("button", { name: "Ändra uppgifter" }).click();
     await page.getByRole("textbox", { name: "Namn", exact: true }).fill(name);
     await page.getByRole("button", { name: "Spara", exact: true }).click();

@@ -45,16 +45,15 @@ class TestSoldBeforeCertificate(CertV2Mixin, FlaskTest):
                herd_tracking_date=date.today())  # fmt: skip
         self.assertEqual(self.issue().status_code, 409)
 
-    def test_an_existing_certificate_is_reissued_and_updated_after_a_sale(self):
-        paper = self.individuals[0]  # certificate "12"
-        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], signature=self.manager, individual=paper,
+    def test_an_existing_certificate_is_updated_after_a_sale(self):
+        kit = self.kit
+        self.assertEqual(self.issue().status_code, 201)
+        ht_row("TRANSFER", from_herd=self.herds[0], herd=self.herds[1], signature=self.manager, individual=kit,
                herd_tracking_date=date.today())  # fmt: skip
-        self.assertTrue(sold_before_certificate(db.Individual.get_by_id(paper.id)))
+        self.assertTrue(sold_before_certificate(db.Individual.get_by_id(kit.id)))
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            converted = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
-            reissued = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
-        self.assertEqual((converted.status_code, reissued.status_code), (200, 200))
+            self.assertEqual(context.patch(f"/api/v2/certificates/update/{kit.number}", json={}).status_code, 200)
 
     def test_a_sale_in_the_issue_call_itself_is_refused_and_rolled_back(self):
         transfers = db.HerdTracking.select().where(db.HerdTracking.kind == "TRANSFER").count()

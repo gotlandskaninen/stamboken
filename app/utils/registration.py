@@ -89,7 +89,7 @@ def _certificate_error_detail(exc) -> dict:
     Returned inside the promote response (``certificate_error``) — NOT a DB
     field; the Individual stays promoted and the breeder can retry.
     """
-    status = getattr(exc, "code", None) or 503
+    status = getattr(exc, "code", None) or getattr(exc, "status", None) or 503
     detail = getattr(exc, "description", None) or str(exc) or "Intyget kunde inte skapas"
     return {
         "type": "about:blank",

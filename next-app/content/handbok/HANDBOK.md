@@ -1082,8 +1082,8 @@ sina egna kaniner blir du alltså avsändare.
 
      Så länge kaninen väntar har den inget intyg i Stamboken. Uppfödaren ser den som en kanin utan
      intyg, också i årsrapporten, och kan ändra dess uppgifter. Därför jämförs uppgifterna igen när det
-     rättade intyget kommer. Utfärdar uppfödaren ett digitalt intyg under tiden står det på dokumentet,
-     och du klickar **Avfärda fotot**.
+     rättade intyget kommer. En kanin med pappersintyg kan inte få ett digitalt intyg, inte heller medan
+     pappersintyget är fel.
 
      **En köpt kanin** med fel intyg sparas tillsammans med försäljningen. Kontrollera köparen och
      säljdatumet mot försäljningsbeviset eller intyget. Är något av dem osäkert frågar du säljaren
@@ -1116,8 +1116,7 @@ sina egna kaniner blir du alltså avsändare.
 
      **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
      försvinner när du har lagt kopian av det rättade intyget på kaninen och kryssat i att den stämmer med
-     Stamboken, eller när kaninen har fått ett digitalt intyg. Fram till dess står det "Intyget kontrolleras"
-     när det rättade intyget är sparat. Avfärdar
+     Stamboken. Fram till dess står det "Intyget kontrolleras" när det rättade intyget är sparat. Avfärdar
      du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
@@ -1857,8 +1856,8 @@ medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring 
 bankkonto för stödet, medlemmen ska bekräfta**, **Nytt bankkonto för stödet bekräftades inte**, **Det var inte
 jag** och **Medlemmen har skapat en inloggning**. Under de två om bankkontot och den om inloggningen står vad
 som har hänt och om du behöver göra något. **Medlemmen har skapat en inloggning** betyder att huvudmedlemmen har
-skapat en inloggning med kod sedan rundan öppnade. Genbanksansvarig och administratör kan **Koppla bort
-inloggningen**; inloggningen finns kvar, men kopplingen till medlemskapet och dess besättningar tas bort.
+skapat en inloggning med kod sedan rundan öppnade. Är det fel person kopplar administratören eller matrikeladministratören bort
+inloggningen i matrikeln.
 Under läget står
 inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyckades** eller
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills

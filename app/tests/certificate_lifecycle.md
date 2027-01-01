@@ -14,7 +14,6 @@ stateDiagram-v2
     digital_number --> digital_number: clear_paper
     digital --> digital: clear_paper, issue_pdf, reinstate
     none --> digital_number: issue_number
-    paper --> digital_number: issue_number
     digital_number --> digital: issue_pdf
     digital --> digital_number: revoke
 ```
