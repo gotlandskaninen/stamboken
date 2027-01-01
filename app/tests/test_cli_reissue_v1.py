@@ -330,9 +330,6 @@ class UpdateReplacesV1Test(CertV2Mixin, FlaskTest):
         self.assertTrue(self.update(self.rabbit))
         self.assertEqual(self.archived(), download_certificate_s3(self.rabbit.number))
 
-    def test_paper_to_digital(self):
-        self.assertFalse(self.update(self.individuals[0]))  # certificate="12", no digital number
-
     def test_no_update_without_the_original(self):
         rabbit = self.individuals[0]  # a digital number, and no file in S3
         db.Individual.update(certificate=None, digital_certificate=4712).where(db.Individual.id == rabbit.id).execute()

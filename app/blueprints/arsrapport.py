@@ -19,7 +19,6 @@ import utils.arsrapport_pdf as arsrapport_pdf
 import utils.arsrapport_remind as remind
 import utils.certificate_check as certificate_check
 import utils.inbox as inbox
-import utils.member_changes as member_changes
 import utils.purchase_notice as purchase_notice
 import utils.sale_proposal as sale_proposal
 import utils.sale_request as sale_request
@@ -43,7 +42,7 @@ from utils.herd_tracking import HerdTrackingError
 from utils.inbox_reconcile import View
 from utils.individual_number_v2 import RosterActionError
 from utils.legacy_compat import report_link_only
-from utils.matrikel import LinkError, resolve_own_membership
+from utils.matrikel import resolve_own_membership
 from utils.registration import MotherUnavailable, finish_registration, register_rabbit
 from utils.report_code import CodeActor, actor_key
 
@@ -705,25 +704,6 @@ def status(year):
     # The phone is for calling; helpers do not get it.
     with_phone = check_genebank_access(genebank_id) is None
     return jsonify(arsrapport.status_view(round_, genebank_id, with_phone=with_phone))
-
-
-# [Next.js] "Koppla bort" in the status view (5.1): the genebank's manager, or admin, undoes the account link a main
-# member made with a code to the matrikel's e-mail ("nytt konto"), from the herd's row in the round's status: only
-# the link that row offers (`link_id`, its audit row), for an active herd of the manager's genebank.
-@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kontokoppling/<int:link_id>/hav", methods=["POST"])
-@json_login_required
-@manager_required
-def undo_account_link(herd, year, link_id):
-    target, round_ = Herd.get_or_none(Herd.herd == herd), arsrapport.get_round(year)
-    if target is None or not target.is_active or target.herd in OUTSIDE_GENEBANK_HERDS or round_ is None:
-        return problem(404, "Hittades inte", "Kopplingen finns inte.")
-    if not (current_user.is_admin or target.genebank_id in (current_user.is_manager or ())):
-        return problem(403, "Åtkomst nekad", "Du saknar behörighet för denna genbank.")
-    try:
-        member_changes.undo_self_link(target, round_, link_id, actor=current_user)
-    except LinkError as exc:
-        return problem(exc.status, exc.title, exc.detail)
-    return jsonify({"ok": True})
 
 
 # [Next.js] The blank årsblankett as a PDF, put on the private volume by ops (docs/arsrapport.md).

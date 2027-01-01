@@ -48,22 +48,20 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
         kit = _create_individual_record(self.herds[0], breeding, paper_certificate="PAP-398-3", signature=self.owner)
         self.assertEqual(self.date_of(kit), date.today())
 
-    def test_a_migrated_rabbit_without_a_date_gets_none_from_conversion_or_a_v1_reissue(self):
+    def test_a_migrated_rabbit_without_a_date_gets_none_from_a_v1_reissue(self):
         self._start_mock_aws()
-        paper, v1 = self.individuals[0], self.individuals[3]  # paper "12"; v1 has only a digital number
+        v1 = self.individuals[3]  # has only a digital number
         db.Individual.update(digital_certificate=4711).where(db.Individual.id == v1.id).execute()
         with self.app as context, patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
             self.login(context, self.owner)
-            self.assertEqual(context.patch(f"/api/v2/certificates/update/{paper.number}", json={}).status_code, 200)
             reissue = context.patch(f"/api/v2/certificates/update/{v1.number}", json={})
             self.assertEqual(reissue.status_code, 200, reissue.get_data(as_text=True))
-        self.assertEqual((self.date_of(paper), self.date_of(v1)), (None, None))
+        self.assertIsNone(self.date_of(v1))
 
-    def test_first_digital_certificate_sets_today_and_reissue_and_conversion_keep_it(self):
+    def test_first_digital_certificate_sets_today_and_a_reissue_keeps_it(self):
         self._start_mock_aws()
-        kit, paper = self.individuals[3], self.individuals[0]  # no certificate; paper "12"
+        kit = self.individuals[3]  # no certificate
         old = date(2026, 1, 2)
-        db.Individual.update(certificate_date=old).where(db.Individual.id == paper.id).execute()
         with self.app as context:
             self.login(context, self.owner)
             self.assertEqual(context.post(f"/api/v2/certificates/issue/{kit.number}", json={}).status_code, 201)
@@ -71,8 +69,6 @@ class TestCertificateDate(CertV2Mixin, FlaskTest):
             db.Individual.update(certificate_date=old).where(db.Individual.id == kit.id).execute()
             self.assertEqual(context.patch(f"/api/v2/certificates/update/{kit.number}", json={}).status_code, 200)
             self.assertEqual(self.date_of(kit), old)  # reissue
-            self.assertEqual(context.patch(f"/api/v2/certificates/update/{paper.number}", json={}).status_code, 200)
-            self.assertEqual(self.date_of(paper), old)  # paper -> digital conversion
 
 
 @unittest.skipUnless(_USE_POSTGRES, "raw-SQL migration needs PostgreSQL")

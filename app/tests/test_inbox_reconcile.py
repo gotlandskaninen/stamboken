@@ -17,7 +17,7 @@ from utils.inbox_reconcile import DIGITAL_PHOTO, HIDDEN, NOT_SEARCHED
 
 from tests.ht_helpers import ht_row, make_individual
 from tests.inbox_fixtures import InboxTest
-from tests.test_inbox_proposal import ProposalTest
+from tests.test_inbox_proposal import ProposalTest, ancestor
 
 # The new rabbit G9001-2511, typed right: mother G9001-2211 (Mira), father G9003-2311 (Max).
 TYPED = {
@@ -300,13 +300,15 @@ class TestNearMatches(ReconcileTest):
         self.assertEqual(sorted(self.near(answer, "father")), ["G9002-2311", "G9003-2311"])
         self.assertEqual(answer["rows"]["father"]["near"][0], {"number": "G9002-2311", "name": "Max", "sex": "male"})
         self.assertIn("Far G9000-2311 finns inte i Stamboken.", self.texts(answer, False))
-        answer = self.answer(father="G9013-2311")  # a single one is listed too, never taken
+        alone = {"farfar": "", "farmor": ""}  # else the paper's grandparents say who it may be (#874)
+        answer = self.answer(father="G9013-2311", **alone)  # a single one is listed too, never taken
         self.assertEqual(self.row(answer, "father"), ("skiljer", "finns inte"))
         self.assertEqual(self.near(answer, "father"), ["G9003-2311"])
+        answer = self.answer(father="G9013-2311")
         self.assertEqual(self.row(answer, "farfar"), ("ingen", "G9003-2011"))  # no father, nothing to compare
         db.Individual.update(sex="eunuch").where(db.Individual.number == "G9003-2311").execute()
-        self.assertEqual(self.answer(father="G9013-2311")["rows"]["father"]["near"][0]["sex"], "male")
-        answer = self.answer(father="G7777-2311")
+        self.assertEqual(self.answer(father="G9013-2311", **alone)["rows"]["father"]["near"][0]["sex"], "male")
+        answer = self.answer(father="G7777-2311", **alone)
         self.assertEqual(self.row(answer, "father"), ("skiljer", "finns inte"))
         self.assertNotIn("near", answer["rows"]["father"])
 
@@ -812,6 +814,10 @@ class TestWhatTheUserMayRead(ReconcileTest):
         }
         expected_rows = rows_of(NEW_ROWS, **(seen | changed))
         expected_rows["birth_date"]["tip"] = "Numret börjar med 23, så kaninen är född 2023."  # G9003-2311 typed
+        # #874: his brother has the paper's grandparents too; he himself is only counted
+        text = "Kan vara G9003-2312 Mats (uppfödarens besättning). Farfar och farmor stämmer."
+        brother = {"number": "G9003-2312", "text": text, "asks": []}  # nothing was read
+        expected_rows["father"]["suggested"] = {"rabbits": [brother], "more": 1}
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
         known = [key for key, row in answer["rows"].items() if row.pop("known", False)]
         self.assertEqual(sorted(known), ["morfar", "mormor"])  # #809: nor that his parents are known
@@ -1162,18 +1168,19 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
             [
                 {
                     "ok": None,
-                    "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max. Menar du G9002-2311?",
-                    "fill": {"key": "father", "value": "G9002-2311"},
+                    "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max.",
                     "about": ["farfar", "farmor"],
                 },
                 {
                     "ok": None,
-                    "text": "Farfar och farmor på pappret är föräldrar till G9004-2711 Mio. Menar du G9004-2711?",
-                    "fill": {"key": "father", "value": "G9004-2711"},
+                    "text": "Farfar och farmor på pappret är föräldrar till G9004-2711 Mio.",
                     "about": ["farfar", "farmor"],
                 },
             ],
         )
+        # the buttons are on the father's row (#874)
+        suggested = answer["rows"]["father"]["suggested"]["rabbits"]
+        self.assertEqual([r["number"] for r in suggested], ["G9002-2311", "G9004-2711"])
         # Each typed one character off the registry's: a typo fits too, and all that fit are said.
         self.assertEqual(
             self.checks(answer, "Farfar:") + self.checks(answer, "Farmor:"),
@@ -1686,5 +1693,264 @@ class TestTypoOrAnotherParent(ReconcileTest):
         self.buck("G9001-2411", born=date(2024, 12, 1))
         self.buck("G9002-2411")
         answer = self.answer(farfar="G9004-1905")
-        fills = [c["fill"]["value"] for c in answer["checks"] if "fill" in c]
-        self.assertEqual(fills, ["G9002-2411"])
+        self.assertEqual([c for c in answer["checks"] if "fill" in c], [])
+        offered = answer["rows"]["father"]["suggested"]["rabbits"]  # #874: on the row itself
+        self.assertEqual([r["number"] for r in offered], ["G9002-2411"])
+
+
+class TestWhoTheParentMayBe(ReconcileTest):
+    """
+    #874: a father or mother the reading or the sender has wrong is suggested from what the rest of the paper says,
+    never by the number alone, and never filled in. The father is G9003-2311 Max, with the brother G9003-2312 Mats; a
+    buck of other parents, G9002-2311, is called Max too.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.raw = {
+            "far": ancestor("G9003", "2331", "Max"),
+            "farfar": ancestor("G9003", "2011"),
+            "farmor": ancestor("G9003", "2112"),
+            "mor": ancestor("G9001", "2211", "Mira"),
+            "morfar": ancestor("G9004", "2011"),
+            "mormor": ancestor("G9004", "2112"),
+        }
+
+    def suggested(self, role="father", raw=None, sender=None, **typed):
+        """What the row says with the box empty, as the form sends it when nothing read was confirmed."""
+        db.InboxDocument.update(
+            interpretation_status="klar", interpretation={**self.raw, **(raw or {})}, transcription=sender
+        ).where(db.InboxDocument.id == self.document.id).execute()
+        empty = {key: "" for key in (role, *(("farfar", "farmor") if role == "father" else ("morfar", "mormor")))}
+        self.rows = self.answer(**{**empty, **typed})["rows"]
+        return self.rows[role].get("suggested")
+
+    def texts_of(self, *args, **kwargs):
+        found = self.suggested(*args, **kwargs)
+        return found and ([r["text"] for r in found["rabbits"]], found["more"])
+
+    def test_the_grandparents_and_the_name(self):
+        row = self.suggested()
+        text = "Troligen G9003-2311 Max. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer."
+        asks = [{"number": "G9003-2331", "from": "photo"}]  # what taking it answers
+        rabbit = {"number": "G9003-2311", "text": text, "asks": asks}
+        self.assertEqual(row, {"rabbits": [rabbit], "more": 0})
+        self.assertEqual((self.rows["father"]["status"], self.rows["father"]["registry"]), ("ingen", None))
+        self.assertNotIn("value", self.rows["father"])  # nothing to fill in by itself
+
+    def test_two_digits_that_have_changed_places(self):
+        text = "Troligen G9003-2311 Max. Farfar, farmor och namnet stämmer. Två siffror i numret har bytt plats."
+        for read in ("3211", "2131"):
+            with self.subTest(read):
+                self.assertEqual(self.texts_of(raw={"far": ancestor("G9003", read, "Max")}), ([text], 0))
+
+    def test_brothers_are_told_apart_only_by_the_name(self):
+        unnamed = {"far": ancestor("G9003", "2331")}
+        text = "Kan vara G9003-231{} {}. Farfar och farmor stämmer.{}"
+        both = [text.format(1, "Max", " Ett tecken i numret skiljer."), text.format(2, "Mats", "")]
+        self.assertEqual(self.texts_of(raw=unnamed), (both, 0))
+        text = "Troligen G9003-2312 Mats. Farfar, farmor och namnet stämmer."  # though 2311 is nearer
+        self.assertEqual(self.texts_of(raw={"far": ancestor("G9003", "2331", "Mats")}), ([text], 0))
+        # the number read is the brother's, whom the name speaks against
+        found = self.suggested(raw={"far": ancestor("G9003", "2312", "Max")})
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311"])
+        # a name neither has: one that is not in Stamboken
+        self.assertIsNone(self.suggested(raw={"far": ancestor("G9003", "2331", "Sixten")}))
+
+    def test_a_kennel_name_does_not_make_two_brothers_alike(self):
+        for number, name in (("G9003-2311", "Ekuddens Max"), ("G9003-2312", "Ekuddens Sam")):
+            db.Individual.update(name=name).where(db.Individual.number == number).execute()
+        found = self.suggested(raw={"far": ancestor("G9003", "2331", "Ekuddens Sam")})
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2312"])
+
+    def test_the_number_alone_is_never_enough(self):
+        alone = {"farfar": ancestor(), "farmor": ancestor()}
+        self.assertIsNone(self.suggested(raw={**alone, "far": ancestor("G9003", "2331")}))
+        # the name, and a number nothing like it
+        self.assertIsNone(self.suggested(raw={**alone, "far": ancestor("G9003", "1999", "Max")}))
+        text = "Troligen G9003-2311 Max. Namnet stämmer. Ett tecken i numret skiljer."
+        self.assertEqual(self.texts_of(raw={**alone, "far": ancestor("G9003", "2331", "Max")}), ([text], 0))
+
+    def test_a_grandparent_that_is_another_speaks_against_it(self):
+        one = {"farmor": ancestor()}
+        text = "Troligen G9003-2311 Max. Farfar och namnet stämmer. Ett tecken i numret skiljer."
+        self.assertEqual(self.texts_of(raw=one), ([text], 0))
+        self.assertIsNone(self.suggested(raw={**one, "farfar": ancestor("G9001", "1999")}))
+        # one character off may be misread too: neither for nor against
+        text = "Troligen G9003-2311 Max. Farmor och namnet stämmer. Ett tecken i numret skiljer."
+        self.assertEqual(self.texts_of(raw={"farfar": ancestor("G9003", "2017")}), ([text], 0))
+
+    def test_what_the_sender_wrote_is_searched_alike(self):
+        photo = {key: ancestor() for key in ("far", "farfar", "farmor")}
+        sender = {key: self.raw[key] for key in photo}
+        found = self.suggested(raw=photo, sender=sender)
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311"])
+        # she has the father wrong, the photo the grandparents
+        found = self.suggested(raw={"far": ancestor()}, sender={"far": self.raw["far"]})
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311"])
+
+    def test_nothing_when_the_number_there_is_as_likely(self):
+        self.assertIsNone(self.suggested(father="G9003-2311", farfar="G9003-2011", farmor="G9003-2112"))
+        # read right, only not confirmed: "Ta inläst" is there
+        self.assertIsNone(self.suggested(raw={"far": ancestor("G9003", "2311", "Max")}))
+        self.assertIsNone(self.suggested(raw={"far": ancestor("G9003", "2312")}))
+
+    def test_a_number_that_is_another_buck(self):
+        """2101 for 2011 is mostly a rabbit too: the father typed is there, and his parents are not the paper's."""
+        said = {"far": ancestor("G9002", "2311", "Max")}
+        found = self.suggested(raw=said, father="G9002-2311", farfar="G9003-2011", farmor="G9003-2112")
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311"])
+        self.assertEqual(self.rows["father"]["status"], "stammer")
+        # the handler says both grandparents were misread: then the paper has the father's own
+        answer = self.answer(father="G9002-2311", farfar="G9003-2011", farmor="G9003-2112", misread="farfar,farmor")
+        self.assertNotIn("suggested", answer["rows"]["father"])
+
+    def test_a_number_typed_that_neither_of_them_has(self):
+        found = self.suggested(raw={"far": ancestor()}, father="G9003-2331")
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311", "G9003-2312"])
+        # "Menar du" goes by the number alone: not beside a suggestion
+        self.assertEqual(self.near({"rows": self.rows}, "father"), [])
+
+    def test_one_that_cannot_be_the_father(self):
+        for change in ({"sex": "female"}, {"death_date": date(2024, 1, 1)}, {"castration_date": date(2024, 1, 1)}):
+            with self.subTest(change):
+                was = {key: getattr(self.father, key) for key in change}
+                db.Individual.update(**change).where(db.Individual.id == self.father.id).execute()
+                self.assertIsNone(self.suggested())
+                db.Individual.update(**was).where(db.Individual.id == self.father.id).execute()
+        self.assertIsNone(self.suggested(birth_date=""))
+        self.assertIsNone(self.suggested(birth_date="2023-06-01", paper_number="G9001-2311"))  # two months old
+
+    def test_one_stamboken_knows_too_little_of_is_counted_and_not_named(self):
+        db.Individual.update(sex=None).where(db.Individual.number == "G9003-2312").execute()
+        texts, more = self.texts_of(raw={"far": ancestor("G9003", "2331")})
+        self.assertEqual(more, 1)
+        self.assertEqual(len(texts), 1)
+        self.assertTrue(texts[0].startswith("Kan vara G9003-2311 Max."), texts)
+
+    def test_at_most_three_and_the_rest_counted(self):
+        brothers = [(f"G9003-234{i}", "male", None) for i in range(1, 4)]
+        self.litter("G9003", "G9003-2112", "G9003-2011", date(2023, 8, 1), brothers, number=4)
+        found = self.suggested(raw={"far": ancestor("G9003", "2341")})
+        self.assertIsNone(found)  # it is one of them
+        found = self.suggested(raw={"far": ancestor("G9003", "2349")})
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2341", "G9003-2342", "G9003-2343"])
+        self.assertEqual(found["more"], 2)
+
+    def test_the_breeders_own_buck_is_first_and_said(self):
+        mating = date(2025, 1, 1)
+        brother = self.r["G9003-2312"]
+        sold = {"from_herd": self.h["G9003"], "herd": self.h["G9001"], "individual": brother}
+        ht_row("TRANSFER", herd_tracking_date=mating, **sold)
+        found = self.suggested(raw={"far": ancestor("G9003", "1999")})
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2312", "G9003-2311"])
+        text = "Kan vara G9003-2312 Mats (uppfödarens besättning). Farfar och farmor stämmer."
+        self.assertEqual(found["rabbits"][0]["text"], text)
+
+    def test_the_mother_is_looked_for_in_the_breeders_herd(self):
+        read = {"mor": ancestor("G9001", "2221", "Mira")}
+        text = "Troligen G9001-2211 Mira. Morfar, mormor och namnet stämmer. Ett tecken i numret skiljer."
+        self.assertEqual(self.texts_of("mother", raw=read), ([text], 0))
+        self.assertIsNone(self.suggested("mother", raw=read, paper_number=""))  # the breeder is not known
+        self.assertIsNone(self.suggested("mother", raw=read, paper_number="G9002-2511"))
+
+    def test_a_box_with_the_parents_own_number_never_finds_the_rabbits_brother(self):
+        self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 5, 1), [("G9001-2411", "male", None)])
+        shifted = {"far": ancestor("G9003", "2311"), "farfar": ancestor("G9003", "2311")}
+        self.assertIsNone(self.suggested(raw={**shifted, "farmor": ancestor("G9001", "2211")}))
+
+    def test_what_is_struck_through_or_of_the_other_genebank_is_not_searched(self):
+        self.assertIsNone(self.suggested(raw={"overstruket": ["farfar", "far"]}))
+        self.assertIsNone(self.suggested(raw={"far": ancestor("M9003", "2331"), "farmor": ancestor()}))
+
+    def test_a_rabbit_the_user_may_not_read_is_counted_and_not_named(self):
+        buck = self.r["G9003-2311"]
+        moved = {"from_herd": self.h["G9003"], "herd": self.h["M9005"], "individual": buck}
+        ht_row("TRANSFER", herd_tracking_date=date(2025, 5, 1), **moved)
+        self.assertIsNone(self.suggested())  # Mats is not the name on the paper
+        found = self.suggested(raw={"far": ancestor("G9003", "2331")})
+        self.assertEqual(([r["number"] for r in found["rabbits"]], found["more"]), (["G9003-2312"], 1))
+        self.assertNotIn("G9003-2311", str(self.rows["father"]))
+
+    def name(self, number, name):
+        db.Individual.update(name=name).where(db.Individual.number == number).execute()
+
+    def test_the_number_read_stands_when_nothing_speaks_for_another(self):
+        mine = {"far": ancestor("G9003", "2311", "Putte")}  # a pet name
+        self.name("G9003-2312", None)
+        self.assertIsNone(self.suggested(raw=mine))
+        # his own parents are not in Stamboken, or one is misread: his brother is no likelier
+        unnamed = {"far": ancestor("G9003", "2311")}
+        for litter in (None, self.r["G9003-2311"].breeding):
+            db.Individual.update(breeding=litter).where(db.Individual.number == "G9003-2311").execute()
+            self.assertIsNone(self.suggested(raw=unnamed))
+        other = self.litter("G9003", "G9003-2112", "G9003-2011", date(2021, 8, 1), [("G9003-2017", "male", "Ove")])
+        self.litter(
+            "G9003", "G9003-2112", other[0].number, date(2023, 9, 1), [("G9003-2391", "male", "Nisse")], number=5
+        )
+        self.assertIsNone(self.suggested(raw={**unnamed, "farfar": ancestor("G9003", "2017")}))
+
+    def test_a_name_one_letter_off_is_not_the_name(self):
+        self.name("G9003-2311", "Kalle")
+        self.name("G9003-2312", "Palle")
+        text = "Troligen G9003-2312 Palle. Farfar, farmor och namnet stämmer."
+        self.assertEqual(self.texts_of(raw={"far": ancestor("G9003", "2331", "Palle")}), ([text], 0))
+        self.name("G9003-2312", "Sixten")
+        text = "Kan vara G9003-2311 Kalle. Farfar och farmor stämmer. Ett tecken i numret skiljer."
+        self.assertEqual(self.texts_of(raw={"far": ancestor("G9003", "2331", "Palle")}), ([text], 0))
+
+    def test_the_kennel_name_alone_is_not_the_name(self):
+        alone = {"farfar": ancestor(), "farmor": ancestor()}
+        for own, read, agrees in (
+            ("Max von Ekudden", "von Ekudden", False),
+            ("Ekuddens Max", "Ekuddens", False),
+            ("Ekuddens Max", "Ekuddens Fran", False),
+            ("Max 1", "Max 2", False),
+            ("Max von Ekudden", "Max", True),
+            ("Ekuddens Max", "max", True),
+            ("Fran", "Fran", True),
+        ):
+            with self.subTest(own=own, read=read):
+                self.name("G9003-2311", own)
+                found = self.suggested(raw={**alone, "far": ancestor("G9003", "2331", read)})
+                self.assertEqual(bool(found), agrees)
+
+    def test_a_name_box_that_names_nobody_is_empty(self):
+        for read in ("-", "?", "okänd", "Saknas"):
+            with self.subTest(read):
+                found = self.suggested(raw={"far": ancestor("G9003", "2331", read)})
+                self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311", "G9003-2312"])
+
+    def test_the_sender_and_the_photo_against_each_other(self):
+        """Neither says farfar G9003-2011 and farmor G9003-2112; the box the handler fills in settles it."""
+        raw, sender = {"farfar": ancestor("G9001", "1999")}, {"farmor": ancestor("G9001", "1998")}
+        sender |= {"farfar": self.raw["farfar"]}
+        self.assertIsNone(self.suggested(raw=raw, sender=sender))
+        self.assertIsNone(self.suggested(raw=raw, sender=sender, farfar="G9003-2011"))
+        found = self.suggested(raw=raw, sender=sender, farfar="G9003-2011", farmor="G9003-2112")
+        self.assertEqual([r["number"] for r in found["rabbits"]], ["G9003-2311"])
+        # picked, so that what the photo read is no longer said
+        self.assertIsNone(self.suggested(sender=sender, farfar="G9001-1999", farmor="G9003-2112"))
+        # two names
+        named = {"far": ancestor("G9003", "2331", "Sixten")}
+        self.assertIsNone(self.suggested(raw=named, sender={"far": self.raw["far"]}))
+
+    def test_a_father_of_the_other_genebank_is_not_looked_for_in_this_one(self):
+        alone = {"farfar": ancestor(), "farmor": ancestor()}
+        foreign = {**alone, "far": ancestor("M9003", "2311", "Max")}
+        self.assertIsNone(self.suggested(raw=foreign))
+        self.assertIsNone(self.suggested(raw=foreign, father="M9003-2311"))
+
+    def test_a_reading_that_is_being_done_again_is_not_used(self):
+        self.assertIsNotNone(self.suggested())
+        db.InboxDocument.update(interpretation_status="vantar").where(db.InboxDocument.id == self.document.id).execute()
+        self.assertNotIn("suggested", self.answer(father="", farfar="", farmor="")["rows"]["father"])
+
+    def test_garbage_in_the_stored_reading(self):
+        for raw in ({"far": "Max", "farfar": 3}, {"far": {"genbanksnr": None, "namn": 7}}, {"overstruket": [[], 1]}):
+            with self.subTest(raw):
+                self.suggested(raw=raw)
+
+    def test_a_rabbit_in_stamboken_has_its_parents_there(self):
+        made = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [("G9001-2511", "female", "Testa")])
+        self.assertIsNone(self.suggested(mode="pappersintyg", individual=made[0].number))

@@ -1756,6 +1756,9 @@ export const writtenGrandparents = (
   checks: [],
 });
 
+/** #874: a number read off the photo, or written by the sender. */
+export type ReadAs = { number: string; from: "photo" | "sender" };
+
 // The reconciliation table (docs/inkorg.md, "Avstämning"): each row beside the
 // registry, recomputed from what the handler typed, and the checks in words.
 export type RowStatus = "stammer" | "skiljer" | "osaker" | "ingen";
@@ -1779,6 +1782,14 @@ export type ReconciledRow = {
   existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
+  /** #874: a new rabbit's father or mother: who it may be by the rest of the paper, and how many more as likely. */
+  suggested?: {
+    /** `asks`: as below, once this one is filled in. */
+    rabbits: { number: string; text: string; asks?: ReadAs[] }[];
+    more: number;
+  };
+  /** #874: a new rabbit's father or mother: the numbers read that are not the one typed. The save wants to know why. */
+  asks?: ReadAs[];
   /** #763: the birth date row, when the typed year is not the one the number carries. */
   tip?: string;
   /** #869: a grandparent that differs: what is likeliest, a slip on the paper or another father or mother. */

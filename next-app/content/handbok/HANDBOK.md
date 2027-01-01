@@ -1020,6 +1020,26 @@ sina egna kaniner blir du alltså avsändare.
      är inte registrerad än, så frågan går till uppfödaren. Är rutan för individnumret tom
      väljer du först numret som står på intyget, så att mejlet går till rätt besättning. Svaren gäller den kaninen: byter du nummer svarar du igen.
 
+     **Är faderns eller moderns nummer fel läst eller skrivet** söker Stamboken efter vem det kan vara. Hittas
+     någon står det i raden, till exempel "Troligen G1398-2011 Fårö Grundare. Farfar, farmor och namnet
+     stämmer. Två siffror i numret har bytt plats." Inget fylls i av sig självt. Titta på fotot och svara:
+     - **Fotot lästes fel: på intyget står G1398-2011**. Numret fylls i, och intyget sparas som vanligt.
+     - **Intyget är fel: rätt är G1398-2011**. Numret fylls i. Kaninen registreras utan intyget, och ärendet
+       väntar på ett rättat intyg.
+
+     Kan det vara flera står högst tre, och hur många till som passar. Syskon går bara att skilja åt på
+     namnet. Är det intyget som är fel väljer du då ingen av dem: klicka **Intyget är fel: fråga uppfödaren
+     vem som är far** och sedan **Skriv frågan till uppfödaren**. Mejlet föreslår ingen, så att svaret blir
+     uppfödarens eget. Förslaget kan komma också när numret finns i Stamboken, om resten av intyget
+     pekar på en annan kanin.
+
+     **Skriver du ett annat nummer för fadern eller modern än det som lästes** väljer du mellan samma två svar,
+     också när du klickar på ett nummer efter "Menar du:". Föreslår raden en annan kanin än den
+     du skrev klickar du **Fyll i** vid den och svarar sedan. Läste bildtolkningen inget gäller frågan det som
+     insändaren skrev. Klickar du på insändarens nummer under "Klicka på det som står på fotot" räknas det som
+     att fotot lästes fel. Raden säger sedan vad du svarade: "Fotot lästes fel: G1398-2101." eller "Intyget är
+     fel: där står G1398-2101."
+
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
      - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
        fadern eller modern. Är numret troligen avskrivet från en annan ruta på intyget säger raden
@@ -1036,7 +1056,6 @@ sina egna kaniner blir du alltså avsändare.
      det vara fel far eller mor står det också där: kontrollera vem det är innan du sparar.
 
      Efter Spara står **Väntar på ett rättat intyg** på dokumentet:
-
      1. Klicka **Skriv till uppfödaren om ett rättat intyg**. Mejlet är ifyllt: det säger vad som står
         på intyget, vad Stamboken har, och ber uppfödaren kontrollera hela intyget, rätta samma papper och
         skicka ett nytt foto. Är ett nummer troligen avskrivet från fel ruta säger mejlet det. Kan det vara fel
@@ -1049,8 +1068,8 @@ sina egna kaniner blir du alltså avsändare.
 
      Så länge kaninen väntar har den inget intyg i Stamboken. Uppfödaren ser den som en kanin utan
      intyg, också i årsrapporten, och kan ändra dess uppgifter. Därför jämförs uppgifterna igen när det
-     rättade intyget kommer. Utfärdar uppfödaren ett digitalt intyg under tiden står det på dokumentet,
-     och du klickar **Avfärda fotot**.
+     rättade intyget kommer. En kanin med pappersintyg kan inte få ett digitalt intyg, inte heller medan
+     pappersintyget är fel.
 
      **En köpt kanin** med fel intyg sparas tillsammans med försäljningen. Kontrollera köparen och
      säljdatumet mot försäljningsbeviset eller intyget. Är något av dem osäkert frågar du säljaren
@@ -1059,7 +1078,6 @@ sina egna kaniner blir du alltså avsändare.
 
      **Är kaninen såld** har köparen originalet, men uppfödaren vet vad som är rätt. Under **Väntar på
      ett rättat intyg** skriver du därför till båda. Mejlen är ifyllda och säger inte vem den andra är:
-
      1. Klicka **Fråga uppfödaren vad som är rätt**. Ärendet väntar på uppfödaren.
      2. Klicka **Skriv att intyget är fel** vid den som har kaninen. Mejlet ber dem vänta med att rätta och
         spara originalet.
@@ -1084,8 +1102,7 @@ sina egna kaniner blir du alltså avsändare.
 
      **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
      försvinner när du har lagt kopian av det rättade intyget på kaninen och kryssat i att den stämmer med
-     Stamboken, eller när kaninen har fått ett digitalt intyg. Fram till dess står det "Intyget kontrolleras"
-     när det rättade intyget är sparat. Avfärdar
+     Stamboken. Fram till dess står det "Intyget kontrolleras" när det rättade intyget är sparat. Avfärdar
      du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
@@ -1102,7 +1119,6 @@ sina egna kaniner blir du alltså avsändare.
      Saknas den jämför och sparar du fotot där det är. Avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
-
      1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
      2. Välj det nya fotot under **Dokument** och jämför raderna. Det ska vara samma papper, med samma
         intygsnummer. Har fotot ett annat nummer säger Stamboken det, och intyget går inte att spara. Jämför
@@ -1136,7 +1152,8 @@ sina egna kaniner blir du alltså avsändare.
    något i formuläret.
 
    Finns ett nummer du skrivit inte i genbanken står "Menar du:" med de kaniner vars nummer är
-   ett tecken ifrån; klicka en för att fylla i den. På en osäker rad fyller **Ta inläst** i det
+   ett tecken ifrån; klicka en för att fylla i den. Vet Stamboken mer om vem fadern eller modern är
+   står förslaget där i stället. På en osäker rad fyller **Ta inläst** i det
    tolkningen läste, med numret skrivet som i Stamboken (G1 2511 blir G1-2511). Är ett fält tomt fast
    insändaren har skrivit något där fyller **Ta insändarens** i det. Under raderna
    står kontrollerna, till exempel "Mor och far finns i Stamboken", "Numret stämmer med kullen"
@@ -1201,7 +1218,7 @@ sina egna kaniner blir du alltså avsändare.
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**
    vid fotot, med **Tolka igen** bredvid. Klickar du där tas den förra tolkningen bort och fotot läses
-   igen några minuter senare. Det du har skrivit, valt eller tömt ändras inte av den nya läsningen,
+   igen några minuter senare. Under tiden, högst en kvart, går en ny kanin inte att spara. Det du har skrivit, valt eller tömt ändras inte av den nya läsningen,
    och svaret **intyget är fel** gäller värdet du svarade om. Resten fylls i på nytt. Laddar du om
    sidan försvinner det du har fyllt i men inte sparat. Inget tolkas om förrän du klickar.
    Ett foto som är för litet (under 1000 bildpunkter på kortsidan) tolkas inte av sig självt:
@@ -1825,8 +1842,8 @@ medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring 
 bankkonto för stödet, medlemmen ska bekräfta**, **Nytt bankkonto för stödet bekräftades inte**, **Det var inte
 jag** och **Medlemmen har skapat en inloggning**. Under de två om bankkontot och den om inloggningen står vad
 som har hänt och om du behöver göra något. **Medlemmen har skapat en inloggning** betyder att huvudmedlemmen har
-skapat en inloggning med kod sedan rundan öppnade. Genbanksansvarig och administratör kan **Koppla bort
-inloggningen**; inloggningen finns kvar, men kopplingen till medlemskapet och dess besättningar tas bort.
+skapat en inloggning med kod sedan rundan öppnade. Är det fel person kopplar administratören eller matrikeladministratören bort
+inloggningen i matrikeln.
 Under läget står
 inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyckades** eller
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills

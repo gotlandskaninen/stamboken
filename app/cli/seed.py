@@ -575,18 +575,22 @@ def create_seed_data(verbose):
                 death_date = date(2024, 6, 15)
                 death_note = "Ålder"
 
+            born = date(year, month, 15)
+            # i == 15 gets its first certificate in manager-ratta-intyget.spec.ts, which needs the litter's counts
+            litter = _breeding(gk1, born, None, None, None, 5, 5, log) if i == 15 else None
             ind = _individual(
                 num,
                 name,
                 sex,
                 gk1,
-                date(year, month, 15),
+                born,
                 None,
                 None,  # no parents (founders)
                 color,
                 cert,
                 gk_mgr,
                 log,
+                breeding=litter,
                 death_date=death_date,
                 death_note=death_note,
             )

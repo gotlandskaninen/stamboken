@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import type { Differing } from "./ReconcileTable";
-import type { RowKey } from "../lib";
+import type { ReadAs, ReconciledRow, RowKey } from "../lib";
 import styles from "../inkorg.module.css";
 
 /** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
@@ -35,6 +35,10 @@ export type Question = Differing & {
   empty?: boolean;
   /** Whether this handler may change the row in Stamboken; undefined for a row never changed from here. */
   mayChange?: boolean;
+  /** #874: a new rabbit's father or mother (`registry`) is another than these: misread, or wrong on the paper. */
+  asks?: ReadAs[];
+  /** #874: several fit, so the breeder is asked who the father or mother is. */
+  askWho?: boolean;
 };
 
 /**

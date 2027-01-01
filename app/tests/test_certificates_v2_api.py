@@ -9,10 +9,10 @@ import os
 import tempfile
 import unittest
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 from urllib.parse import quote
 
 import blueprints.certificates as certificates
@@ -24,6 +24,7 @@ import utils.settings as settings
 from moto import mock_aws
 from utils.cert_service_v2 import ATTESTER_NAME_MISSING
 from utils.certificate_correction import CORRECTION_GONE
+from utils.individual_commands import HAS_PAPER
 
 from tests.database_test import _USE_POSTGRES
 from tests.ht_helpers import ht_row
@@ -255,7 +256,7 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
             self.assertEqual(response.status_code, 404)
 
     def test_issue_paper_cert_returns_400(self):
-        """Cannot issue when a paper certificate exists — convert via PATCH."""
+        """Cannot issue when a paper certificate exists (#919)."""
         individual = self.individuals[0]  # certificate="12"
 
         with self.app as context:
@@ -267,7 +268,7 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
                 f"/api/v2/certificates/issue/{individual.number}",
                 json={},
             )
-            self.assertEqual(response.status_code, 400)
+            self.assertEqual((response.status_code, response.get_json()["detail"]), (400, HAS_PAPER))
 
     def test_only_one_current_certificate_per_individual(self):
         """Partial unique index rejects a second is_current row."""
@@ -472,15 +473,16 @@ class TestCertificateV2Issue(CertV2Mixin, FlaskTest):
                     (400, "roster_alive_exceeds_6w", 1),
                 )
 
-    def test_reissue_and_conversion_in_a_full_litter_take_no_new_slot(self):
+    def test_a_reissue_in_a_full_litter_takes_no_new_slot(self):
         """The quota counts first certificates only; an updated certificate is already counted."""
         self._start_mock_aws()
-        paper, _ = self._full_roster_litter()  # G1-2511: paper certificate, the litter's only slot
+        rabbit, _ = self._full_roster_litter()  # G1-2511: the litter's only slot
+        db.Individual.update(certificate=None, digital_certificate=4711).where(db.Individual.id == rabbit.id).execute()
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            converted = context.patch(f"/api/v2/certificates/update/{paper.number}", json={})
-            reissued = context.patch(f"/api/v2/certificates/update/{paper.number}", json={"name": "Ny"})
-        self.assertEqual((converted.status_code, reissued.status_code), (200, 200), converted.get_json())
+            with patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
+                reissued = context.patch(f"/api/v2/certificates/update/{rabbit.number}", json={"name": "Ny"})
+        self.assertEqual(reissued.status_code, 200, reissued.get_json())
 
 
 class TestCertificateV2Update(CertV2Mixin, FlaskTest):
@@ -516,14 +518,14 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
         import utils.database as db
 
         individual = self.individuals[3]  # G1-2112: the owner's herd is its origin herd, no litter of its own
-        db.Individual.update(certificate="T-368", sex="female").where(db.Individual.id == individual.id).execute()
-        with self.app as context:
+        v1 = {"certificate": None, "digital_certificate": 4711}
+        db.Individual.update(**v1, sex="female").where(db.Individual.id == individual.id).execute()
+        with self.app as context, patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
             response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": "male"})
         self.assertEqual(response.status_code, 200, response.get_json())
         refreshed = db.Individual.get_by_id(individual.id)
-        self.assertEqual(refreshed.sex, "male")
-        self.assertIsNotNone(refreshed.digital_certificate)
+        self.assertEqual((refreshed.sex, refreshed.digital_certificate), ("male", 4711))
 
     def test_update_refuses_a_new_sex_on_a_sold_rabbit(self):
         """#368: once sold, the sex on its certificate changes by a request, also for one holding both herds."""
@@ -532,81 +534,44 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
         from utils.individual_commands import SEX_ON_CERTIFICATE
 
         individual = self.individuals[3]  # G1-2112 in the owner's G1, here bred in G2, which the owner holds too
-        db.Individual.update(certificate="T-368", sex="female", origin_herd=self.herds[1]).where(
+        db.Individual.update(digital_certificate=4711, sex="female", origin_herd=self.herds[1]).where(
             db.Individual.id == individual.id
         ).execute()
         self.owner.add_role("owner", self.herds[1].id)
-        with self.app as context:
+        with self.app as context, patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
             response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": "male"})
         self.assertEqual((response.status_code, response.get_json()["detail"]), (409, SEX_ON_CERTIFICATE))
         refreshed = db.Individual.get_by_id(individual.id)
-        self.assertEqual((refreshed.sex, refreshed.digital_certificate), ("female", None))
+        self.assertEqual((refreshed.sex, refreshed.digital_certificate), ("female", 4711))
 
     def test_update_takes_a_null_sex_as_no_change(self):
-        """A null sex is no change, as in the old API (Codex r6): the paper certificate still converts."""
+        """A null sex is no change, as in the old API (Codex r6): the certificate is still updated."""
         self._start_mock_aws()
         import utils.database as db
 
-        individual = self.individuals[0]  # certificate="12", the owner's herd G1
-        db.Individual.update(sex="female").where(db.Individual.id == individual.id).execute()
-        with self.app as context:
+        individual = self.individuals[0]  # the owner's herd G1
+        v1 = {"certificate": None, "digital_certificate": 4711}
+        db.Individual.update(**v1, sex="female").where(db.Individual.id == individual.id).execute()
+        with self.app as context, patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
             response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"sex": None})
         self.assertEqual(response.status_code, 200, response.get_json())
         refreshed = db.Individual.get_by_id(individual.id)
-        self.assertEqual(refreshed.sex, "female")
-        self.assertIsNotNone(refreshed.digital_certificate)
+        self.assertEqual((refreshed.sex, refreshed.digital_certificate), ("female", 4711))
 
-    def test_update_converts_paper_to_digital(self):
-        """PATCH on a paper-certificate individual assigns a digital number."""
+    def test_a_paper_certificate_is_never_replaced_by_a_digital_one(self):
+        """#919: neither by the breeder nor by the manager, who may not issue at all."""
         self._start_mock_aws()
-        import utils.database as db
-
-        individual = self.individuals[0]  # certificate="12", no digital
-
-        with self.app as context:
-            context.post(
-                "/api/login",
-                json={"username": self.owner.email, "password": "pass"},
-            )
-            response = context.patch(
-                f"/api/v2/certificates/update/{individual.number}",
-                json={},
-            )
-            self.assertEqual(response.status_code, 200)
-            refreshed = db.Individual.get(db.Individual.id == individual.id)
-            self.assertIsNotNone(refreshed.digital_certificate)
-            self.assertIsNone(refreshed.certificate)
-
-    def test_conversion_refuses_a_colour_of_another_genebank_and_keeps_the_paper(self):
-        self._start_mock_aws()
-        import utils.database as db
-
-        individual = self.individuals[0]  # certificate="12", no digital
-        foreign = db.Color.create(name="Främmande", genebank=self.genebanks[1])
-        db.Individual.update(color=foreign).where(db.Individual.id == individual.id).execute()
-        refused = self._request(self.owner, "patch", f"/api/v2/certificates/update/{individual.number}", {})
-        self.assertEqual((refused.status_code, refused.get_json()["detail"]), (400, certificates.COLOR_FOREIGN))
+        individual = self.individuals[0]  # certificate="12", the owner's herd G1
+        for user, answer in ((self.owner, (400, HAS_PAPER)), (self.manager, (403, ANY))):
+            for body in ({}, {"litter_size": 2}):
+                with self.subTest(user=user.email, body=body):
+                    refused = self._request(user, "patch", f"/api/v2/certificates/update/{individual.number}", body)
+                    self.assertEqual((refused.status_code, refused.get_json()["detail"]), answer)
         kept = db.Individual.get_by_id(individual.id)
         self.assertEqual((kept.certificate, kept.digital_certificate), ("12", None))
-        self.assertEqual(
-            db.DigitalCertificateV2.select().where(db.DigitalCertificateV2.individual == kept.id).count(), 0
-        )
-
-    def test_owner_converts_paper_to_digital(self):
-        """The breeder (no manager rights) still gets a number: issue_digital is the route's own argument."""
-        self._start_mock_aws()
-        import utils.database as db
-
-        individual = self.individuals[0]  # certificate="12", owner's herd G1
-        with self.app as context:
-            context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            response = context.patch(f"/api/v2/certificates/update/{individual.number}", json={"litter_size": 2})
-        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
-        refreshed = db.Individual.get_by_id(individual.id)
-        self.assertEqual((refreshed.certificate, refreshed.digital_certificate), (None, 100000))
-        self.assertEqual(response.get_json()["digital_certificate"], 100000)
+        self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
 
     def test_body_cannot_point_issuance_at_another_rabbit(self):
         """Issuance is pinned to the URL rabbit; a body id/number cannot hand a number to another one.
@@ -636,10 +601,13 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
         }
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            # issue: uncertified G1-2112; update: paper→digital conversion of G1-2111
-            context.post(f"/api/v2/certificates/issue/{self.individuals[3].number}", json=body)
+            # issue: uncertified G1-2112, refused; update: the digital certificate it then gets
+            mine = self.individuals[3].number
+            self.assertEqual(context.post(f"/api/v2/certificates/issue/{mine}", json=body).status_code, 409)
             self.assertIsNone(db.Individual.get_by_id(other.id).digital_certificate)
-            context.patch(f"/api/v2/certificates/update/{self.individuals[0].number}", json=body)
+            self.assertEqual(context.post(f"/api/v2/certificates/issue/{mine}", json={}).status_code, 201)
+            updated = context.patch(f"/api/v2/certificates/update/{mine}", json=body)
+            self.assertEqual((updated.status_code, updated.get_json()["individual_number"]), (200, mine))
             self.assertIsNone(db.Individual.get_by_id(other.id).digital_certificate)
 
     def test_update_sets_old_not_current(self):
@@ -1888,16 +1856,18 @@ class TestCertificateV2Authorization(CertV2Mixin, FlaskTest):
         db.HerdAccessGrant.create(member=caretaker, herd=self.herds[0], granted_by=self.admin)
         number = self.individuals[3].number  # G1-2112: born in G1, uncertified
         body = {"herd": "M3", "selling_date": "2021-06-01", "litter_size": 2, "litter_size6w": 2, "reason": "Fel"}
-        with self.app as context:
+        v1 = {"certificate": None, "digital_certificate": 4711}
+        db.Individual.update(**v1).where(db.Individual.id == self.individuals[0].id).execute()
+        with self.app as context, patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
             context.post("/api/login", json={"username": "sune", "password": "pass"})
             response = context.post(f"/api/v2/certificates/issue/{number}", json=dict(body))
-            # the update route (paper→digital conversion of G1-2111) merges the body the same way
+            # the update route (the v1 certificate of G1-2111) merges the body the same way
             updated = context.patch(f"/api/v2/certificates/update/{self.individuals[0].number}", json=dict(body))
         self.assertEqual(response.status_code, 403, response.get_data(as_text=True))
         self.assertEqual(updated.status_code, 403, updated.get_data(as_text=True))
-        for individual in (self.individuals[3], self.individuals[0]):
+        for individual, number in ((self.individuals[3], None), (self.individuals[0], 4711)):
             stored = db.Individual.get_by_id(individual.id)
-            self.assertEqual((stored.current_herd.herd, stored.digital_certificate), ("G1", None))
+            self.assertEqual((stored.current_herd.herd, stored.digital_certificate), ("G1", number))
         self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
 
     def test_genebank_change_via_certificate_issue_is_refused_to_everyone(self):
@@ -2216,12 +2186,15 @@ class TestCertificateLockOrder(CertV2Mixin, FlaskTest):
     @unittest.skipUnless(_USE_POSTGRES, "row locks need PostgreSQL")
     def test_update_with_litter_change(self):
         self._start_mock_aws()
-        individual = self.individuals[0]  # paper certificate
-        response, statements = self._capture(
-            "patch",
-            f"/api/v2/certificates/update/{individual.number}",
-            {"litter_size": 5, "litter_size6w": 2},  # the litter's 2 kits alive at 6 weeks (#397)
-        )
+        individual = self.individuals[0]
+        v1 = {"certificate": None, "digital_certificate": 4711}
+        db.Individual.update(**v1).where(db.Individual.id == individual.id).execute()
+        with patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
+            response, statements = self._capture(
+                "patch",
+                f"/api/v2/certificates/update/{individual.number}",
+                {"litter_size": 5, "litter_size6w": 2},  # the litter's 2 kits alive at 6 weeks (#397)
+            )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
         self._assert_order(statements, individual)
 
@@ -2266,14 +2239,33 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
         body = response.get_json()
         return (response.status_code, body.get("individual_number"), stored.number, stored.death_date)
 
-    def test_breeder_conversion_keeps_a_death_and_renumber(self):
-        individual = self.individuals[0]  # G1-2111: paper certificate "12"
+    def _v1(self, individual):
+        """A digital number without a PDF row; no v1 original in S3 here."""
+        v1 = {"certificate": None, "digital_certificate": 4711}
+        db.Individual.update(**v1).where(db.Individual.id == individual.id).execute()
+        return patch("blueprints.certificates.keep_original")
+
+    def test_a_breeders_reissue_keeps_a_death_and_renumber(self):
+        individual = self.individuals[0]  # G1-2111
         self._sold(individual)
-        with self._committed_before_the_lock(individual.id, **self.MOVED):
+        with self._v1(individual), self._committed_before_the_lock(individual.id, **self.MOVED):
             response = self._request(self.owner, "patch", f"/api/v2/certificates/update/{individual.number}")
         self.assertEqual(self._result(response, individual.id), (200, "G1-2119", "G1-2119", date(2026, 10, 1)))
-        stored = db.Individual.get_by_id(individual.id)
-        self.assertEqual((stored.certificate, stored.digital_certificate), (None, 100000))
+        self.assertEqual(db.Individual.get_by_id(individual.id).digital_certificate, 4711)
+
+    def test_a_paper_certificate_assigned_before_the_lock_is_kept(self):  # #919
+        for method, route, individual in (
+            ("post", "issue", self.individuals[3]),
+            ("patch", "update", self.individuals[0]),
+        ):
+            with self.subTest(route=route), self._v1(individual) if route == "update" else nullcontext():
+                paper = {"certificate": f"PAP-{individual.id}", "digital_certificate": None}
+                with self._committed_before_the_lock(individual.id, **paper):
+                    response = self._request(self.owner, method, f"/api/v2/certificates/{route}/{individual.number}")
+                self.assertEqual((response.status_code, response.get_json()["detail"]), (400, HAS_PAPER))
+                stored = db.Individual.get_by_id(individual.id)
+                self.assertEqual((stored.certificate, stored.digital_certificate), (paper["certificate"], None))
+        self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
 
     def test_a_dead_rabbit_still_in_its_herd_gets_a_certificate(self):
         individual = self.individuals[3]
@@ -2291,7 +2283,8 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
 
     def test_a_reissue_racing_undo_reports_the_stale_number(self):
         individual = self.individuals[0]
-        with self._committed_before_the_lock(individual.id, number=f"VOID-{individual.id}", voided=True):
+        void = {"number": f"VOID-{individual.id}", "voided": True}
+        with self._v1(individual), self._committed_before_the_lock(individual.id, **void):
             response = self._request(
                 self.owner,
                 "patch",
@@ -2300,7 +2293,7 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             )
         self.assertEqual(response.status_code, 409, response.get_json())
         self.assertEqual(response.get_json()["detail"], "Numret hör nu till en annan kanin. Ladda om sidan.")
-        self.assertIsNone(db.Individual.get_by_id(individual.id).digital_certificate)
+        self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
 
     def test_editor_issuance_keeps_a_renumber(self):
         """With edit rights the route writes through update_individual: its form must be the locked row,
@@ -2312,19 +2305,20 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
 
     def test_breeder_authority_is_decided_on_the_locked_row(self):
         """An origin correction to G2 commits before the lock: the G1 owner is no longer the breeder,
-        for a first issuance or a paper conversion (which took no lock before)."""
+        for a first issuance or a reissue (which took no lock before)."""
         for method, route, individual in (
             ("post", "issue", self.individuals[3]),
             ("patch", "update", self.individuals[0]),
         ):
-            with self.subTest(route=route):
-                if route == "update":  # the breeder converts after a sale; a first issuance after one is refused
+            number = 4711 if route == "update" else None
+            with self.subTest(route=route), self._v1(individual) if number else nullcontext():
+                if number:  # the breeder updates after a sale; a first issuance after one is refused
                     self._sold(individual)
                 with self._committed_before_the_lock(individual.id, origin_herd=self.herds[1].id):
                     response = self._request(self.owner, method, f"/api/v2/certificates/{route}/{individual.number}")
                 stored = db.Individual.get_by_id(individual.id)
                 self.assertEqual(
-                    (response.status_code, stored.origin_herd.herd, stored.digital_certificate), (403, "G2", None)
+                    (response.status_code, stored.origin_herd.herd, stored.digital_certificate), (403, "G2", number)
                 )
         self.assertEqual(db.DigitalCertificateV2.select().count(), 0)
 
@@ -2377,8 +2371,8 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
 
     def test_blank_paper_number_is_no_certificate(self):
         """Legacy create stores certificate="". The quota counts it as none,
-        but the conversion route took it for a paper certificate and gave the breeder a first digital number
-        without the litter rules (here: litter_size6w missing). It is issued, under those rules."""
+        so the update route has nothing to update and the issue route issues it, under the litter rules (here:
+        litter_size6w missing)."""
         litter = db.Breeding.create(
             breeding_herd_id=self.herds[0],
             birth_date=date(2025, 3, 25),
@@ -2388,10 +2382,10 @@ class TestCertificateIssueOnTheLockedRow(CertV2Mixin, FlaskTest):
             father=self.parents[1],
         )
         rabbit = db.Individual.create(origin_herd=self.herds[0], breeding=litter, number="G1-2511", certificate="")
-        converted = self._request(self.owner, "patch", f"/api/v2/certificates/update/{rabbit.number}")
+        updated = self._request(self.owner, "patch", f"/api/v2/certificates/update/{rabbit.number}")
         issued = self._request(self.owner, "post", f"/api/v2/certificates/issue/{rabbit.number}")
         self.assertEqual(
-            (converted.status_code, issued.status_code, issued.get_json()["detail"]),
+            (updated.status_code, issued.status_code, issued.get_json()["detail"]),
             (400, 400, "litter_size6w_required"),
         )
         self.assertIsNone(db.Individual.get_by_id(rabbit.id).digital_certificate)

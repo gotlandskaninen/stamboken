@@ -546,6 +546,18 @@
         "ask": "Vet inte: fråga uppfödaren",
         "unsure": "Vet inte"
       },
+      "parent": {
+        "misread": {
+          "photo": "Fotot lästes fel: på intyget står {{number}}",
+          "sender": "Insändaren skrev fel: på intyget står {{number}}"
+        },
+        "wrong": "Intyget är fel: rätt är {{number}}",
+        "wrongOf": "Intyget är fel: där står {{paper}}, rätt är {{number}}",
+        "ask": {
+          "father": "Intyget är fel: fråga uppfödaren vem som är far",
+          "mother": "Intyget är fel: fråga uppfödaren vem som är mor"
+        }
+      },
       "askBreeder": "Skriv frågan till uppfödaren",
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
       "tell": {

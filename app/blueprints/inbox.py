@@ -1618,7 +1618,7 @@ def _save(item_id, document_id, body, user):
     if refused := inbox_reconcile.not_worked(item, number, user):  # never whether a rabbit there has it (#600)
         raise inbox.InboxError(403, refused)
     _require_paper(document, body, user)
-    kept, change, texts, wrong, before = [], None, {}, {}, set()
+    kept, change, texts, wrong, parents, before = [], None, {}, {}, {}, set()
     if action in ("ny_kanin", "pappersintyg"):  # before anything is written; an older body has no `compared`
         compared = body.get("compared")
         if action == "pappersintyg":
@@ -1631,7 +1631,10 @@ def _save(item_id, document_id, body, user):
             change = inbox_reconcile.registry_change(compared, body.get("registry_changed"))
             texts = inbox_reconcile.paper_texts(compared)
         else:
-            compared = inbox_reconcile.with_registered_parents(compared, body, item.genebank_id, user)
+            registered = inbox_reconcile.with_registered_parents(
+                {} if compared is None else compared, body, item.genebank_id, user
+            )
+            compared = compared if compared is None else registered
         kept = inbox_reconcile.kept_rows(
             item,
             document,
@@ -1645,6 +1648,9 @@ def _save(item_id, document_id, body, user):
         wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
         if action == "ny_kanin":
             wrong |= inbox_reconcile.number_wrong(body)
+            # #874: kept apart, for `compared` has the parents it is registered with
+            parents = inbox_reconcile.parents_wrong(item, document, registered, body.get("parents_read"), number)
+            wrong |= parents
         elif again and isinstance(paper := body.get("paper_number"), str):
             # #787: the same photo again, still with the wrong number: its certificate number may have been misread
             if re.sub(r"\s", "", paper).upper() == inbox.other_number(document, document.individual):
@@ -1684,7 +1690,7 @@ def _save(item_id, document_id, body, user):
         paper_wrong=wrong,
         renamed=written["name"][1] if "name" in written else None,
         texts_written=[key for key in written if key != "name"],
-        on_paper=inbox_reconcile.held_back(body) if wrong else None,
+        on_paper={**inbox_reconcile.held_back(body), **parents} if wrong else None,
         original_gone=bool(before) and not wrong and body.get("original_gone") is True,
     )
     if not wrong:

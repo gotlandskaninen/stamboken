@@ -1714,7 +1714,7 @@ export interface StatusRow {
     kontobyte_vantar?: boolean;
     kontobyte_forfoll?: boolean;
     inte_jag?: boolean;
-    nytt_konto?: number | null; // the self-made account link's id, for "Koppla bort" (5.1)
+    nytt_konto?: number | null; // the self-made account link's id (5.1)
   };
   villkor: Villkor;
   statistik: {

@@ -1199,6 +1199,7 @@ class TestAuditBlueprint(DatabaseTest):
         """Restore of a rename still works after a domain service changed a coupled column: a digital certificate,
         an origin-herd move, a litter move or a new number. The name comes back, the coupled column stays."""
         ind_id = self.individuals[0].id
+        db.Individual.update(certificate=None).where(db.Individual.id == ind_id).execute()  # or no digital one (#919)
 
         def move_origin():
             replace_birth_row(
@@ -1315,12 +1316,13 @@ class TestAuditBlueprint(DatabaseTest):
         self.assertEqual(self.client.post(f"/api/v2/bunny/{bunny.id}/unpromote").status_code, 409)
 
     def test_undo_of_a_paper_to_digital_conversion_cannot_bring_the_paper_number_back(self):
-        """Issuing a digital certificate clears the paper one in the same UPDATE (assign_certificate_number).
+        """Issuing a digital certificate cleared the paper one in the same UPDATE, until #919.
         Reverting only `certificate` in that entry put the paper number back next to the digital one."""
         bunny = self._roster_bunny()
         self.login("man")
         individual_id = self._promote(bunny, certificate_type="paper", paper_certificate="PAP-2")
-        assign_certificate_number(db.Individual.get_by_id(individual_id))
+        before = {"certificate": None, "digital_certificate": 100000}
+        db.Individual.update(**before).where(db.Individual.id == individual_id).execute()
         digital = db.Individual.get_by_id(individual_id).digital_certificate
         entry = self._update_entry_changing("individual", individual_id, "digital_certificate")
         self.assertCountEqual(entry.changed_fields, ["certificate", "digital_certificate"])
