@@ -1833,6 +1833,11 @@ export function normalNumber(text: string): string | null {
   const m = text
     .trim()
     .toUpperCase()
+    // year, litter and kit in pairs, as the server reads them: 26 01 01 is 2611
+    .replace(
+      /([-–\s])(\d{2}) ?(\d{2}) ?0(\d)$/,
+      (_, dash, year, litter, kit) => `${dash}${year}${Number(litter)}${kit}`,
+    )
     .match(/^([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})$/);
   return m ? `${m[1]}${m[2]}-${m[3]}` : null;
 }
@@ -2066,11 +2071,15 @@ const DETAIL_FIELDS: [RegExp, FieldKey][] = [
   [/antal födda/i, "litter_size"],
   [/^Födelsedatum/, "birth_date"],
   [/^name must/, "name"],
+  // before the certificate's: these name the certificate number too
+  [
+    /^Individnumret börjar med besättningen|^Det här är intygsnumret|^Individnumret ska skrivas/,
+    "paper_number",
+  ],
   [
     /intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists/i,
     "paper_certificate",
   ],
-  [/som det står på pappersintyget|^Individnumret ska skrivas/, "paper_number"],
   [/färg|color/i, "color"],
   [/^Kaninen finns inte/, "individual"],
   [/köparens besättning/, "herd"],

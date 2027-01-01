@@ -3148,7 +3148,15 @@ export function RegistrationCorrectionForm({
                 <p role="status">{t("addRabbit.errorLitterSize")}</p>
               )
             )}
-            {invalidPaperNumber && <p>{t("numberConflict.paperNumberHelp")}</p>}
+            {invalidPaperNumber && (
+              <p>
+                {t(
+                  paper_number === paper_certificate?.trim().toUpperCase()
+                    ? "numberConflict.isCertificateNumber"
+                    : "numberConflict.paperNumberHelp",
+                )}
+              </p>
+            )}
             {showPositions && (
               <>
                 <label className="sb-label">

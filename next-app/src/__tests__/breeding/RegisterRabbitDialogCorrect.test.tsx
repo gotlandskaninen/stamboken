@@ -322,7 +322,9 @@ it("shows the litter controls and paper number hint for an invalid paper number"
     screen.getByText("Det går inte att spara. Se texten vid Kull."),
   ).toBeVisible();
   expect(
-    screen.getByText("Skriv numret som det står på pappersintyget."),
+    screen.getByText(
+      "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
+    ),
   ).toBeVisible();
   expect(screen.getByLabelText("Kull")).toBeVisible();
   expect(
