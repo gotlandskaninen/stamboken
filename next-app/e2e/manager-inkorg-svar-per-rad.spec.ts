@@ -195,6 +195,58 @@ for (const width of [375, 1280]) {
     ).toBeAttached();
   });
 
+  test(`a new rabbit whose paper has the wrong number is saved with Stamboken's, and its paper waits, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      second: true,
+    });
+    const papers = `${herd}-2521`; // another litter's
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await page.waitForLoadState("networkidle"); // typed before the page is hydrated is lost
+    await (await writable(page, "Individnummer på pappret")).fill(papers);
+    await field(page, "Färg").selectOption({ index: 1 });
+    await answer(page, "Farfar", MISREAD); // only the number is wrong
+    await expect(save(page)).toBeEnabled();
+    await save(page).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText(
+      `Kaninen registreras som ${rabbit}. Intyget och fotot läggs inte in förrän ett rättat intyg har kommit.`,
+    );
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("fel-nummer.png") });
+    await dialog.getByRole("button", { name: "Pappret rättas" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        `Individnummer: på intyget ${papers}, i Stamboken ${rabbit}.`,
+      ),
+    ).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("fel-nummer-vantar.png") });
+    // saved, and the same after a reload
+    expect(await rabbitOf(page, rabbit)).toMatchObject({
+      number: rabbit,
+      certificate: null,
+      paper_certificate_warning: "vantar",
+    });
+    await page.reload();
+    await expect(
+      page.getByText(
+        new RegExp(`Intyget är fel: individnummer .*\\(där står ${papers}\\)`),
+      ),
+    ).toBeAttached();
+  });
+
   test(`a new rabbit's farfar is asked about at once, and it is registered while a wrong paper is corrected, at ${width} px`, async ({
     page,
     baseURL,
