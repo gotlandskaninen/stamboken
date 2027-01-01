@@ -189,6 +189,7 @@ describe("ReportForm on paper", () => {
         name: "Från blankett · G9001 · Ärende 5",
       }),
     ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /^Blanketten/ })).toBeNull();
     expect((screen.getByLabelText("Mottagen") as HTMLInputElement).value).toBe(
       "2027-01-03",
     );
