@@ -1199,8 +1199,9 @@ export function ReconcileTable({
   };
 
   const openRow = (key: RowKey, label: string) => {
-    const row = answer?.rows[key];
     const q = questionOf(key);
+    // a question stays while the next answer is awaited, with all it says: its buttons do not move under a click
+    const row = (answer ?? (q && seen))?.rows[key];
     const both = sidesOf(key);
     const gp = GRANDPARENTS.has(key);
     const error = errors[key as keyof CertForm];
@@ -1599,11 +1600,17 @@ export function ReconcileTable({
     <div className={styles.reconcile}>
       <div className={styles.decide}>
         <p className={styles.reconcileSummary} aria-live="polite">
-          {answer
-            ? summaryText(answer, mode)
-            : waiting
-              ? "Jämför med registret …"
-              : null}
+          {answer ? (
+            summaryText(answer, mode)
+          ) : waiting ? (
+            <>
+              <span>Jämför med registret …</span>
+              {/* keeps the height, so that the rows below do not move under a click */}
+              {seen && (
+                <span aria-hidden="true">{summaryText(seen, mode)}</span>
+              )}
+            </>
+          ) : null}
         </p>
         {genebankLetter && onLetter && (
           <label className={styles.letter}>

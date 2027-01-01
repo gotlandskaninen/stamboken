@@ -8381,6 +8381,18 @@ describe("#787: a new rabbit whose paper has another number or count than Stambo
     });
   });
 
+  it("the question keeps what it says while the values are compared, so that its buttons stay in place", async () => {
+    await open();
+    expect(rowOf(NUMBER)).toHaveTextContent("passar inte kullen");
+    vi.mocked(reconcileDocument).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    type("Intygsnummer", "990025");
+    await wait(600);
+    expect(screen.getByText("Jämför med registret …")).toBeInTheDocument();
+    expect(rowOf(NUMBER)).toHaveTextContent("passar inte kullen");
+  });
+
   it("a count typed once more is asked about once more", async () => {
     await open(read(OURS, "4"));
     await say("Antal födda", MISREAD);
