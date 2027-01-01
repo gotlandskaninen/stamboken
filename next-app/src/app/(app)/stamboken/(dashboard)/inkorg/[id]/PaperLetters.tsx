@@ -53,13 +53,21 @@ export const seenPaper = (
       }
     : undefined;
 
-/** The latest letter to the herd about one of the photos that may have arrived, and when it was answered. */
+/** The rows a letter was about. */
+const asOf = (e: InboxEvent) =>
+  (e.detail?.seen_paper as SeenPaper | undefined)?.rows ?? {};
+
+/**
+ * The latest letter to the herd about one of the photos that may have arrived, and when it was answered. With `rows`
+ * only one that was about all of them.
+ */
 function sent(
   item: Case,
   documentIds: number[],
   herd: string | null | undefined,
   letter?: PaperLetter,
   since = 0,
+  rows: string[] = [],
 ): { event: InboxEvent; answered: string | null } | null {
   const event = item.events.findLast(
     (e) =>
@@ -68,6 +76,7 @@ function sent(
       documentIds.includes(e.detail?.new_paper_for as number) &&
       e.detail?.herd === herd &&
       e.detail?.paper_letter === letter &&
+      rows.every((key) => key in asOf(e)) &&
       !lost(e.mail),
   );
   const answer =
@@ -300,7 +309,14 @@ export function PaperLetters({
       .filter((d) => d.individual === doc.individual)
       .map((d) => d.id),
   ];
-  const asked = sent(item, photos, holder);
+  const asked = sent(
+    item,
+    photos,
+    holder,
+    undefined,
+    0,
+    Object.keys(doc.paper_waits.rows),
+  );
   const told = sent(item, [doc.id], sold.herd, "vanta", since);
   const corrects = sent(item, [doc.id], sold.herd, "ratta", since);
   const day = (e: { at: string }) => ({ date: formatDay(e.at, i18n.language) });
@@ -448,7 +464,7 @@ export function TellItWasRight({
             mail={told.mail}
             label={t("queueDetail.paperWaits.right.write")}
             primary={false}
-            text={itWasRight(doc.individual ?? "")}
+            text={itWasRight(doc.individual ?? "", told.letter === "ratta")}
             letter="klart"
             write={write}
           />

@@ -720,9 +720,13 @@ def someone_has_the_question(item):
     return any(question.id not in sent or sent[question.id]["reached"] for question in asked)
 
 
-def _only_told(item, member_id):
-    """#879: every letter in the case to the member only told them something, so nothing is waited for from them."""
-    if member_id is None:
+def _asked_others(item, member_id, asked):
+    """
+    Whether the case waits for others than the member, who has had letters in it (#879): told to wait with a sold
+    rabbit's certificate, or asked in an earlier wait. Not for a question to the sender: that one is to an address or
+    an account, which may be the member's.
+    """
+    if member_id is None or any((question.detail or {}).get("to") == "avsandaren" for question in asked):
         return False
     mails = MailMessage.select(MailMessage.params).where(
         (MailMessage.kind == "inlasning.fraga")
@@ -731,8 +735,8 @@ def _only_told(item, member_id):
         & (MailMessage.recipient_kind == "member")
         & (MailMessage.recipient_id == member_id)
     )
-    letters = InboxEvent.select(InboxEvent.detail).where(InboxEvent.id.in_([m.params["event_id"] for m in mails]))
-    return bool(letters) and not any(asks_for_answer(letter.detail or {}) for letter in letters)
+    letters = {m.params["event_id"] for m in mails}
+    return bool(letters) and letters.isdisjoint(question.id for question in asked)
 
 
 def _late(item, detail):
@@ -751,7 +755,7 @@ def _late(item, detail):
     if asked is None or (came is not None and all(came < event.at for event in asked)):
         return True
     if question is None:  # a mail of its own, with the case's number: known by who wrote it
-        return _only_told(item, detail.get("sender_member"))
+        return _asked_others(item, detail.get("sender_member"), asked)
     return question not in [event.id for event in asked]
 
 
@@ -2915,7 +2919,10 @@ def holder_told(document, rabbit, since=0):
     #879: the latest letter about the certificate to the herd that has the sold rabbit now, sent after the event
     `since`, or None. One whose mail came back or was stopped told nobody anything.
     """
-    about = {"new_paper_for": document.id, "herd": rabbit.current_herd.herd}
+    herd = rabbit.current_herd
+    if herd is None:  # a migrated row without one
+        return None
+    about = {"new_paper_for": document.id, "herd": herd.herd}
     letters = (
         InboxEvent.select()
         .where(
@@ -2965,7 +2972,7 @@ def _has_original(rabbit, user):
     breeder has it. Sold outside the association nobody there can: `outside`, with the herd that sold it last.
     """
     herd = rabbit.current_herd
-    if herd.id == rabbit.origin_herd_id:
+    if herd is None or herd.id == rabbit.origin_herd_id:
         return None
     outside = herd.herd in OUTSIDE_GENEBANK_HERDS
     if outside:

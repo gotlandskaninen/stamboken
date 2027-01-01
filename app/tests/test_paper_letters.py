@@ -169,6 +169,10 @@ class TestLetters(NewRabbitCase):
         self.sent("G9003", "ratta")
         self.assertEqual([q.detail["herd"] for q in waiting()], ["G9003"])
         self.assertEqual(self.answer(before), "vantar_uppfodare")
+        old = inbox.herd_holder(db.Herd.get(db.Herd.herd == "G1").id)
+        detail = {"text": "Ett eget mejl", "sender_member": old.id}
+        inbox.add_answer(inbox.lock_item(self.queue_item.id), detail)
+        self.assertEqual(self.case_state(), "vantar_uppfodare")
         self.assertEqual(self.shown()["holder_told"]["herd"], "G9003")
 
     def test_a_mail_of_its_own_from_the_one_who_was_told_ends_no_wait(self):
@@ -184,6 +188,48 @@ class TestLetters(NewRabbitCase):
         self.assertEqual(writes("G9001"), "tagen")
         self.sent("G1", "ratta")
         self.assertEqual(writes("G1"), "tagen")
+
+    def test_the_sender_who_was_also_told_to_wait_answers_the_question_to_them(self):
+        self.sent("G1", "vanta")
+        db.InboxEvent.create(item=self.queue_item, kind="fraga", detail={"text": "Vem?", "to": "avsandaren"})
+        db.InboxItem.update(state="vantar_uppfodare").where(db.InboxItem.id == self.queue_item.id).execute()
+        member = inbox.herd_holder(db.Herd.get(db.Herd.herd == "G1").id)
+        detail = {"text": "Jag", "sender_member": member.id}
+        inbox.add_answer(inbox.lock_item(self.queue_item.id), detail)
+        self.assertEqual(self.case_state(), "tagen")
+
+    def test_the_first_of_two_letters_may_be_the_one_answered(self):
+        first = self.sent("G1", "ratta")
+        self.sent("G1", "ratta")
+        self.assertEqual(self.answer(first), "tagen")
+
+    def test_a_late_mail_says_nothing_that_has_changed(self):
+        def queued():
+            return db.MailMessage.select().order_by(db.MailMessage.id.desc()).first()
+
+        def goes(row):
+            return mail.MAIL_KINDS[row.kind].build(row.params) is not None
+
+        self.sent("G1", "vanta")
+        wait = queued()
+        self.assertTrue(goes(wait))
+        self.sent("G1", "ratta")
+        self.assertFalse(goes(wait))  # it says to wait, after what to correct
+        corrects = queued()
+        self.assertTrue(goes(corrects))
+        father = self.rabbit.breeding.father
+        db.Breeding.update(father=db.Individual.get(db.Individual.number == TYPED["morfar"])).where(
+            db.Breeding.id == father.breeding_id
+        ).execute()
+        self.assertFalse(goes(corrects))  # Stamboken has been corrected meanwhile
+
+    def test_a_rabbit_whose_latest_row_has_no_herd(self):
+        self.sell(self.h["G9003"], date(2025, 9, 1))
+        last = db.HerdTracking.select().order_by(db.HerdTracking.id.desc()).first()
+        db.HerdTracking.update(herd=None).where(db.HerdTracking.id == last.id).execute()
+        self.assertIsNone(db.Individual.get_by_id(self.rabbit.id).current_herd)
+        self.assertIsNone(self.waits()["sold"])
+        self.assertFalse(wrong_certificate.told_what_is_right(db.Individual.get_by_id(self.rabbit.id)))
 
     def test_a_letter_that_came_back_told_nobody(self):
         self.sent("G1", "ratta")

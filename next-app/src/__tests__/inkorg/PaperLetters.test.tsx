@@ -58,7 +58,11 @@ const event = (id: number, kind: string, detail: object, mail?: object) =>
     detail,
     mail,
   }) as InboxEvent;
-const ASKED = event(6, "fraga", { new_paper_for: 31, herd: "G9001" });
+const ASKED = event(6, "fraga", {
+  new_paper_for: 31,
+  herd: "G9001",
+  seen_paper: { event: 5, rows: { farfar: "G9003-2011 Gustav" } },
+});
 const TOLD = event(7, "fraga", {
   new_paper_for: 31,
   herd: "G9005",
@@ -271,6 +275,35 @@ Rätta originalet: stryk eller måla över det som är fel och skriv det rätta 
     expect(
       screen.queryByRole("button", { name: "Skriv vad som ska rättas" }),
     ).toBeNull();
+  });
+
+  it("asks the breeder again about a row that was not in the first letter", () => {
+    const rows = { farfar: COPIED, mormor: farfar({}) } as Waits["rows"];
+    show({ rows, says: { farfar: "G9004-2011", mormor: "G9004-2012" } }, [
+      ASKED,
+      ANSWER,
+    ]);
+    expect(
+      screen.getByRole("button", { name: "Fråga uppfödaren vad som är rätt" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Skriv vad som ska rättas" }),
+    ).toBeNull();
+  });
+
+  it("asks one who may have corrected a right certificate to change it back", () => {
+    show({ settled: true, rows: {}, says: {} }, [], "tagen", {
+      holder_told: {
+        herd: "G9005",
+        letter: "ratta",
+        mail: true,
+        at: "2027-01-05T10:00:00Z",
+      },
+    });
+    click("Skriv att intyget är rätt");
+    expect(letter().value).toMatch(
+      /^Hej! Pappersintyget för G9001-2511 var rätt från början\.[^]*Har du redan ändrat det: skriv tillbaka det som stod där först\./,
+    );
   });
 
   it("gives no value where Stamboken has none", () => {

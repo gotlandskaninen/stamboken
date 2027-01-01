@@ -137,8 +137,13 @@ export const correctIt = (subject: string, rows: WrongRow[]) =>
     "Rätta originalet: stryk eller måla över det som är fel och skriv det rätta på samma papper. Svara på det här mejlet med ett foto av hela intyget.",
   ].join("\n");
 
-export const itWasRight = (subject: string) =>
-  `Hej! Uppfödaren har svarat: pappersintyget för ${subject} är rätt. Vi har rättat Stamboken i stället. Du behöver inte göra något.`;
+/** `corrected`: they were told what to correct, and may have done so. */
+export const itWasRight = (subject: string, corrected = false) =>
+  corrected
+    ? `Hej! Pappersintyget för ${subject} var rätt från början. Det var Stamboken som var fel, och den har vi rättat.
+Har du inte ändrat något på intyget behöver du inte göra något.
+Har du redan ändrat det: skriv tillbaka det som stod där först. Svara på det här mejlet med ett foto av hela intyget.`
+    : `Hej! Uppfödaren har svarat: pappersintyget för ${subject} är rätt. Vi har rättat Stamboken i stället. Du behöver inte göra något.`;
 
 /** #850: the same letter on paper, signed, for one without an address: nobody answers a mail they did not get. */
 export const onPaper = (letter: string, name: string) =>

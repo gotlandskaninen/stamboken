@@ -685,7 +685,8 @@ sina egna kaniner blir du alltså avsändare.
         som är rätt på annat sätt gör du ärendet till taget igen, så kommer knappen fram.
 
      Hade intyget rätt rättar du Stamboken, klickar **Jämför intyget igen** och sparar. Har den som har
-     kaninen fått ett av mejlen klickar du sedan **Skriv att intyget är rätt**, så att de slipper vänta.
+     kaninen fått ett av mejlen klickar du sedan **Skriv att intyget är rätt**, så att de slipper vänta. Hade de redan fått veta
+     vad som skulle rättas ber mejlet dem skriva tillbaka det som stod först.
 
      Är kaninen såld utanför föreningen går det inte att mejla köparen härifrån. Rutan säger då vem du ska
      be att kontakta köparen. Var det uppfödaren som sålde den står det i mejlet till uppfödaren.

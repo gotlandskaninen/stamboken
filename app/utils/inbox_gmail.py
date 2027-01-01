@@ -1072,11 +1072,15 @@ def _require_held(rabbit_id, herd, user, to_correct=False):
     raise inbox.InboxError(409, f"Mejlet är inte skickat. {where}")
 
 
-def _turn_of_holder(item, document):
-    """Everything the item waits for is about this rabbit's certificate: with "ratta" it is the holder's turn (#879)."""
+def _turn_of_holder(item, document, herd):
+    """
+    With "ratta" it is the turn of the one who has the rabbit (#879): all that the item waits for is about its
+    certificate, and nothing from that herd already (the same letter sent again).
+    """
     about = [d.id for d in item.documents.where(InboxDocument.individual == document.individual_id)]
-    waits = inbox.waited_for([item.id]).get(item.id) or ()
-    return all((question.detail or {}).get("new_paper_for") in about for question in waits)
+    waits = [question.detail or {} for question in inbox.waited_for([item.id]).get(item.id) or ()]
+    again = any(q.get("paper_letter") == "ratta" and q.get("herd") == herd.herd for q in waits)
+    return not again and all(q.get("new_paper_for") in about for q in waits)
 
 
 def ask_breeder(
@@ -1189,7 +1193,7 @@ def ask_breeder(
             raise inbox.InboxError(400, "Kaninen är såld, så en del av fotot kan inte skickas med i brevet.")
         if to_correct is not None and (paper_letter is not None or seen_paper is not None):
             inbox.require_letter_current(to_correct, paper_letter, seen_paper, user)
-        if paper_letter == "ratta" and further and _turn_of_holder(item, to_correct):
+        if paper_letter == "ratta" and further and _turn_of_holder(item, to_correct, chosen):
             further = False
             del detail["further"]
         recipients, herd_id = [], chosen.id
@@ -1200,6 +1204,8 @@ def ask_breeder(
             recipients = [("member", holder.id)]
         if to_correct is not None:
             detail["new_paper_for"] = to_correct.id
+            if seen_paper is not None:  # checked above; read again when the mail goes
+                detail["seen_paper"] = seen_paper
         detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:
@@ -1238,11 +1244,20 @@ def _cropped(document, rect, rotation, straighten):
 
 
 def _letter_stands(event, herd_id):
-    """#879: the herd still has the rabbit when the letter goes, and the certificate is still wrong, or right."""
+    """
+    #879: when the letter goes, perhaps hours later, the herd still has the rabbit, no later letter has said something
+    else, and the certificate is as it was when it was written.
+    """
     document = InboxDocument.get_or_none(InboxDocument.id == event.detail["new_paper_for"])
-    if document is None or document.individual is None or document.individual.current_herd.id != herd_id:
+    rabbit = document and document.individual
+    herd = rabbit and rabbit.current_herd
+    if not herd or herd.id != herd_id or inbox.holder_told(document, rabbit, since=event.id):
         return False
-    return event.detail["paper_letter"] == "klart" or inbox.waits_for_paper(document)
+    try:
+        inbox.require_letter_current(document, event.detail["paper_letter"], event.detail.get("seen_paper"), event.user)
+    except inbox.InboxError:
+        return False
+    return True
 
 
 @mail_kind("inlasning.fraga", priority=1, category="T")

@@ -1688,11 +1688,12 @@ och `herd` besättningen som sålde den senast. `holder_mail` säger om uppföda
 `seen_paper`: `{"event": <paper_waits.event>, "rows": {"farfar": <rows.farfar.registry>}}`, alltså det brevet skrevs
 från. Har något ändrats sedan dess, eller har kaninen fått ett annat intyg, ger det 409, så att en gammal flik inte ber
 någon rätta till fel värde. Brevet till uppfödaren prövas likadant när fältet finns. `klart` ger 409 så länge intyget är
-fel. När mejlet ska gå prövas igen att besättningen har kaninen. `klart` går också efter att ärendet har stängts.
+fel. När mejlet ska gå prövas samma sak igen, och att besättningen har kaninen och inte har fått ett senare brev. `klart` går också efter att ärendet har stängts.
 
 `ratta` börjar en ny väntan när ärendet bara väntar på svar om samma kanins intyg: nu är det köparens tur. Har kaninen
-sålts igen räknas bara brev till den som har den nu. Ett eget mejl med ärendenumret från någon som bara har fått `vanta`
-eller `klart` avslutar inte väntan på uppfödaren.
+sålts igen räknas bara brev till den som har den nu. Ett eget mejl med ärendenumret från en besättning som ärendet
+inte väntar på, till exempel en köpare som bara har fått `vanta`, avslutar inte väntan. `seen_paper` sparas på händelsen,
+och gränssnittet räknar uppfödarens svar bara för de rader som frågan gällde.
 
 Dokumentet har `holder_told`, `{"herd", "letter", "at", "mail"}`, det senaste brevet till den som har kaninen nu. Det
 saknas när inget har gått, eller när mejlet studsade.
