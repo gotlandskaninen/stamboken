@@ -8,7 +8,8 @@ the paper. With {"new": true, "sender": true} the sender has also written the nu
 than the reading's, and the farfar was read with a space in its number. With {"new": true, "near": true} the
 farfar was read as Stamboken's, but with one digit of its herd wrong and a space in the number ("read" in the answer).
 With {"new": true, "copied": true} the farfar's box has the morfar's number. With {"new": true, "another": true} another
-buck of the herd ("fits") has the farfar and farmor the paper says.
+buck of the herd ("fits") has the farfar and farmor the paper says. With {"new": true, "second": true} the herd has a
+later litter with number 2.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
 nothing else differs.
 
@@ -136,6 +137,8 @@ def main(arg):
             if arg.get("another"):
                 born("2109", "Nils", "male", [stamfar, old[1]])
             born("2212", "Freja", "female", [stamfar, old[1]] if arg.get("copied") else old)
+            if arg.get("second"):
+                Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 9, 1), litter_number=2)
             shown = f"{code}-2511"
             reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
