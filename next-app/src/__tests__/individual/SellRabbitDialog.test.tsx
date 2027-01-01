@@ -245,11 +245,10 @@ describe("SellRabbitDialog", () => {
       onConfirm = vi.fn(),
       canResellOutside = false,
       mode: "epost" | "utan" | "bevis" = "epost",
+      today = mode === "bevis" ? "2028-03-01" : "2026-12-31",
     ) {
-      if (mode === "bevis") {
-        vi.useFakeTimers({ toFake: ["Date"] });
-        vi.setSystemTime(new Date("2028-03-01T12:00:00Z"));
-      }
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(`${today}T12:00:00Z`));
       render(dialog({ onConfirm, canResellOutside }));
       const options = await openHerdOptions();
       fireEvent.click(options[0]); // GX1
@@ -362,6 +361,24 @@ describe("SellRabbitDialog", () => {
       fireEvent.click(confirmButton());
       expect(onConfirm).toHaveBeenCalledWith("GX1", expect.any(String), {
         not_recorded: true,
+      });
+    });
+
+    it("asks from 2027 why there is no bevis, before the sale can be confirmed (#501)", async () => {
+      const onConfirm = await chooseOutside(
+        vi.fn(),
+        false,
+        "utan",
+        "2027-01-01",
+      );
+      acknowledge();
+      expect(confirmButton().disabled).toBe(true);
+      type(/^Varför saknas försäljningsbeviset/, "aldrig_skrivet");
+      await waitFor(() => expect(confirmButton().disabled).toBe(false));
+      fireEvent.click(confirmButton());
+      expect(onConfirm).toHaveBeenCalledWith("GX1", "2027-01-01", {
+        not_recorded: true,
+        no_proof_reason: "aldrig_skrivet",
       });
     });
 

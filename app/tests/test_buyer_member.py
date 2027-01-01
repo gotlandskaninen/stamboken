@@ -179,7 +179,7 @@ class TestSwapContactForMember(MemberBuyer):  # D
         self.assertTrue(os.path.exists(self.stored(self.doc())))
 
     def test_a_sale_registered_without_a_buyer_gets_the_member_from_anyone_with_access(self):
-        self.registered(self.first, "GX1", no_proof_reason="framgar_inte", buyer={"not_recorded": True})
+        self.registered(self.first, "GX1", buyer={"not_recorded": True, "no_proof_reason": "framgar_inte"})
         row = self.sold_row()
         db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()
         resp = self.sell_to(self.berit)
@@ -300,7 +300,7 @@ class TestErasureFindsEveryPhotoOfTheSale(MemberBuyer):  # an earlier photo of a
         self.assertIsNone(self.doc().original_path)
 
     def test_a_photo_of_a_sale_linked_without_a_buyer_goes_with_the_member(self):
-        row = self.registered(self.first, "GX1", no_proof_reason="framgar_inte", buyer={"not_recorded": True})
+        row = self.registered(self.first, "GX1", buyer={"not_recorded": True, "no_proof_reason": "framgar_inte"})
         db.HerdTracking.update(buyer_removed=False).where(db.HerdTracking.id == row.id).execute()
         self.assertEqual(self.sell("GX1", buyer=None).status_code, 200)
         self.named_later(row)
