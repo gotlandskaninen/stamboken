@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useRef,
@@ -386,6 +387,7 @@ export function ReconcileTable({
   takes,
   edited,
   reset = "",
+  onRow,
   ref,
 }: {
   mode: SaveMode;
@@ -440,6 +442,8 @@ export function ReconcileTable({
   edited: RowKey[];
   /** The rows of the first part stay there until this changes: the form filled anew, or another mode. */
   reset?: string;
+  /** #834: the row being worked on, for the photo; null for none. A click on the photo leaves it as it was. */
+  onRow?: (key: RowKey | null) => void;
   ref?: Ref<ReconcileHandle>;
 }) {
   const { t } = useTranslation();
@@ -656,6 +660,11 @@ export function ReconcileTable({
       ? picked
       : order.find((key) => !settled(key)));
   const rowId = (key: RowKey) => `${id}-row-${key}`;
+  const working = useEffectEvent(() => focused ?? open ?? null);
+  useEffect(() => {
+    onRow?.(working());
+    return () => onRow?.(null);
+  }, [open, onRow]);
 
   useEffect(() => {
     if (!go) return;
@@ -1144,7 +1153,10 @@ export function ReconcileTable({
         data-question={q ? true : undefined}
         data-grandparent={gp || undefined}
         data-missing={lacks(mode, key, values, colors) || undefined}
-        onFocus={() => setPicked(key)}
+        onFocus={() => {
+          setPicked(key);
+          onRow?.(key);
+        }}
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           const tag = (e.target as HTMLElement).tagName;
@@ -1289,7 +1301,10 @@ export function ReconcileTable({
         data-wide={key === "father" || key === "mother" || undefined}
         data-grandparent={gp || undefined}
         data-missing={lacks(mode, key, values, colors) || undefined}
-        onFocus={() => setFocused(key)}
+        onFocus={() => {
+          setFocused(key);
+          onRow?.(key);
+        }}
         onBlur={(e) => {
           if (e.currentTarget.contains(e.relatedTarget)) return;
           const leave = () => setFocused((now) => (now === key ? null : now));

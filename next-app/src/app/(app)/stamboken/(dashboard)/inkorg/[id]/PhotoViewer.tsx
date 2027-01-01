@@ -100,6 +100,7 @@ export function PhotoViewer({
   onFindPaper,
   busy = false,
   mask,
+  mark,
   onReady,
   note,
   onOpen,
@@ -117,6 +118,8 @@ export function PhotoViewer({
   onFindPaper?: () => void;
   busy?: boolean;
   mask?: MaskLayer;
+  /** #834: the field being worked on and its corners, in fractions of the turned image. */
+  mark?: { field: string; corners: [number, number][] } | null;
   /** The original is drawn (its size, not turned) or could not be fetched (null): a masking is confirmed on a drawn photo only. */
   onReady?: (photo: { width: number; height: number } | null) => void;
   /** Said between the controls and the photo (#726). */
@@ -369,6 +372,42 @@ export function PhotoViewer({
     anchor.current = null;
     if (vp && stage && at) place(vp, stage, at);
   }, [zoom]);
+
+  // An enlarged photo moves to the next row's field, unless it shows already.
+  const field = mark?.field;
+  const showMark = useEffectEvent(() => {
+    const vp = viewportRef.current;
+    const stage = stageRef.current;
+    if (!vp || !stage || !mark || pan.current || shown.current === MIN_ZOOM)
+      return;
+    const box = vp.getBoundingClientRect();
+    const photo = stage.getBoundingClientRect();
+    const [x, y] = [0, 1].map((axis) => {
+      const at = mark.corners.map((corner) => corner[axis]);
+      return { from: Math.min(...at), to: Math.max(...at) };
+    });
+    const left = photo.left + x.from * photo.width;
+    const top = photo.top + y.from * photo.height;
+    const w = (x.to - x.from) * photo.width;
+    const h = (y.to - y.from) * photo.height;
+    if (
+      left >= box.left &&
+      top >= box.top &&
+      left + w <= box.right &&
+      top + h <= box.bottom
+    )
+      return;
+    // in the middle, or from its start when it is larger than the box
+    place(vp, stage, {
+      cx: box.left + Math.max(12, (box.width - w) / 2),
+      cy: box.top + Math.max(12, (box.height - h) / 2),
+      fx: x.from,
+      fy: y.from,
+    });
+  });
+  useEffect(() => {
+    if (field) showMark();
+  }, [field]);
 
   // One finger scrolls the page along an axis where the whole photo fits, also enlarged: there is nothing to move.
   // Two are the page's while it is pinched larger, on a masking rectangle too (--pinch).
@@ -711,6 +750,18 @@ export function PhotoViewer({
             }
           >
             {canvas}
+            {image && mark && (
+              <svg
+                aria-hidden
+                className={styles.mark}
+                data-field={mark.field}
+                viewBox="0 0 1 1"
+                preserveAspectRatio="none"
+              >
+                <polygon points={mark.corners.join(" ")} />
+                <polygon points={mark.corners.join(" ")} />
+              </svg>
+            )}
             {image &&
               mask?.rects.map((r, i) => (
                 <button

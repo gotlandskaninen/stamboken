@@ -505,6 +505,42 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(input("Far")).toHaveValue("G9003-2311");
   });
 
+  it("tells the photo which row is worked on: the open one, then the one with the focus until another has it (#834)", async () => {
+    vi.mocked(reconcileDocument).mockResolvedValue({
+      rows: {
+        father: { registry: "finns inte", status: "skiljer" },
+        birth_date: { registry: null, status: "osaker" },
+      },
+      checks: [],
+    });
+    const onRow = vi.fn();
+    const { unmount } = render(
+      <CertificateForm
+        itemId={12}
+        doc={doc()}
+        colors={["viltgrå"]}
+        canSave
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+        onRow={onRow}
+      />,
+    );
+    await wait(250);
+    expect(onRow).toHaveBeenLastCalledWith("birth_date");
+    fireEvent.focus(input("Namn"));
+    expect(onRow).toHaveBeenLastCalledWith("name");
+    fireEvent.blur(input("Namn")); // a click on the photo
+    expect(onRow).toHaveBeenLastCalledWith("name");
+    fireEvent.focus(
+      screen.getByRole("region", { name: "Att avgöra: Födelsedatum" }),
+    );
+    expect(onRow).toHaveBeenLastCalledWith("birth_date");
+    opened("Far");
+    expect(onRow).toHaveBeenLastCalledWith("father");
+    unmount();
+    expect(onRow).toHaveBeenLastCalledWith(null);
+  });
+
   it("says what each green row was checked against, never a bare stämmer", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({
       rows: {

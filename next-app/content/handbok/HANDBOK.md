@@ -503,7 +503,10 @@ sina egna kaniner blir du alltså avsändare.
    en gång till, eller på **Visa hela fotot**, så syns hela igen. Du kan också zooma med **+**
    och **−**, med musens rullhjul där pekaren står och genom att nypa på fotot, på styrplattan
    eller en pekskärm. Nyper du utanför fotot förstoras hela sidan. Då är nyp på fotot också
-   sidans, så att du alltid kan nypa ihop sidan igen. På en bred skärm följer fotot med när du rullar ned i formuläret, så att du ser det bredvid raden du avgör. Ange **Typ**
+   sidans, så att du alltid kan nypa ihop sidan igen. En ram på fotot visar var raden du arbetar med
+   står på intyget. Har du förstorat fotot flyttas det till ramen när du går till nästa rad. Saknas ramen
+   finns raden inte på blanketten, eller så är Stamboken inte säker på var den är: leta då på hela fotot. Ramen säger
+   bara var du ska titta, inte om uppgiften är rätt. På en bred skärm följer fotot med när du rullar ned i formuläret, så att du ser det bredvid raden du avgör. Ange **Typ**
    (Intyg, Bevis, Årsblankett eller Annat) och **Format**.
 3. Ett intyg: välj **Ny kanin** eller **Pappersintyg på en kanin som finns** och skriv av
    pappret. Överst, under **Att avgöra**, står raderna du behöver avgöra, en öppen i taget
