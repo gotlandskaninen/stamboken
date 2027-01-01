@@ -15,6 +15,7 @@ test.skip(
 type Made = {
   item: number;
   rabbit: string;
+  certificate: string;
   herd: string;
   fits: string;
   sender_herd: string;
@@ -195,56 +196,121 @@ for (const width of [375, 1280]) {
     ).toBeAttached();
   });
 
-  test(`a new rabbit whose paper has the wrong number is saved with Stamboken's, and its paper waits, at ${width} px`, async ({
+  for (const role of ["manager", "helper"] as const)
+    test(`${role}: a new rabbit whose paper has the wrong number is answered on its row, and its paper waits, at ${width} px`, async ({
+      page,
+      baseURL,
+    }, info) => {
+      const { item, rabbit, herd } = fixture(TEST_USERS[role].username, {
+        new: true,
+        second: true,
+      });
+      const papers = `${herd}-2521`; // another litter's
+      await page.setViewportSize({ width, height: 900 });
+      await loginInline(page, page.context(), TEST_USERS[role]);
+      await page
+        .context()
+        .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+      await page.goto(`/stamboken/inkorg/${item}`);
+      const number = await opened(page, "Individnummer på pappret");
+      await expect(number).toContainText(papers);
+      await field(page, "Färg").selectOption({ index: 1 });
+      await answer(page, "Farfar", MISREAD); // only the number is wrong
+      await expect(save(page)).toBeDisabled();
+      await opened(page, "Individnummer på pappret");
+      await noSideScroll(page);
+      await page.screenshot({ path: info.outputPath("nummer.png") });
+
+      // the paper is right: what to change in Stamboken is shown, and nothing is saved
+      await answer(page, "Individnummer på pappret", /^Intyget stämmer: visa/);
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText(papers);
+      await expect(
+        dialog.getByRole("button", { name: "Pappret rättas" }),
+      ).toHaveCount(0);
+      await noSideScroll(page);
+      await page.screenshot({ path: info.outputPath("nummer-stammer.png") });
+      await dialog.getByRole("button", { name: "Stäng" }).click();
+
+      await answer(
+        page,
+        "Individnummer på pappret",
+        `Intyget är fel: rätt är ${rabbit}`,
+      );
+      await expect(page.getByText(REGISTERED)).toBeVisible();
+      await expect(plan(page)).toContainText(`Stamboken ger ${rabbit}.`);
+      await expect(save(page)).toBeEnabled();
+      await noSideScroll(page);
+      await page.screenshot({
+        path: info.outputPath("nummer-svarat.png"),
+        fullPage: true,
+      });
+      await save(page).click();
+      await expect(
+        page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+      ).toBeVisible();
+      await expect(
+        page.getByText(
+          `Individnummer: på intyget ${papers}, i Stamboken ${rabbit}.`,
+        ),
+      ).toBeVisible();
+      await noSideScroll(page);
+      await page.screenshot({ path: info.outputPath("fel-nummer-vantar.png") });
+      // saved, and the same after a reload
+      expect(await rabbitOf(page, rabbit)).toMatchObject({
+        number: rabbit,
+        certificate: null,
+        paper_certificate_warning: "vantar",
+      });
+      await page.reload();
+      await expect(
+        page.getByText(
+          new RegExp(
+            `Intyget är fel: individnummer .*\\(där står ${papers}\\)`,
+          ),
+        ),
+      ).toBeAttached();
+    });
+
+  test(`a new rabbit's misread number and wrong count are answered on their rows, at ${width} px`, async ({
     page,
     baseURL,
   }, info) => {
-    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
+    const { item, rabbit, certificate } = fixture(TEST_USERS.manager.username, {
       new: true,
       second: true,
+      counts: true,
     });
-    const papers = `${herd}-2521`; // another litter's
     await page.setViewportSize({ width, height: 900 });
     await loginInline(page, page.context(), TEST_USERS.manager);
     await page
       .context()
       .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
     await page.goto(`/stamboken/inkorg/${item}`);
-    await page.waitForLoadState("networkidle"); // typed before the page is hydrated is lost
-    await (await writable(page, "Individnummer på pappret")).fill(papers);
-    await field(page, "Färg").selectOption({ index: 1 });
-    await answer(page, "Farfar", MISREAD); // only the number is wrong
-    await expect(save(page)).toBeEnabled();
-    await save(page).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toContainText(
-      `Kaninen registreras som ${rabbit}. Intyget och fotot läggs inte in förrän ett rättat intyg har kommit.`,
+    await answer(
+      page,
+      "Individnummer på pappret",
+      `Fotot lästes fel: på intyget står ${rabbit}`,
     );
+    await expect(rowOf(page, "Individnummer på pappret")).toContainText(
+      "Numret som Stamboken ger.",
+    );
+    await field(page, "Färg").selectOption({ index: 1 });
+    await answer(page, "Farfar", MISREAD);
+    const born = await opened(page, "Antal födda");
+    await expect(born).toContainText("Är det Stamboken som är fel?");
+    await expect(born.getByRole("button", { name: CHANGE })).toHaveCount(0);
     await noSideScroll(page);
-    await page.screenshot({ path: info.outputPath("fel-nummer.png") });
-    await dialog.getByRole("button", { name: "Pappret rättas" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        `Individnummer: på intyget ${papers}, i Stamboken ${rabbit}.`,
-      ),
-    ).toBeVisible();
-    await noSideScroll(page);
-    await page.screenshot({ path: info.outputPath("fel-nummer-vantar.png") });
-    // saved, and the same after a reload
-    expect(await rabbitOf(page, rabbit)).toMatchObject({
-      number: rabbit,
-      certificate: null,
-      paper_certificate_warning: "vantar",
-    });
-    await page.reload();
-    await expect(
-      page.getByText(
-        new RegExp(`Intyget är fel: individnummer .*\\(där står ${papers}\\)`),
-      ),
-    ).toBeAttached();
+    await page.screenshot({ path: info.outputPath("antal.png") });
+    await answer(page, "Antal födda", MISREAD);
+    await expect(save(page)).toBeDisabled();
+    await answer(page, "Levande efter 6 veckor", MISREAD);
+    await expect(save(page)).toBeEnabled();
+    // misread both of them: the certificate is saved as usual
+    await save(page).click();
+    await expect
+      .poll(async () => (await rabbitOf(page, rabbit)).certificate)
+      .toBe(certificate);
   });
 
   test(`a new rabbit's farfar is asked about at once, and it is registered while a wrong paper is corrected, at ${width} px`, async ({

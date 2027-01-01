@@ -558,6 +558,8 @@
           "mother": "Intyget är fel: fråga uppfödaren vem som är mor"
         }
       },
+      "numberRight": "Intyget stämmer: visa vad som ska ändras i Stamboken",
+      "countRight": "Är det Stamboken som är fel? Rätta kullen först och öppna sedan ärendet igen.",
       "askBreeder": "Skriv frågan till uppfödaren",
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
       "tell": {

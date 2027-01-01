@@ -984,6 +984,8 @@ sina egna kaniner blir du alltså avsändare.
        in förrän det är rättat, se nedan.
      - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
        avskrift hade fel. Stamboken ändras inte.
+     - **Antal födda** och **Levande efter 6 veckor** ändras aldrig härifrån. Är det Stamboken som är fel
+       rättar du kullen först och öppnar sedan ärendet igen.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka
        **Skriv frågan till uppfödaren**: frågan står färdig, med raderna där du har svarat Vet
        inte. Mejlet går till uppfödaren, alltså besättningen i kaninens nummer, och ber om ett
@@ -999,6 +1001,18 @@ sina egna kaniner blir du alltså avsändare.
 
      Du kan inte spara medan din text ligger kvar: klicka **Skicka mejlet** eller **Avbryt** i mejlet
      först. Klickar du **Hoppa över** frågar Stamboken innan texten tas bort.
+
+     **Passar inte en ny kanins nummer kullen** har raden **Individnummer på pappret** egna svar:
+     - **Fotot lästes fel: på intyget står …** Rutan får numret som Stamboken ger, och intyget sparas
+       som vanligt. Skrev insändaren fel står det **Insändaren skrev fel** på knappen.
+     - **Intyget är fel: rätt är …** Kaninen sparas med Stambokens nummer, och intyget väntar tills
+       det är rättat.
+     - **Intyget stämmer: visa vad som ska ändras i Stamboken.** Inget sparas. Rutan visar vad som
+       behöver ändras först, och texten att skicka till genbanksansvarig.
+     - **Vet inte: fråga uppfödaren**, som på de andra raderna.
+
+     Går numret inte att byta mot Stambokens, till exempel när året är ett annat eller när ett syskon
+     utan intyg kan vara samma kanin, finns inte knapparna. Då frågar Stamboken i en ruta när du sparar.
 
      Står det vid **Födelsedatum** till exempel "Numret börjar med 22, så kaninen är född 2022."
      stämmer inte året på intyget med numret. Raden följer med i mejlen.
@@ -1195,8 +1209,8 @@ sina egna kaniner blir du alltså avsändare.
    födseln, sparas ingenting. Är försäljningen sparad går registreringen inte längre att ångra
    eller rätta från ärendet, så läs **När du sparar** innan du klickar.
    Klicka **Spara och nästa**. Ett fel visas vid raden det gäller.
-   Stämmer inte individnumret på pappret med Stambokens öppnas samma ruta som för
-   uppfödaren, se [När pappret och Stamboken har olika individnummer](https://gotlandskaninen.se/stamboken-online/manual#när-pappret-och-stamboken-har-olika-individnummer).
+   Stämmer inte individnumret på pappret med Stambokens svarar du på raden. Behöver Stamboken fråga
+   något mer öppnas i stället samma ruta som för uppfödaren, se [När pappret och Stamboken har olika individnummer](https://gotlandskaninen.se/stamboken-online/manual#när-pappret-och-stamboken-har-olika-individnummer).
    Har pappret ett annat nummer än Stamboken och du väljer **Pappret rättas** sparas kaninen med Stambokens nummer, men
    intyget och fotot läggs inte in. Ärendet väntar på ett rättat intyg.
    Stämmer pappret lämnar du ärendet till genbanksansvarig.

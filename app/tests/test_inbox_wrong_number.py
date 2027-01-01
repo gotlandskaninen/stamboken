@@ -69,6 +69,20 @@ class TestWrongNumberOrCount(NewRabbitCase):
         self.assertEqual(self.born().certificate, self.body["paper_certificate"])
         self.assertIsNone(self.shown().get("paper_waits"))
 
+    def number_row(self, **typed):
+        mode = {"mode": "ny_kanin", "paper_number": PAPERS}
+        return self.reconcile(**{**TYPED, **mode, **typed}).get_json()["rows"]["paper_number"]
+
+    def test_the_row_has_the_conflict_when_stambokens_number_can_be_taken(self):
+        conflict = self.number_row()["conflict"]
+        self.assertEqual((conflict["stamboken_number"], conflict["paper_number"]), (OURS, PAPERS))
+        self.assertTrue(conflict["actions"])  # what "Intyget stämmer" shows
+        self.assertNotIn("conflict", self.number_row(paper_number=OURS))  # fits
+        self.assertNotIn("conflict", self.number_row(paper_number="G9001-2411"))  # the year: the date may be wrong
+        sibling = {"origin_herd": self.kull.breeding_herd_id, "breeding": self.kull, "sex": "female"}
+        db.Individual.create(number="G9001-2515", name="Syskon", **sibling)
+        self.assertNotIn("conflict", self.number_row())  # the dialog also asks whether it is this rabbit
+
     def test_the_number_is_right_when_the_rabbit_gets_the_papers(self):
         sibling = {"origin_herd": self.kull.breeding_herd_id, "breeding": self.kull, "sex": "female"}
         db.Individual.create(number="G9001-2515", name="Syskon", **sibling)  # may be this rabbit: the dialog asks

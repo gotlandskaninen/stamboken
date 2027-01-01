@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import type { Differing } from "./ReconcileTable";
 import type { ReadAs, ReconciledRow, RowKey } from "../lib";
+import type { NumberCheck } from "../../min-besattning/actions";
 import styles from "../inkorg.module.css";
 
 /** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
@@ -39,6 +40,8 @@ export type Question = Differing & {
   asks?: ReadAs[];
   /** #874: several fit, so the breeder is asked who the father or mother is. */
   askWho?: boolean;
+  /** #787: a new rabbit's number (`typed`) is not the one Stamboken gives (`registry`). */
+  conflict?: NumberCheck;
 };
 
 /**

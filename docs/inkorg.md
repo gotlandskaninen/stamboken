@@ -1349,6 +1349,9 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
   numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
   `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
+  Passar numret inte kullen, och går Stambokens nummer att ta utan någon annan fråga, har raden `conflict`: samma svar
+  som `POST /v2/individual/number-check` ger. Då svarar handläggaren på raden i stället för i rutan efter Spara (#787).
+  Saknas det (fel år eller besättning, eller ett syskon utan intyg som kan vara samma kanin) frågar rutan.
 - `"hör till en annan genbank"`: ett inskrivet nummer, till exempel en förälder, vars bokstav är den andra genbankens.
   Det söks inte där, och raden säger aldrig `"finns inte"` (#600).
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"`, `"för långt"` och

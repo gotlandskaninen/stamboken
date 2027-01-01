@@ -32,13 +32,15 @@ export const numberForm = (herd?: string | null) =>
 interface NumberConflictDialogProps {
   check: NumberCheck;
   /** "Pappret rättas": register again with Stamboken's number. */
-  onUseStambokenNumber: () => void;
+  onUseStambokenNumber?: () => void;
   onClose: () => void;
   isSaving: boolean;
   /** The litter being registered: with it a litter number conflict shows the renumber explanation (#484) */
   litter?: RenumberLitterRef;
   /** A genebank helper registering through an inbox item */
   inbox?: boolean;
+  /** Opened with "Pappret stämmer" already chosen (#787: on the inbox's row) */
+  paperRight?: boolean;
   /** Where Kullar och parningar returns to (individ:<id>, or a /stamboken/ path); this page when absent */
   tillbaka?: string;
 }
@@ -56,12 +58,13 @@ export function NumberConflictDialog({
   isSaving,
   litter: litterRef,
   inbox,
+  paperRight = false,
   tillbaka,
 }: NumberConflictDialogProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [paperIsRight, setPaperIsRight] = useState(false);
+  const [paperIsRight, setPaperIsRight] = useState(paperRight);
   const [copied, setCopied] = useState<number | null>(null);
   const canUseStamboken = check.choices.includes("use_stamboken_number");
 

@@ -1762,6 +1762,8 @@ export type ReconciledRow = {
   note?: string;
   /** A new rabbit's number already in the registry: that rabbit, to switch to. */
   existing?: string;
+  /** #787: a new rabbit's number that is not its litter's, where Stamboken's may be taken: answered on the row. */
+  conflict?: NumberCheck;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
   /** #874: a new rabbit's father or mother: who it may be by the rest of the paper, and how many more as likely. */

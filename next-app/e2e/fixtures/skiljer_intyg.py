@@ -9,7 +9,8 @@ than the reading's, and the farfar was read with a space in its number. With {"n
 farfar was read as Stamboken's, but with one digit of its herd wrong and a space in the number ("read" in the answer).
 With {"new": true, "copied": true} the farfar's box has the morfar's number. With {"new": true, "another": true} another
 buck of the herd ("fits") has the farfar and farmor the paper says. With {"new": true, "second": true} the herd has a
-later litter with number 2.
+later litter with number 2, and the paper says that the rabbit is of that one. With {"new": true, "counts": true} the
+rabbit's litter is in Stamboken, with 5 born and alive.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
 nothing else differs. With {"new": true, "misread": true} two digits of the father's number have changed places in the
 reading ("misread"), and no rabbit has that number; with "paper" the certificate itself says so, and with "brothers" it
@@ -150,9 +151,22 @@ def main(arg):
             if arg.get("second"):
                 Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 9, 1), litter_number=2)
             shown = f"{code}-2511"
+            if arg.get("counts"):
+                pair = {n: Individual.get(Individual.number == f"{code}-{n}") for n in ("2211", "2212")}
+                Breeding.create(
+                    breeding_herd_id=herd,
+                    birth_date=date(2025, 5, 20),
+                    litter_number=1,
+                    litter_size=5,
+                    litter_size6w=5,
+                    father=pair["2211"],
+                    mother=pair["2212"],
+                )
             if arg.get("misread") == "brothers":
                 born("2210", "Gråben", "male", old)
             reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
+            if arg.get("second"):
+                reading["ar_kull_individ"] = "2521"
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
             morfar = "1911" if arg.get("copied") else "2011"
             reading |= {"mor": box("2212"), "morfar": box(morfar), "mormor": box("2012")}
@@ -170,7 +184,8 @@ def main(arg):
             reading["far"] |= {"ar_kull_individ": "2121"} | ({"namn": ""} if arg["misread"] == "brothers" else {})
         image = Image.new("RGB", (1200, 1600), (225, 238, 215))
         draw = ImageDraw.Draw(image)
-        lines = [shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9"]
+        on_paper = f"{code}-{reading['ar_kull_individ']}"
+        lines = [on_paper, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9"]
         for key in ("far", "farfar", "farmor", "mor", "morfar", "mormor"):
             if entry := reading.get(key):
                 right = key == "far" and arg.get("misread") is True  # only the reading has it wrong

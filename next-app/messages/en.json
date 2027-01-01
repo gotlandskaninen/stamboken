@@ -558,6 +558,8 @@
           "mother": "The certificate is wrong: ask the breeder who the mother is"
         }
       },
+      "numberRight": "The certificate is right: show what to change in Stamboken",
+      "countRight": "Is Stamboken wrong? Correct the litter first, then open the case again.",
       "askBreeder": "Write the question to the breeder",
       "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
       "tell": {
