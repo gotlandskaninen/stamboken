@@ -611,6 +611,7 @@ class TestTheReportIsSent(DeathDateCase):
         self.assertEqual(response.status_code, 422, response.get_json())
 
     def test_a_pending_proposal_does_not_lock_the_report_when_the_rabbit_dies(self):
+        self.old_link_sales()
         sale = self.sald(self.rabbit, "utanfor", 2026, 1, 10, kopare=BUYER)
         kept = self.kvar(self.second, vikt=2.8)
         self.link_submit(self.h, self.body(sale, kept))
@@ -624,6 +625,7 @@ class TestTheReportIsSent(DeathDateCase):
         self.assertEqual(ctx.exception.detail, SOLD.format("8 januari 2026"))
 
     def test_an_approved_proposal_without_its_day(self):
+        self.old_link_sales()
         sale = self.sald(self.rabbit, "utanfor", 2025, 11, kopare=BUYER)
         self.link_submit(self.h, self.body(sale, self.kvar(self.second, vikt=2.8)))
         self.dead("2025-11-12")

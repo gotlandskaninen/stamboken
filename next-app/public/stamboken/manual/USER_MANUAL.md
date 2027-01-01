@@ -2214,10 +2214,14 @@ försäljningen direkt. I dialogen fyller du i köparen, kryssar i rutan för at
 kaninen från din besättning och klickar **Spara försäljningen**. Det gäller huvudmedlem,
 familjemedlem och skötare. Inom 7 dagar kan du klicka **Ångra** vid försäljningen, om inget
 annat har registrerats på kaninen efteråt. När du ändrar en skickad rapport, och för en kanin under **Äldre kaniner** eller en försäljning före rapportåret registreras
-försäljningen först när du skickar. Rapporterar du via länken i inbjudan och säljer en kanin, väntar
-försäljningen på genbanksansvarig.
-Raden visar "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills
-den är godkänd."
+försäljningen först när du skickar. Rapporterar du via länken i inbjudan registreras försäljningen också när
+du skickar. Via länken kan du ändra och ta tillbaka en försäljning som är rapporterad via länken, medan
+rundan är öppen. En försäljning som du eller genbanksansvarig har registrerat på annat sätt ändrar du inloggad,
+eller så kontaktar du genbanksansvarig.
+
+Står det "Försäljningen väntar på genbanksansvarig. Kaninen står kvar hos dig tills den är godkänd."
+på raden skickades försäljningen via länken innan den kunde registreras direkt. Då avgör genbanksansvarig den,
+och du behöver inte skicka den igen.
 
 **Få hjälp** står under ingressen, och på kvittot när rapporten är skickad. Har du en fråga
 om rapporten eller dina kaniner, klicka **Få hjälp**, skriv frågan och klicka **Skicka**. Frågan

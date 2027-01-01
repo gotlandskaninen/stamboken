@@ -171,7 +171,7 @@ class CodeReportTest(ArsrapportTest):
         self.assertEqual(exc.detail, arsrapport.WITHDRAW_LATE)
         self.assertEqual(self.counts(), before)
 
-    def test_code_sale_is_a_proposal(self):  # step 4a: no longer salj_via_lank
+    def test_code_sale_is_registered(self):  # #897
         sold = self.rabbits_[0]
         entries = [self.sald(sold, "G9002", 2025, 12, 20), *self.entries[1:]]
         refusals, _ = arsrapport.check(
@@ -184,12 +184,9 @@ class CodeReportTest(ArsrapportTest):
         )
         self.assertEqual(refusals, [])
         self.send(self.body(*entries))
-        transfers = db.HerdTracking.select().where(
-            db.HerdTracking.individual == sold.id, db.HerdTracking.kind == "TRANSFER"
-        )
-        self.assertFalse(transfers.exists())
-        proposal = db.SaleProposal.get()
-        self.assertEqual((proposal.individual_id, proposal.to_herd_id), (sold.id, self.g9002.id))
+        sale = db.HerdTracking.get(db.HerdTracking.individual == sold.id, db.HerdTracking.kind == "TRANSFER")
+        self.assertEqual((sale.herd_id, sale.access_code_id), (self.g9002.id, self.code.id))
+        self.assertFalse(db.SaleProposal.select().exists())
 
     def test_code_checked_again_under_lock(self):
         access = self.access()  # the dry run's view, before the manager revokes the code

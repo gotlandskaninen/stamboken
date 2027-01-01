@@ -1536,7 +1536,6 @@ function ReportFormBody({
     : heldMembership(state.ending);
   const proposalFor = (id: number) =>
     saleIsProposal(
-      view.can_sell,
       view.forslag.some(
         (p) => p.individual_id === id && p.state === "foreslagen",
       ),
@@ -2384,7 +2383,7 @@ function ReportFormBody({
       }
       ending={!missing && state.ending}
       year={year}
-      canSell={view.can_sell}
+      canSell={!r.sale_locked}
       proposal={proposalFor(r.id)}
       done={!!done.get(r.id)}
       error={rowErrors.get(r.id)}
@@ -3580,7 +3579,7 @@ function ReportFormBody({
             wrote(key); // registered in the dialog, already answered
             refreshView(); // the list, with the new rabbits
             // "var är kaninen nu" as the row's choice, for those on the list; a sale opens its dialog, as the row's
-            // Såld does for every role (a link's sale is a proposal there)
+            // Såld does for every role (a link's sale is registered by Skicka)
             for (const [rabbit, where] of registered) {
               if (!rabbit.listed || !where) continue;
               if (where === "sald") onSell(rabbit.id);
