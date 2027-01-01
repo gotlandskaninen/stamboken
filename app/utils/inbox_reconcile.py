@@ -30,7 +30,6 @@ import re
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
-from utils import inbox_interpreter as interpreter
 from utils import wrong_certificate
 from utils.data_access import MAX_GESTATION_DAYS, MIN_PARENT_AGE_DAYS, get_audit_genebank_id
 from utils.database import (
@@ -51,6 +50,7 @@ from utils.inbox import (
     can_handle,
     manages,
     paper_certificate,
+    read_again,
     transcription_now,
     wrong_before,
 )
@@ -700,8 +700,8 @@ def parents_wrong(item, document, registered, said, number):
         for role, a in said.items()
     ):
         raise InboxError(400, 'parents_read är {"father": {"read": numret, "answer": "misread" eller "wrong"}}.')
-    # read again: what it says now is not known yet. With the image reading off nothing more comes: the last one counts
-    if document.interpretation_status == "vantar" and document.interpretation is not None and interpreter.enabled():
+    # what it says now is not known yet; where nothing was read before, there is no answer to wait for
+    if document.interpretation is not None and read_again(document):
         raise InboxError(409, "Fotot tolkas om. Vänta tills det är klart och ladda om sidan.")
     # the genebank …/avstamning compared in, or a number read without its letter is not the one answered about
     letter = {"genbanksnr": _number(number) or "" if isinstance(number, str) else ""}

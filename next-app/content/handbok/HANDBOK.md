@@ -1233,7 +1233,7 @@ sina egna kaniner blir du alltså avsändare.
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**
    vid fotot, med **Tolka igen** bredvid. Klickar du där tas den förra tolkningen bort och fotot läses
-   igen några minuter senare. Under tiden går en ny kanin inte att spara. Det du har skrivit, valt eller tömt ändras inte av den nya läsningen,
+   igen några minuter senare. Under tiden, högst en kvart, går en ny kanin inte att spara. Det du har skrivit, valt eller tömt ändras inte av den nya läsningen,
    och svaret **intyget är fel** gäller värdet du svarade om. Resten fylls i på nytt. Laddar du om
    sidan försvinner det du har fyllt i men inte sparat. Inget tolkas om förrän du klickar.
    Ett foto som är för litet (under 1000 bildpunkter på kortsidan) tolkas inte av sig självt:

@@ -1824,6 +1824,44 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect(spara()).toBeDisabled();
     });
 
+    it("stays on the row when a suggestion is filled in, for what applies is asked there", async () => {
+      vi.mocked(reconcileDocument).mockImplementation(
+        async (_item, _id, typed) => ({
+          rows: {
+            // to be settled as well
+            paper_number: { registry: null, status: "osaker" },
+            father: {
+              registry: `${typed.father} Fårö`,
+              status: "stammer",
+              ...(typed.father ? { asks: PHOTO } : {}),
+              ...(typed.father === "G9003-2011"
+                ? {}
+                : {
+                    suggested: {
+                      rabbits: [
+                        { number: "G9003-2011", text: TEXT, asks: PHOTO },
+                      ],
+                      more: 0,
+                    },
+                  }),
+            },
+          },
+          checks: [],
+        }),
+      );
+      show(doc({ proposal: READ }));
+      await wait(250);
+      type("Far", "G9003-2013");
+      await wait(250);
+      const fill = { name: "Fyll i G9003-2011" };
+      if (!screen.queryByRole("button", fill))
+        fireEvent.click(screen.getByRole("button", { name: /^Far / }));
+      fireEvent.click(answer(fill.name));
+      await wait(250);
+      expect(answer(MISREAD)).toBeVisible();
+      expect(answer(WRONG)).toBeVisible();
+    });
+
     it("does not go back to the click on the sender's once the paper was said to be wrong", async () => {
       suggest([]);
       show(doc({ proposal: READ, ...SENDER }));
