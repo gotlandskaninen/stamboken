@@ -26,15 +26,20 @@ const HEIGHT = 300;
  * A viewport of 400 × 300 px over a photo of the same size at 100 %: jsdom lays nothing out, so the photo's
  * size follows its zoom and the scroll is cut back at the edges, as a browser does.
  */
+type Mark = React.ComponentProps<typeof PhotoViewer>["mark"];
+let mark: (now: Mark) => void;
 function setup(mask?: MaskLayer) {
-  render(
+  const viewer = (now?: Mark) => (
     <PhotoViewer
       src="/foto.jpg"
       rotation={0}
       onRotate={() => {}}
       mask={mask}
-    />,
+      mark={now}
+    />
   );
+  const { rerender } = render(viewer());
+  mark = (now) => rerender(viewer(now));
   const region = screen.getByRole("region", { name: /^Fotot\./ });
   const stage = region.firstElementChild as HTMLElement;
   const factor = () => Number(stage.style.getPropertyValue("--zoom"));
@@ -330,6 +335,43 @@ const pair = (x: number, y: number, spread: number): Finger[] => [
   { x: x - spread / 2, y },
   { x: x + spread / 2, y },
 ];
+
+describe("PhotoViewer: an enlarged photo moves to the row's field (#834)", () => {
+  const at = (field: string, x: number): Mark => ({
+    field,
+    corners: [
+      [x, 0.1],
+      [x + 0.1, 0.1],
+      [x + 0.1, 0.2],
+      [x, 0.2],
+    ],
+  });
+  const zoomIn = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Zooma in" }));
+
+  it("once per row: not when the same frame is back after an unsaved angle", () => {
+    const region = setup();
+    zoomIn(); // to 150 %: 200 px to move
+    mark(at("mormor", 0.9));
+    expect(region.scrollLeft).toBe(200); // as far as it goes
+    region.scrollLeft = 0; // the handler looks at something else
+    mark({ field: "mormor" });
+    mark(at("mormor", 0.9));
+    expect(region.scrollLeft).toBe(0);
+    mark({ field: "name" }); // a row whose frame waits for the angle
+    mark(at("name", 0.8));
+    expect(region.scrollLeft).toBe(200);
+  });
+
+  it("not while two fingers hold it", () => {
+    const region = setup();
+    zoomIn();
+    region.scrollLeft = 0;
+    touch(region, "touchstart", pair(100, 150, 100));
+    mark(at("mormor", 0.9));
+    expect(region.scrollLeft).toBe(0);
+  });
+});
 
 describe("PhotoViewer: two fingers zoom (#388)", () => {
   it("zooms about the point between the fingers, and leaves one finger to the browser", () => {

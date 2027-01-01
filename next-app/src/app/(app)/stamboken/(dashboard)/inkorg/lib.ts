@@ -120,6 +120,8 @@ export interface InboxDocument {
   rotation: number;
   /** Degrees clockwise the photo is straightened by after its rotation, -15 to 15. */
   straighten: number;
+  /** #834: each field's four corners, in fractions of the photo as the saved turn and angle show it. */
+  field_frames?: Partial<Record<RowKey, [number, number][]>> | null;
   mask_rects: Rect[] | null;
   /** The part of the turned photo the copy keeps, or null: the whole photo. */
   copy_frame: Rect | null;

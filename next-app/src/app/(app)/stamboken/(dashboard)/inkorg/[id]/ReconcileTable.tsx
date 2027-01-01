@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useRef,
@@ -386,6 +387,7 @@ export function ReconcileTable({
   takes,
   edited,
   reset = "",
+  onRow,
   ref,
 }: {
   mode: SaveMode;
@@ -440,6 +442,8 @@ export function ReconcileTable({
   edited: RowKey[];
   /** The rows of the first part stay there until this changes: the form filled anew, or another mode. */
   reset?: string;
+  /** #834: the row being worked on, for the photo; null for none. A click on the photo leaves it as it was. */
+  onRow?: (key: RowKey | null) => void;
   ref?: Ref<ReconcileHandle>;
 }) {
   const { t } = useTranslation();
@@ -661,6 +665,21 @@ export function ReconcileTable({
       ? picked
       : order.find((key) => !settled(key)));
   const rowId = (key: RowKey) => `${id}-row-${key}`;
+  // #834: the row told to the photo. The handler's focus or Klar changes it; an answer from the server only when it was
+  // the open row, never from another row that is being read.
+  const told = useRef<RowKey | null>(null);
+  const wasOpen = useRef<RowKey | undefined>(undefined);
+  const tell = (key: RowKey | null) => {
+    told.current = key;
+    onRow?.(key);
+  };
+  const follow = useEffectEvent(() => {
+    const on = told.current === null || told.current === wasOpen.current;
+    wasOpen.current = open;
+    if (on && !go) tell(open ?? null); // `go` is about to say which is next
+  });
+  useEffect(() => follow(), [open]);
+  useEffect(() => () => onRow?.(null), [onRow]);
 
   useEffect(() => {
     if (!go) return;
@@ -671,6 +690,7 @@ export function ReconcileTable({
     // the next row is known only once the click's own changes have rendered
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPicked(next ?? null);
+    tell(next ?? null);
     setTarget({ id: next ? rowId(next) : `${id}-differs` });
     setGo(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1185,7 +1205,10 @@ export function ReconcileTable({
         data-question={q ? true : undefined}
         data-grandparent={gp || undefined}
         data-missing={lacks(mode, key, values, colors) || undefined}
-        onFocus={() => setPicked(key)}
+        onFocus={() => {
+          setPicked(key);
+          tell(key);
+        }}
         onKeyDown={(e) => {
           if (e.key !== "Enter") return;
           const tag = (e.target as HTMLElement).tagName;
@@ -1330,7 +1353,10 @@ export function ReconcileTable({
         data-wide={key === "father" || key === "mother" || undefined}
         data-grandparent={gp || undefined}
         data-missing={lacks(mode, key, values, colors) || undefined}
-        onFocus={() => setFocused(key)}
+        onFocus={() => {
+          setFocused(key);
+          tell(key);
+        }}
         onBlur={(e) => {
           if (e.currentTarget.contains(e.relatedTarget)) return;
           const leave = () => setFocused((now) => (now === key ? null : now));
