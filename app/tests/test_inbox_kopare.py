@@ -453,7 +453,7 @@ class TestAHandTypedNumber(BuyerTest):
         ).execute()
         chosen = {"expected_number": "G9001-2521", "choice": "use_stamboken_number"}
         plan = self.trial(self.body(resolution=chosen))["plan"]
-        self.assertIn("Kaninen registreras som G9001-2521 med pappersintyg 50501.", plan)
+        self.assertIn("Kaninen registreras som G9001-2521. Intyget läggs in när det är rättat.", plan)
         self.assertFalse([line for line in plan if "inskrivet för hand" in line], plan)
 
     def test_the_herds_end_is_part_of_the_number(self):

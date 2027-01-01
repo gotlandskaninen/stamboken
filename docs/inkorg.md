@@ -1627,7 +1627,14 @@ och sedan registreras försäljningen från samma dokument. `…/forsaljningsbeg
 Undantaget är ett foto av ett digitalt intyg, som aldrig sparas på kaninen: där står raderna bara i händelsen
 `forsaljning`.
 
-- **Ny kanin**: registreras utan intyg, med Stambokens föräldrar.
+- **Ny kanin**: registreras utan intyg, med Stambokens föräldrar. Detsamma gäller när numret på intyget är fel, eller
+  antalet födda eller levande (Jonas 2027-01-01): kaninen får Stambokens nummer och kullen behåller sina antal. Numret
+  är fel när `resolution.expected_number` är ett annat än papprets, och står då som `paper_number` i händelsens
+  `paper_wrong` utan att klienten skickar raden. Antalen skickas som andra rader, i `registry_kept` och `paper_wrong`.
+  Står ett antal bara i `registry_kept` är fotot fel läst: kullens antal gäller och intyget sparas. Har kullens antal
+  ändrats, eller blivit preliminärt, sedan raden visades blir det 409. Är antalet födda fel bekräftar intyget inte
+  heller antalet levande. En kull som är rapporterad men inte registrerad (`pending_litter`) jämförs också. Var
+  intygsnumret fel läst sparas samma foto igen med rätt intygsnummer, fast individnumret fortfarande är fel.
 - **Kanin som finns**: ändringarna i `registry_changed` och tomma uppgifter som fylls i sparas. Intyget läggs inte in.
 - **Köpt kanin** (`sale` i kroppen): kaninen och försäljningen registreras, intyget läggs inte in (Jonas 2026-12-31).
   Också `…/forsaljningsbegaran` och `…/overlat` tar en kanin utan intyg medan ärendet väntar på ett rättat. Så länge
@@ -1938,9 +1945,9 @@ också när den saknar en rad för födseln.
 
 | Status | När |
 |---|---|
-| 400 | `Välj färg.`, `Välj kön: hona, hane eller okänt.`, `Ange antal födda (minst 1).`, `Ange antal levande vid 6 veckor (minst 1).`, `Antal levande vid 6 veckor kan inte vara fler än antal födda.`, och efter registreringens egna kontroller `Välj en färg ur genbankens lista.` (färgen finns inte i listan för genbanken kaninen registreras i) `Kullen har N födda i Stamboken.` (en kull som finns har ett annat antal födda än pappret; har den inget tar den pappersintygets), `Kullen har redan N kaniner i Stamboken.` (pappersintygets antal födda rymmer inte kullens kaniner och den nya) och `Kullen har N levande efter 6 veckor i Stamboken.` (kullens bekräftade antal är ett annat än papprets; ett preliminärt ersätts av papprets) (med `field`, inget sparas); `Välj mor och far bland registrerade kaniner.` (en unge utan föräldrar), ett datum, en kullstorlek eller ett individnummer som saknas eller är fel |
+| 400 | `Välj färg.`, `Välj kön: hona, hane eller okänt.`, `Ange antal födda (minst 1).`, `Ange antal levande vid 6 veckor (minst 1).`, `Antal levande vid 6 veckor kan inte vara fler än antal födda.`, och efter registreringens egna kontroller `Välj en färg ur genbankens lista.` (färgen finns inte i listan för genbanken kaninen registreras i) `Kullen har N födda i Stamboken.` (en kull som finns har ett annat antal födda än pappret, och raden står inte i `registry_kept`; har den inget tar den pappersintygets), `Kullen har redan N kaniner i Stamboken.` (pappersintygets antal födda rymmer inte kullens kaniner och den nya) och `Kullen har N levande efter 6 veckor i Stamboken.` (kullens bekräftade antal är ett annat än papprets; ett preliminärt ersätts av papprets) (med `field`, inget sparas); `Välj mor och far bland registrerade kaniner.` (en unge utan föräldrar), ett datum, en kullstorlek eller ett individnummer som saknas eller är fel |
 | 403 | anroparen får inte registrera i moderns besättning (`Modern finns inte i en besättning där du får registrera kaniner.` eller `Åtkomst nekad`) |
-| 409, `title: "number_conflict"` | pappersintygets individnummer stämmer inte med det Stamboken ger. Svaret har kontrollens fält: `stamboken_number`, `paper_number`, `check_status`, `conflicts`, `choices`, `actions`. Inget sparas. Visa skillnaden; väljer handläggaren Stambokens nummer, skicka samma anrop med `"resolution": {"expected_number": "<stamboken_number>", "choice": "use_stamboken_number"}`. Stämmer pappret, lämna posten till genbanksansvarig. |
+| 409, `title: "number_conflict"` | pappersintygets individnummer stämmer inte med det Stamboken ger. Svaret har kontrollens fält: `stamboken_number`, `paper_number`, `check_status`, `conflicts`, `choices`, `actions`. Inget sparas. Visa skillnaden; väljer handläggaren Stambokens nummer, skicka samma anrop med `"resolution": {"expected_number": "<stamboken_number>", "choice": "use_stamboken_number"}`. Kaninen sparas då utan intyget, som väntar på ett rättat (ovan). Stämmer pappret, lämna posten till genbanksansvarig. |
 | 409, `title: "litter_order_conflict"` | kullen är född före en kull som redan har kullnummer det året |
 | 409, `title: "Conflict"` | intygsnumret används redan |
 | 422, `title: "too_young"` | kaninen är yngre än 42 dagar |

@@ -2408,9 +2408,14 @@ def wrong_before(individual):
 
 
 def other_number(document, individual):
-    """The individual number on the document's paper, where Stamboken's was chosen over it; else None."""
+    """
+    The individual number on the document's paper, where Stamboken's was chosen over it; else None. G1-25011 is how a
+    paper may write G1-2511.
+    """
+    from utils.inbox_proposal import as_registered  # pylint: disable=import-outside-toplevel  # it imports us
+
     number = document.saved_number
-    return number if number and number != individual.number.upper() else None
+    return number if number and individual.number.upper() not in (number, as_registered(number)) else None
 
 
 def replace_wrong_papers(item, document):

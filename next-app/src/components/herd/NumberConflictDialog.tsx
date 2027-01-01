@@ -173,9 +173,13 @@ export function NumberConflictDialog({
                     variant="caption"
                     sx={{ color: "text.secondary" }}
                   >
-                    {t("numberConflict.useStambokenHelp", {
-                      number: check.stamboken_number,
-                    })}
+                    {t(
+                      // #787: in the inbox a paper with the wrong number waits for a corrected one
+                      inbox && check.stamboken_number !== check.paper_number
+                        ? "numberConflict.useStambokenHelpInbox"
+                        : "numberConflict.useStambokenHelp",
+                      { number: check.stamboken_number },
+                    )}
                   </Typography>
                 </Box>
               )}
