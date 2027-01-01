@@ -1609,7 +1609,7 @@ export function WorkView({
                   )
                 }
                 onReady={(photo) => setDrawn(photo && { id: doc.id, ...photo })}
-                mark={row && corners ? { field: row, corners } : null}
+                mark={row && { field: row, corners }}
                 mask={
                   masking && mayMask && !digital
                     ? {

@@ -118,8 +118,8 @@ export function PhotoViewer({
   onFindPaper?: () => void;
   busy?: boolean;
   mask?: MaskLayer;
-  /** #834: the field being worked on and its corners, in fractions of the turned image. */
-  mark?: { field: string; corners: [number, number][] } | null;
+  /** #834: the row being worked on, and its field's corners in fractions of the turned image when they are known. */
+  mark?: { field: string; corners?: [number, number][] } | null;
   /** The original is drawn (its size, not turned) or could not be fetched (null): a masking is confirmed on a drawn photo only. */
   onReady?: (photo: { width: number; height: number } | null) => void;
   /** Said between the controls and the photo (#726). */
@@ -155,6 +155,12 @@ export function PhotoViewer({
   const shown = useRef(MIN_ZOOM); // the zoom last laid out, for the wheel's and the pinch's listeners
   const spun = useRef(0); // wheel travel not yet a whole step
   const clicked = useRef(-DOUBLE_CLICK); // when the photo was last clicked
+  const pinch = useRef<{
+    spread: number;
+    zoom: number;
+    fx: number;
+    fy: number;
+  } | null>(null); // two fingers on the photo
   // What ends the drag of a masking rectangle: it follows one finger at a time
   const dragging = useRef<(() => void) | null>(null);
   const [contrast, setContrast] = useState(100);
@@ -291,8 +297,6 @@ export function PhotoViewer({
     // Two fingers zoom about the point between them and move the photo with them; one finger scrolls the page past the
     // whole photo (touch-action: pan-x pan-y). Touch events, not pointer events: the browser cancels a pointer it
     // scrolls with.
-    let pinch: { spread: number; zoom: number; fx: number; fy: number } | null =
-      null;
     const fingers = (e: TouchEvent) => {
       const [a, b] = Array.from(e.touches);
       return {
@@ -302,7 +306,7 @@ export function PhotoViewer({
       };
     };
     const onTouchStart = (e: TouchEvent) => {
-      pinch = null;
+      pinch.current = null;
       const stage = stageRef.current;
       // Both fingers on the photo (touches counts the whole screen's), and neither on a masking rectangle: its drag
       // measures the photo once, at the press.
@@ -317,7 +321,7 @@ export function PhotoViewer({
       const { spread, x, y } = fingers(e);
       const photo = stage.getBoundingClientRect();
       if (!spread || !photo.width || !photo.height) return;
-      pinch = {
+      pinch.current = {
         spread,
         zoom: shown.current,
         fx: (x - photo.left) / photo.width,
@@ -326,22 +330,29 @@ export function PhotoViewer({
     };
     const onTouchMove = (e: TouchEvent) => {
       const stage = stageRef.current;
-      if (!pinch || e.touches.length !== 2 || !stage) return;
+      if (!pinch.current || e.touches.length !== 2 || !stage) return;
       // Not while a rectangle is dragged (a mouse, on a touch screen): its drag needs the photo's size still.
-      if (dragging.current) return void (pinch = null);
+      if (dragging.current) return void (pinch.current = null);
       // The browser already scrolls with a finger that landed first: the move is its own. Not the whole pinch,
       // as Chrome also sends uncancelable moves while the photo still glides after a flick.
       if (!e.cancelable) return;
       e.preventDefault();
       const { spread, x, y } = fingers(e);
-      const next = fitZoom((pinch.zoom * spread) / pinch.spread);
+      const next = fitZoom(
+        (pinch.current.zoom * spread) / pinch.current.spread,
+      );
       // Laid out at once, so the photo is placed at the zoom it shows, however fast the fingers turn.
       if (next !== shown.current) flushSync(() => setZoom(next));
-      place(vp, stage, { cx: x, cy: y, fx: pinch.fx, fy: pinch.fy });
+      place(vp, stage, {
+        cx: x,
+        cy: y,
+        fx: pinch.current.fx,
+        fy: pinch.current.fy,
+      });
     };
     // Any finger lifting ends it: two left can include one that landed outside the photo.
     const onTouchEnd = () => {
-      pinch = null;
+      pinch.current = null;
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     vp.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -373,17 +384,19 @@ export function PhotoViewer({
     if (vp && stage && at) place(vp, stage, at);
   }, [zoom]);
 
-  // An enlarged photo moves to the next row's field, unless it shows already.
+  // An enlarged photo moves to the next row's field, once, unless it shows already or is being moved.
   const field = mark?.field;
+  const corners = mark?.corners;
+  const aimed = useRef<{ field?: string; done: boolean }>({ done: true });
   const showMark = useEffectEvent(() => {
     const vp = viewportRef.current;
     const stage = stageRef.current;
-    if (!vp || !stage || !mark || pan.current || shown.current === MIN_ZOOM)
-      return;
+    if (!vp || !stage || !corners || shown.current === MIN_ZOOM) return;
+    if (pan.current || pinch.current) return;
     const box = vp.getBoundingClientRect();
     const photo = stage.getBoundingClientRect();
     const [x, y] = [0, 1].map((axis) => {
-      const at = mark.corners.map((corner) => corner[axis]);
+      const at = corners.map((corner) => corner[axis]);
       return { from: Math.min(...at), to: Math.max(...at) };
     });
     const left = photo.left + x.from * photo.width;
@@ -405,9 +418,13 @@ export function PhotoViewer({
       fy: y.from,
     });
   });
+  const known = Boolean(corners);
   useEffect(() => {
-    if (field) showMark();
-  }, [field]);
+    if (aimed.current.field !== field) aimed.current = { field, done: false };
+    if (!known || aimed.current.done) return;
+    aimed.current.done = true;
+    showMark();
+  }, [field, known]);
 
   // One finger scrolls the page along an axis where the whole photo fits, also enlarged: there is nothing to move.
   // Two are the page's while it is pinched larger, on a masking rectangle too (--pinch).
@@ -750,7 +767,7 @@ export function PhotoViewer({
             }
           >
             {canvas}
-            {image && mark && (
+            {image && mark && corners && (
               <svg
                 aria-hidden
                 className={styles.mark}
@@ -758,8 +775,8 @@ export function PhotoViewer({
                 viewBox="0 0 1 1"
                 preserveAspectRatio="none"
               >
-                <polygon points={mark.corners.join(" ")} />
-                <polygon points={mark.corners.join(" ")} />
+                <polygon points={corners.join(" ")} />
+                <polygon points={corners.join(" ")} />
               </svg>
             )}
             {image &&

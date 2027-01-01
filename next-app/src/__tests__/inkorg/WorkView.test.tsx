@@ -62,7 +62,7 @@ vi.mock(
         straightenLocked: boolean;
         onFindPaper?: () => void;
         mask?: MaskLayer;
-        mark?: { field: string } | null;
+        mark?: { field: string; corners?: unknown } | null;
         onReady?: (photo: { width: number; height: number } | null) => void;
         note?: React.ReactNode;
       }) => {
@@ -75,7 +75,7 @@ vi.mock(
           <div>
             {note}
             <span data-testid="rotation">{rotation}</span>
-            <span data-testid="mark">{mark?.field}</span>
+            <span data-testid="mark">{mark?.corners ? mark.field : ""}</span>
             <span data-testid="straighten">{straighten}</span>
             <button onClick={() => onRotate(1)}>Vrid</button>
             <button disabled={straightenLocked} onClick={() => onStraighten(4)}>

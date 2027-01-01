@@ -505,40 +505,75 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(input("Far")).toHaveValue("G9003-2311");
   });
 
-  it("tells the photo which row is worked on: the open one, then the one with the focus until another has it (#834)", async () => {
-    vi.mocked(reconcileDocument).mockResolvedValue({
-      rows: {
-        father: { registry: "finns inte", status: "skiljer" },
-        birth_date: { registry: null, status: "osaker" },
-      },
-      checks: [],
-    });
+  describe("tells the photo which row is worked on (#834)", () => {
+    const UNSURE = {
+      paper_number: { registry: null, status: "osaker" },
+      father: { registry: "finns inte", status: "skiljer" },
+      mother: { registry: "finns inte", status: "skiljer" },
+    } as const;
+    const answers = (rows: object) =>
+      vi.mocked(reconcileDocument).mockResolvedValue({ rows, checks: [] });
     const onRow = vi.fn();
-    const { unmount } = render(
-      <CertificateForm
-        itemId={12}
-        doc={doc()}
-        colors={["viltgrå"]}
-        canSave
-        onSaved={() => undefined}
-        onSkip={() => undefined}
-        onRow={onRow}
-      />,
-    );
-    await wait(250);
-    expect(onRow).toHaveBeenLastCalledWith("birth_date");
-    fireEvent.focus(input("Namn"));
-    expect(onRow).toHaveBeenLastCalledWith("name");
-    fireEvent.blur(input("Namn")); // a click on the photo
-    expect(onRow).toHaveBeenLastCalledWith("name");
-    fireEvent.focus(
-      screen.getByRole("region", { name: "Att avgöra: Födelsedatum" }),
-    );
-    expect(onRow).toHaveBeenLastCalledWith("birth_date");
-    opened("Far");
-    expect(onRow).toHaveBeenLastCalledWith("father");
-    unmount();
-    expect(onRow).toHaveBeenLastCalledWith(null);
+    const begin = async (rows: object) => {
+      onRow.mockClear();
+      answers(rows);
+      const shown = render(
+        <CertificateForm
+          itemId={12}
+          doc={doc()}
+          colors={["viltgrå"]}
+          canSave
+          onSaved={() => undefined}
+          onSkip={() => undefined}
+          onRow={onRow}
+        />,
+      );
+      await wait(250);
+      return shown;
+    };
+    const row = () => onRow.mock.lastCall![0];
+
+    it("the open one, then the one with the focus until another has it", async () => {
+      const { unmount } = await begin(UNSURE);
+      expect(row()).toBe("paper_number");
+      fireEvent.focus(input("Namn"));
+      expect(row()).toBe("name");
+      fireEvent.blur(input("Namn")); // a click on the photo
+      expect(row()).toBe("name");
+      fireEvent.focus(
+        screen.getByRole("region", {
+          name: "Att avgöra: Individnummer på pappret",
+        }),
+      );
+      expect(row()).toBe("paper_number");
+      opened("Far");
+      expect(row()).toBe("father");
+      unmount();
+      expect(row()).toBeNull();
+    });
+
+    it("an answer that comes while another row is read does not take it away", async () => {
+      await begin({ paper_number: UNSURE.paper_number });
+      answers({ father: UNSURE.father }); // the number is settled, and the father opens
+      type("Namn", "Runa");
+      fireEvent.focus(input("Namn"));
+      fireEvent.blur(input("Namn"));
+      onRow.mockClear();
+      await wait(250);
+      expect(
+        screen.getByRole("region", { name: "Att avgöra: Far" }),
+      ).toBeVisible();
+      expect(onRow).not.toHaveBeenCalled();
+    });
+
+    it("Klar goes straight to the next, past one that was left open before it", async () => {
+      await begin(UNSURE);
+      const far = opened("Far");
+      onRow.mockClear();
+      fireEvent.click(within(far).getByRole("button", { name: /^Klar/ }));
+      expect(onRow.mock.calls.flat()).not.toContain("paper_number");
+      expect(row()).toBe("mother");
+    });
   });
 
   it("says what each green row was checked against, never a bare stämmer", async () => {
