@@ -231,6 +231,11 @@ class CodeActor:
         The account for a column that must hold one (buyer_contact.created_by_user_id). Never None for a write: a
         round without an activation is not open, so check() has refused it.
         """
+        # imported here so the change also runs on v2.41.2, where the module does not import it
+        from utils.database import (
+            YearlyReportRoundGenebank,  # pylint: disable=import-outside-toplevel,redefined-outer-name,reimported
+        )
+
         # shortcut: created_by_user_id får kontot som aktiverade rundan, byt till NULL när kolumnen får vara tom
         activations = YearlyReportRoundGenebank.select(YearlyReportRoundGenebank.activated_by).where(
             YearlyReportRoundGenebank.round == self.code.round_id,
