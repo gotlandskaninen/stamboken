@@ -17,10 +17,11 @@ const check = (kind: string, holder: unknown): NumberCheck =>
     actions: [],
   }) as unknown as NumberCheck;
 
-const show = (c: NumberCheck) =>
+const show = (c: NumberCheck, inbox = false) =>
   render(
     <NumberConflictDialog
       check={c}
+      inbox={inbox}
       onUseStambokenNumber={() => {}}
       onClose={() => {}}
       isSaving={false}
@@ -44,6 +45,34 @@ describe("NumberConflictDialog litter number conflicts", () => {
     expect(
       screen.getByText(/Kullnumret på intyget måste vara 1 eller högre/),
     ).toBeTruthy();
+  });
+});
+
+describe("NumberConflictDialog's Pappret rättas (#787)", () => {
+  afterEach(cleanup);
+  const wrong = {
+    ...check("litter", null),
+    stamboken_number: "G1-2511",
+    choices: ["use_stamboken_number", "paper_is_right"],
+  } as NumberCheck;
+  const STRIKE =
+    "Kaninen registreras som G1-2511. Stryk numret på pappret och skriv det rätta.";
+
+  it("waits for a corrected certificate in the inbox only", () => {
+    show(wrong, true);
+    expect(
+      screen.getByText(
+        "Kaninen registreras som G1-2511. Intyget och fotot läggs inte in förrän ett rättat intyg har kommit.",
+      ),
+    ).toBeTruthy();
+    cleanup();
+    show(wrong);
+    expect(screen.getByText(STRIKE)).toBeTruthy();
+  });
+
+  it("does not say that the certificate waits when the number is right", () => {
+    show({ ...wrong, paper_number: "G1-2511" }, true);
+    expect(screen.queryByText(/förrän ett rättat intyg/)).toBeNull();
   });
 });
 

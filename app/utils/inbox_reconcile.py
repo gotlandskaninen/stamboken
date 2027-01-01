@@ -39,6 +39,7 @@ from utils.database import (
     Herd,
     HerdTracking,
     Individual,
+    PendingLitter,
     current_holder_row,
     ht_not_voided,
 )
@@ -564,8 +565,14 @@ def reconcile(item, document, body, user):
                 rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
                 if may and not marked:  # a marked digital certificate is refused whole
                     checks.append({**_check(True, added(key, typed[key])), "adds": True})
-    for key in ("litter_size", "litter_size6w"):
-        theirs = getattr(litter, key) if litter else None
+    counted = litter
+    if not existing and litter is None and fit["mother"] and fit["father"] and birth:
+        # reported, but not a litter yet: the registration makes it one, with these counts
+        same = (PendingLitter.mother == fit["mother"].id) & (PendingLitter.father == fit["father"].id)
+        waiting = PendingLitter.get_or_none(same & (PendingLitter.birth_date == birth))
+        counted = waiting if waiting is not None and waiting.herd.genebank_id in view.genebanks else None
+    for key in COUNTS:
+        theirs = getattr(counted, key) if counted else None
         if key == "litter_size6w" and litter and litter.litter_size6w_preliminary:
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = valued(compare(key, theirs, lambda text, theirs: _count(text) == theirs), theirs)
@@ -1177,7 +1184,7 @@ def with_registered_parents(compared, form, genebank_id, user):
     """
     `compared` of a new rabbit with the mother and father that `form` registers it from, its own fields or the litter
     chosen: they decide whose parents the grandparents are held against. Raises InboxError 400 where the two disagree;
-    a litter's parent the user may not read answers as one that is not there.
+    a litter's parent the user may not read answers as one that is not there. Its counts are also the form's (#787).
     """
     if not isinstance(compared, dict):
         return compared
@@ -1198,7 +1205,8 @@ def with_registered_parents(compared, form, genebank_id, user):
                 isinstance(said, str) and isinstance(number, str) and _number(said) and _number(said) == _number(number)
             ):
                 raise InboxError(400, f"{LABELS[role]} i compared är en annan än den kaninen registreras med.")
-    return {**compared, **{role: number or "" for role, number in parents.items()}}
+    counts = {key: str(form[key]) for key in COUNTS if key in compared and form.get(key) is not None}
+    return {**compared, **counts, **{role: number or "" for role, number in parents.items()}}
 
 
 def differing(item, document, compared, number, user):
@@ -1269,6 +1277,7 @@ def kept_rows(item, document, compared, kept, number, user, written=(), new=Fals
     # every row kept, also one that no longer differs: a count made preliminary since must not let the paper's
     # stand unseen (Codex 2026-12-19)
     seen = {k: rows[k].get("registry") for k in kept}
-    if changed := [k for k in DATA_ROWS if k in kept and str(kept[k]) != str("" if seen[k] is None else seen[k])]:
+    changed = [k for k in DATA_ROWS if k in kept and str(kept[k]) != str("" if seen[k] is None else seen[k])]
+    if changed := changed or [k for k in COUNTS if new and k in kept and seen[k] is None]:  # no count to let stand
         raise InboxError(409, f"Stamboken har ändrats för {_names(changed)} sedan du valde. Ladda om sidan.")
     return [k for k in differs if k in kept]

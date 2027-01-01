@@ -1577,7 +1577,10 @@ Undantaget är ett foto av ett digitalt intyg, som aldrig sparas på kaninen: d�
   antalet födda eller levande (Jonas 2027-01-01): kaninen får Stambokens nummer och kullen behåller sina antal. Numret
   är fel när `resolution.expected_number` är ett annat än papprets, och står då som `paper_number` i händelsens
   `paper_wrong` utan att klienten skickar raden. Antalen skickas som andra rader, i `registry_kept` och `paper_wrong`.
-  Står ett antal bara i `registry_kept` är fotot fel läst: kullens antal gäller och intyget sparas.
+  Står ett antal bara i `registry_kept` är fotot fel läst: kullens antal gäller och intyget sparas. Har kullens antal
+  ändrats, eller blivit preliminärt, sedan raden visades blir det 409. Är antalet födda fel bekräftar intyget inte
+  heller antalet levande. En kull som är rapporterad men inte registrerad (`pending_litter`) jämförs också. Var
+  intygsnumret fel läst sparas samma foto igen med rätt intygsnummer, fast individnumret fortfarande är fel.
 - **Kanin som finns**: ändringarna i `registry_changed` och tomma uppgifter som fylls i sparas. Intyget läggs inte in.
 - **Köpt kanin** (`sale` i kroppen): kaninen och försäljningen registreras, intyget läggs inte in (Jonas 2026-12-31).
   Också `…/forsaljningsbegaran` och `…/overlat` tar en kanin utan intyg medan ärendet väntar på ett rättat. Så länge

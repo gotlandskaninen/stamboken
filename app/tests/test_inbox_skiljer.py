@@ -590,7 +590,7 @@ class TestNewRabbit(NewRabbitCase):
         waits = resp.get_json()["document"]["paper_waits"]
         self.assertEqual(waits["says"], {"farfar": "G9004-2011", "paper_number": "G9001-2521"})
         self.assertEqual(waits["rows"]["paper_number"]["registry"], "G9001-2511")
-        # the same paper compared again starts with its own numbers, and is still another rabbit's
+        # the same paper compared again starts with its own numbers, and waits for its number still (#787)
         printed = {"paper_number": "G9001-2521", "paper_certificate": self.body["paper_certificate"]}
         self.assertLessEqual(printed.items(), waits["on_paper"].items())
         rabbit = self.born()
@@ -599,7 +599,8 @@ class TestNewRabbit(NewRabbitCase):
         self.assertFalse(self.shown()["paper_waits"]["settled"])
         again = {**self.paper_of(rabbit), "compared": {"farfar": "G9004-2011"}, **printed}
         resp = self.post(f"{self.path}/spara", **again, seen_wrong=waits["event"])
-        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["paper_waits"]["says"], {"paper_number": "G9001-2521"})
         self.assertIsNone(self.born().certificate)
 
     def test_a_new_photo_is_held_to_what_was_wrong_on_the_last(self):  # #870, Codex 2026-12-31

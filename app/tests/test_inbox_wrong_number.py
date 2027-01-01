@@ -6,9 +6,11 @@ isort:skip_file
 """
 
 from datetime import date
+from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_reconcile as inbox_reconcile
 
 from tests.test_inbox_reconcile import TYPED
 from tests.test_inbox_skiljer import NewRabbitCase
@@ -68,7 +70,12 @@ class TestWrongNumberOrCount(NewRabbitCase):
         self.assertIsNone(self.shown().get("paper_waits"))
 
     def test_the_number_is_right_when_the_rabbit_gets_the_papers(self):
-        resp = self.save(**CHOSEN)  # asked about something else than the number, as a litter born near this one
+        sibling = {"origin_herd": self.kull.breeding_herd_id, "breeding": self.kull, "sex": "female"}
+        db.Individual.create(number="G9001-2515", name="Syskon", **sibling)  # may be this rabbit: the dialog asks
+        asked = self.save()
+        self.assertEqual(asked.get_json()["title"], "number_conflict", asked.get_json())
+        self.assertEqual(asked.get_json()["stamboken_number"], OURS)
+        resp = self.save(**CHOSEN)
         self.assertEqual(resp.status_code, 201, resp.get_json())
         self.assertEqual(self.born().certificate, self.body["paper_certificate"])
         self.assertEqual(self.warning_of(), None)
@@ -82,6 +89,31 @@ class TestWrongNumberOrCount(NewRabbitCase):
             self.save(resolution=chosen), 409, "Stamboken har ändrats för Individnummer sedan du valde. Ladda om sidan."
         )
 
+    def test_a_number_written_with_a_zero_is_not_wrong(self):
+        says = {"litter_size6w": "4"}
+        self.assert_waits(self.count("litter_size6w", 4, 5, paper_wrong=[*says], paper_number="G9001-25011"), says)
+
+    def test_a_misread_certificate_number_is_corrected_while_the_number_is_still_wrong(self):
+        rabbit, waits = self.assert_waits(self.save(paper_number=PAPERS, **CHOSEN), {"paper_number": PAPERS})
+        paper = {**self.paper_of(rabbit), "compared": {}, "paper_number": PAPERS, "paper_certificate": "50507"}
+        resp = self.post(f"{self.path}/spara", **paper, seen_wrong=waits["event"])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        waits = resp.get_json()["document"]["paper_waits"]
+        self.assertEqual((waits["says"], waits["settled"]), ({"paper_number": PAPERS}, False))
+        self.assertIsNone(self.born().certificate)
+        # any other number is another rabbit's
+        other = {**paper, "paper_number": "G9001-2599", "seen_wrong_before": ["paper_number"]}
+        refused = self.post(f"{self.path}/spara", **other, seen_wrong=waits["event"])
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        _, path = self.new_photo()
+        corrected = {**self.paper_of(rabbit), "compared": {}, "paper_certificate": "50507"}
+        self.assertEqual(self.post(f"{path}/spara", **corrected).status_code, 200)
+        self.assertEqual(self.born().certificate, "50507")
+
+    def test_a_bought_rabbits_wrong_number_waits_with_the_sale_saved(self):
+        rabbit, _ = self.assert_waits(self.save(paper_number=PAPERS, **CHOSEN, **self.SALE), {"paper_number": PAPERS})
+        self.assertEqual(rabbit.current_herd.herd, "G1")
+
     def assert_count_waits(self, key, paper):
         rabbit, _ = self.assert_waits(self.count(key, paper, 5, paper_wrong=[key]), {key: str(paper)})
         litter = db.Breeding.get_by_id(self.kull.id)
@@ -92,6 +124,31 @@ class TestWrongNumberOrCount(NewRabbitCase):
 
     def test_a_wrong_count_alive_waits_for_a_corrected_certificate(self):
         self.assert_count_waits("litter_size6w", 4)
+        _, path = self.new_photo()
+        paper = {**self.paper_of(self.born()), "litter_size": 5, "litter_size6w": 5}
+        resp = self.post(f"{path}/spara", **{**paper, "compared": {"litter_size6w": "5"}})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(self.born().certificate, self.body["paper_certificate"])
+
+    def test_a_wrong_count_born_confirms_no_count_alive(self):
+        db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.id == self.kull.id).execute()
+        self.assert_waits(
+            self.count("litter_size", 6, 5, paper_wrong=["litter_size"], litter_size6w=6), {"litter_size": "6"}
+        )
+        litter = db.Breeding.get_by_id(self.kull.id)
+        self.assertEqual((litter.litter_size6w, litter.litter_size6w_preliminary), (5, True))
+
+    def test_a_reported_litter_is_compared_too(self):
+        db.Breeding.delete().where(db.Breeding.id == self.kull.id).execute()
+        mother, father = (db.Individual.get(db.Individual.number == TYPED[k]) for k in ("mother", "father"))
+        herd = db.Herd.get(db.Herd.herd == "G9001")
+        round_ = db.YearlyReportRound.create(report_year=2025, created_by=self.manager)
+        pending = {"herd": herd, "round": round_, "birth_date": TYPED["birth_date"], "litter_size": 5}
+        db.PendingLitter.create(mother=mother, father=father, litter_size6w=5, **pending)
+        rabbit, _ = self.assert_waits(
+            self.count("litter_size6w", 4, 5, paper_wrong=["litter_size6w"]), {"litter_size6w": "4"}
+        )
+        self.assertEqual((rabbit.breeding.litter_size, rabbit.breeding.litter_size6w), (5, 5))
 
     def test_a_misread_count_waits_for_nothing(self):
         resp = self.count("litter_size6w", 4, 5)
@@ -110,10 +167,32 @@ class TestWrongNumberOrCount(NewRabbitCase):
             resp, 409, "Stamboken har ändrats för Levande efter 6 veckor sedan du valde. Ladda om sidan."
         )
 
+    def test_a_count_made_preliminary_while_it_is_saved_is_not_confirmed(self):
+        kept_rows = inbox_reconcile.kept_rows
+
+        def then_changed(*args, **kwargs):
+            kept = kept_rows(*args, **kwargs)
+            db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.id == self.kull.id).execute()
+            return kept
+
+        with mock.patch.object(inbox_reconcile, "kept_rows", then_changed):
+            resp = self.count("litter_size6w", 4, 5, paper_wrong=["litter_size6w"])
+        self.assert_unsaved(
+            resp, 409, "Stamboken har ändrats för Levande efter 6 veckor sedan du valde. Ladda om sidan."
+        )
+
+    def test_the_count_saved_is_the_one_compared(self):
+        # the paper's count only in `compared`, and nobody answered for it: what is saved is what counts
+        resp = self.save(compared=self.compared_as(litter_size6w="4"))
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(self.born().certificate, self.body["paper_certificate"])
+
     def test_a_preliminary_count_is_the_papers_to_confirm(self):
         db.Breeding.update(litter_size6w_preliminary=True).where(db.Breeding.id == self.kull.id).execute()
         resp = self.count("litter_size6w", 4, 5, paper_wrong=["litter_size6w"])
         self.assertEqual(resp.status_code, 409, resp.get_json())  # nothing in Stamboken to let stand
+        resp = self.count("litter_size6w", 4, "", paper_wrong=["litter_size6w"])
+        self.assertEqual(resp.status_code, 409, resp.get_json())
         self.assertEqual(self.save(litter_size6w=4).status_code, 201)
         self.assertEqual(db.Breeding.get_by_id(self.kull.id).litter_size6w, 4)
 
