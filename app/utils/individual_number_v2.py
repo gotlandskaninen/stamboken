@@ -1347,6 +1347,18 @@ def digital_holder(value):
     )
 
 
+def plain_certificate(number):
+    """A certificate number as compared: 620801 A is 620801a."""
+    return re.sub(r"\s", "", str(number)).upper()
+
+
+def has_certificate(number, column=Individual.certificate):
+    """The rabbits with that paper certificate, however it is written; a legacy row may hold spaces."""
+    # the number as Postgres writes it too: what UPPER makes of å depends on the database's locale
+    plain = [fn.UPPER(fn.REGEXP_REPLACE(text, r"\s", "", "g")) for text in (column, str(number))]
+    return plain[0] == plain[1]
+
+
 def parse_number(number):
     """(herd, year digits, litter number, position) of an individual number, or None when it has another form."""
     if not isinstance(number, str) or len(number.strip()) > Individual.number.max_length:
@@ -1753,6 +1765,8 @@ def number_check(
             found["contactable"] = place.membership_id is not None  # reachable through the member register
         return found
 
+    from utils import inbox, wrong_certificate  # pylint: disable=import-outside-toplevel  # they import us
+
     others = Individual.id != individual.id if individual is not None else released.others
     conflicts = []
     if stamboken is not None:
@@ -1792,9 +1806,10 @@ def number_check(
         conflicts.append({"kind": "number_taken", "paper": canonical, "stamboken": stamboken, "holder": holder(taken)})
     owner = None
     if paper_certificate:
-        owner = Individual.get_or_none(
-            (fn.TRIM(Individual.certificate) == paper_certificate) & others
-        )  # a legacy row may hold spaces
+        owner = Individual.get_or_none(has_certificate(paper_certificate) & others)
+        # one held back until it is corrected is taken too (#870)
+        held = None if owner else wrong_certificate.holder_of(paper_certificate, others)
+        owner = owner or held
         if owner is not None:
             litter = Breeding.get_or_none(Breeding.id == owner.breeding_id)
             known = mother is not None and father is not None and litter is not None
@@ -1804,7 +1819,10 @@ def number_check(
                 birth_date,
             )
             kind = "duplicate_rabbit" if same else "certificate_taken"
-            conflicts.append({"kind": kind, "paper": paper_certificate, "stamboken": None, "holder": holder(owner)})
+            found = {"kind": kind, "paper": paper_certificate, "stamboken": None, "holder": holder(owner)}
+            if held and found["holder"]:  # only for who may read the rabbit
+                found["to_correct"] = True
+            conflicts.append(found)
     if individual is None and breeding is not None and (mother is not None or father is not None):
         # A sibling registered without a certificate (and not a roster kit) may be this very rabbit; not in a
         # litter without known parents (legacy founders and imports), whose rabbits are not siblings.
@@ -1816,7 +1834,12 @@ def number_check(
             & Individual.digital_certificate.is_null()
             & Individual.id.not_in(Bunny.select(Bunny.individual).where(Bunny.individual.is_null(False)))
         )
-        for sibling in siblings.order_by(Individual.number):
+        siblings = list(siblings.order_by(Individual.number))
+        if siblings:
+            # the certificate of one that waits for a corrected one is known (#870): it is asked for above
+            waiting = inbox.rabbits_waiting_for_paper([s.id for s in siblings])
+            siblings = [s for s in siblings if not waiting.get(s.id)]
+        for sibling in siblings:
             conflicts.append({"kind": "duplicate_rabbit", "paper": None, "stamboken": None, "holder": holder(sibling)})
     if individual is None and mother is not None and birth_date is not None:
         window = timedelta(days=DUPLICATE_LITTER_DAYS)
@@ -1967,7 +1990,12 @@ def _action(conflict, paper, stamboken, litter):
         if kind == "duplicate_rabbit" and conflict["paper"] is None:
             text = f"{where[0].upper()}{where[1:]} har samma föräldrar och födelsedatum men inget intyg. "
             text += "Är det samma kanin: registrera intyget på den. Annars: kontakta genbanksansvarig."
-        link, claim = rabbit, f"{paper} hör till den här kaninen, inte till {held.get('number') or 'den andra'}"
+        shown = paper
+        if conflict.get("to_correct"):  # #870: nothing is registered on it but a corrected certificate, in the queue
+            text = f"Intyget hör till {where}, och ska rättas. "
+            text += "Är numret fel läst rättar genbanksansvarig det i inkorgen."
+            shown = f"intygsnummer {conflict['paper']}"
+        link, claim = rabbit, f"{shown} hör till den här kaninen, inte till {held.get('number') or 'den andra'}"
     message = None
     if claim is not None:
         facts = [f"besättning {herd}" if herd else None, f"mor {litter['mother'] or 'okänd'}"]

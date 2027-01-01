@@ -12,7 +12,9 @@ import {
   initialCertForm,
   initialSaveMode,
   itemActions,
+  docStatusLabel,
   klarLeft,
+  klarSteps,
   lacksRole,
   nextOpenDocument,
   numberCheckOf,
@@ -817,6 +819,27 @@ describe("klarLeft (#599)", () => {
     expect(klarLeft({ documents: [d("sparad")] })).toEqual([
       "lägg bilden på kaninens sida",
     ]);
+    const paper_waits = {
+      event: 5,
+      rows: {},
+      says: {},
+      on_paper: {},
+      settled: false,
+    }; // #870
+    expect(klarLeft({ documents: [{ ...d("sparad"), paper_waits }] })).toEqual([
+      "lägg in det rättade intyget, eller avfärda fotot",
+    ]);
+    // it has got another certificate since: only the photo is left
+    const got = { ...paper_waits, got: { number: "4711", digital: true } };
+    const other = { ...d("sparad"), paper_waits: got };
+    expect(klarLeft({ documents: [other] })).toEqual(["avfärda fotot"]);
+    expect(klarSteps({ documents: [other] })[0].steps[1].text).toBe(
+      "Fotot är avfärdat",
+    );
+    expect(docStatusLabel(other)).toBe("Fotot behövs inte");
+    expect(docStatusLabel({ status: "avfardad", replaced: true })).toBe(
+      "Ersatt av det rättade intyget",
+    );
     expect(klarLeft({ documents: [d("vantar_foralder")] })).toEqual([
       "lägg in föräldern",
     ]);

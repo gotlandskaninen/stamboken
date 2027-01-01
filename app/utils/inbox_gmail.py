@@ -1045,15 +1045,21 @@ def _receipt_mail(params):
     return built
 
 
-def _require_held(rabbit_id, herd, user):
+def _require_held(rabbit_id, herd, user, to_correct=False):
     """
     The letter is to whoever has the rabbit: refused when `herd` no longer does, with where it is now when `user`
-    works in that genebank. The rabbit stays locked, so a sale waits for the letter.
+    works in that genebank. The rabbit stays locked, so a sale waits for the letter. The letter that its certificate is
+    to be corrected (`to_correct`) goes to its breeder and nobody else, whoever has it now (#870).
     """
     if isinstance(rabbit_id, bool) or not isinstance(rabbit_id, int):
         raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
     rabbit = Individual.select().where(Individual.id == rabbit_id).for_update().first()
     now = rabbit.current_herd if rabbit else None
+    if rabbit and to_correct:
+        if rabbit.origin_herd == herd:
+            return
+        where = f"Intyget rättas av uppfödaren, besättning {rabbit.origin_herd.herd}. Ladda om sidan."
+        raise inbox.InboxError(409, f"Mejlet är inte skickat. {where}")
     if now is not None and now.id == herd.id:
         return
     if now is None or not inbox.can_handle(user, now.genebank_id):
@@ -1141,16 +1147,23 @@ def ask_breeder(
             )
         if not inbox.can_handle(user, chosen.genebank_id):  # ADR-0014: the herd asked is the resource
             raise inbox.InboxError(403, f"Du arbetar inte i genbanken som besättningen {chosen.herd} hör till.")
+        to_correct = None
+        if new_paper_for is not None:
+            if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
+                raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
+            to_correct = inbox.document_of(item, new_paper_for)
+            held_rabbit = to_correct.individual_id or (item.ref_data or {}).get(inbox.RABBIT_PAGE) or held_rabbit
+            found = ((to_correct.proposal or {}).get("fields") or {}).get("individual") or {}
+            if held_rabbit is None and found.get("value"):  # a new rabbit has none before it is saved
+                raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
         if held_rabbit is not None:
-            _require_held(held_rabbit, chosen, user)
+            _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None)
         holder = inbox.herd_holder(chosen.id)
         if holder is None or _normalize(holder.email) is None:
             raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
         recipients, herd_id = [("member", holder.id)], chosen.id
-        if new_paper_for is not None:
-            if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
-                raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
-            detail["new_paper_for"] = inbox.document_of(item, new_paper_for).id
+        if to_correct is not None:
+            detail["new_paper_for"] = to_correct.id
         detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
     event = InboxEvent.create(item=item, user=user.id, kind="fraga", detail=detail)
     for recipient in recipients:

@@ -31,6 +31,7 @@ type Made = {
   item: number;
   documents: number[];
   rabbits: string[];
+  certificates: string[];
   seller: string;
   buyer: string;
 };
@@ -212,23 +213,37 @@ test("a row that differs is decided before the sale is registered", async ({
   await page.getByLabel("Antal födda", { exact: true }).blur();
   await answer(page, "Antal födda", /^Stamboken stämmer: fotot lästes fel/);
   await expect(register(page)).toBeEnabled();
-  // #813: or the paper is wrong, and the case's history says so
+  // #870: or the paper is wrong, and it is saved as such before the sale
   await answer(page, "Antal födda", "Stamboken stämmer: intyget är fel");
-  await register(page).click();
-  // the masking that follows offers no "Intyget kontrollerat"
-  await expect(
-    page.getByText("så det kan inte märkas som kontrollerat"),
-  ).toBeVisible({ timeout: 15_000 }); // the sale is saved first
-  await expect(box(page)).toHaveCount(0);
+  await expect(register(page)).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Visa uppgifter och åtgärder" })
+    .getByRole("button", { name: "Spara intyget på kaninen först" })
     .click();
+  await expect(page.getByText("Intyget är fel: där står 7.")).toBeVisible(); // the answer comes along
+  await page
+    .getByLabel("Intygsnummer", { exact: true })
+    .fill(made.certificates[0]);
+  await page
+    .getByLabel("Individnummer på pappret", { exact: true })
+    .fill(made.rabbits[0]);
+  await page.getByRole("button", { name: "Spara och nästa" }).click();
+  await expect(page.getByText(/är sparad/).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await open(page, made.item);
+  await expect(
+    page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+  ).toBeVisible();
+  await saleDate(page, yesterday());
+  await page.getByRole("radio", { name: YES }).check();
+  await register(page).click();
+  await expect(box(page)).toHaveCount(0, { timeout: 15_000 });
+  // nothing to register while it waits, so what is known of the case is not folded
   await page.getByText(/^Historik/).click();
   await expect(
-    page.getByText(
-      /Försäljning registrerad direkt.*Intyget är fel: antal födda \(där står 7\)/,
-    ),
+    page.getByText(/Intyget är fel: antal födda \(där står 7\)/),
   ).toBeVisible();
+  await expect(page.getByText(/Försäljning registrerad direkt/)).toBeVisible();
 });
 
 test("a sale date before the rabbit was born is refused with the reason", async ({
