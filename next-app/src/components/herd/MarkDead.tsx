@@ -1,29 +1,47 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Checkbox, FormControlLabel, Radio } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { MarkDeadBody, MarkDeadOffer } from "@/lib/markDead";
 import styles from "./MarkDead.module.css";
+
+type Told = { about: string; offer: MarkDeadOffer | null };
 
 /**
  * What the form has told and the kits chosen in it; `body` is the field the save sends, so that the API marks them.
  * `about`: what the form says of the litter and the number. Once it changes, what was told is not about it any more.
  */
 export function useMarkDead(about: string) {
-  const [told, setTold] = useState<{
-    about: string;
-    offer: MarkDeadOffer | null;
-  } | null>(null);
-  const [picked, setPicked] = useState<number[]>([]);
+  const [told, setLast] = useState<(Told & { picked: number[] }) | null>(null);
+  const setTold = useCallback(
+    (next: Told) =>
+      setLast((last) => ({
+        ...next,
+        // a kit chosen for another litter or count is chosen anew
+        picked: last?.offer && last.about === next.about ? last.picked : [],
+      })),
+    [],
+  );
+  const setChosen = (picked: number[]) =>
+    setLast((last) => last && { ...last, picked });
   const offer = told?.about === about ? told.offer : null;
-  const chosen = picked.filter((id) => offer?.rows?.some((r) => r.id === id));
+  const chosen = (told?.picked ?? []).filter((id) =>
+    offer?.rows?.some((r) => r.id === id),
+  );
   return {
     offer,
     setTold,
     tell: (offer: MarkDeadOffer | null) => setTold({ about, offer }),
     chosen,
-    setChosen: setPicked,
+    setChosen,
     ready: !offer?.rows || chosen.length === offer.count,
     body: (offer
       ? {

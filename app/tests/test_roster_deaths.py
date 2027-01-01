@@ -179,6 +179,7 @@ class TestTakenBack(RosterDeathsTest):
         db.Bunny.update(fate="kept_unregistered").where(db.Bunny.id == rows[2].id).execute()
         rabbit = self._register(**self.told(rows=[rows[2].id]))["individual"]
         self.assertEqual(self._fates(rows)[2], "died")
+        self.assertEqual(self.client.get(f"{URL}/{rabbit['id']}/registration").get_json()["kits_back"], 1)
         self._undo(rabbit)
         self.assertEqual(self._fates(rows), ["undecided", "undecided", "kept_unregistered", "undecided", "undecided"])
 

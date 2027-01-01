@@ -149,6 +149,20 @@ for (const width of [375, 1280]) {
     await expect(plan(page)).toContainText(
       "Unge 3 i kullistan markeras som död, så att kullen har 4 levande efter 6 veckor.",
     );
+    // another count: the kit is chosen anew, also when the count is put back
+    const count = page.getByLabel("Levande efter 6 veckor", { exact: true });
+    for (const alive of ["3", "4"]) {
+      await count.fill(alive);
+      await expect(plan(page)).toContainText(
+        "Svara först på vilken unge som är död.",
+      );
+      await expect(which(page).getByLabel(/^Unge 3 /)).not.toBeChecked();
+      await expect(save(page)).toBeDisabled();
+    }
+    await which(page)
+      .getByLabel(/^Unge 3 /)
+      .check();
+    await expect(plan(page)).toContainText("Unge 3 i kullistan markeras");
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
     expect(await fates(page, made)).toEqual([
@@ -172,6 +186,10 @@ for (const width of [375, 1280]) {
       .getByTestId("breeding-card")
       .filter({ hasText: "Född 2025-05-20" });
     await card.getByRole("button", { name: "Detaljer" }).click();
+    await expect(card).toContainText(
+      "Markera 1 kanin som död här, eller när du registrerar nästa kanin.",
+    );
+    await page.screenshot({ path: info.outputPath("kullistan.png") });
     const register = { name: "Registrera", exact: true };
     await card
       .getByTestId("kit-row")
@@ -207,10 +225,12 @@ for (const width of [375, 1280]) {
     expect((await fates(page, made))[3]).toBe("died");
 
     await dialog.getByRole("button", { name: "Ångra" }).click();
-    await page
-      .getByRole("dialog", { name: "Ångra registreringen?" })
-      .getByRole("button", { name: "Ångra", exact: true })
-      .click();
+    const undo = page.getByRole("dialog", { name: "Ångra registreringen?" });
+    await expect(undo).toContainText(
+      "1 unge i kullistan som markerades som död blir levande igen.",
+    );
+    await page.screenshot({ path: info.outputPath("angra.png") });
+    await undo.getByRole("button", { name: "Ångra", exact: true }).click();
     await expect
       .poll(() => fates(page, made))
       .toEqual(Array(5).fill("undecided"));

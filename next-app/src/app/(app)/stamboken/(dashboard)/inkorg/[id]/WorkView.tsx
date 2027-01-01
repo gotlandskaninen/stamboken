@@ -494,7 +494,11 @@ export function WorkView({
     form: RegistrationCorrection;
   } | null>(null);
   const [undoing, setUndoing] = useState<
-    NonNullable<typeof registration> & { docId: number; needsReason: boolean }
+    NonNullable<typeof registration> & {
+      docId: number;
+      needsReason: boolean;
+      kitsBack?: number;
+    }
   >();
   // a late status must not ask about a rabbit the document has left
   const undoCurrent =
@@ -513,6 +517,7 @@ export function WorkView({
           ...registration,
           docId: doc.id,
           needsReason: status.needs_reason,
+          kitsBack: status.kits_back,
         });
       } catch {
         setError(t("individual.registration.loadFailed"));
@@ -2087,6 +2092,7 @@ export function WorkView({
                 until: null,
                 blocked: null,
                 needs_reason: undoing.needsReason,
+                kits_back: undoing.kitsBack,
               }}
               busy={pending}
               error={error}

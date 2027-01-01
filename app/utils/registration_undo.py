@@ -357,6 +357,7 @@ def registration_status(user, individual, grant=None, item=None):
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
     status["can_undo"] = True
+    status["kits_back"] = roster_deaths.kits_back(individual.id, individual.breeding_id)
     status["can_correct"] = not _paper_to_correct(individual)  # correct_registration's rule
     status["values"] = _form_values(individual, posts[-1])
     return status

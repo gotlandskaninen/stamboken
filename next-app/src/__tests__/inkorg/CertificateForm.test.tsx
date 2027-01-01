@@ -786,6 +786,38 @@ describe("CertificateForm's table for a new rabbit", () => {
     );
   });
 
+  it("asks which kit is dead anew when the count has been changed and put back (#931)", async () => {
+    const rows = [2, 3].map((n) => ({
+      id: 70 + n,
+      name: `Unge ${n}`,
+      text: `Unge ${n}: hona`,
+    }));
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockImplementation(async (_item, _doc, body) => ({
+      plan: body.mark_dead ? ["Unge 3 i kullistan markeras som död."] : [],
+      refused: !body.mark_dead,
+      mark_dead: { ...MARKS, rows },
+    }));
+    show(doc());
+    complete();
+    await wait(250);
+    const third = () => screen.getByRole("radio", { name: "Unge 3: hona" });
+    fireEvent.click(third());
+    await wait(250);
+    expect(third()).toBeChecked();
+    for (const count of ["3", "4"]) {
+      type("Levande efter 6 veckor", count);
+      await wait(250);
+      expect(third()).not.toBeChecked();
+      expect(
+        screen.getByRole("button", { name: "Spara och nästa" }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole("region", { name: "När du sparar" }),
+      ).toHaveTextContent("Svara först på vilken unge som är död.");
+    }
+  });
+
   it("writes to the breeder when the handler does not know which kit is dead (#931)", async () => {
     const rows = [
       { id: 72, name: "Unge 2", text: "Unge 2 (G9001-2512): hona, gul" },

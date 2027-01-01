@@ -209,6 +209,12 @@ def take_back(individual_id, breeding_id, actor, most=None):
             _log(TAKEN_BACK, individual_id, breeding_id, actor, back, undoes=mark.operation_id, held=held)
 
 
+def kits_back(individual_id, breeding_id):
+    """How many kits take_back gives their fate back."""
+    ids = [kit["id"] for _, kits in _active(individual_id, breeding_id) for kit in kits]
+    return Bunny.select().where(Bunny.id.in_(ids), Bunny.breeding == breeding_id, Bunny.fate == "died").count()
+
+
 def take_back_surplus(individual_id, breeding_id, actor):
     """
     A correction moved the rabbit off a dead row of the litter, which is dead again: the mark made to make room for it

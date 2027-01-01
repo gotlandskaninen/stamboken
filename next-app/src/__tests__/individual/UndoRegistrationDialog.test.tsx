@@ -14,7 +14,7 @@ const list = (count: number, individual_id = 7) => ({
 });
 const UNKNOWN = "Har kaninen bilder tas de bort. Det går inte att ångra.";
 
-async function open() {
+async function open(kits_back?: number) {
   render(
     <ModeProvider mode="prod">
       <UndoRegistrationDialog
@@ -28,6 +28,7 @@ async function open() {
           until: null,
           blocked: null,
           needs_reason: false,
+          kits_back,
         }}
         busy={false}
         error={null}
@@ -50,6 +51,14 @@ function shown() {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+
+it("says that the kits marked with the registration are alive again (#931)", async () => {
+  listPhotos.mockResolvedValue(list(0));
+  const back = "1 unge i kullistan som markerades som död blir levande igen.";
+  expect(await open(1)).toContain(back);
+  cleanup();
+  expect(await open(0)).not.toContain("blir levande igen");
 });
 
 describe("UndoRegistrationDialog: the photos (#703)", () => {

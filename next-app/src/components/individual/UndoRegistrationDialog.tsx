@@ -79,6 +79,13 @@ export function UndoRegistrationDialog({
                 : "individual.registration.litterOutcome",
             )}
           </li>
+          {!!status.kits_back && (
+            <li>
+              {t("individual.registration.kitsBack", {
+                count: status.kits_back,
+              })}
+            </li>
+          )}
         </ul>
         {/* the longest sentence keeps the line's place, so the buttons stay when the count comes */}
         <p style={{ display: "grid" }}>
