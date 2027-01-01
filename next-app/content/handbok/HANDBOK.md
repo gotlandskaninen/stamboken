@@ -970,7 +970,8 @@ sina egna kaniner blir du alltså avsändare.
 
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
      - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
-       fadern eller modern. Ibland står numret också i en annan ruta på intyget. Då säger raden det.
+       fadern eller modern. Är numret troligen avskrivet från en annan ruta på intyget säger raden
+       vilken.
      - **Kan vara fel far** (eller **mor**): en annan kanin har just de föräldrar som står på
        intyget. Raden nämner högst tre, och de i uppfödarens besättning står först.
      - **Det går inte att avgöra**: något saknas, till exempel kaninens födelsedatum. Raden säger vad.
@@ -985,7 +986,8 @@ sina egna kaniner blir du alltså avsändare.
      Efter Spara står **Väntar på ett rättat intyg** på dokumentet:
 
      1. Klicka **Skriv till uppfödaren om ett rättat intyg**. Mejlet är ifyllt: det säger vad som står
-        på intyget, vad Stamboken har, och ber om ett rättat intyg och ett nytt foto. Kan det vara fel
+        på intyget, vad Stamboken har, och ber uppfödaren kontrollera hela intyget, rätta samma papper och
+        skicka ett nytt foto. Är ett nummer troligen avskrivet från fel ruta säger mejlet det. Kan det vara fel
         far eller mor heter knappen **Fråga uppfödaren vem som är far**. Mejlet föreslår ingen, så att
         svaret blir uppfödarens eget.
      2. Klicka **Skicka mejlet**. Ärendet väntar på uppfödaren.
@@ -1657,9 +1659,10 @@ densamma som i listan, med ärendets nummer ovanför:
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
   Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
   innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
-- En försäljning från länken i inbjudan – ärendet säger "Avgörs i
-  årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
-  avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
+- En försäljning från länken i inbjudan – nya försäljningar via länken registreras direkt när
+  medlemmen skickar rapporten. Några äldre kan fortfarande vänta. Då säger ärendet "Avgörs i
+  årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller avvisar
+  försäljningen, se [Status för årsrapporten](#status-för-årsrapporten).
 - **Ändring av kön** på en kanin som har bytt besättning – i listan står det "Vill ändra kön: G1274-2512,
   hane till hona". Ärendet säger vem som ber om det, vad som ska ändras, varför (eller **Ingen förklaring
   lämnad**) och när det skickades. Har kaninen flyttat sedan dess står det också.
@@ -1735,7 +1738,7 @@ inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyc
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills
 besättningen har rapporterat. **Mata in blankett** öppnar inkorgen
 för besättningen, och genbanksansvarig kan välja **I tid** (**Räknas**, **Ja** eller **Nej**)
-på en rad med rapport. Väntar en försäljning från länken finns
+på en rad med rapport. Väntar en äldre försäljning från länken finns
 **Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
 klickar **Godkänn** eller **Avvisa …**. Saknas försäljningsbeviset står skälet där. Avvisar du skriver du en **Orsak** (medlemmen får
 den i ett mejl; skriv inte köparens namn) och väljer om kaninen **Finns kvar 31

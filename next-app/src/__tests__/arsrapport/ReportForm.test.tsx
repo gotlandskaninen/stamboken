@@ -3003,8 +3003,32 @@ describe("ReportForm", () => {
       view({ access: "code", can_sell: false, report: submittedReport() }),
       true,
     );
-    expect(link).toContain("Försäljningar som väntar tas bort.");
-    expect(link).not.toContain("ångras");
+    expect(link).toContain(
+      "Försäljningar som rapporterades via länken ångras, och de som väntar tas bort. Övriga försäljningar står kvar.",
+    );
+  });
+
+  it("lets the link change its own sale, and not one reported otherwise (#897)", () => {
+    const sale = {
+      val: "sald",
+      sald: { till: "G9002", ar: 2026, manad: 3, dag: null },
+    };
+    const v = view({
+      access: "code",
+      can_sell: false,
+      report: {
+        ...submittedReport(),
+        submitted: { rabbits: { "1": sale, "2": sale } } as never,
+      },
+    });
+    v.rabbits = v.rabbits.map((r) =>
+      r.id === 2 ? { ...r, sale_locked: true } : r,
+    );
+    render(<ReportForm link env="demo" view={v} actions={actions()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(within(row(1)).getByRole("button", { name: "Ändra" })).toBeTruthy();
+    expect(within(row(2)).queryByRole("button", { name: "Ändra" })).toBeNull();
+    expect(screen.queryByText(PENDING_SALE_TEXT)).toBeNull();
   });
 
   it("says an unchanged sale still waits after Ändra for a role that may sell (#329)", () => {

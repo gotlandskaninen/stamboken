@@ -277,7 +277,7 @@ for (const width of [375, 1280]) {
     ).toHaveValue(
       `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas:\n` +
         `- Farfar: på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav\n` +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     );
     await page.getByRole("button", { name: "Skicka mejlet" }).click();
     await expect(
@@ -442,15 +442,17 @@ for (const width of [375, 1280]) {
   });
 
   // #869: what is likeliest is said on the row, and the letter follows it
-  for (const { why, variant, says, warns, button, asks } of [
+  for (const { why, variant, says, warns, button, line, asks } of [
     {
       why: "a number from another box is a slip",
       variant: { copied: true },
-      says: (made: Made) =>
-        `Troligen avskriven från fel ruta: ${made.herd}-1911 står också som morfar.`,
+      says: () =>
+        "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta.",
       warns: false,
       button: "Skriv till uppfödaren om ett rättat intyg",
-      asks: "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+      line: ({ herd }: Made) =>
+        `på intyget står ${herd}-1911, samma kanin som morfar. I Stamboken är farfar ${herd}-2011 Gustav. Numret är troligen avskrivet från fel ruta.`,
+      asks: "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     },
     {
       why: "another buck has the parents on the paper",
@@ -459,7 +461,9 @@ for (const width of [375, 1280]) {
         `Kan vara fel far. ${made.fits} Nils (uppfödarens besättning) har föräldrarna som står på intyget.`,
       warns: true,
       button: "Fråga uppfödaren vem som är far",
-      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
+      line: ({ herd }: Made) =>
+        `på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav`,
+      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Kontrollera hela intyget. Är något fel: rätta samma papper och skicka med ett nytt foto.",
     },
   ])
     test(`${why}, at ${width} px`, async ({ page, baseURL }, info) => {
@@ -500,9 +504,7 @@ for (const width of [375, 1280]) {
         name: `Det här blir ett mejl till innehavaren av ${made.herd}`,
       });
       await expect(letter).toHaveValue(
-        new RegExp(
-          `- Farfar: på intyget ${made.herd}-1911, i Stamboken ${made.herd}-2011 Gustav\n${asks.replace("?", "\\?")}$`,
-        ),
+        new RegExp(`- Farfar: ${line(made)}\n${asks.replace("?", "\\?")}$`),
       );
       await expect(letter).not.toHaveValue(new RegExp(made.fits)); // nobody is suggested
       await noSideScroll(page);

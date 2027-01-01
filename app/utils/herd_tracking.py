@@ -160,7 +160,11 @@ def _buyer_for_sale(fields, user, sale_date, born, *, replaces=None):
             return previous
         held = bool(email and buyer_address_conflicts(email, fields["name"], replaces=replaces))
         return BuyerContact.create(
-            **fields, email_review_pending=held, created_by_user=user, purge_at=purge_at, eight_year_rule=eight
+            **fields,
+            email_review_pending=held,
+            created_by_user=getattr(user, "stand_in", user),  # the report link has no account; the sale names the link
+            purge_at=purge_at,
+            eight_year_rule=eight,
         )
 
 

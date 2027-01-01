@@ -7,13 +7,11 @@ describe("saleIsProposal", () => {
   const sent = { val: "sald", sald: { ...sale, not_recorded: true } };
 
   it("keeps the pending proposal when the sent answer Nej comes back", () => {
-    expect(saleIsProposal(true, true, no as never, sent as never)).toBe(true);
+    expect(saleIsProposal(true, no as never, sent as never)).toBe(true);
   });
 
   it("takes a changed answer as a new one", () => {
     const before = { val: "sald", sald: sale };
-    expect(saleIsProposal(true, true, no as never, before as never)).toBe(
-      false,
-    );
+    expect(saleIsProposal(true, no as never, before as never)).toBe(false);
   });
 });

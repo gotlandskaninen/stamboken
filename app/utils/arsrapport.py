@@ -181,6 +181,7 @@ class ArsrapportError(Exception):
         404: "Hittades inte",
         409: "Konflikt",
         422: "Kan inte sparas",
+        429: "För många ändringar",
         503: "Försök igen",
     }
 
@@ -436,7 +437,8 @@ class Access:
 
     @property
     def can_sell(self):
-        return self.role != "code"  # a link's sale is a proposal (step 4); a caretaker sells as the owner (#326)
+        """Whether the sale dialog sells at once, with a kept buyer too (K1). A link's sale waits for Skicka (#897)."""
+        return self.role != "code"
 
     @property
     def editor(self):
@@ -568,8 +570,11 @@ def _proposal_contacts(addresses):
     }
 
 
-def lock_sale_buyers(buyers, *, proposal):
-    """Lock the addresses after the rabbits. Return the rabbits whose proposed buyer was erased while waiting."""
+def lock_sale_buyers(buyers, *, proposal, link=False):
+    """
+    Lock the addresses after the rabbits. For a proposal or a link's sale, return the rabbits whose buyer was erased
+    while waiting.
+    """
     keys = {
         rabbit: (_buyer_name_key(buyer["name"]), buyer["email"].strip().lower())
         for rabbit, buyer in buyers.items()
@@ -578,7 +583,7 @@ def lock_sale_buyers(buyers, *, proposal):
     if not keys:
         return set()
     addresses = sorted({email for _, email in keys.values()})
-    before = _proposal_contacts(addresses) if proposal else {}
+    before = _proposal_contacts(addresses) if proposal or link else {}
     previous = DB_PROXY.execute_sql("SHOW lock_timeout").fetchone()[0]
     DB_PROXY.execute_sql("SELECT set_config('lock_timeout', %s, true)", (SALE_LOCK_TIMEOUT,))
     try:
@@ -1734,6 +1739,9 @@ def report_view(herd, round_, access, user):
     report_json = _report_json(report, round_, access, is_open) if report else None
     submitted = (report_json or {}).get("submitted") or {}
     data = draft.data if draft else submitted
+    if access.code is not None:
+        for rabbit in _locked_sales(report, submitted, ops) & rabbits.keys():
+            rabbits[rabbit]["sale_locked"] = True
     # The document binding identifies the kit even if its registered number differs from the paper.
     original = InboxDocument.alias()
     first_document = original.select(original.id).where(original.item == InboxItem.id).order_by(original.id).limit(1)
@@ -1828,6 +1836,42 @@ def month_only(op_ids):
         IndividualCommand.after.contains({"month_only": True}),
     )
     return {str(op) for (op,) in rows.tuples()} if op_ids else set()
+
+
+def _locked_sales(report, submitted, ops):
+    """
+    The rabbits whose sale in the report the link may not change (FB5): the register's latest sale from the herd was
+    not reported through a link, and no proposal waits. One undone since is the link's to report again.
+    """
+    sold = {int(key) for key, entry in (submitted.get("rabbits") or {}).items() if (entry or {}).get("val") == "sald"}
+    if not sold:
+        return set()
+    sales = HerdTracking.select().where(
+        HerdTracking.individual.in_(sold),
+        HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),
+        HerdTracking.from_herd == report.herd_id,
+        ht_not_voided(),
+    )
+    latest = {row.individual_id: row for row in sorted(sales, key=ht_sort_key)}
+    waiting = {rabbit for rabbit, proposal in _proposals(report).items() if proposal.state == "foreslagen"}
+    proven = _proven_sales([row.id for row in latest.values()])
+    others = {
+        rabbit
+        for rabbit, row in latest.items()
+        if str(row.operation_id) not in ops or row.access_code_id is None or row.id in proven
+    }
+    return others - waiting
+
+
+def _proven_sales(row_ids):
+    """
+    The sales among `row_ids` that a manager has linked a proof to. The manager may have added the buyer from it, on
+    the link's own row (attach_buyer), so the link may no longer change the sale.
+    """
+    found = set()
+    for place in (InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id):
+        found |= {row_id for (row_id,) in InboxDocument.select(place).where(place.in_(row_ids)).tuples()}
+    return found
 
 
 def _undoable(user, access, row_ids):
@@ -2870,6 +2914,28 @@ def _without_sale(effects):
     return [e for e in effects if e.kind != "transfer"]
 
 
+def _not_by_link(access, effects):
+    """
+    For the link, whether one of the report's own sales among `effects` was not reported through a link, or has a
+    proof since (FB5).
+    """
+    sold = [e.ref for e in effects if e.kind == "transfer"]
+    if access.code is None or not sold:
+        return False
+    others = HerdTracking.select().where(HerdTracking.id.in_(sold), HerdTracking.access_code_id.is_null())
+    return others.exists() or bool(_proven_sales(sold))
+
+
+def _dead_at_buyers(access, individual_id, remove, ops):
+    """For the link, whether a sale to take back has a death after it that the buyer's herd or a manager wrote."""
+    if access.code is None or not any(e.kind == "transfer" for e in remove):
+        return False
+    undated = Individual.select().where(
+        Individual.id == individual_id, Individual.death_date.is_null(), fn.TRIM(Individual.death_note) != ""
+    )
+    return undated.exists() or _registered_death(individual_id, ops) is not None
+
+
 def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], list[Effect]]:
     """
     (remove, add): what a change voids, undoes or deletes, and what it writes, given the rabbit's entry in the
@@ -2919,7 +2985,8 @@ REFUSALS = {  # the copy the client shows (P44)
     "vikt_saknas": "Vuxna kaniner behöver vikt eller Ej vägd.",
     "vikt_ogiltig": "Ange vikten i kilo, till exempel 2,8.",
     "ej_angiven_digitalt": "Ej angiven finns bara när en blankett matas in.",
-    "salj_via_lank": "Försäljningen registrerar du hos genbanksansvarig. Ring eller mejla.",
+    "salj_via_lank": "Försäljningen är inte rapporterad via länken och kan inte ändras här. Logga in eller kontakta "
+    "genbanksansvarig.",
     "kopare_saknas": "Fyll i köparen, eller välj såld utanför genbanken.",
     "senare_handelse": "Kaninen har en senare händelse i Stamboken. Genbanksansvarig kan rätta.",
     "okand_kanin": "Kaninen finns inte i listan för besättningen.",
@@ -3188,7 +3255,7 @@ def _kept_contact(herd, round_, entry, claim, sale):
     return kopare_id if sold.exists() and not held.exists() else None
 
 
-def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False):
+def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False, link=False):
     target, day = sale.value[0], sale.date.isoformat()
     if target not in OUTSIDE_GENEBANK_HERDS:
         return TransferIndividual(target, day, notify=True)
@@ -3221,6 +3288,7 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     address = buyer.get("postal_address")
     if (
         contact
+        and not link  # the answer would tell the link whether the stored buyer has that name and town
         and (address is None or isinstance(address, str) and not address.strip())
         and all(
             isinstance(buyer.get(key), str)
@@ -3232,7 +3300,11 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     # before the report's bevis year only a buyer registered the old way may be corrected so (#273)
     corrects = contact is not None and not contact.email_notice_only
     return TransferIndividual(
-        target, day, buyer=buyer, address_optional=contact is not None or paper, corrects_sale=corrects
+        target,
+        day,
+        buyer=buyer,
+        address_optional=contact is not None and not link or paper,
+        corrects_sale=corrects,
     )
 
 
@@ -3354,7 +3426,7 @@ def check(
     own = [rabbit for rabbit in sub.rabbits if rabbit in rows]
     proposals = _proposals(report)
     refusals += _reason_refusals(sub.reason, own, _typed_buyers(sub) + _waiting_buyers(proposals.values()))
-    draft = _draft(herd, round_)  # K1: a proposal takes no kept buyer, so only a role that sells reads them (F1)
+    draft = _draft(herd, round_)  # K1: a link never takes a kept buyer, which someone else may have typed (F1)
     claims = _kept_claims(draft.data) if draft is not None and access.can_sell else {}
     removed, removed_dates = _removed_buyers(herd, round_, [rid for rid in own if sub.rabbits[rid].sald], ops)
     for rabbit, row in rows.items():
@@ -3417,15 +3489,16 @@ def check(
             want = _without_sale(want)
         cur = current(report, rabbit)
         remove, add = diff(cur, want, last, before, entry)
-        # FB5: a sale the owner registered is the register's, so the link changes none (the genebank manager corrects
-        # it); a new sale by the link is a proposal, checked as a sale
-        if not access.can_sell and any(e.kind == "transfer" for e in remove):
+        if _not_by_link(access, remove):  # FB5: the link changes only a sale reported through the link (#897)
             refusals.append(_refusal(rabbit, "salj_via_lank"))
             continue
+        if _dead_at_buyers(access, rabbit, remove, ops):
+            refusals.append(_refusal(rabbit, "senare_handelse"))
+            continue
         sale = next((e for e in add if e.kind == "transfer"), None)
-        # A proposal sells from this herd, which writes no row to check it: the herd holds the rabbit on the sale
-        # date, by all its rows as approve reads them (Skicka runs this under the rabbit's lock)
-        if not access.can_sell and sale is not None and _holder_on(rabbit, sale.date, set()) != herd.id:
+        # the link sells only what this herd holds on the sale date, the report's own rows set aside: a move meanwhile
+        # must not sell from another herd (Skicka runs this under the rabbit's lock)
+        if access.code is not None and sale is not None and _holder_on(rabbit, sale.date, ops) != herd.id:
             refusals.append(_refusal(rabbit, "senare_handelse"))
             continue
         # A sale on a new day is held to a death another wrote (#428): the report's own goes with the sale, and a sale
@@ -3439,7 +3512,15 @@ def check(
         transfer = None
         if sale is not None:
             transfer = _report_transfer(
-                herd, round_, entry, cur, sale, claims.get(str(rabbit)), erased, access.source == "paper"
+                herd,
+                round_,
+                entry,
+                cur,
+                sale,
+                claims.get(str(rabbit)),
+                erased,
+                access.source == "paper",
+                access.code is not None,
             )
             if transfers is not None:
                 transfers[rabbit] = transfer
@@ -4408,11 +4489,10 @@ def _lock_form(access, user, herd):
     return item, list(item.documents.where(InboxDocument.doc_type == "arsblankett").order_by(InboxDocument.id))
 
 
-def _split_sale(proposed, access, rabbit, want, prev, entry, proposal, transfer, at):
+def _split_sale(want, prev, entry, proposal, at):
     """
     5.9 for one rabbit Skicka writes: `want` without the sale a proposal carries. A pending proposal that `entry`
-    still gives stands (_keeps); any other pending one is taken back. A new sale by a role that may not sell (F1)
-    goes to `proposed` for _propose once the submission exists.
+    still gives stands (_keeps); any other pending one is taken back, so the rabbit is never sold twice.
     """
     import utils.sale_proposal as sale_proposal  # pylint: disable=import-outside-toplevel  # it imports this module
 
@@ -4420,18 +4500,15 @@ def _split_sale(proposed, access, rabbit, want, prev, entry, proposal, transfer,
         return _without_sale(want)
     if proposal is not None and proposal.state == "foreslagen":
         sale_proposal.retract(proposal, now=at)
-    if not access.can_sell and transfer is not None:
-        proposed.append((rabbit, transfer))
-        return _without_sale(want)
     return want
 
 
-def _propose(report, submission, proposed):
+def _follow_proposals(report, submission):
     """
-    The submission's proposals, under Skicka's locks. A pending proposal follows the submission: one whose rabbit it
-    has no sale for is taken back with its buyer, also a rabbit it leaves out (5.7's ending). A rabbit left out keeps
-    its register rows (P39a), but not a sale that waits for a decision. Then the new proposals (_split_sale), and the
-    data names the pending proposal behind each sale in place of the buyer, which the receipt reads.
+    The proposals still pending from before #897, under Skicka's locks. Each follows the submission: one whose rabbit
+    it has no sale for is taken back with its buyer, also a rabbit it leaves out (5.7's ending). A rabbit left out
+    keeps its register rows (P39a), but not a sale that waits for a decision. The data names the pending proposal
+    behind each sale in place of the buyer, which the receipt reads.
     """
     import utils.sale_proposal as sale_proposal  # pylint: disable=import-outside-toplevel  # it imports this module
 
@@ -4439,18 +4516,6 @@ def _propose(report, submission, proposed):
     for proposal in sale_proposal.pending(report):
         if (rabbits.get(str(proposal.individual_id)) or {}).get("val") != "sald":
             sale_proposal.retract(proposal, now=submission.created_at)
-    for rabbit, transfer in proposed:
-        to_herd = None if transfer.herd in OUTSIDE_GENEBANK_HERDS else Herd.get(Herd.herd == transfer.herd)
-        sale_proposal.propose(
-            report,
-            submission,
-            Individual(id=rabbit),
-            to_herd=to_herd,
-            buyer=transfer.buyer,
-            sale_date=date.fromisoformat(transfer.date),
-            buyer_removed=transfer.buyer_removed,
-            locks_held=True,
-        )
     named = {rabbit: p.id for rabbit, p in _proposals(report).items() if p.state == "foreslagen"}
     sales = [(int(key), entry["sald"]) for key, entry in submission.data["rabbits"].items() if entry.get("sald")]
     if any(rabbit in named for rabbit, _ in sales):
@@ -4458,6 +4523,32 @@ def _propose(report, submission, proposed):
             if rabbit in named:
                 sald["forslag"] = named[rabbit]
         submission.save(only=[YearlyReportSubmission.data])
+
+
+LINK_RESALES = 20
+LINK_RESALES_DETAIL = (
+    "Köparna har ändrats många gånger det senaste dygnet. Försök igen i morgon, eller kontakta genbanksansvarig."
+)
+
+
+def _limit_link_sales(herd, rabbits):
+    """
+    A sale mails its buyer or the buyer herd's main member, and the link needs no account. In a day each rabbit may be
+    sold twice through the herd's links, so a whole report can be withdrawn and sent again, and LINK_RESALES more.
+    """
+    rows = (
+        HerdTracking.select(HerdTracking.individual)
+        .join(ReportAccessCode, on=(HerdTracking.access_code_id == ReportAccessCode.id))
+        .where(
+            ReportAccessCode.herd == herd.id,
+            HerdTracking.kind == "TRANSFER",
+            HerdTracking.created_at > now() - timedelta(days=1),
+        )
+    )
+    sold = Counter([rabbit for (rabbit,) in rows.tuples()])
+    sold.update(list(rabbits))  # a mapping would add its values
+    if any(sold[rabbit] > 2 for rabbit in rabbits) and sum(max(0, n - 2) for n in sold.values()) > LINK_RESALES:
+        raise ArsrapportError(429, LINK_RESALES_DETAIL)
 
 
 def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> dict:
@@ -4537,12 +4628,17 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         if refusals:
             raise _cannot(refusals)
         buyers = {rabbit: t.buyer for rabbit, t in transfers.items() if t.buyer}
-        for rabbit in lock_sale_buyers(buyers, proposal=not access.can_sell):
+        link = access.code is not None
+        if link:
+            _limit_link_sales(herd, transfers)
+            for rabbit, transfer in transfers.items():  # the mails then name no day the link did not give
+                transfers[rabbit] = replace(transfer, month_only=sub.rabbits[rabbit].sald["dag"] is None)
+        for rabbit in lock_sale_buyers(buyers, proposal=False, link=link):
             transfers[rabbit] = replace(transfers[rabbit], buyer=None, buyer_removed=True)
         grant = ReportGrant(
             inbox.InboxGrant(item, user, pages[0]) if paper else None, code=access.code, report=report, herd=herd
         )
-        added, change, proposed = [], report is not None, []
+        added, change = [], report is not None
         if change:  # Ändra (D5): the same row, and each changed rabbit gets the diff of the report's effects
             before = _sent_entries(_submissions(report)[-1].data)
             rows = {row["id"]: row for row in report_list(herd, year, report)}
@@ -4562,7 +4658,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
                     continue
                 want = wanted(entry, rows[rabbit], report, herd, year, on)
                 transfer = transfers.get(rabbit)
-                want = _split_sale(proposed, access, rabbit, want, prev, entry, proposal, transfer, at)
+                want = _split_sale(want, prev, entry, proposal, at)
                 try:
                     added += apply_diff(
                         report, herd, user, grant, rabbit, want, prev, entry, last, reason=sub.reason, transfer=transfer
@@ -4597,7 +4693,6 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
             for rabbit, entry in sorted(sub.rabbits.items()):
                 effects = wanted(entry, rows[rabbit], None, herd, year, on)
                 transfer = transfers.get(rabbit)
-                effects = _split_sale(proposed, access, rabbit, effects, None, entry, None, transfer, at)
                 try:
                     added += _write(user, rabbit, effects, herd, report, transfer, grant, last)
                 except (IndividualRefused, HerdTrackingError) as exc:
@@ -4620,7 +4715,7 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
             )
         except IntegrityError as exc:  # the key, taken meanwhile for another herd, which this lock does not cover
             raise ArsrapportError(409, KEY_TAKEN) from exc
-        _propose(report, submission, proposed)
+        _follow_proposals(report, submission)
         if member is not None and paper:  # check() refused a contact change without one (ingen_huvudmedlem)
             fields, skipped = apply_paper_matrikel(herd, membership, member, submission, item, user, sub.paper)
             log_and_mail_paper_contact(herd, item, submission, user, member, fields, skipped, old_email)
@@ -4802,7 +4897,7 @@ def sell_now(herd, round_, access, user, rabbit_id, sald, *, now=None):
     the sale goes with Ändra (SOLD_WITH_SKICKA). Returns the TRANSFER's operation id.
     """
     if not access.can_sell:
-        raise ArsrapportError(403, "Försäljningen blir ett förslag när du skickar rapporten.")
+        raise ArsrapportError(403, "Försäljningen registreras när du skickar rapporten.")
     entry = _entry(str(rabbit_id), {"val": "sald", "sald": sald})
     body = {"rabbits": {}, "health": "inga"}
     sub = replace(parse_submission(body, paper=False), rabbits={rabbit_id: entry})
@@ -4876,7 +4971,7 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
     Dra tillbaka (fråga 15, 5.13) in one transaction under Skicka's locks: owners and caretakers while the round is
     open and until withdraw_until, editors at any time with a reason, helpers never. Every rabbit the report touched
     loses its current effects as in apply_diff, after one dry run of them all. Pending sale proposals are taken back
-    and approved ones stay; for a role that may not sell, so do the sales the report wrote (FB5). The row is voided,
+    and approved ones stay; through the link, so do the sales not reported through it (FB5). The row is voided,
     the draft keeps what was filled in without its key (P31) for the rabbits Skicka takes now (FB1), and Å9 is
     queued. A voided sale's buyer outside the genebank stays until kept_until, and the draft's sale names it (K1,
     K2); a sale the draft no longer has takes its buyer now (FB6). Returns the ReportView.
@@ -4918,15 +5013,20 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
         _lock_rabbits(rabbits, _lock_items(rabbits, report=report))
         ops = {str(op) for submission in submissions for op in submission.operation_ids}
         refusals, sold = _reason_refusals(reason, rabbits, _waiting_buyers(sale_proposal.pending(report))), []
+        keep = set()  # the rabbits whose sale stays
         for rabbit in rabbits:
             remove = diff(current(report, rabbit), [], last)[0]
-            if not access.can_sell:  # FB5: a sale the owner registered stays, as an approved proposal does
+            if _not_by_link(access, remove):  # FB5: a sale the owner registered stays, as an approved proposal does
+                keep.add(rabbit)
                 remove = _without_sale(remove)
+            if _dead_at_buyers(access, rabbit, remove, ops):
+                refusals.append(_refusal(rabbit, "senare_handelse"))
+                continue
             sold += [e.ref for e in remove if e.kind == "transfer"]
             refusals += _register_refusals(rabbit, remove, [], ops, access.role == "admin")
         if refusals:
             raise _cannot(refusals, "Rapporten kan inte dras tillbaka.")
-        grant, keep = ReportGrant(code=access.code, report=report, herd=herd), not access.can_sell
+        grant = ReportGrant(code=access.code, report=report, herd=herd)
         keep_until = kept_until(round_)
         keep_until = keep_until if keep_until is not None and keep_until > at else None  # none kept after it
         for rabbit in rabbits:
@@ -4942,7 +5042,7 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
                     None,
                     last,
                     reason=reason,
-                    keep_sales=keep,
+                    keep_sales=rabbit in keep,
                     keep_buyer_until=keep_until,
                 )
             except (IndividualRefused, HerdTrackingError) as exc:

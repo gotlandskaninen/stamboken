@@ -3190,7 +3190,7 @@ describe("CertificateForm: a row that differs from the registry (#617)", () => {
     expect(screen.getByTestId("ask").textContent).toBe(
       "Hej! Vi lägger in pappersintyget för G9001-2411 i Stamboken. Intyget och Stamboken skiljer sig åt:\n" +
         "- Antal födda: på intyget 6, i Stamboken 5\n" +
-        "Vilket är rätt? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.",
+        "Vilket är rätt? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.",
     );
     expect(spara()).toBeDisabled(); // asking unlocks nothing
   });
@@ -4244,7 +4244,7 @@ describe("#809: an answer for each row, about what the paper says", () => {
     expect(box().value).toBe(
       "Hej! Pappersintyget för G9001-2219 har fel uppgifter och behöver rättas:\n" +
         `- Födelsedatum: på intyget 2021-01-01, rätt är ${BORN}. ${TIP}\n` +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     );
     expect(await saved()).toMatchObject({
       compared: expect.objectContaining({ birth_date: "2021-01-01" }),
@@ -4539,12 +4539,13 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     asked = null as number | null,
     ask = letterStub,
     buyer = undefined as string | undefined,
+    more = {} as Partial<InboxDocument>,
   }) => (
     <CertificateForm
       itemId={12}
       canBuy={!!buyer}
       buyer={buyer}
-      doc={doc({ proposal, new_paper_asked: asked })}
+      doc={doc({ proposal, new_paper_asked: asked, ...more })}
       colors={["viltgrå"]}
       canSave={canSave}
       lockNote={<p>Klicka på Arbeta vidare</p>}
@@ -4588,7 +4589,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     expect(box().value).toBe(
       "Hej! Vi lägger in pappersintyget för G9001-2511 i Stamboken. Intyget och Stamboken skiljer sig åt:\n" +
         "- Farfar: på intyget G9003-1911 Stamfar, i Stamboken G9002-2015 Gustav\n" +
-        "Vilket är rätt? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.",
+        "Vilket är rätt? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.",
     );
     // the form is still there to edit, and the question follows it
     type("Farfar", "G9002-2015");
@@ -4662,9 +4663,10 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     // the letter about a wrong paper is written after Spara (#870, PaperWaits)
     const advise = async (
       farfar: Kind,
-      morfar?: Kind,
+      morfar?: Kind | "stammer",
       ask = letterStub,
       buyer: string | undefined = "G9005",
+      more: Partial<InboxDocument> = {},
     ) => {
       vi.mocked(trySave).mockResolvedValue({ plan: [], refused: false });
       vi.mocked(reconcileDocument).mockImplementation(
@@ -4673,14 +4675,19 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
           rows.farfar!.advice = {
             kind: farfar,
             text: "Kan vara fel far. G9004-2311 Nils har föräldrarna som står på intyget.",
+            ...(farfar === "skrivfel" && { same_as: "morfar" }),
           };
           if (morfar) {
             rows.mother = { registry: "G9001-2211 Mor", status: "stammer" };
             rows.morfar = {
               registry: "G9001-2015 Sten",
               known: true,
-              status: "skiljer",
-              advice: { kind: morfar, text: "Råd om morfar." },
+              ...(morfar === "stammer"
+                ? { status: morfar }
+                : {
+                    status: "skiljer",
+                    advice: { kind: morfar, text: "Råd om morfar." },
+                  }),
             };
           }
           return { rows, checks };
@@ -4700,6 +4707,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
           proposal: { ...READ, fields: { ...READ.fields, ...fields } } as never,
           ask,
           buyer,
+          more,
         }),
       );
       await wait(250);
@@ -4711,7 +4719,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
     const WHO_FATHER =
       "Vem är far till kaninen? Svara på det här mejlet med hans nummer.";
     const OR_CORRECT =
-      " Är något fel på intyget: rätta det och skicka med ett nytt foto.";
+      " Kontrollera hela intyget. Är något fel: rätta samma papper och skicka med ett nytt foto.";
 
     it("is said on the row, and chooses nothing", async () => {
       await advise("foralder");
@@ -4771,6 +4779,38 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       );
     });
 
+    it("says in the question that the same rabbit stands in two boxes (#880)", async () => {
+      await advise("skrivfel");
+      pick(UNSURE, "Farfar");
+      await wait(250);
+      click("Skriv frågan till uppfödaren");
+      expect(box().value).toContain(
+        "- Farfar: på intyget står G9003-1911 Stamfar, samma kanin som morfar. I Stamboken är farfar G9002-2015 Gustav. Numret är troligen avskrivet från fel ruta.\n",
+      );
+    });
+
+    it("says nothing of two boxes while it is open what the other one says (#880)", async () => {
+      const morfar = (read: string) => ({
+        morfar: { value: null, source: "avviker", read, registry: read },
+      });
+      await advise("skrivfel", "stammer", letterStub, "G9005", {
+        proposal: {
+          ...READ,
+          fields: { ...READ.fields, ...morfar("G9003-1911") },
+        } as never,
+        transcription: { morfar: { genbanksnr: "G9003-1912" } } as never,
+        transcription_proposal: {
+          fields: morfar("G9003-1912"),
+          checks: [],
+        } as never,
+      });
+      pick(UNSURE, "Farfar");
+      await wait(250);
+      click("Skriv frågan till uppfödaren");
+      expect(box().value).toContain("- Farfar: på intyget G9003-1911 Stamfar,");
+      expect(box().value).not.toContain("samma kanin");
+    });
+
     it("asks for both in one letter when the father may be another and morfar is a slip", async () => {
       await advise("foralder", "skrivfel");
       pick(UNSURE, "Farfar");
@@ -4779,8 +4819,7 @@ describe("#809: a new rabbit whose father has another farfar in Stamboken", () =
       click("Skriv frågan till uppfödaren");
       expect(box().value).toContain(
         WHO_FATHER +
-          OR_CORRECT +
-          "\nVilket är rätt för morfar? Är intyget fel: rätta det",
+          "\nVilket är rätt för morfar? Kontrollera hela intyget. Är det fel: rätta samma papper",
       );
     });
 

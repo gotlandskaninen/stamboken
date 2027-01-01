@@ -634,22 +634,16 @@ describe("saleIsProposal (#329, the server's _keeps)", () => {
   const sale = { till: "G9002", ar: 2026, manad: 3, dag: null, kopare: null };
 
   it("keeps a pending proposal only for the unchanged sale without a buyer", () => {
-    expect(saleIsProposal(true, true, sale, sent)).toBe(true);
-    expect(saleIsProposal(true, true, { ...sale, dag: 15 }, sent)).toBe(false);
-    expect(saleIsProposal(true, true, { ...sale, till: "G9003" }, sent)).toBe(
-      false,
-    );
+    expect(saleIsProposal(true, sale, sent)).toBe(true);
+    expect(saleIsProposal(true, { ...sale, dag: 15 }, sent)).toBe(false);
+    expect(saleIsProposal(true, { ...sale, till: "G9003" }, sent)).toBe(false);
     const buyer = { name: "Ola Köpare" } as never;
-    expect(saleIsProposal(true, true, { ...sale, kopare: buyer }, sent)).toBe(
-      false,
-    );
-    expect(saleIsProposal(true, false, sale, sent)).toBe(false);
+    expect(saleIsProposal(true, { ...sale, kopare: buyer }, sent)).toBe(false);
+    expect(saleIsProposal(false, sale, sent)).toBe(false);
   });
 
-  it("makes every new sale by the link a proposal", () => {
-    expect(saleIsProposal(false, false, sale, undefined)).toBe(true);
-    expect(saleIsProposal(false, true, { ...sale, dag: 15 }, sent)).toBe(true);
-    expect(saleIsProposal(false, false, sale, sent)).toBe(false); // the report holds it (FB5)
+  it("is never a new sale, which Skicka registers (#897)", () => {
+    expect(saleIsProposal(false, sale, undefined)).toBe(false);
   });
 });
 

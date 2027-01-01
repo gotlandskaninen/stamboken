@@ -204,12 +204,13 @@ class TestReportUndo(ReportRightTest):
 
 class TestReportRole(unittest.TestCase):
     def test_rapport_alone_has_only_the_reports_commands(self):
-        """The link's role (step 3, FA1; 4b): the report's three commands, the litter ones and Undo, never in GX1/MX1"""
+        """The link's role (FA1, 4b, #897): the report's four commands, the litter ones and Undo, never in GX1/MX1"""
         report_commands = {
             "Entry",
             "RecordAttestation",
             "RecordDeath",
             "SetMeasurements",
+            "TransferIndividual",
             "Undo",
             "RegisterLitter",
             "ConfirmLitterSize",

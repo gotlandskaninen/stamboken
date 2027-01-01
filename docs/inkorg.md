@@ -1449,15 +1449,16 @@ besättningar, för bara de lånas.
 
 | `kind` | När | Text |
 |---|---|---|
-| `skrivfel` | ingen passar | "Troligen avskriven från fel ruta: G2-1911 står också som morfar." när numret står i en annan ruta som stämmer, annars "Troligen ett skrivfel." med skälet |
+| `skrivfel` | ingen passar | "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta." när numret står i en annan ruta som stämmer (#880, med `same_as`: "morfar", som mejlet också säger, utom när fotot och avskriften inte är överens om den rutan), annars "Troligen ett skrivfel." med skälet |
 | `foralder` | någon passar | "Kan vara fel far." och högst tre med nummer och namn, uppfödarens besättning först, sedan de vars nummer är ett tecken från förälderns, och hur många fler |
-| `oklart` | något saknas | "Det går inte att avgöra om det är ett skrivfel eller fel far." och vad som saknas: födelsedatum, ett nummer, en förälder i Stamboken, eller uppgifter om en kanin som kanske passar (kön, födelsedatum, dödsdatum, när den kastrerades, var den stod). Också när Stambokens far- eller morförälder är makulerad, och när den andra rutan har moderns eller faderns nummer |
+| `oklart` | något saknas | "Det går inte att avgöra om det är ett skrivfel eller fel far." och vad som saknas: födelsedatum, ett nummer, en förälder i Stamboken, eller uppgifter om en kanin som kanske passar (kön, födelsedatum, dödsdatum, när den kastrerades, var den stod). Också när Stambokens far- eller morförälder är makulerad, när den andra rutan har moderns eller faderns nummer, och när far och farfar (eller mor och mormor) är samma kanin och den andra rutan i paret också skiljer sig: då kan det vara far som är fel |
 
 Finns numret på intyget inte i Stamboken går det inte att söka: det är `skrivfel` när det är ett tecken från
 Stambokens, annars `oklart`. En kanin som användaren inte får se nämns utan nummer ("En annan hane passar, men du kan inte
 se vilken här."). Vid `foralder` frågar mejlet till uppfödaren vem som är far eller mor och nämner ingen
 som passar; annars ber det om ett rättat intyg och ett nytt foto. Mejlet till den som har en kanin som redan finns
-följer inte rådet: det säger vad som är rätt, som handläggaren har svarat.
+säger vad som är rätt, som handläggaren har svarat. Av rådet säger det bara att numret troligen är avskrivet från fel
+ruta. Alla mejl ber uppfödaren kontrollera hela intyget och rätta samma papper.
 
 Svarar handläggaren "fotot lästes fel" på en rad skickar formuläret raden i `misread` (radernas nycklar med komma
 emellan). Rådet på de andra raderna, och kontrollerna, blir då som om Stambokens värde stod där. Raden jämförs som förut.
@@ -1657,8 +1658,8 @@ Så länge raden är öppen, också efter Avfärda och stängt ärende:
 Bara medan ärendet väntar går kaninen att sälja utan intyg, och bara då räknas den inte som en möjlig dubblett när ett
 syskon registreras.
 
-Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber om ett rättat intyg och ett
-nytt foto. Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) varnar rutan vid Spara, och mejlet frågar
+Mejlet till uppfödaren skrivs efter Spara. Det säger vad intyget och Stamboken har och ber uppfödaren
+kontrollera hela intyget, rätta samma papper och skicka ett nytt foto. En ruta som ingen har läst på pappret nämns inte. Kan det vara fel far eller mor (`advice.kind` är `foralder`, #869) varnar rutan vid Spara, och mejlet frågar
 vem det är. Skiljer flera rader av olika skäl står båda delarna i samma mejl. Av intyget citerar mejlet bara det
 handläggaren har svarat för.
 
