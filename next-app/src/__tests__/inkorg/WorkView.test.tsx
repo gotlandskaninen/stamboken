@@ -128,13 +128,21 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
     crop,
     turn,
     onFrame,
+    breederHerd,
+    paperLetter,
   }: {
+    breederHerd: string | null;
+    paperLetter?: string;
     documentId: number | null;
     crop: unknown;
     turn: { rotation: number; straighten: number } | null;
     onFrame: (on: boolean) => void;
   }) => (
-    <div data-testid="ask">
+    <div
+      data-testid="ask"
+      data-herd={breederHerd}
+      data-letter={paperLetter ?? "uppfödaren"}
+    >
       {turn && (
         <span data-testid="turn">{`${turn.rotation}:${turn.straighten}`}</span>
       )}
@@ -1458,6 +1466,69 @@ describe("WorkView: masking", () => {
         "prod",
       ),
     );
+  });
+
+  it("sends the letters about a sold rabbit without any part of the photo (#879)", () => {
+    const sold = (waits: object) =>
+      doc({
+        individual_id: 7,
+        paper_waits: {
+          event: 77,
+          on_paper: {},
+          settled: false,
+          rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+          says: { farfar: "G9004-2011" },
+          holder: "G9001",
+          holder_mail: true,
+          ...waits,
+        },
+      });
+    const buyer = { herd: "G9005", outside: false, mail: true };
+    // the ordinary question has its own
+    const attach = () =>
+      screen.getAllByRole("button", { name: "Bifoga utsnitt" }).length - 1;
+    const click = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const { unmount } = render(view(item({ documents: [sold({})] })));
+    click(/ett rättat intyg$/);
+    expect(attach()).toBe(1);
+    unmount();
+    render(view(item({ documents: [sold({ sold: buyer })] })));
+    click("Fråga uppfödaren vad som är rätt");
+    click("Skriv att intyget är fel");
+    expect(attach()).toBe(0);
+    expect(
+      screen
+        .getAllByTestId("ask")
+        .filter((el) => el.dataset.herd)
+        .map(({ dataset }) => [dataset.herd, dataset.letter]),
+    ).toEqual([
+      ["G9001", "uppfödaren"],
+      ["G9005", "vanta"],
+    ]);
+  });
+
+  it("offers to say that the certificate was right once it is saved so (#879)", () => {
+    const holder_told = {
+      herd: "G9005",
+      letter: "vanta" as const,
+      at: "2026-12-20T10:00:00Z",
+      mail: true,
+    };
+    const button = () =>
+      screen.queryByRole("button", { name: "Skriv att intyget är rätt" });
+    const saved = doc({ status: "sparad", paper_wrong: false });
+    const { rerender } = render(
+      view(item({ documents: [{ ...saved, holder_told }] })),
+    );
+    expect(button()).toBeVisible();
+    // also when its copy is made, before the case is closed
+    rerender(
+      view(item({ documents: [{ ...saved, status: "klar", holder_told }] })),
+    );
+    expect(button()).toBeVisible();
+    rerender(view(item({ documents: [saved] })));
+    expect(button()).toBeNull();
   });
 
   it("says that Spara was refused when another has saved the certificate as wrong meanwhile (#870)", () => {

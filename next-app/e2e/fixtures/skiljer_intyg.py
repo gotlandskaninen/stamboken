@@ -13,10 +13,12 @@ With {"new": true, "fathers": true} the sender has written another father ("othe
 nothing else differs.
 
 With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo. With {"password": …} the
-herds' holders ("logins": breeder, buyer) can log in.
+herds' holders ("logins": breeder, buyer) can log in. With {"new": true, "unreachable": true} the breeder has no
+address in the member register.
 
 With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
-photo read as that certificate. The mail's own way in is tested in test_inbox_gmail.py."""
+photo read as that certificate. With {"answer": <item>, "says": <text>} the breeder answers in words only, whoever
+else has been written to since. The mail's own way in is tested in test_inbox_gmail.py."""
 
 import json
 import os
@@ -60,6 +62,11 @@ def main(arg):
         genebank = Genebank.get(Genebank.name == "Gotlandskanin")
         if arg.get("answer"):
             item = inbox.lock_item(arg["answer"])
+            if arg.get("says"):
+                asked = item.events.where(InboxEvent.kind == "fraga", InboxEvent.detail.contains({"to": "innehavaren"}))
+                first = next(e for e in asked.order_by(InboxEvent.id) if "paper_letter" not in e.detail)
+                inbox.add_answer(item, {"text": arg["says"], "question": first.id})
+                return {"state": InboxItem.get_by_id(item.id).state}
             photo = Image.new("RGB", (1200, 1600), (238, 225, 215))
             stored = [(*inbox.store_jpeg(photo, "original"), inbox.measure(photo))]
             breeder = {"sender_member": inbox.herd_holder(item.herd_id).id}
@@ -87,8 +94,9 @@ def main(arg):
             owner.add_role("owner", herd.id)
             if arg.get("password"):
                 Authenticators.create(user=owner, auth="password", auth_data=generate_password_hash(arg["password"]))
+            email = None if arg.get("unreachable") and who == "uppfodare" else owner.email
             Member.create(
-                first_name="Test", last_name="Uppfödare", email=owner.email, user=owner.id, membership=membership.id
+                first_name="Test", last_name="Uppfödare", email=email, user=owner.id, membership=membership.id
             )
             return code, herd, owner
 

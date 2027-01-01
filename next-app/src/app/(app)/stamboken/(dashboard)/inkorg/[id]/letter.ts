@@ -69,3 +69,92 @@ export function wrongPaperLetter(subject: string, rows: WrongRow[]): string {
       : []),
   ].join("\n");
 }
+
+// #879: the rabbit is sold, so the breeder knows what is right and another has the paper.
+
+/** The letter to the one who has the rabbit: wait with it, what to correct, or that it was right. None: the breeder's. */
+export type PaperLetter = "vanta" | "ratta" | "klart";
+
+const PARENTS = ["farfar", "farmor", "morfar", "mormor", "father", "mother"];
+
+const saysAndIs = (r: WrongRow) =>
+  `- ${r.label}: på intyget står ${r.paper}. ${
+    !r.registry
+      ? "I Stamboken står inget."
+      : PARENTS.includes(r.key)
+        ? `I Stamboken är ${r.label.toLowerCase()} ${r.registry}.`
+        : `I Stamboken står ${r.registry}.`
+  }`;
+
+/** `buyer`: who asks the buyer to correct the paper; outside the association only the one who sold it can. */
+export function whatIsRight(
+  subject: string,
+  rows: WrongRow[],
+  buyer: "we" | "breeder" | "seller",
+): string {
+  const who = rows.filter((r) => r.mayBeAnother);
+  const plain = rows.length > who.length;
+  return [
+    `Hej! Pappersintyget för ${subject} och Stamboken säger olika:`,
+    ...rows.map((r) =>
+      r.sameAs ? copiedLine({ ...r, sameAs: r.sameAs }) : saysAndIs(r),
+    ),
+    "",
+    ...(who.length ? [whoIs(who, true)] : []),
+    ...(plain
+      ? [
+          `Vad är rätt${who.length ? " på de andra raderna" : ""}? Titta gärna på ditt eget blad av intyget och svara på det här mejlet.`,
+        ]
+      : []),
+    {
+      we: "Kaninen är såld, så köparen har originalet. Du behöver inte rätta något själv. Vi ber köparen rätta originalet när vi vet vad som är rätt.",
+      breeder:
+        "Kaninen är såld, så köparen har originalet. Är intyget fel: be köparen rätta originalet och skicka ett foto till oss.",
+      seller:
+        "Kaninen är såld, så köparen har originalet. Du behöver inte rätta något själv.",
+    }[buyer],
+  ].join("\n");
+}
+
+export const waitWithIt = (subject: string, rows: WrongRow[]) =>
+  [
+    `Hej! Du har kaninen ${subject}. Något på pappersintyget stämmer inte med Stamboken:`,
+    ...rows.map(saysAndIs),
+    "",
+    "Vi frågar uppfödaren vad som är rätt. Vänta med att rätta intyget. Vi mejlar dig när vi vet.",
+    "Spara originalet så länge. Du behöver bara svara om du inte har det.",
+  ].join("\n");
+
+export const correctIt = (subject: string, rows: WrongRow[]) =>
+  [
+    `Hej! Nu vet vi vad som ska stå på pappersintyget för ${subject}:`,
+    ...rows.map((r) =>
+      r.registry
+        ? `- ${r.label}: ändra ${r.paper} till ${r.registry}.`
+        : `- ${r.label}: stryk ${r.paper}.`,
+    ),
+    "",
+    "Rätta originalet: stryk eller måla över det som är fel och skriv det rätta på samma papper. Svara på det här mejlet med ett foto av hela intyget.",
+  ].join("\n");
+
+/** `corrected`: they were told what to correct, and may have done so. */
+export const itWasRight = (subject: string, corrected = false) =>
+  corrected
+    ? `Hej! Pappersintyget för ${subject} var rätt från början. Det var Stamboken som var fel, och den har vi rättat.
+Har du inte ändrat något på intyget behöver du inte göra något.
+Har du redan ändrat det: skriv tillbaka det som stod där först. Svara på det här mejlet med ett foto av hela intyget.`
+    : `Hej! Uppfödaren har svarat: pappersintyget för ${subject} är rätt. Vi har rättat Stamboken i stället. Du behöver inte göra något.`;
+
+/** #850: the same letter on paper, signed, for one without an address: nobody answers a mail they did not get. */
+export const onPaper = (letter: string, name: string) =>
+  `${letter
+    .replace(
+      /Svara på det här mejlet med (ett .*?foto.*?)\./g,
+      "Skicka sedan $1 till mig.",
+    )
+    .replace(/Svara på det här mejlet/g, "Ring eller skriv till mig")
+    .replace(/svara på det här mejlet/g, "ring eller skriv till mig")
+    .replace("Vi mejlar dig när vi vet.", "Vi hör av oss när vi vet.")}
+
+Med vänlig hälsning
+${name}`;

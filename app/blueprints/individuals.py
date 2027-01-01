@@ -108,10 +108,11 @@ def _individual_v2(number):
     # Include updated_at for cache-busting photo URLs (stripped by as_dict for legacy compat)
     from utils.database import Individual as IndividualModel
     from utils.inbox import checked_at, paper_photo_state
-    from utils.wrong_certificate import warning
+    from utils.wrong_certificate import told_what_is_right, warning
 
     individual["paper_certificate_checked"] = None
     individual["paper_certificate_warning"] = None  # its opposite (#870)
+    individual["paper_certificate_told"] = False  # its holder knows what to correct (#879)
     individual["paper_certificate_photo"] = None
     individual["inactive_reason"] = None  # why is_active is false, for a living rabbit (#676)
     individual["ad"] = None
@@ -127,6 +128,7 @@ def _individual_v2(number):
             individual["paper_certificate_checked"] = checked.isoformat()
         if not individual.get("digital_certificate"):
             individual["paper_certificate_warning"] = warning(ind)
+            individual["paper_certificate_told"] = told_what_is_right(ind)
         if shown:  # Ladda upp intyg (#532), for the one who keeps the rabbit and its breeder
             individual["paper_certificate_photo"] = paper_photo_state(current_user, ind)
         individual["inactive_reason"] = ind.inactive_reason

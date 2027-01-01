@@ -229,22 +229,39 @@ fotot.
    inte: fråga uppfödaren eller lämna över.
 2. Står det att du ska kontrollera vem som är far eller mor, gör det först. Klicka sedan
    **Spara och nästa**. Kaninen sparas utan intyget.
-3. Under **Väntar på ett rättat intyg**: klicka **Skriv till uppfödaren om ett rättat intyg**.
-   Gäller felet far eller mor heter knappen **Fråga uppfödaren vem som är far** (eller mor).
-4. Läs mejlet och klicka **Skicka mejlet**. Uppfödaren säger vad som är rätt. Den som har
-   originalet rättar det. Är originalet borta rättas en kopia med samma nummer.
-5. Be uppfödaren svara på mejlet. När svaret kommer: välj det nya fotot under **Dokument**. Fyll i **Individnummer i
+3. Under **Väntar på ett rättat intyg**: har uppfödaren kaninen kvar klickar du
+   **Skriv till uppfödaren om ett rättat intyg**. Gäller felet far eller mor heter knappen
+   **Fråga uppfödaren vem som är far** (eller mor). Är kaninen såld skriver du två brev, se nedan.
+4. Läs mejlet och klicka **Skicka mejlet**. Det är ifyllt och ber om ett foto av det rättade intyget.
+5. När svaret kommer: välj det nya fotot under **Dokument**. Fyll i **Individnummer i
    Stamboken** igen, och jämför sedan raderna. Kommer
    fotot som ett eget ärende: kontrollera nummer och intygsnummer, spara det, och klicka sedan
    **Avfärda fotot** i det gamla (**Arbeta vidare** först om det väntar).
-6. Kontrollera att intygsnumret är samma som förut. Klicka **Spara och nästa**.
+6. Kontrollera att intygsnumret är samma som förut. Visar fotot en rättad kopia för att originalet är
+   borta: kryssa i **Originalet är borta. Fotot visar en rättad kopia med samma nummer.**
+   Klicka **Spara och nästa**.
 7. Lägg bilden av det rättade intyget på kaninens sida, se
    [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida).
 8. Klicka **Stäng ärendet**.
 
+**När kaninen är såld:** uppfödaren vet vad som är rätt, men den som har kaninen har originalet.
+
+1. Klicka **Fråga uppfödaren vad som är rätt** och **Skicka mejlet**.
+2. Klicka **Skriv att intyget är fel** och **Skicka mejlet**. Då vet den som har kaninen att de ska vänta.
+3. När uppfödaren har svarat: klicka **Skriv vad som ska rättas** och **Skicka mejlet**. Den som har
+   kaninen rättar originalet och skickar ett foto. Fortsätt sedan från steg 5 ovan.
+
+**När e-post saknas:** det står i rutan. Ring, eller klicka **Skriv ut brevet**, skriv ditt telefonnummer
+eller din adress, klicka **Skriv ut** och posta brevet. Klicka sedan **Anteckna att du har hört av dig**.
+
+**När intyget var rätt ändå:** det är Stamboken som ska ändras. Lämna över till genbanksansvarig. När kaninen
+är rättad klickar du **Jämför intyget igen** och sparar. Står knappen **Skriv att intyget är rätt** där
+klickar du den och **Skicka mejlet**, så att den som har kaninen inte väntar eller rättar i onödan.
+
 **Klart när:** det rättade intyget ligger på kaninen och ärendet är stängt.
 
-**Lämna över när:** det nya pappret har ett annat nummer, eller uppfödaren inte håller med.
+**Lämna över när:** det nya pappret har ett annat nummer, uppfödaren inte håller med eller Stamboken
+har fel.
 
 Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
@@ -1036,9 +1053,33 @@ sina egna kaniner blir du alltså avsändare.
 
      **En köpt kanin** med fel intyg sparas tillsammans med försäljningen. Kontrollera köparen och
      säljdatumet mot försäljningsbeviset eller intyget. Är något av dem osäkert frågar du säljaren
-     innan du sparar. Mejlet om ett rättat intyg går till uppfödaren, inte till köparen. Finns kaninen
-     redan i Stamboken sparar du intyget på den först, och registrerar sedan försäljningen: se **Köpt
-     kanin** längre ner.
+     innan du sparar. Finns kaninen redan i Stamboken sparar du intyget på den först, och registrerar
+     sedan försäljningen: se **Köpt kanin** längre ner.
+
+     **Är kaninen såld** har köparen originalet, men uppfödaren vet vad som är rätt. Under **Väntar på
+     ett rättat intyg** skriver du därför till båda. Mejlen är ifyllda och säger inte vem den andra är:
+
+     1. Klicka **Fråga uppfödaren vad som är rätt**. Ärendet väntar på uppfödaren.
+     2. Klicka **Skriv att intyget är fel** vid den som har kaninen. Mejlet ber dem vänta med att rätta och
+        spara originalet.
+     3. När uppfödaren har svarat klickar du **Skriv vad som ska rättas**. Mejlet säger vad som ska ändras
+        och ber om ett foto av det rättade originalet. Ärendet väntar på den som har kaninen. Fick du veta vad
+        som är rätt på annat sätt gör du ärendet till taget igen, så kommer knappen fram.
+
+     Hade intyget rätt rättar du Stamboken, klickar **Jämför intyget igen** och sparar. Har den som har
+     kaninen fått ett av mejlen klickar du sedan **Skriv att intyget är rätt**, så att de slipper vänta. Hade de redan fått veta
+     vad som skulle rättas ber mejlet dem skriva tillbaka det som stod först.
+
+     Är kaninen såld utanför föreningen går det inte att mejla köparen härifrån. Rutan säger då vem du ska
+     be att kontakta köparen. Var det uppfödaren som sålde den står det i mejlet till uppfödaren.
+
+     **Är originalet borta** räcker en kopia med samma nummer, till exempel uppfödarens eget blad eller ett
+     foto som finns sparat. Den rättas på samma sätt. Kryssa i **Originalet är borta. Fotot visar en rättad
+     kopia med samma nummer.** innan du sparar, så står det i historiken.
+
+     **Saknar mottagaren e-post i matrikeln** står det i rutan. Ring, eller klicka **Skriv ut brevet**: skriv ditt
+     telefonnummer eller din adress, klicka **Skriv ut** och posta brevet. Klicka sedan **Anteckna att du har
+     hört av dig**, så väntar ärendet på svar.
 
      **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
      försvinner när du har lagt kopian av det rättade intyget på kaninen och kryssat i att den stämmer med
@@ -1047,8 +1088,9 @@ sina egna kaniner blir du alltså avsändare.
      du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
-     "Rätta det och skicka in ett nytt foto" med en länk, och för en såld kanin att köparen kanske har
-     pappret. Ett foto därifrån blir ett eget ärende som börjar med "Från kaninens sida" och numret: spara
+     "Rätta det och skicka in ett nytt foto" med en länk. Är kaninen såld ser uppfödaren att köparen har
+     originalet och att ni frågar om vad som är rätt. Den som har kaninen ser att de ska vänta, och får länken när du har skrivit vad som ska rättas.
+     Ett foto därifrån blir ett eget ärende som börjar med "Från kaninens sida" och numret: spara
      det först, och avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
@@ -1056,8 +1098,7 @@ sina egna kaniner blir du alltså avsändare.
      1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
      2. Välj det nya fotot under **Dokument** och jämför raderna. Det ska vara samma papper, med samma
         intygsnummer. Har fotot ett annat nummer säger Stamboken det, och intyget går inte att spara. Jämför
-        numret med fotot. Är originalet borta ber du om en kopia med samma nummer: genbanksansvarigs
-        blad, uppfödarens blad eller ett sparat foto. Ett nytt papper med ett nytt nummer går inte att
+        numret med fotot. Är originalet borta ber du om en rättad kopia med samma nummer, se ovan. Ett nytt papper med ett nytt nummer går inte att
         spara, inte heller när det gamla fotot är avfärdat.
         Lästes numret fel på det första fotot väljer du det fotot, klickar **Jämför
         intyget igen**, rättar numret och sparar det som fel igen. Är fotot avfärdat klickar du

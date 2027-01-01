@@ -126,6 +126,8 @@ export interface Individual extends LimitedIndividual {
   paper_certificate_checked?: string | null;
   /** Its opposite (#870): the certificate it was put in from is wrong, "fel" once nobody waits for a corrected one. */
   paper_certificate_warning?: "vantar" | "kontrolleras" | "fel" | null;
+  /** #879: the one who has the sold rabbit now has a letter that says what to correct. */
+  paper_certificate_told?: boolean;
   /** Ladda upp intyg (#532) for the one who keeps the rabbit or bred it: "vantar" while the queue has a photo. */
   paper_certificate_photo?: "ladda_upp" | "vantar" | null;
   /** The numbers it had before today's, oldest first (v2 GET only, #484). other_number: another rabbit's number
