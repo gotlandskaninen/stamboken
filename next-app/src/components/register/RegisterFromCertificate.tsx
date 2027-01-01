@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Fragment,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { Fragment, useEffect, useId, useState, useTransition } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import {
@@ -22,6 +15,10 @@ import {
   numberForm,
 } from "@/components/herd/NumberConflictDialog";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
+import {
+  NumberVerdict,
+  PaperNumberBoxes,
+} from "@/components/register/PaperNumberBoxes";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import {
   IndividualAutocomplete,
@@ -254,7 +251,7 @@ export function RegisterFromCertificate({
   onWhere,
   onAddParent,
   searchParents,
-  suggest,
+  checkNumber,
   header,
   table,
   afterFields,
@@ -284,8 +281,8 @@ export function RegisterFromCertificate({
   onWhere?: (where: Where) => void;
   onAddParent?: (parent: Parent, number: string) => void;
   searchParents?: Record<Parent, IndividualSearch>;
-  /** The individual number Stamboken would give a certificate of the litter, or null. */
-  suggest?: (litterId: number) => Promise<string | null>;
+  /** Stamboken's answer to the number copied from the paper (member only). */
+  checkNumber?: (body: Record<string, unknown>) => Promise<NumberCheck | null>;
   header?: React.ReactNode;
   /** In place of the fields (the queue's reconciliation table), with the refusals placed at their field. */
   table?: (errors: Partial<Record<keyof CertForm, string>>) => React.ReactNode;
@@ -368,21 +365,7 @@ export function RegisterFromCertificate({
     });
   };
 
-  // The number Stamboken suggests for the chosen litter: shown, and filled in where nothing is typed yet or where
-  // an earlier suggestion filled it. An answer counts only while it is the latest asked for and its litter is still
-  // the chosen one; a number the user typed is never replaced.
-  const [suggested, setSuggested] = useState<{
-    litter: number;
-    number: string;
-  } | null>(null);
-  const now = useRef({ number: form.paper_number, litter: picked?.id });
-  useEffect(() => {
-    now.current = { number: form.paper_number, litter: picked?.id };
-  });
-  const asked = useRef(0);
-  const filled = useRef<string | null>(null);
   const pickLitter = (id: string) => {
-    const request = ++asked.current;
     const l = litters.find((x) => String(x.id) === id);
     if (!l) {
       // "Annan kull": the chosen litter's values go, so another litter can be typed
@@ -403,18 +386,68 @@ export function RegisterFromCertificate({
       "litter_size6w",
       l.litter_size6w == null || l.preliminary ? "" : String(l.litter_size6w),
     );
-    suggest?.(l.id).then((number) => {
-      if (!number || request !== asked.current || now.current.litter !== l.id)
-        return;
-      setSuggested({ litter: l.id, number });
-      const typed = now.current.number.trim();
-      if (typed && typed !== filled.current) return;
-      filled.current = number;
-      onChange("paper_number", number);
-    });
   };
-  const suggestion =
-    suggested && picked?.id === suggested.litter ? suggested.number : null;
+
+  // Stamboken's answer once the number and the litter are whole, asked again when either changes
+  const typed = form.paper_number.trim().toUpperCase();
+  const asks =
+    member && checkNumber && PAPER_NUMBER.test(typed)
+      ? picked
+        ? JSON.stringify({ breeding_id: picked.id })
+        : form.mother.trim() && form.father.trim() && form.birth_date
+          ? JSON.stringify({
+              mother: form.mother.trim().toUpperCase(),
+              father: form.father.trim().toUpperCase(),
+              birth_date: form.birth_date,
+            })
+          : null
+      : null;
+  const about =
+    asks && JSON.stringify([asks, typed, form.paper_certificate.trim()]);
+  const [verdict, setVerdict] = useState<{
+    about: string;
+    check: NumberCheck | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!about) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const [litter, number, certificate] = JSON.parse(about);
+      const check = await checkNumber!({
+        ...JSON.parse(litter),
+        paper_number: number,
+        ...(certificate ? { paper_certificate: certificate } : {}),
+      }).catch(() => null);
+      if (active) setVerdict({ about, check });
+    }, 400);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [about, checkNumber]);
+  const boxes = member && mode === "ny_kanin";
+  const paperNumberBoxes = boxes && (
+    <div className={`${styles.field} ${styles.wide}`}>
+      <PaperNumberBoxes
+        prefix={
+          herd && form.birth_date
+            ? `${herd}-${form.birth_date.slice(2, 4)}`
+            : null
+        }
+        value={form.paper_number}
+        onChange={(number) => {
+          onChange("paper_number", number);
+          setErrors((e) => ({ ...e, paper_number: undefined }));
+        }}
+        error={errors.paper_number}
+        note={
+          <NumberVerdict
+            check={verdict?.about === about ? (verdict?.check ?? null) : null}
+          />
+        }
+      />
+    </div>
+  );
 
   const text = (
     key: keyof CertForm,
@@ -508,18 +541,15 @@ export function RegisterFromCertificate({
         <div className={styles.fields}>
           {mode === "pappersintyg" &&
             number("individual", "Individnummer i Stamboken")}
-          {text("paper_number", "Individnummer på pappret", {
-            required: true,
-            placeholder: numberForm(herd),
-            // Under what the reading saw, "as on the certificate" reads as a caption of it.
-            helperText: [
-              !proposalHint(proposed.paper_number) &&
-                "Börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
-              suggestion && `Stamboken föreslår ${suggestion}.`,
-            ]
-              .filter(Boolean)
-              .join(" "),
-          })}
+          {!boxes &&
+            text("paper_number", "Individnummer på pappret", {
+              required: true,
+              placeholder: numberForm(herd),
+              // Under what the reading saw, "as on the certificate" reads as a caption of it.
+              helperText: !proposalHint(proposed.paper_number)
+                ? "Börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer."
+                : undefined,
+            })}
           {text("paper_certificate", "Intygsnummer", {
             required: true,
             slotProps: { htmlInput: { maxLength: 20 } },
@@ -657,6 +687,7 @@ export function RegisterFromCertificate({
                 type: "date",
                 slotProps: { inputLabel: { shrink: true } },
               })}
+              {paperNumberBoxes}
               {text("litter_size", "Antal födda", {
                 type: "number",
                 slotProps: { htmlInput: { min: 1 } },

@@ -16,6 +16,10 @@ import { draftKey } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit
 import { view } from "./fixtures";
 
 const refresh = vi.fn();
+vi.mock(
+  "@/components/register/PaperNumberBoxes",
+  () => import("../paperNumberStub"),
+);
 vi.mock("@/redux/api/apiSlice", () => ({
   useFetchIndividualsQuery: vi.fn(() => ({ isFetching: false })),
 }));
@@ -267,7 +271,7 @@ describe("a rabbit missing from the annual report", () => {
     await lookUp(" g9001-2501 ");
     expect(
       await screen.findByLabelText(/^Individnummer på pappret/),
-    ).toHaveValue("G9001-2501");
+    ).toHaveValue(""); // nothing prefilled (#927)
     expect(screen.getByLabelText(/^Namn/)).toHaveValue("");
     expect(screen.queryByRole("dialog", { name: title })).toBeNull();
   });
@@ -284,7 +288,7 @@ describe("a rabbit missing from the annual report", () => {
     );
     expect(
       await screen.findByLabelText(/^Individnummer på pappret/),
-    ).toHaveValue("G9001-2501");
+    ).toHaveValue(""); // nothing prefilled (#927)
   });
 
   it("asks for the certificate photo and sale date for an unlisted rabbit from another herd", async () => {

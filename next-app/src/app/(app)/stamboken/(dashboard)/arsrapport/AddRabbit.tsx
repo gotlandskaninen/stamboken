@@ -29,7 +29,7 @@ import {
   findRabbit,
   getFormSetup,
   registerRabbit,
-  suggestNumber,
+  checkNumber,
   uploadPhoto,
   type Registered,
 } from "./rabbitActions";
@@ -76,16 +76,10 @@ type Stored = {
   drafts: Pick<Draft, "id" | "form" | "rex" | "where" | "parent" | "of">[];
 };
 
-const blank = (
-  id: number,
-  parent?: Parent,
-  number = "",
-  of?: number,
-): Draft => ({
+const blank = (id: number, parent?: Parent, of?: number): Draft => ({
   id,
   form: {
     ...initialCertForm(null),
-    paper_number: number,
     sex: parent === "mother" ? "female" : parent === "father" ? "male" : "",
   },
   where: null,
@@ -201,9 +195,7 @@ export function AddRabbitDialog({
   const mobile = useMediaQuery(theme.breakpoints.down("sm"));
   const ids = React.useRef(1); // draft ids and upload attempts, never reused while the dialog is open
   const nextId = () => ++ids.current;
-  const [stack, setStack] = React.useState<Draft[]>(() => [
-    blank(1, undefined, initialNumber),
-  ]);
+  const [stack, setStack] = React.useState<Draft[]>(() => [blank(1)]);
   const [touched, setTouched] = React.useState(false);
   const [restored, setRestored] = React.useState(false);
   const [ask, setAsk] = React.useState(false);
@@ -357,8 +349,8 @@ export function AddRabbitDialog({
     }),
     [search],
   );
-  const suggest = React.useCallback(
-    (litterId: number) => suggestNumber(herd, year, litterId, env),
+  const check = React.useCallback(
+    (body: Record<string, unknown>) => checkNumber(herd, year, body, env),
     [herd, year, env],
   );
 
@@ -604,7 +596,7 @@ export function AddRabbitDialog({
               colors={colors}
               lookup={lookup}
               searchParents={searchParents}
-              suggest={suggest}
+              checkNumber={check}
               onSave={save}
               canSave
               beforeSubmit={photoReady}
@@ -616,12 +608,9 @@ export function AddRabbitDialog({
                 touch();
                 updateDraft(top.id, (d) => ({ ...d, where }));
               }}
-              onAddParent={(parent, number) => {
+              onAddParent={(parent) => {
                 touch();
-                setStack((s) => [
-                  ...s,
-                  blank(nextId(), parent, number, top.id),
-                ]);
+                setStack((s) => [...s, blank(nextId(), parent, top.id)]);
               }}
               buttons={(saving) => (
                 <button

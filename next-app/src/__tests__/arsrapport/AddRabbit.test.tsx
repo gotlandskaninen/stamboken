@@ -14,6 +14,10 @@ import {
 } from "@testing-library/react";
 
 // The shared registration form in the report's wrapper.
+vi.mock(
+  "@/components/register/PaperNumberBoxes",
+  () => import("../paperNumberStub"),
+);
 vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions", () => ({
   uploadPhoto: vi.fn(),
   registerRabbit: vi.fn(),
@@ -22,7 +26,7 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions", () => ({
     ok: true,
     data: { farger: ["viltgrå"], aktor: "code-12" },
   })),
-  suggestNumber: vi.fn(async () => null),
+  checkNumber: vi.fn(async () => null),
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inskick/ny/prepare", () => ({
   prepare: vi.fn(async (file: File) => file),
@@ -40,7 +44,6 @@ import {
   findRabbit,
   getFormSetup,
   registerRabbit,
-  suggestNumber,
   uploadPhoto,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/rabbitActions";
 import { ReportWatch } from "@/app/(app)/stamboken/(dashboard)/arsrapport/reportError";
@@ -50,7 +53,6 @@ const upload = vi.mocked(uploadPhoto);
 const register = vi.mocked(registerRabbit);
 const find = vi.mocked(findRabbit);
 const setup = vi.mocked(getFormSetup);
-const suggest = vi.mocked(suggestNumber);
 const prepared = vi.mocked(prepare);
 const search = vi.fn<IndividualSearch>(async () => []);
 vi.mock("@/redux/api/apiSlice", () => ({
@@ -208,10 +210,6 @@ describe("the photo", () => {
       .mockResolvedValueOnce(uploaded(7));
     open();
     type(/^Namn/, "Kulla");
-    expect(input(/^Individnummer på pappret/)).toHaveAttribute(
-      "placeholder",
-      "GXXXX-XXXX",
-    );
     type(/^Individnummer på pappret/, "G9001-2511");
     choosePhoto();
     expect(
@@ -749,13 +747,13 @@ describe("the lookups", () => {
     expect(screen.queryByRole("combobox", { name: "Kön" })).toBeNull();
     fireEvent.click(screen.getByLabelText("Hane"));
     expect(screen.getByLabelText("Hane")).toBeChecked();
-    // the paper's number first, the certificate's second, as in the queue
+    // the litter and kit come after the birth date, which gives the year
     const labels = Array.from(form.querySelectorAll("label")).map(
       (l) => l.textContent,
     );
     expect(
       labels.findIndex((l) => l?.startsWith("Individnummer på pappret")),
-    ).toBeLessThan(labels.findIndex((l) => l?.startsWith("Intygsnummer")));
+    ).toBeGreaterThan(labels.findIndex((l) => l?.startsWith("Födelsedatum")));
   });
 
   it("asks Var är kaninen nu? with the rabbit row's words, in its order", async () => {
@@ -911,110 +909,8 @@ describe("the lookups", () => {
   });
 
   // Finding 6
-  it("a chosen litter brings Stamboken's number, filled in only where nothing is typed", async () => {
-    withLitter({});
-    suggest.mockImplementation(async () => "G9001-2511");
-    open();
-    type(/^Mor/, "G9001-2411");
-    await pickTheLitter();
-    await waitFor(() =>
-      expect(input(/^Individnummer på pappret/)).toHaveValue("G9001-2511"),
-    );
-    expect(suggest).toHaveBeenCalledWith("G9001", 2025, 5, undefined);
-    await closeAll();
-    open();
-    type(/^Individnummer på pappret/, "G9001-2521"); // as the paper says
-    type(/^Mor/, "G9001-2411");
-    await pickTheLitter();
-    expect(
-      await screen.findByText(
-        "Börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer. Stamboken föreslår G9001-2511.",
-      ),
-    ).toBeInTheDocument();
-    expect(input(/^Individnummer på pappret/)).toHaveValue("G9001-2521");
-  });
 });
 
-// Codex P2: a suggestion belongs to the litter that asked for it, and never replaces what the user typed
-describe("a litter's suggested number", () => {
-  const twoLitters = () =>
-    find.mockImplementation(async (_h, _y, number) =>
-      number === "G9001-2411"
-        ? {
-            name: "Mor",
-            color: null,
-            mother: null,
-            father: null,
-            litters: [
-              { id: 5, birth_date: "2025-05-10", father: "G9001-2412" },
-              { id: 6, birth_date: "2025-08-20", father: "G9001-2412" },
-            ].map((l) => ({ ...l, litter_size: 5, litter_size6w: 5 })),
-          }
-        : undefined,
-    );
-  const pickLitter = async (born: string) => {
-    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Kull" }));
-    // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- born is a test constant, not user input
-    fireEvent.click(screen.getByRole("option", { name: new RegExp(born) }));
-  };
-  const NUMBERS: Record<number, string> = { 5: "G9001-2511", 6: "G9001-2521" };
-  const paperNumber = () => input(/^Individnummer på pappret/);
-
-  it("of a litter no longer chosen is dropped, when it comes after the next one's", async () => {
-    twoLitters();
-    const answers: Record<number, ReturnType<typeof pending<string | null>>> = {
-      5: pending(),
-      6: pending(),
-    };
-    suggest.mockImplementation((_h, _y, id) => answers[id].promise);
-    open();
-    type(/^Mor/, "G9001-2411");
-    await pickLitter("2025-05-10");
-    await pickLitter("2025-08-20");
-    await act(async () => answers[6].resolve(NUMBERS[6]));
-    await act(async () => answers[5].resolve(NUMBERS[5]));
-    expect(paperNumber()).toHaveValue("G9001-2521");
-    expect(screen.queryByText(/Stamboken föreslår G9001-2511/)).toBeNull();
-  });
-
-  it("of a litter no longer chosen is dropped, when it comes first", async () => {
-    twoLitters();
-    const answers: Record<number, ReturnType<typeof pending<string | null>>> = {
-      5: pending(),
-      6: pending(),
-    };
-    suggest.mockImplementation((_h, _y, id) => answers[id].promise);
-    open();
-    type(/^Mor/, "G9001-2411");
-    await pickLitter("2025-05-10");
-    await pickLitter("2025-08-20");
-    await act(async () => answers[5].resolve(NUMBERS[5]));
-    expect(paperNumber()).toHaveValue("");
-    await act(async () => answers[6].resolve(NUMBERS[6]));
-    expect(paperNumber()).toHaveValue("G9001-2521");
-  });
-
-  it("replaces the one an earlier litter filled in, never one typed", async () => {
-    twoLitters();
-    suggest.mockImplementation(async (_h, _y, id) => NUMBERS[id]);
-    open();
-    type(/^Mor/, "G9001-2411");
-    await pickLitter("2025-05-10");
-    await waitFor(() => expect(paperNumber()).toHaveValue("G9001-2511"));
-    await pickLitter("2025-08-20");
-    await waitFor(() => expect(paperNumber()).toHaveValue("G9001-2521"));
-    type(/^Individnummer på pappret/, "G9001-2531"); // as the paper says
-    await pickLitter("2025-05-10");
-    expect(
-      await screen.findByText(
-        "Börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer. Stamboken föreslår G9001-2511.",
-      ),
-    ).toBeInTheDocument();
-    expect(paperNumber()).toHaveValue("G9001-2531");
-  });
-});
-
-// Finding 1: an answer belongs to the form that asked, and a registration in progress cannot be cancelled.
 describe("a late answer", () => {
   it("of a cancelled mother's upload never reaches the father's form", async () => {
     find.mockImplementation(async () => null); // both parents missing
@@ -1057,6 +953,7 @@ describe("a late answer", () => {
     );
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
+    type(/^Individnummer på pappret/, "G9001-2411");
     type(/^Intygsnummer/, "P-2411");
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");
@@ -1105,6 +1002,7 @@ describe("Back while a registration is out", () => {
     );
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
+    type(/^Individnummer på pappret/, "G9001-2411");
     type(/^Intygsnummer/, "P-2411");
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");
@@ -1198,11 +1096,12 @@ describe("a missing parent", () => {
         "Du lägger nu till modern från hennes intyg. När du har sparat henne kommer du tillbaka till ungen.",
       ),
     ).toBeInTheDocument();
-    expect(input(/^Individnummer på pappret/)).toHaveValue("G9001-2411");
+    expect(input(/^Individnummer på pappret/)).toHaveValue(""); // nothing prefilled (#927)
     expect(input(/^Namn/)).toHaveValue("");
     sparaAsksForPhoto(); // her own photo first
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
+    type(/^Individnummer på pappret/, "G9001-2411");
     type(/^Intygsnummer/, "P-2411");
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");

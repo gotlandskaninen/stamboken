@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PaperNumberBoxes } from "@/components/register/PaperNumberBoxes";
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+const box = (name: string) =>
+  screen.getByLabelText(new RegExp(`numberConflict.${name}Box`));
+const type = (name: string, value: string) =>
+  fireEvent.change(box(name), { target: { value } });
+const paste = (text: string) =>
+  fireEvent.paste(box("litter"), { clipboardData: { getData: () => text } });
+
+afterEach(cleanup);
+const given = vi.fn();
+function Form({
+  prefix,
+  start = "",
+}: {
+  prefix: string | null;
+  start?: string;
+}) {
+  const [value, setValue] = useState(start);
+  return (
+    <PaperNumberBoxes
+      prefix={prefix}
+      value={value}
+      onChange={(number) => {
+        given(number);
+        setValue(number);
+      }}
+    />
+  );
+}
+
+describe("PaperNumberBoxes", () => {
+  it("gives the number once both boxes are filled, and keeps one when the other is emptied", () => {
+    render(<Form prefix="G1274-26" />);
+    type("litter", "01");
+    type("kit", "1");
+    expect(given).toHaveBeenLastCalledWith("G1274-2611");
+    type("kit", "");
+    expect(given).toHaveBeenLastCalledWith("");
+    expect((box("litter") as HTMLInputElement).value).toBe("01");
+  });
+
+  it("shows a held number when the year arrives, and follows a change of year", () => {
+    const { rerender } = render(<Form prefix={null} start="G1274-2512" />);
+    rerender(<Form prefix="G1274-25" start="G1274-2512" />);
+    expect((box("litter") as HTMLInputElement).value).toBe("1");
+    expect((box("kit") as HTMLInputElement).value).toBe("2");
+    rerender(<Form prefix="G1274-24" start="G1274-2512" />);
+    expect(given).toHaveBeenLastCalledWith("G1274-2412");
+    expect((box("litter") as HTMLInputElement).value).toBe("1");
+  });
+
+  it.each(["G1274-2611", "g1274-2601 01", "26 01 01", "2611"])(
+    "spreads a pasted %s over the boxes",
+    (text) => {
+      render(<Form prefix="G1274-26" />);
+      paste(text);
+      expect(given).toHaveBeenLastCalledWith("G1274-2611");
+    },
+  );
+
+  it.each([
+    ["G1274-26", "23999"],
+    ["G1274-23", "23999"],
+  ])("refuses a pasted certificate number (%s)", (prefix, text) => {
+    render(<Form prefix={prefix} />);
+    paste(text);
+    expect(screen.getByRole("alert").textContent).toContain("pasteRefused");
+    expect((box("litter") as HTMLInputElement).value).toBe("");
+  });
+
+  it("writes another herd's number whole", () => {
+    render(<Form prefix="G1274-26" />);
+    paste("G1398-2611");
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("G1398-2611");
+  });
+});

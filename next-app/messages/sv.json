@@ -1829,7 +1829,17 @@
     "copied": "Kopierat",
     "paperNumber": "Individnummer på pappret",
     "paperNumberHelp": "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
-    "isCertificateNumber": "Det här är intygsnumret. Skriv individnumret här, till exempel G1-2611."
+    "isCertificateNumber": "Det här är intygsnumret. Skriv individnumret här, till exempel G1-2611.",
+    "number": "Individnummer",
+    "litterBox": "Kull",
+    "kitBox": "Unge",
+    "boxesHelp": "Står det {{year}} 01 01 på intyget? Det är kull 1, unge 1. I {{year}}11 är {{year}} året, sedan kommer kullen (1) och sist ungen (1).",
+    "boxesWait": "Välj kull eller fyll i födelsedatum först.",
+    "somethingElse": "Det står något annat på intyget",
+    "backToBoxes": "Skriv kull och unge",
+    "pasteRefused": "Det går inte att klistra in det här. Skriv kull och unge från intyget.",
+    "fits": "Stämmer, {{number}}",
+    "differs": "Stämmer inte. Stamboken ger {{number}}. Du får välja när du sparar."
   },
   "tour": {
     "start": "Visa runt",
