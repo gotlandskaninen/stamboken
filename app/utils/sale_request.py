@@ -1490,6 +1490,43 @@ def _read_rabbit(item, document):
     return None
 
 
+def name_refused(item, document):
+    """
+    Whether the number read off `document` is another herd's rabbit that the name read speaks against (#842): no
+    rabbit is chosen, and the handler is still told that a sale may be missing.
+    """
+    if document.individual_id is not None or not _askable(item, document):
+        return False
+    for key in ("individual", "paper_certificate"):
+        rabbit = _rabbit_by(_read(document, key), item.genebank_id)
+        if rabbit is not None:
+            holder = rabbit.current_herd
+            refused = inbox_proposal.name_against(rabbit, _read(document, "name"))
+            return refused and holder is not None and holder.id != item.herd_id
+    return False
+
+
+def purchase_holder(item):
+    """
+    #911: what Stamboken has of the rabbit the sender of an uploaded purchase named: the herd holding it and since
+    when, and whether the number written is its certificate's. None for another item, and a rabbit Stamboken lacks.
+    """
+    if not purchase_notice.sent(item):
+        return None
+    written = item.ref_data["number"]
+    rabbit = _rabbit_by(written, item.genebank_id)
+    holder = rabbit.current_herd if rabbit is not None else None
+    if holder is None:
+        return None
+    row = current_holder_row(rabbit.id)  # None: in the herd it was born in
+    return {
+        "number": rabbit.number,
+        "herd": holder.herd,
+        "since": row.herd_tracking_date.isoformat() if row is not None else None,
+        "certificate_number": re.sub(r"\s", "", written) in (rabbit.certificate, str(rabbit.digital_certificate)),
+    }
+
+
 def _held(item, document):
     """
     (the rabbit `document`'s certificate is of, the herd holding it) when that is not the item's herd; None otherwise,

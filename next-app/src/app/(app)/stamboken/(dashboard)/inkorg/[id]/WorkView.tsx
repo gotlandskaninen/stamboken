@@ -1,5 +1,7 @@
 "use client";
 
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
+
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
@@ -597,6 +599,25 @@ export function WorkView({
     item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;
   const herdLink = herds.find((h) => h.herd === item.herd)?.herd;
   const purchaseUpload = item.kind === "upload" ? purchaseData : null;
+  // #911: where the certificate and Stamboken differ from what the sender wrote
+  const stored = item.purchase_holder;
+  const certificateSale = purchaseUpload
+    ? docs.find((d) => d.proposal?.sale)?.proposal?.sale
+    : undefined;
+  const otherBuyer =
+    certificateSale?.buyer_herd?.herd !== item.herd
+      ? certificateSale?.buyer_herd?.herd
+      : undefined;
+  const otherDate =
+    certificateSale?.date !== purchaseUpload?.date
+      ? certificateSale?.date
+      : undefined;
+  // the paper shows the sale before this one: its buyer and date are Stamboken's holder's
+  const earlierSale =
+    !!stored &&
+    stored.herd !== item.herd &&
+    certificateSale?.buyer_herd?.herd === stored.herd &&
+    certificateSale?.date === stored.since;
   const kit =
     item.ref_data && "vantande_unge" in item.ref_data
       ? item.ref_data.vantande_unge
@@ -1895,8 +1916,22 @@ export function WorkView({
           {purchaseUpload && (
             // a bought rabbit Stamboken lacks (S7): register it in its birth herd, then transfer it to the buyer
             <p className={styles.note}>
-              Köpt av {item.herd}: {purchaseUpload.number} från{" "}
-              {purchaseUpload.from_herd}, {fmtDate(purchaseUpload.date)}.
+              <strong>Insändaren skrev:</strong> {item.herd} köpte kaninen{" "}
+              {purchaseUpload.number} av{" "}
+              {isOutsideGenebankHerd(purchaseUpload.from_herd)
+                ? "en säljare utanför genbanken"
+                : purchaseUpload.from_herd}{" "}
+              den {fmtDate(purchaseUpload.date)}.
+              {stored?.certificate_number &&
+                ` Numret är intygsnumret. Kaninen är ${stored.number}.`}
+              {stored &&
+                stored.herd !== item.herd &&
+                stored.herd !== purchaseUpload.from_herd &&
+                ` I Stamboken har ${stored.herd} kaninen${stored.since ? ` sedan ${fmtDate(stored.since)}` : ""}. Det är ${stored.herd} som ska bekräfta försäljningen, inte ${purchaseUpload.from_herd}.`}
+              {earlierSale
+                ? ` Intyget visar försäljningen till ${stored.herd}, som har kaninen i dag. Försäljningen till ${item.herd} står inte där.`
+                : (otherBuyer || otherDate) &&
+                  ` Bildtolkningen läste på intyget: ${[otherBuyer && `köpare ${otherBuyer}`, otherDate && `datum ${fmtDate(otherDate)}`].filter(Boolean).join(", ")}. Jämför med fotot.`}
             </p>
           )}
           {lockNote()}

@@ -191,6 +191,8 @@ export interface InboxDocument {
   held_elsewhere?: HeldElsewhere | null;
   /** #701: a colleague who works the queue sent it, so nothing bought is assumed. */
   from_colleague?: boolean;
+  /** #842: the number read is another herd's rabbit and the name speaks against it. */
+  name_refused?: boolean;
   /** How the sale request that made the document done ended (#450): it was not dismissed. */
   sale_ended?: "godkand" | "avvisad" | null;
 }
@@ -725,6 +727,13 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
   events: InboxEvent[];
   /** What Stamboken mailed about the item (#450): to its sender, and its requests' answers to the buyer. */
   mails?: ItemMail[];
+  /** #911: Stamboken's holder of the rabbit an uploaded purchase names. */
+  purchase_holder?: {
+    number: string;
+    herd: string;
+    since: string | null;
+    certificate_number: boolean;
+  } | null;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
   sale_missing?: {
     document: number;
@@ -1464,7 +1473,10 @@ type StepDoc = Pick<
   | "has_copy"
   | "registration_undone"
   | "paper_waits"
-> & { id?: number; shown_copy?: InboxDocument["shown_copy"] };
+> & { name_refused?: boolean } & {
+  id?: number;
+  shown_copy?: InboxDocument["shown_copy"];
+};
 
 // A digital certificate is in Stamboken already: its photo is dismissed, never saved or copied (DIGITAL_FORMATS).
 const digital = (d: StepDoc) =>
@@ -1486,7 +1498,9 @@ export function klarLeft(item: {
       : digital(d)
         ? bought
           ? `registrera köpet av ${bought.number} under Köpt kanin`
-          : "avfärda fotot av det digitala intyget"
+          : d.name_refused
+            ? "sök upp kaninen under Köpt kanin och registrera köpet, eller avfärda fotot om inget köptes"
+            : "avfärda fotot av det digitala intyget"
         : d.paper_waits
           ? d.paper_waits.got
             ? "avfärda fotot"

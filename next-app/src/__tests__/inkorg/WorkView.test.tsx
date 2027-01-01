@@ -3218,7 +3218,9 @@ describe("WorkView: a bought rabbit's sent photos (S7)", () => {
     });
     render(view(sent, boss, false, [2026]));
     expect(
-      screen.getByText(/Köpt av G9001: G9002-2511 från G9002, 14 maj 2025/),
+      screen.getByText(
+        /G9001 köpte kaninen G9002-2511 av G9002 den 14 maj 2025/,
+      ),
     ).toBeTruthy();
     expect(screen.queryByText(/Ärendet gäller/)).toBeNull();
     expect(screen.queryByText(/Anmält köp/)).toBeNull();
@@ -4159,5 +4161,74 @@ describe("WorkView: the rabbit shows another copy (#859)", () => {
       ),
     );
     expect(screen.getByText(/har en nyare kopia/)).toBeInTheDocument();
+  });
+});
+
+describe("WorkView: what the sender wrote of a purchase (#911)", () => {
+  const upload = (extra: Partial<InboxDetail>) =>
+    item({
+      kind: "upload",
+      herd: "G9001",
+      ref_data: { number: "100533", from_herd: "G9002", date: "2026-05-14" },
+      documents: [
+        doc({
+          proposal: {
+            fields: {},
+            checks: [],
+            sale: {
+              buyer_herd: { herd: "G9004", found: true },
+              buyer: null,
+              date: "2026-06-01",
+              seller_herd: null,
+              checks: [],
+            },
+          },
+        }),
+      ],
+      ...extra,
+    });
+
+  it("says whose words they are, and where Stamboken and the paper differ", () => {
+    render(
+      view(
+        upload({
+          purchase_holder: {
+            number: "G9002-2511",
+            herd: "G9003",
+            since: "2025-08-22",
+            certificate_number: true,
+          },
+        }),
+      ),
+    );
+    const box = screen.getByText("Insändaren skrev:").parentElement!;
+    for (const text of [
+      "G9001 köpte kaninen 100533 av G9002 den",
+      "Numret är intygsnumret. Kaninen är G9002-2511.",
+      "I Stamboken har G9003 kaninen sedan",
+      "Det är G9003 som ska bekräfta försäljningen, inte G9002.",
+      "Bildtolkningen läste på intyget: köpare G9004, datum",
+    ])
+      expect(box.textContent).toContain(text);
+  });
+
+  it("says when the paper shows the sale to today's holder, not the new one", () => {
+    render(
+      view(
+        upload({
+          purchase_holder: {
+            number: "G9002-2511",
+            herd: "G9004",
+            since: "2026-06-01",
+            certificate_number: false,
+          },
+        }),
+      ),
+    );
+    const box = screen.getByText("Insändaren skrev:").parentElement!;
+    expect(box.textContent).toContain(
+      "Intyget visar försäljningen till G9004, som har kaninen i dag. Försäljningen till G9001 står inte där.",
+    );
+    expect(box.textContent).not.toContain("Bildtolkningen");
   });
 });
