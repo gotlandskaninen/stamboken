@@ -364,9 +364,14 @@ export function AddRabbitDialog({
     [herd, year, env],
   );
 
-  const markDead = useMarkDead(); // #931
-  const [markFor, setMarkFor] = React.useState<number | null>(null); // the draft it was told in
-  const marks = markFor === top.id && markDead.offer ? markDead : null;
+  // #931: told for this draft's litter, count and number
+  const { paper_number, mother, father, birth_date, litter_size6w } = top.form;
+  const markDead = useMarkDead(
+    JSON.stringify([
+      top.id,
+      [paper_number, mother, father, birth_date, litter_size6w],
+    ]),
+  );
   const save = async (
     payload: Record<string, unknown>,
   ): Promise<SaveResult> => {
@@ -382,7 +387,7 @@ export function AddRabbitDialog({
           {
             ...payload,
             item_id: draft.photo.item_id ?? null,
-            ...marks?.body,
+            ...markDead.body,
           },
           env,
         ),
@@ -411,8 +416,7 @@ export function AddRabbitDialog({
     }
     const told = res.ok ? null : markDeadOf(res.problem);
     if (told && !res.ok) {
-      markDead.setOffer(told);
-      setMarkFor(draft.id);
+      markDead.tell(told);
       const changed = res.problem.status === 409; // since it was told
       return { ok: false, problem: changed ? res.problem : null };
     }
@@ -623,13 +627,13 @@ export function AddRabbitDialog({
               suggest={suggest}
               onSave={save}
               // Spara is not greyed out here: the browser asks for one kit, as for the other required fields
-              canSave={!marks || marks.ready || marks.offer?.count === 1}
+              canSave={markDead.ready || markDead.offer?.count === 1}
               afterFields={
-                marks?.offer && (
+                markDead.offer && (
                   <MarkDead
-                    offer={marks.offer}
-                    chosen={marks.chosen}
-                    onChange={marks.setChosen}
+                    offer={markDead.offer}
+                    chosen={markDead.chosen}
+                    onChange={markDead.setChosen}
                     button="Spara"
                   />
                 )

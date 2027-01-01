@@ -6,20 +6,29 @@ import { useTranslation } from "react-i18next";
 import type { MarkDeadBody, MarkDeadOffer } from "@/lib/markDead";
 import styles from "./MarkDead.module.css";
 
-/** What the form has told and the kits chosen in it; `body` is the field the save sends, so that the API marks them. */
-export function useMarkDead() {
-  const [offer, setOffer] = useState<MarkDeadOffer | null>(null);
+/**
+ * What the form has told and the kits chosen in it; `body` is the field the save sends, so that the API marks them.
+ * `about`: what the form says of the litter and the number. Once it changes, what was told is not about it any more.
+ */
+export function useMarkDead(about: string) {
+  const [told, setTold] = useState<{
+    about: string;
+    offer: MarkDeadOffer | null;
+  } | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
+  const offer = told?.about === about ? told.offer : null;
   const chosen = picked.filter((id) => offer?.rows?.some((r) => r.id === id));
   return {
     offer,
-    setOffer,
+    setTold,
+    tell: (offer: MarkDeadOffer | null) => setTold({ about, offer }),
     chosen,
     setChosen: setPicked,
     ready: !offer?.rows || chosen.length === offer.count,
     body: (offer
       ? {
           mark_dead: {
+            litter: offer.litter,
             count: offer.count,
             alive: offer.alive,
             ...(offer.rows ? { rows: chosen } : {}),

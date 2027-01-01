@@ -392,7 +392,6 @@ function NewRegistrationDialog({
   const [numberRefusal, setNumberRefusal] = useState<string | null>(null);
   // Row mode: the number the dialog shows and sends; a number_changed refusal brings the row's current one
   const [rowNumber, setRowNumber] = useState(bunny?.provisional_number ?? null);
-  const markDead = useMarkDead(); // #931
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
@@ -858,6 +857,15 @@ function NewRegistrationDialog({
     return suggestion.suggested;
   })();
 
+  // #931: the kits too many are told for this litter, count and number, and asked about anew for others
+  const markDead = useMarkDead(
+    JSON.stringify([
+      [litterHerd, mother?.number, father?.number, birthDateIso],
+      [litterSize6w, paper, paper && paperNumber.trim()],
+      !paper && unlocked && selectedPosition,
+    ]),
+  );
+
   // The registration as the user approved it: its row, position, number and form. A renumber sends the same one again
   // with the litter's new number, whatever the numbers read since say, and the server refuses any other change (#548)
   const approved = useRef<{
@@ -991,7 +999,7 @@ function NewRegistrationDialog({
           (!status || status >= 500)));
 
     if (result.success) {
-      markDead.setOffer(null);
+      markDead.tell(null);
       setError(null); // the one above is in the transition, which can end after the receipt is shown
       setConflict(null);
       const ind = result.data.individual;
@@ -1016,7 +1024,7 @@ function NewRegistrationDialog({
     setConflict(null);
     if (result.markDead) {
       // told now, and marked when the breeder registers again; only a change since is an error
-      markDead.setOffer(result.markDead);
+      markDead.tell(result.markDead);
       setError(result.errorStatus === 409 ? result.error : null);
       return false;
     }

@@ -1,5 +1,6 @@
 /** The kits too many in the kullista, as the API tells them (roster_deaths.settle, #931). */
 export type MarkDeadOffer = {
+  litter: number;
   count: number;
   alive: number;
   /** The kits to choose from; null when they cannot be told apart. */
@@ -9,7 +10,12 @@ export type MarkDeadOffer = {
 };
 
 /** What a save sends of it, so that the API marks them. */
-export type MarkDeadBody = { count: number; alive: number; rows?: number[] };
+export type MarkDeadBody = {
+  litter: number;
+  count: number;
+  alive: number;
+  rows?: number[];
+};
 
 /** The offer in a refused save, or null. */
 export const markDeadOf = (problem?: {

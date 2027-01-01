@@ -9,7 +9,7 @@ registration takes the marks back.
 import uuid
 from typing import NamedTuple
 
-from utils.database import AdKit, Bunny, IndividualCommand
+from utils.database import AdKit, Breeding, Bunny, IndividualCommand
 from utils.individual_number_v2 import (
     DEAD_FATES,
     NO_RELEASE,
@@ -57,6 +57,7 @@ def _well_formed(shown):
         isinstance(shown, dict)
         and _is_count(shown.get("count"))
         and _is_count(shown.get("alive"))
+        and _is_count(shown.get("litter"))
         and (shown.get("rows") is None or isinstance(shown["rows"], list))
     )
 
@@ -79,7 +80,8 @@ def _described(breeding, rows, offered, released):
     for row in rows:
         name = f"Unge {place[row.id]}"
         number = f" ({prefix}{positions[row.id]})" if positions.get(row.id) else ""
-        known = (row.label, _SEX.get(row.observed_sex), row.observed_color, row.color_note, row.notes)
+        note = bool((row.color_note or "").strip() or (row.notes or "").strip())  # its text is the herd's own
+        known = (row.label, _SEX.get(row.observed_sex), row.observed_color, "har en anteckning" * note)
         facts = [text for text in (*known, _FATE.get(row.fate), "finns i en annons" * (row.id in offered)) if text]
         described.append(
             {"id": row.id, "name": name, "text": f"{name}{number}: {', '.join(facts) or 'inga uppgifter'}"}
@@ -90,13 +92,15 @@ def _described(breeding, rows, offered, released):
 def settle(breeding, shown, *, reviving=0, taking=None, released=NO_RELEASE):
     """
     Mark the kits too many as dead, before the first certificate of a rabbit in the locked `breeding` is validated.
-    `shown`: {count, alive, rows}, what the form told and the kits chosen in it; None: the form told nothing. `taking`
+    `shown`: {litter, count, alive, rows}, what the form told and the kits chosen in it; None: it told nothing. `taking`
     is the row the registration takes, never marked, `reviving` as validate_first_certificate has it. Returns the
     marked rows as [{id, fate}] and what was marked, as a refusal has it ({count, alive, rows, text}). Too few kits to
     mark: nothing and None, and the validation refuses.
     """
     if shown is not None and not isinstance(shown, Trial) and not _well_formed(shown):
-        raise RosterActionError(400, "Bad Request", "mark_dead måste vara {count, alive, rows}.", field="mark_dead")
+        raise RosterActionError(
+            400, "Bad Request", "mark_dead måste vara {litter, count, alive, rows}.", field="mark_dead"
+        )
     count, alive = kits_too_many(breeding, reviving), breeding.litter_size6w
     if count <= 0:
         return [], None
@@ -119,8 +123,13 @@ def settle(breeding, shown, *, reviving=0, taking=None, released=NO_RELEASE):
         chosen = [row for row in rows if row.id in picked]
         if len(chosen) != count or len(picked) != count:
             chosen = None
-    told_now = isinstance(shown, Trial) or (shown or {}).get("count") == count and shown["alive"] == alive
-    offer = {"count": count, "alive": alive, "rows": described, "text": told(count, alive)}
+    # a chosen kit is never exchanged for an empty row that is there now, nor the other way around
+    told_now = isinstance(shown, Trial) or (
+        shown is not None
+        and (shown["litter"], shown["count"], shown["alive"]) == (breeding.id, count, alive)
+        and (shown.get("rows") is None) == (described is None)
+    )
+    offer = {"litter": breeding.id, "count": count, "alive": alive, "rows": described, "text": told(count, alive)}
     if chosen is None or not told_now:
         refusal = RosterAliveExceeds6w(alive + count, alive)
         if described is not None:
@@ -143,7 +152,7 @@ def settle(breeding, shown, *, reviving=0, taking=None, released=NO_RELEASE):
     return marked, offer
 
 
-def _log(command, individual_id, breeding_id, actor, rows, undoes=None):
+def _log(command, individual_id, breeding_id, actor, rows, undoes=None, **more):
     IndividualCommand.create(
         operation_id=uuid.uuid4(),
         request_id=uuid.uuid4(),
@@ -151,7 +160,7 @@ def _log(command, individual_id, breeding_id, actor, rows, undoes=None):
         individual=individual_id,
         actor=actor.id,  # None for the report link, which signs with its access code
         access_code_id=getattr(actor, "access_code_id", None),
-        after={"litter": breeding_id, "rows": rows},
+        after={"litter": breeding_id, "rows": rows, **more},
         undoes=undoes,
     )
 
@@ -162,24 +171,86 @@ def log_marked(individual, breeding, actor, marked):
         _log(MARKED, individual.id, breeding.id, actor, marked)
 
 
-def take_back(individual_id, breeding_id, actor):
+def _active(individual_id, breeding_id):
+    """The marks made for this rabbit's certificate in this litter, each with the kits it still accounts for."""
+    of_rabbit = IndividualCommand.individual == individual_id
+    closed = {}
+    for done in IndividualCommand.select().where(of_rabbit, IndividualCommand.command == TAKEN_BACK):
+        closed.setdefault(done.undoes, set()).update(
+            kit["id"] for key in ("rows", "held", "by_hand") for kit in done.after.get(key, ())
+        )
+    marks = IndividualCommand.select().where(
+        of_rabbit, IndividualCommand.command == MARKED, IndividualCommand.after["litter"] == str(breeding_id)
+    )
+    for mark in marks.order_by(IndividualCommand.id):
+        kits = [kit for kit in mark.after["rows"] if kit["id"] not in closed.get(mark.operation_id, ())]
+        if kits:
+            yield mark, kits
+
+
+def take_back(individual_id, breeding_id, actor, most=None):
     """
     The registration is undone, or moved to another litter: the kits marked for the rabbit's certificate in this litter
-    (locked) get their fate back. One changed or registered since stays as it is.
+    (locked) get their fate back, at most `most` of them. One that is registered since is `held`: fate_before gives it
+    its own fate when its registration is undone.
     """
-    undone = IndividualCommand.select(IndividualCommand.undoes).where(
-        IndividualCommand.individual == individual_id, IndividualCommand.command == TAKEN_BACK
-    )
-    marks = IndividualCommand.select().where(
-        IndividualCommand.individual == individual_id,
-        IndividualCommand.command == MARKED,
-        IndividualCommand.after["litter"] == str(breeding_id),
-        IndividualCommand.operation_id.not_in(undone),
-    )
-    for mark in list(marks):
-        back = []
-        for kit in mark.after["rows"]:
-            still = (Bunny.id == kit["id"]) & (Bunny.breeding == breeding_id) & (Bunny.fate == "died")
-            if Bunny.update(fate=kit["fate"]).where(still).execute():
+    for mark, kits in list(_active(individual_id, breeding_id)):
+        back, held = [], []
+        for kit in kits:
+            row = Bunny.get_or_none(Bunny.id == kit["id"], Bunny.breeding == breeding_id)
+            if row is not None and row.individual_id is not None:
+                held += [kit] if most is None else []
+            elif row is not None and row.fate == "died" and (most is None or most > 0):
+                row.fate = kit["fate"]
+                row.save()
                 back.append(kit)
-        _log(TAKEN_BACK, individual_id, breeding_id, actor, back, undoes=mark.operation_id)
+                most = most - 1 if most is not None else None
+        if back or held:
+            _log(TAKEN_BACK, individual_id, breeding_id, actor, back, undoes=mark.operation_id, held=held)
+
+
+def take_back_surplus(individual_id, breeding_id, actor):
+    """
+    A correction moved the rabbit off a dead row of the litter, which is dead again: the mark made to make room for it
+    there is not needed any more.
+    """
+    if kits_too_many(Breeding.get_by_id(breeding_id)) < 0:
+        take_back(individual_id, breeding_id, actor, most=1)
+
+
+def set_by_hand(row, actor):
+    """The breeder gives a kit another fate in the kullista: from now on it is theirs, and no undo changes it."""
+    for mark in IndividualCommand.select().where(
+        IndividualCommand.command == MARKED, IndividualCommand.after.contains({"rows": [{"id": row.id}]})
+    ):
+        for active, kits in list(_active(mark.individual_id, row.breeding_id)):
+            if active.operation_id == mark.operation_id and any(kit["id"] == row.id for kit in kits):
+                _log(
+                    TAKEN_BACK,
+                    mark.individual_id,
+                    row.breeding_id,
+                    actor,
+                    [],
+                    undoes=mark.operation_id,
+                    by_hand=[{"id": row.id}],
+                )
+
+
+def fate_before(row, post):
+    """
+    The fate a kullista row gets back when the registration `post` is undone: as it was, but a death that was only a
+    mark, and whose own registration was undone while the row was registered, is no death.
+    """
+    held = (
+        IndividualCommand.select()
+        .where(
+            IndividualCommand.command == TAKEN_BACK,
+            IndividualCommand.id > post.id,
+            IndividualCommand.after.contains({"held": [{"id": row["id"]}]}),
+        )
+        .order_by(IndividualCommand.id)
+        .first()
+    )
+    if row["fate"] != "died" or held is None:
+        return row["fate"]
+    return next(kit["fate"] for kit in held.after["held"] if kit["id"] == row["id"])

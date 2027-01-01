@@ -528,7 +528,7 @@ describe("Utfärda digitalt intyg (#391)", () => {
       .mockResolvedValueOnce({
         success: false,
         error: "roster_alive_exceeds_6w",
-        markDead: { count: 1, alive: 4, rows: null, text },
+        markDead: { litter: 5, count: 1, alive: 4, rows: null, text },
       })
       .mockResolvedValueOnce({ success: true });
     renderFor(NONE);
@@ -543,7 +543,7 @@ describe("Utfärda digitalt intyg (#391)", () => {
         "G1274-2301",
         7,
         "prod",
-        { count: 1, alive: 4 },
+        { litter: 5, count: 1, alive: 4 },
       ),
     );
     expect(showSnackbar).toHaveBeenCalledWith(

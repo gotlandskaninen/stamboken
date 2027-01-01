@@ -557,9 +557,6 @@ function NewCertificateForm({
       setOwnGrandparents((g) => ({ ...g, [key]: value }));
     else setForm((f) => ({ ...f, [key]: value }));
   };
-  const markDead = useMarkDead(); // #931
-  const { setOffer } = markDead;
-  const [deadUnsure, setDeadUnsure] = useState(false); // Vet inte
   const [answer, setAnswer] = useState<{
     version: string;
     misread?: string;
@@ -692,6 +689,16 @@ function NewCertificateForm({
     () => ({ ...own, ...JSON.parse(asRead) }),
     [own, asRead],
   );
+  // #931: told for this litter, count and number
+  const deadAbout = JSON.stringify([
+    mode,
+    [form.individual, form.paper_number, form.mother, form.father],
+    [form.birth_date, form.litter_size6w],
+  ]);
+  const markDead = useMarkDead(deadAbout);
+  const { setTold } = markDead;
+  const [unsure, setUnsure] = useState<string | null>(null); // Vet inte, and about what
+  const deadUnsure = unsure === deadAbout;
   // #759: the genebank's letter before the numbers, on until switched off; without a genebank what the paper's says.
   // Only shown: a number already filled in is never rewritten.
   const [letterOff, setLetterOff] = useState(false);
@@ -1486,6 +1493,7 @@ function NewCertificateForm({
 
   const typed = useRef({
     version: "",
+    deadAbout: "",
     values: {} as Record<string, string>,
     payload: null as Record<string, unknown> | null,
   });
@@ -1536,7 +1544,9 @@ function NewCertificateForm({
     if (!result) setAgain(null);
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
-    if (trial && !trial.busy) setOffer(trial.mark_dead ?? null);
+    // a trial refused for another reason, as the number's dialog, never came to the kullista: what was told stands
+    if (trial && !trial.busy && (trial.mark_dead || !trial.refused))
+      setTold({ about: sent.deadAbout, offer: trial.mark_dead ?? null });
     if (result)
       setAnswer({
         version: sent.version,
@@ -1544,10 +1554,11 @@ function NewCertificateForm({
         result,
         trial,
       });
-  }, [itemId, doc.id, env, setOffer]);
+  }, [itemId, doc.id, env, setTold]);
   useEffect(() => {
     typed.current = {
       version,
+      deadAbout,
       values: {
         mode: effective,
         ...form,
@@ -2208,7 +2219,7 @@ function NewCertificateForm({
             setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
             const told = markDeadOf(res.problem);
             if (told) {
-              setOffer(told); // #931: saved before "När du sparar" had told it, or changed since
+              markDead.tell(told); // #931: saved before "När du sparar" had told it, or changed since
               const detail = `${told.text} Inget är sparat än. Läs under När du sparar och spara igen.`;
               return { ok: false, problem: { ...res.problem, detail } };
             }
@@ -2351,7 +2362,7 @@ function NewCertificateForm({
                 onChange={(ids) => {
                   setVersion((v) => v + 1); // the trial save tells what it marks
                   markDead.setChosen(ids);
-                  setDeadUnsure(false);
+                  setUnsure(null);
                 }}
                 ask={{
                   label: t(
@@ -2361,7 +2372,7 @@ function NewCertificateForm({
                   onChoose: (on) => {
                     setVersion((v) => v + 1);
                     markDead.setChosen([]);
-                    setDeadUnsure(on);
+                    setUnsure(on ? deadAbout : null);
                   },
                   more: (
                     <div className={styles.differsNext}>
@@ -2415,9 +2426,18 @@ function NewCertificateForm({
                       : trialLines(trial)) ?? [
                       "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
                     ]
-                  ).map((line, i) => (
-                    <li key={`${i}-${line}`}>{line}</li>
-                  ))}
+                  )
+                    .concat(
+                      // told before, and not by this trial: refused for another reason, or not done
+                      markDead.offer &&
+                        !markDead.offer.rows &&
+                        !trial?.mark_dead
+                        ? [markDead.offer.text]
+                        : [],
+                    )
+                    .map((line, i) => (
+                      <li key={`${i}-${line}`}>{line}</li>
+                    ))}
                 </ul>
               </section>
             )}

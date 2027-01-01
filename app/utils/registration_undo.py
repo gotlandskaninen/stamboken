@@ -71,6 +71,7 @@ from utils.individual_commands import (
 )
 from utils.individual_correction import CORRECTED, corrected_since
 from utils.individual_number_v2 import (
+    DEAD_FATES,
     ReleasedRabbit,
     RosterActionError,
     litter_year,
@@ -124,7 +125,7 @@ def release_rabbit(individual, post, user):
     void_all_for_unpromote(individual, user, files=[], items=set())
     # Back in its place in the kullista: slot_order is not touched, so the row holds the position it held before
     row = post.after["row"]
-    Bunny.update(individual=None, fate=row["fate"] if row else "undecided").where(
+    Bunny.update(individual=None, fate=roster_deaths.fate_before(row, post) if row else "undecided").where(
         Bunny.individual == individual.id
     ).execute()
     old, individual.number = individual.number, tombstone(individual.id)
@@ -583,6 +584,8 @@ def correct_registration(
                 if check is not None:
                     check(row)
                 if old_id == row.breeding_id:
+                    if left is not None and Bunny.get_by_id(left.id).fate in DEAD_FATES:
+                        roster_deaths.take_back_surplus(row.id, old_id, user)
                     return None
                 roster_deaths.take_back(row.id, old_id, user)
                 return old_id if release_litter(old_id, user).released else None

@@ -38,7 +38,7 @@ from utils.registration import (
     unlisted_individuals,
 )
 from utils.registration_photo import registration_photo
-from utils.roster_deaths import take_back
+from utils.roster_deaths import set_by_hand, take_back
 from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
@@ -83,7 +83,8 @@ MAX_ADD_COUNT = 20
 
 
 UNKNOWN_ROSTER_COLOR = (
-    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i Färganteckning."
+    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i "
+    "Färganteckning."
 )
 
 
@@ -94,11 +95,7 @@ def _listed_colour(breeding, fields, stored=None):
         return
     name = fields["observed_color"] or None
     genebank = breeding.breeding_herd_id.genebank_id
-    if (
-        name
-        and name != stored
-        and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists()
-    ):
+    if name and name != stored and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
         raise RosterActionError(422, "unknown_color", UNKNOWN_ROSTER_COLOR, field="observed_color")
     fields["observed_color"] = name
 
@@ -184,7 +181,7 @@ def reorder_roster(breeding, ordered_ids, seen_registered=None, restore=False) -
             Bunny.update(slot_order=slot).where(Bunny.id == bunny_id).execute()
 
 
-def patch_bunny(bunny, **fields) -> None:
+def patch_bunny(bunny, actor=None, **fields) -> None:
     """Update allowed fields on a bunny.
 
     Locks the breeding row and re-reads the bunny before the registered-guard,
@@ -212,6 +209,8 @@ def patch_bunny(bunny, **fields) -> None:
             updates[k] = v
         _listed_colour(breeding, updates, bunny.observed_color)
         if updates:
+            if updates.get("fate", bunny.fate) != bunny.fate:
+                set_by_hand(bunny, actor)
             for k, v in updates.items():
                 setattr(bunny, k, v)
             bunny.save(only=[*updates, "updated_at"])
@@ -504,7 +503,7 @@ def patch_bunny_route(id):
 
     fields = {k: body[k] for k in _PATCHABLE_FIELDS if k in body}
     try:
-        patch_bunny(bunny, **fields)
+        patch_bunny(bunny, current_user, **fields)
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
     except ValueError as exc:

@@ -928,7 +928,7 @@ describe("RegisterRabbitDialog with more kits alive than at 6 weeks (#931)", () 
     error: "Kullen har 5 levande i kullistan …",
     errorTitle: "roster_alive_exceeds_6w",
     errorStatus: 422,
-    markDead: { count: 1, alive: 4, rows, text },
+    markDead: { litter: 5, count: 1, alive: 4, rows, text },
     ...changes,
   });
   const open = () =>
@@ -952,7 +952,13 @@ describe("RegisterRabbitDialog with more kits alive than at 6 weeks (#931)", () 
           errorStatus: 409,
           error: "Kullistan har ändrats sedan du öppnade formuläret.",
           errorTitle: "mark_dead_changed",
-          markDead: { count: 2, alive: 3, rows: null, text: "2 ungar …" },
+          markDead: {
+            litter: 5,
+            count: 2,
+            alive: 3,
+            rows: null,
+            text: "2 ungar …",
+          },
         }),
       )
       .mockResolvedValueOnce(promoted());
@@ -967,12 +973,12 @@ describe("RegisterRabbitDialog with more kits alive than at 6 weeks (#931)", () 
     await screen.findByText("2 ungar …");
     screen.getByText(/^Kullistan har ändrats/);
     expect(promoteBunny.mock.lastCall?.[1]).toMatchObject({
-      mark_dead: { count: 1, alive: 4 },
+      mark_dead: { litter: 5, count: 1, alive: 4 },
     });
     fireEvent.click(await save());
     await screen.findByText(/^Kanin registrerad som/);
     expect(promoteBunny.mock.lastCall?.[1]).toMatchObject({
-      mark_dead: { count: 2, alive: 3 },
+      mark_dead: { litter: 5, count: 2, alive: 3 },
     });
   }, 20000);
 
@@ -994,7 +1000,7 @@ describe("RegisterRabbitDialog with more kits alive than at 6 weeks (#931)", () 
     fireEvent.click(await save());
     await waitFor(() =>
       expect(promoteBunny.mock.lastCall?.[1]).toMatchObject({
-        mark_dead: { count: 1, alive: 4, rows: [12] },
+        mark_dead: { litter: 5, count: 1, alive: 4, rows: [12] },
       }),
     );
   }, 20000);

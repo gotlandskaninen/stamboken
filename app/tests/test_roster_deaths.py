@@ -21,10 +21,6 @@ ONE = "1 unge i kullistan markeras som död, så att kullen har 4 levande efter 
 ALIVE = ["undecided"] * 5
 
 
-def told(count=1, alive=4, **chosen):
-    return {"mark_dead": {"count": count, "alive": alive, **chosen}}
-
-
 class RosterDeathsTest(RosterNumbersTest):
     def setUp(self):
         super().setUp()
@@ -37,6 +33,9 @@ class RosterDeathsTest(RosterNumbersTest):
             db.Bunny.create(breeding=litter or self.litter, slot_order=n, fate=fate, **details)
             for n, fate in enumerate(fates, start=1)
         ]
+
+    def told(self, count=1, alive=4, **chosen):
+        return {"mark_dead": {"litter": self.litter.id, "count": count, "alive": alive, **chosen}}
 
     def _fates(self, rows):
         return [db.Bunny.get_by_id(row.id).fate for row in rows]
@@ -54,30 +53,30 @@ class TestEmptyRows(RosterDeathsTest):
         answer = self._register(422)
         self.assertEqual((answer["title"], answer["must_mark_dead"]), ("roster_alive_exceeds_6w", 1))
         self.assertIn("Markera 1 kanin som död innan", answer["detail"])
-        self.assertEqual(answer["mark_dead"], {"count": 1, "alive": 4, "rows": None, "text": ONE})
+        self.assertEqual(answer["mark_dead"], {**self.told()["mark_dead"], "rows": None, "text": ONE})
         self.assertEqual((self._fates(rows), self._written()), (ALIVE, before))
 
     def test_the_last_are_marked_and_never_the_rabbits_own(self):
         rows = self._rows()
-        self._register(position=5, **told())
+        self._register(position=5, **self.told())
         self.assertEqual(self._fates(rows), ["undecided"] * 3 + ["died", "registered"])
 
     def test_several_from_the_last(self):
         db.Breeding.update(litter_size6w=2).where(db.Breeding.id == self.litter.id).execute()
         rows = self._rows()
         self.assertIn("3 ungar i kullistan markeras som döda", self._register(422)["mark_dead"]["text"])
-        self._register(**told(3, 2))
+        self._register(**self.told(3, 2))
         self.assertEqual(self._fates(rows), ["registered", "undecided", "died", "died", "died"])
 
     def test_the_named_row_of_the_kullista_is_never_marked(self):
         rows = self._rows()
-        response = self._promote(rows[4], paper_number=number(5), sex="female", color="bleighe", **told())
+        response = self._promote(rows[4], paper_number=number(5), sex="female", color="bleighe", **self.told())
         self.assertEqual(response.status_code, 201, response.get_json())
         self.assertEqual(self._fates(rows), ["undecided"] * 3 + ["died", "registered"])
 
     def test_what_has_changed_since_it_was_told_is_told_again(self):
         rows = self._rows(fates=[*ALIVE, "undecided"])
-        for stale in (told(1, 4), told(2, 3)):
+        for stale in (self.told(1, 4), self.told(2, 3)):
             with self.subTest(stale):
                 answer = self._register(409, **stale)
                 self.assertEqual((answer["title"], answer["mark_dead"]["count"]), ("mark_dead_changed", 2))
@@ -92,15 +91,15 @@ class TestEmptyRows(RosterDeathsTest):
 
     def test_a_litter_that_agrees_marks_nothing(self):
         rows = self._rows(fates=[*ALIVE[:4], "died"])
-        self._register(**told())
+        self._register(**self.told())
         self.assertEqual(self._fates(rows), ["registered", *ALIVE[:3], "died"])
 
     def test_the_certificate_of_a_marked_kit_moves_the_mark(self):
         """The empty rows could not be told apart: the next certificate shows that the marked one lives."""
         rows = self._rows()
-        self._register(**told())
+        self._register(**self.told())
         answer = self._register(422, position=5)
-        self._register(position=5, mark_dead={key: answer["mark_dead"][key] for key in ("count", "alive")})
+        self._register(position=5, mark_dead={key: answer["mark_dead"][key] for key in ("litter", "count", "alive")})
         self.assertEqual(self._fates(rows), ["registered", "undecided", "undecided", "died", "registered"])
 
     def test_registered_rabbits_alone_too_many_is_refused(self):
@@ -109,7 +108,7 @@ class TestEmptyRows(RosterDeathsTest):
         db.Breeding.update(litter_size6w=2).where(db.Breeding.id == self.litter.id).execute()
         self._register()
         db.Breeding.update(litter_size6w=1).where(db.Breeding.id == self.litter.id).execute()
-        self._register(422, position=2, **told(1, 1))
+        self._register(422, position=2, **self.told(1, 1))
         self.assertEqual(self._fates(rows), ["registered", "undecided"])
 
 
@@ -127,20 +126,38 @@ class TestToldApart(RosterDeathsTest):
         self.assertIn("Välj vilken unge som är död.", offer["text"])
 
     def test_the_chosen_kit_is_marked(self):
-        self._register(**told(rows=[self.rows[2].id]))
+        self._register(**self.told(rows=[self.rows[2].id]))
         self.assertEqual(self._fates(self.rows), ["registered", "kept_unregistered", "died", "undecided", "undecided"])
 
     def test_a_wrong_choice_marks_nothing(self):
         own, other = self.rows[0].id, self._rows(self._litter(litter_number=2), ["undecided"])[0].id
         for chosen in ([], [own], [other], [self.rows[2].id] * 2, [self.rows[1].id, self.rows[2].id], ["x"], [{}]):
             with self.subTest(chosen):
-                self._register(409, **told(rows=chosen))
+                self._register(409, **self.told(rows=chosen))
         self.assertNotIn("died", self._fates(self.rows))
+
+    def test_a_chosen_kit_is_never_exchanged_for_an_empty_row(self):
+        chosen = self.told(rows=[self.rows[2].id])
+        db.Bunny.update(observed_sex=None, observed_color=None).where(db.Bunny.id == self.rows[4].id).execute()
+        offer = self._register(409, **chosen)["mark_dead"]
+        self.assertEqual((offer["rows"], offer["text"]), (None, ONE))
+        self.assertNotIn("died", self._fates(self.rows))
+
+    def test_what_was_told_of_another_litter_marks_nothing_in_this(self):
+        other = self._litter(litter_number=2).id
+        self._register(409, **self.told(rows=[self.rows[2].id], litter=other))
+        self.assertNotIn("died", self._fates(self.rows))
+
+    def test_the_text_of_a_note_is_not_told(self):
+        """A genebank helper in the inbox does not read the kullista's notes."""
+        db.Bunny.update(notes="Lovad till Kim").where(db.Bunny.id == self.rows[2].id).execute()
+        text = self._register(422)["mark_dead"]["rows"][1]["text"]
+        self.assertEqual(text, f"Unge 3 ({number(3)}): hona, bleighe, har en anteckning")
 
     def test_empty_rows_are_taken_alone_when_they_suffice(self):
         db.Bunny.update(observed_sex=None, observed_color=None).where(db.Bunny.id == self.rows[2].id).execute()
         self.assertIsNone(self._register(422)["mark_dead"]["rows"])
-        self._register(**told())
+        self._register(**self.told())
         self.assertEqual(self._fates(self.rows)[2:], ["died", "undecided", "undecided"])
 
     def test_a_kit_in_an_ad_is_not_empty(self):
@@ -160,21 +177,57 @@ class TestTakenBack(RosterDeathsTest):
     def test_undo_gives_the_kits_their_fate_back(self):
         rows = self._rows(**KIT)
         db.Bunny.update(fate="kept_unregistered").where(db.Bunny.id == rows[2].id).execute()
-        rabbit = self._register(**told(rows=[rows[2].id]))["individual"]
+        rabbit = self._register(**self.told(rows=[rows[2].id]))["individual"]
         self.assertEqual(self._fates(rows)[2], "died")
         self._undo(rabbit)
         self.assertEqual(self._fates(rows), ["undecided", "undecided", "kept_unregistered", "undecided", "undecided"])
 
     def test_a_kit_changed_since_stays_as_it_is(self):
         rows = self._rows()
-        rabbit = self._register(**told())["individual"]
+        rabbit = self._register(**self.told())["individual"]
         db.Bunny.update(fate="culled").where(db.Bunny.id == rows[4].id).execute()
         self._undo(rabbit)
         self.assertEqual(self._fates(rows), [*ALIVE[:4], "culled"])
 
+    def test_a_death_recorded_by_hand_since_stays(self):
+        rows = self._rows()
+        rabbit = self._register(**self.told())["individual"]
+        for fate in ("undecided", "died"):
+            changed = self.client.patch(f"/api/v2/bunny/{rows[4].id}", json={"fate": fate})
+            self.assertEqual(changed.status_code, 200, changed.get_json())
+        self._undo(rabbit)
+        self.assertEqual(self._fates(rows), [*ALIVE[:4], "died"])
+
+    def test_both_undone_in_either_order_leaves_no_kit_dead(self):
+        """The second rabbit is the kit the first one's certificate marked, and marks another."""
+        for litter_number, order in ((1, (0, 1)), (2, (1, 0))):
+            with self.subTest(order):
+                if litter_number == 2:
+                    self.litter = self._litter(litter_size=5, litter_size6w=4, litter_number=2)
+                rows = self._rows(self.litter)
+                rabbits = [self._register(**self.told())["individual"]]
+                rabbits.append(self._register(position=5, **self.told())["individual"])
+                self.assertEqual(self._fates(rows), ["registered", "undecided", "undecided", "died", "registered"])
+                for n in order:
+                    self._undo(rabbits[n])
+                self.assertEqual(self._fates(rows), ALIVE)
+
+    def test_a_correction_off_a_dead_row_gives_back_the_kit_marked_for_it(self):
+        rows = self._rows(fates=[*ALIVE[:4], "died"])
+        rabbit = self._register(position=5, **self.told())["individual"]
+        self.assertEqual(self._fates(rows), ["undecided", "undecided", "undecided", "died", "registered"])
+        shown = self.client.get(f"{URL}/{rabbit['id']}/registration").get_json()["values"]
+        values = {**shown, "bunny_id": rows[1].id, "position": 2, "paper_number": number(2)}
+        body = {"shown": shown, "values": values, "reason": "Fel rad"}
+        corrected = self.client.post(f"{URL}/{rabbit['id']}/correct-registration", json=body)
+        self.assertEqual(corrected.status_code, 200, corrected.get_json())
+        self.assertEqual(self._fates(rows), ["undecided", "registered", "undecided", "undecided", "died"])
+        self._undo(corrected.get_json()["individual"])
+        self.assertEqual(self._fates(rows), [*ALIVE[:4], "died"])
+
     def test_undo_after_a_correction_still_takes_it_back(self):
         rows = self._rows()
-        rabbit = self._register(**told())["individual"]
+        rabbit = self._register(**self.told())["individual"]
         shown = self.client.get(f"{URL}/{rabbit['id']}/registration").get_json()["values"]
         body = {"shown": shown, "values": {**shown, "sex": "male"}, "reason": "Fel kön"}
         corrected = self.client.post(f"{URL}/{rabbit['id']}/correct-registration", json=body)
@@ -206,7 +259,7 @@ class TestTheReport(AddRabbitTest):
                 self.assertEqual(
                     (refused.status_code, refused.get_json()["mark_dead"]["text"]), (422, ONE), refused.get_json()
                 )
-                done = self.kit(item, **kit, **told())
+                done = self.kit(item, **kit, mark_dead=refused.get_json()["mark_dead"])
                 self.assertEqual(done.status_code, 201, done.get_json())
                 self.assertEqual(db.Bunny.get_by_id(rows[4].id).fate, "died")
 
@@ -228,7 +281,9 @@ class TestTheInbox(TrialTest):
         trial = self.trial(self.body())
         self.assertFalse(trial["refused"], trial)
         self.assertIn(ONE, trial["plan"])
-        self.assertEqual(trial["mark_dead"], {"count": 1, "alive": 4, "rows": None, "text": ONE})
+        self.assertEqual(
+            trial["mark_dead"], {"litter": self.kits.id, "count": 1, "alive": 4, "rows": None, "text": ONE}
+        )
         self.assertEqual(self.fates(), ALIVE)
         untold = self.call("spara", self.body())
         self.assertEqual((untold.status_code, untold.get_json()["title"]), (422, "roster_alive_exceeds_6w"))
@@ -242,7 +297,7 @@ class TestTheInbox(TrialTest):
         trial = self.trial(self.body())
         self.assertTrue(trial["refused"])
         self.assertEqual(len(trial["mark_dead"]["rows"]), 4)
-        chosen = {"count": 1, "alive": 4, "rows": [self.rows[3].id]}
+        chosen = {**trial["mark_dead"], "rows": [self.rows[3].id]}
         again = self.trial(self.body(mark_dead=chosen))
         self.assertIn(ONE.replace("1 unge", "Unge 4"), again["plan"])
         self.assertEqual(again["mark_dead"]["rows"], trial["mark_dead"]["rows"])  # still there to choose among
@@ -259,7 +314,8 @@ class TestTheInbox(TrialTest):
         body |= {"paper_number": rabbit.number, "paper_certificate": "620931"}
         trial = self.trial(body)
         self.assertIn(ONE, trial["plan"])
-        self.assertEqual(self.call("spara", body).status_code, 422)
+        untold = self.call("spara", body)  # as the certificate refused it before (#931)
+        self.assertEqual((untold.status_code, untold.get_json()["detail"]), (400, "roster_alive_exceeds_6w"))
         saved = self.call("spara", {**body, "mark_dead": trial["mark_dead"]})
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(self.fates(), ["registered", *ALIVE[:3], "died"])
@@ -284,9 +340,9 @@ class TestTheDigitalCertificate(CertV2Mixin, RosterDeathsTest):
         answer = refused.get_json()
         self.assertEqual((refused.status_code, answer["detail"]), (400, "roster_alive_exceeds_6w"))
         self.assertEqual((answer["must_mark_dead"], answer["mark_dead"]["text"]), (1, ONE))
-        stale = self.client.post(url, json={"id": rabbit.id, **told(2)})
+        stale = self.client.post(url, json={"id": rabbit.id, **self.told(2)})
         self.assertEqual((stale.status_code, stale.get_json()["mark_dead"]["count"]), (409, 1))
-        issued = self.client.post(url, json={"id": rabbit.id, **told()})
+        issued = self.client.post(url, json={"id": rabbit.id, **self.told()})
         self.assertEqual(issued.status_code, 201, issued.get_json())
         self.assertEqual(self._fates(rows), ["registered", *ALIVE[:3], "died"])
         self.assertIsNotNone(db.Individual.get_by_id(rabbit.id).digital_certificate)

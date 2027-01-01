@@ -64,7 +64,7 @@ export function DigitalCertificate({
   const [problem, setProblem] = useState<string | null>(null);
   const [askCount, setAskCount] = useState(false);
   const [count, setCount] = useState("");
-  const markDead = useMarkDead(); // #931: told when the first issue is refused, and marked with the next
+  const markDead = useMarkDead(count); // #931: told when the first issue is refused, and marked with the next
   // The open confirmation of a correction or of its undo, and the reason an undo may need.
   const [step, setStep] = useState<"correct" | "undo" | null>(null);
   const [reason, setReason] = useState("");
@@ -157,7 +157,7 @@ export function DigitalCertificate({
         }
         const { error } = result;
         if (result.markDead) {
-          markDead.setOffer(result.markDead);
+          markDead.tell(result.markDead);
           if (error !== "roster_alive_exceeds_6w") setProblem(error); // changed since it was told
           return;
         }

@@ -1439,6 +1439,8 @@ def _mark_dead(body, individual, user, grant):
     except HerdTrackingError as exc:  # its litter changed since it was read
         raise _Refused(_command_problem(exc)) from None
     except RosterActionError as exc:
+        if exc.status == 422:  # as the certificate's own refusal (_command_problem)
+            raise _Refused(problem(400, "Ogiltig begäran", exc.title, **exc.extra)) from None
         raise _Refused(problem(exc.status, exc.title, exc.detail, **exc.extra)) from None
     roster_deaths.log_marked(individual, litter, user, marked)
     return told
