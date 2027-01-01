@@ -79,6 +79,7 @@ export function DigitalCertificate({
     !certified &&
     !individual.certificate &&
     individual.can_issue_certificate &&
+    individual.certificate_blocked !== "paper" && // the page says elsewhere that it is wrong
     !demo;
   if (!individual.number || (!certified && !canIssueFirst)) return null;
 

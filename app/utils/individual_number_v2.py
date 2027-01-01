@@ -450,7 +450,7 @@ def validate_first_certificate(breeding: Breeding, reviving: int = 0) -> None:
     """The rules for a rabbit's FIRST certificate, on every route that issues one.
 
     Call under the Breeding lock, with the litter read after any litter-size update, before the
-    certificate is written. Reissues and paper→digital conversions are already counted: skip them.
+    certificate is written. Reissues are already counted: skip them.
     In a roster litter (litter_number and birth_date set) litter_size6w must be declared
     (litter_size6w_required), the roster may not have more kits alive than it
     (RosterAliveExceeds6w), and past 6 weeks the certificates may not exceed it

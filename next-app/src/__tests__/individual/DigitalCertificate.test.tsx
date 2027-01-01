@@ -491,6 +491,12 @@ describe("Utfärda digitalt intyg (#391)", () => {
     ).toBeTruthy();
   });
 
+  it("ett felaktigt pappersintyg: ingen knapp och ingen text (#919)", () => {
+    const { container } = renderFor({ ...NONE, certificate_blocked: "paper" });
+    expect(button()).toBeNull();
+    expect(container.textContent).toBe("");
+  });
+
   it("uppfödaren utfärdar det första intyget i sidans miljö", async () => {
     issueCertificate.mockResolvedValue({ success: true });
     renderFor(NONE);

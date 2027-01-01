@@ -18,6 +18,7 @@ import utils.inbox_purge as inbox_purge
 import utils.matrikel as matrikel
 import utils.sale_request as sale_request
 import utils.wrong_certificate as wrong_certificate
+from utils.individual_commands import HAS_PAPER
 from utils.individual_number_v2 import RosterActionError, number_check
 from utils.registration_undo import correct_registration, registration_status
 
@@ -293,13 +294,6 @@ class Table(NewRabbitCase):
         db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
         return self.saves(path, rabbit), self.born().certificate, self.warning(rabbit)
 
-    def digitalt_och_gallrat_foto(self, rabbit):
-        """14 and then 1: a digital certificate is issued, and the original erased, while the next photo is compared."""
-        _, document, path = self.other_case()
-        self.assertEqual(self.digitalt(rabbit), ("utfärdat", None))
-        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
-        return self.saves(path, rabbit), self.born().certificate, self.born().digital_certificate is not None
-
     def tva_fellasta(self, rabbit):
         """
         3, with the number misread on two photos, in a case each: the other is dismissed, and waits again once the first
@@ -448,7 +442,7 @@ class Table(NewRabbitCase):
         return before, got()
 
     def digitalt(self, rabbit):
-        """14. The breeder issues a digital certificate; for a rabbit with a paper one, instead of it."""
+        """14. The breeder asks for a digital certificate; for a rabbit with a paper one, instead of it (#919)."""
         self.login("uppf")
         issue = self.client.patch if rabbit.certificate else self.client.post
         verb = "update" if rabbit.certificate else "issue"
@@ -456,8 +450,8 @@ class Table(NewRabbitCase):
             with mock.patch("blueprints.certificates._cert_entity", return_value={}):
                 resp = issue(f"/api/v2/certificates/{verb}/{rabbit.number}", json={})
         self.login("man")
-        self.assertIn(resp.status_code, (200, 201, 409), resp.get_json())
-        return "utfärdat" if resp.status_code != 409 else "nekas", self.warning(self.born())
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, HAS_PAPER))
+        return "nekas", self.warning(self.born())
 
 
 SAVED = ("sparas", PAPER, "kontrolleras")
@@ -502,7 +496,6 @@ CELLS = {
         **cells(("vantar", "sald"), ("nekas", None, "vantar")),
         "hade_avfardat": ("nekas", OWN, "fel"),
     },
-    "digitalt_och_gallrat_foto": cells(("vantar", "avfardat"), ("nekas", None, True)),
     "tva_fellasta": cells(("vantar", "avfardat"), (OTHER, None)),
     "omsparat_som_ratt_och_nytt_avfardat": cells(
         ("vantar", "avfardat", "sald"), ((409, OTHER, "kontrolleras"), (True, None))
@@ -546,8 +539,8 @@ CELLS = {
         "avfardat": ("visas inte", "visas inte"),
     },
     "digitalt": {
-        **cells((*THREE, "hade_vantar"), ("utfärdat", None)),
-        "sald": ("nekas", "vantar"),
+        **cells(("vantar", "hade_vantar", "samma_vantar", "sald"), ("nekas", "vantar")),
+        **cells(("avfardat", "stangt", "gallrat", "hade_avfardat"), ("nekas", "fel")),
     },
 }
 
@@ -744,8 +737,8 @@ class TestTable(Table):
 # {where Individual.certificate is written: what stops a number that is held, or another on the rabbit}
 WRITERS = {
     ("utils/individual_commands.py", "AssignPaperCertificate.apply"): "check_cert_unique",
-    ("utils/individual_commands.py", "IssueDigitalCertificate.apply"): "cleared; the rows end",
-    ("utils/individual_commands.py", "assign_certificate_number"): "cleared; the rows end",
+    ("utils/individual_commands.py", "IssueDigitalCertificate.apply"): "a blank one cleared; refused over a paper one",
+    ("utils/individual_commands.py", "assign_certificate_number"): "a blank one cleared; refused over a paper one",
     ("utils/individual_number_v2.py", "_create_individual_record"): "number_check, or register_rabbit for the report",
     ("utils/registration_undo.py", "release_rabbit"): "cleared; an undo forgets the rows, a correction is checked",
     ("utils/individual_commands.py", "execute"): "the descriptions a change of genebank clears",

@@ -1670,8 +1670,12 @@ kopia kontrollerades gäller varningen, och märkningen "Intyget kontrollerat" f
 
 Varningen står i tabellen `inbox_wrong_certificate` (migration 90), en rad per felaktigt foto. Bara
 `app/utils/wrong_certificate.py` skriver i den, och där står reglerna. Raden är öppen tills kopian av ett rättat intyg
-är kontrollerad eller kaninen får ett digitalt intyg. Ångras registreringen tas den bort. Avfärda, stängt ärende och
-gallring ändrar den inte. Uppfödaren får också knappen Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
+är kontrollerad. En kanin med pappersintyg får aldrig ett digitalt, vare sig pappret är rätt eller fel (`has_paper`,
+Jonas 2027-01-01, #919): `…/certificates/issue` och `…/update` svarar 400, och en rättad registrering 409. Medan kaninen
+saknar intyg för att pappret är fel är `certificate_blocked` `"paper"`, och sidan visar ingen knapp. En kanin som redan
+hade ett digitalt intyg när pappret sparades som fel behåller det och kan få det uppdaterat. Rader från före spärren kan
+ha slutat med ett digitalt intyg (`ended_how` `"digitalt"`). Ångras registreringen tas den bort.
+Avfärda, stängt ärende och gallring ändrar den inte. Uppfödaren får också knappen Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
 knappen, när brevet om vad som ska rättas har gått (#879). Ett foto därifrån läggs i ärendet som väntar (#878, se `…/flytta-svar`).
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
@@ -1786,8 +1790,7 @@ Det sparas på händelsen `sparad`, och bara när det rättade intyget sparas.
 På kaninens sida är `paper_certificate_told` `true` när den som har kaninen nu har fått brevet `ratta` och mejlet inte studsade. Då står där vad
 köparen ska göra, med knappen Ladda upp intyg.
 
-Registreringen kan ångras medan ärendet väntar. Uppfödaren kan under tiden utfärda ett
-digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där för en kanin som har ett pappersintyg, eller som har ett
+Registreringen kan ångras medan ärendet väntar. Kaninen får inget digitalt intyg under tiden (#919). Ladda upp intyg (#532) finns där för en kanin som har ett pappersintyg, eller som har ett
 felaktigt som ska rättas.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret

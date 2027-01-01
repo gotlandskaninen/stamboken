@@ -99,8 +99,6 @@ def make_machine(case, clients, stats, covered):
             """Its own rule: assign_paper alone reaches these rows too rarely for the coverage assertion."""
             self.assign_paper(actor="manager", blank=blank)
 
-        # The POST endpoint refuses a paper-certified rabbit (convert via update), which the table would allow.
-        @precondition(lambda self: self.model != CertState.PAPER)
         @rule(actor=st.sampled_from(["owner", "viewer"]))
         def issue(self, actor):
             url = f"/api/v2/certificates/issue/{kit.number}"
@@ -108,10 +106,9 @@ def make_machine(case, clients, stats, covered):
 
         @rule(actor=st.sampled_from(["owner", "viewer"]))
         def update(self, actor):
-            """Re-issue; on a paper-certified rabbit it converts to a digital number first."""
-            events = [ISSUE_NUMBER, ISSUE_PDF] if self.model == CertState.PAPER else [ISSUE_PDF]
+            """Re-issue; a paper-certified rabbit has nothing to update (#919)."""
             url = f"/api/v2/certificates/update/{kit.number}"
-            self._step("UPDATE", actor, events, lambda c: c.patch(url, json={}), (200,), ("owner",))
+            self._step("UPDATE", actor, [ISSUE_PDF], lambda c: c.patch(url, json={}), (200,), ("owner",))
 
         @precondition(lambda self: self.model != CertState.PAPER)
         @rule(actor=st.sampled_from(["admin", "manager"]), route=st.sampled_from(["issue", "update"]))

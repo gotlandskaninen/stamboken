@@ -286,11 +286,15 @@ class TestPedigreeGuardV2Routes(PedigreeFixture, FlaskTest):
                 db.User.update(fullname="Test Namn").where(db.User.id == self.owner.id).execute()
                 # The certificate attests sex and colour of the rabbit's genebank (registration requires them).
                 colour = db.Color.get(db.Color.genebank == db.Individual.get_by_id(self.a.id).origin_herd.genebank_id)
-                db.Individual.update(color=colour).where(db.Individual.id == self.a.id).execute()
+                v1 = {"certificate": None, "digital_certificate": 4711}
+                db.Individual.update(color=colour, **v1).where(db.Individual.id == self.a.id).execute()
                 context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-                response = context.patch(f"/api/v2/certificates/update/{self.a.number}", json={"breeding": c_litter.id})
+                with patch("blueprints.certificates.keep_original"):  # no v1 original in S3 here
+                    response = context.patch(
+                        f"/api/v2/certificates/update/{self.a.number}", json={"breeding": c_litter.id}
+                    )
         self.assertEqual(response.status_code, 503, response.get_json())
         self.assertEqual(generate.call_args.args[2]["breeding"], self.a.breeding_id, "rendered from the stored litter")
         individual = db.Individual.get_by_id(self.a.id)
         self.assertEqual(individual.breeding_id, self.a.breeding_id)
-        self.assertIsNone(individual.digital_certificate)
+        self.assertEqual(individual.digital_certificate, 4711)

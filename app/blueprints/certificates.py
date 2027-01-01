@@ -48,7 +48,7 @@ from utils.certificates_v2 import (
     verify_pdf_signature,
 )
 from utils.herd_tracking import CONTACT_MANAGER, SOLD_BEFORE_CERTIFICATE, sale_months, sold_before_certificate
-from utils.individual_commands import assign_certificate_number
+from utils.individual_commands import HAS_PAPER, assign_certificate_number, has_paper
 from utils.individual_number_v2 import RosterAliveExceeds6w
 
 from .common import json_login_required, problem
@@ -171,8 +171,8 @@ def issue_certificate(i_number):
         return problem(400, "Bad Request", "Certifikat finns redan — använd update-endpointen")
 
     # A blank paper number (legacy stores "") is no certificate and counts as none (certified_count).
-    if individual.certificate:
-        return problem(400, "Bad Request", "Papperscertifikat finns redan — konvertera via update-endpointen")
+    if has_paper(individual):
+        return problem(400, "Bad Request", HAS_PAPER)
 
     form = certificate_form(request.json, CERTIFICATE_V2_FIELDS)
 
@@ -207,8 +207,10 @@ def issue_certificate(i_number):
             individual, ind_dict = _reread_under_lock(individual.id, user, form)
             if shown_id is not None and individual.number != i_number:  # renumbered before the lock
                 raise _IndividualUpdateError({"message": RABBIT_SWAPPED, "problem_status": 409, "title": "Conflict"})
-            if individual.digital_certificate is not None or individual.certificate:
+            if individual.digital_certificate is not None:
                 raise _IndividualUpdateError({"message": "Intyg finns redan — använd update-endpointen"})
+            if has_paper(individual):
+                raise _IndividualUpdateError({"message": HAS_PAPER})
             if sold_before_certificate(individual):
                 raise _IndividualUpdateError(
                     {"message": SOLD_BEFORE_CERTIFICATE, "problem_status": 409, "title": "Conflict"}
@@ -257,10 +259,13 @@ def issue_certificate(i_number):
     return jsonify(_cert_entity(cert_row)), 201
 
 
+NOTHING_TO_UPDATE = "Inget certifikat att uppdatera — utfärda ett nytt först"
+
+
 @certificates_bp.route("/v2/certificates/update/<i_number>", methods=["PATCH"])  # [Next.js]
 @json_login_required
 def update_certificate(i_number):
-    """Re-issue/update a certificate (v1->v2 upgrade or v2 re-issue)."""
+    """Re-issue/update a digital certificate (v1->v2 upgrade or v2 re-issue)."""
     user_id = session.get("user_id", None)
     user = da.fetch_user_info(user_id)
 
@@ -283,8 +288,8 @@ def update_certificate(i_number):
     if not attester_name(user):
         return problem(400, "Bad Request", ATTESTER_NAME_MISSING)
 
-    if individual.digital_certificate is None and not individual.certificate:
-        return problem(400, "Bad Request", "Inget certifikat att uppdatera — utfärda ett nytt först")
+    if individual.digital_certificate is None:
+        return problem(400, "Bad Request", HAS_PAPER if has_paper(individual) else NOTHING_TO_UPDATE)
 
     form = certificate_form(request.json, CERTIFICATE_V2_FIELDS)
 
@@ -311,33 +316,24 @@ def update_certificate(i_number):
             individual, ind_dict = _reread_under_lock(
                 individual.id, user, form, expected_number=i_number if shown_id is not None else None
             )
+            if individual.digital_certificate is None:  # a paper one was assigned before the lock
+                raise _IndividualUpdateError({"message": HAS_PAPER if has_paper(individual) else NOTHING_TO_UPDATE})
             current = db.DigitalCertificateV2.select().where(
                 db.DigitalCertificateV2.individual == individual.id, db.DigitalCertificateV2.is_current
             )
-            if individual.digital_certificate is not None and not current.exists():
+            if not current.exists():
                 keep_original(individual)  # a v1 certificate, also beside an old paper number: its original first
-            # Paper→digital conversion assigns a digital number (this also clears
-            # the paper certificate, in IssueDigitalCertificate or the scoped helper).
-            issue_digital = individual.digital_certificate is None
-            if issue_digital and not individual.certificate:
-                raise _IndividualUpdateError({"message": "Inget certifikat att uppdatera — utfärda ett nytt först"})
             if can_edit_individual:
-                result = da.update_individual(
-                    ind_dict, user_id, issue_digital=issue_digital, genebank_change_reason=form.get("reason")
-                )
+                result = da.update_individual(ind_dict, user_id, genebank_change_reason=form.get("reason"))
                 if isinstance(result, dict) and result.get("status") == "error":
                     raise _IndividualUpdateError(result)
                 result = update_breeding_if_changed(ind_dict, form, user_id)
                 if result and result.get("status") == "error":
                     raise _IndividualUpdateError(result)
-            elif issue_digital:
-                assign_certificate_number(individual)
-            if issue_digital:  # a conversion signs sex and colour too: a refusal rolls the number back
-                _require_sex_and_colour(individual.id)
             individual = db.Individual.get_by_id(individual.id)
             ind_dict = da.get_individual(individual.number, user_id)
             # A digital number without a current row is a v1 certificate: the new one says it replaces it (#142).
-            cert_row, _ = generate_and_store(individual, user, ind_dict, user_id, replaces_v1=not issue_digital)
+            cert_row, _ = generate_and_store(individual, user, ind_dict, user_id, replaces_v1=True)
     except _IndividualUpdateError as exc:
         return problem(exc.status, exc.title, str(exc), rows=exc.rows, **exc.extra)
     except da.HerdTrackingError as exc:  # e.g. 409: the litter changed before the lock
@@ -406,7 +402,7 @@ def correct_certificate(i_number):
                 )
             if not attester_name(user):
                 raise _IndividualUpdateError({"message": CORRECTOR_NAME_MISSING})
-            # A v1 certificate's attester is only in its PDF (stamboken-drift #161); paper is converted by the breeder.
+            # A v1 certificate's attester is only in its PDF (stamboken-drift #161).
             if individual.cert_state() != CertState.DIGITAL:
                 raise _IndividualUpdateError({"message": ONLY_V2_CORRECTED, "problem_status": 409, "title": "Conflict"})
             replaced = current_row(individual)

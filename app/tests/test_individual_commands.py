@@ -29,6 +29,7 @@ from utils.herd_tracking import (  # noqa: E402
 )
 from utils.individual_commands import (  # noqa: E402
     MOVE_ALIVE_6W,
+    HAS_PAPER,
     AssignPaperCertificate,
     ChangeOriginHerd,
     ChangeSex,
@@ -1249,18 +1250,25 @@ class TestChangeOriginHerd(IndividualTest):
 
 
 class TestIssueDigitalCertificate(IndividualTest):
-    def test_issue_assigns_next_number_and_clears_paper(self):
-        """IR-20, IR-21: MAX+1 (100000 when there is none), and the paper number is cleared."""
+    def test_a_rabbit_with_a_paper_certificate_is_refused(self):  # #919
         ind = self.individuals[0]  # G1-2111, paper "12"
-        self._run(self._name(self.owner), IssueDigitalCertificate(), ind=ind)
-        self.assertEqual(self._certs(ind), (None, 100000))
+        with self.assertRaises(HerdTrackingConflict) as refused:
+            self._run(self._name(self.owner), IssueDigitalCertificate(), ind=ind)
+        self.assertEqual(refused.exception.detail, HAS_PAPER)
+        self.assertEqual(self._certs(ind), ("12", None))
+
+    def _no_paper(self, ind):
+        db.Individual.update(certificate=None).where(db.Individual.id == ind.id).execute()
 
     def test_two_issues_in_sequence_get_consecutive_numbers(self):
+        """IR-21: MAX+1 (100000 when there is none)."""
+        self._no_paper(self.individuals[1])
         for ind, number in ((self.individuals[3], 100000), (self.individuals[1], 100001)):
             self._run(self.manager, IssueDigitalCertificate(), ind=ind)
             self.assertEqual(self._certs(ind), (None, number))
 
     def test_editors_and_caretaker_issue(self):
+        self._no_paper(self.individuals[0])
         for user, ind in ((self.admin, self.individuals[3]), (self._caretaker(), self.individuals[0])):
             with self.subTest(user=user.email):
                 self._run(user, IssueDigitalCertificate(), ind=ind)
