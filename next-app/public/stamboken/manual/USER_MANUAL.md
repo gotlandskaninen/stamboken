@@ -1876,7 +1876,8 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
     kullen ett bekräftat antal levande vid sex veckor får du skriva **Levande i kullen efter
     6 veckor**, också när ett preliminärt tal redan visas. Antalet gäller hela kullen och trycks
     på intyget. Skriv det och klicka **Spara och utfärda intyget**. Är kaninen redan såld finns
-    ingen knapp, för intyget skapas före försäljningen. Knappen finns inte i testmiljön.
+    ingen knapp, för intyget skapas före försäljningen. Är pappersintyget fel ska det rättas
+    först, och då står det i stället för knappen. Knappen finns inte i testmiljön.
   - **Ladda upp intyg**, för en kanin med pappersintyg som ännu inte är kontrollerat, om du har
     kaninen eller födde upp den. Se
     [Ladda upp pappersintyget för en kanin i Stamboken](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken).

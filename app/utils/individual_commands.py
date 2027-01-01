@@ -1388,6 +1388,12 @@ def stamp_first_certificate(individual, before):
         individual.certificate_date = date.today()
 
 
+def _require_right_paper(individual):
+    """Jonas 2027-01-01: no digital number while the paper certificate is wrong (#919)."""
+    if why := wrong_certificate.no_digital(individual):
+        raise HerdTrackingConflict(why)
+
+
 @dataclass(frozen=True)
 class IssueDigitalCertificate(PolicyCommand):
     """The next digital number, under the lock (IR-21), replacing the paper one (IR-20). The certificate routes only."""
@@ -1398,6 +1404,7 @@ class IssueDigitalCertificate(PolicyCommand):
         return frozenset({"certificate", "digital_certificate"})
 
     def check_quota(self, ctx):
+        _require_right_paper(ctx.stored)
         _first_certificate(ctx, True)
 
     def apply(self, ctx):
@@ -1407,7 +1414,6 @@ class IssueDigitalCertificate(PolicyCommand):
         number = 100000 if latest is None else latest + 1
         ind.certificate = None
         ind.digital_certificate = number
-        wrong_certificate.digital(ind)
         stamp_first_certificate(ind, before)
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
 
@@ -1425,6 +1431,7 @@ def assign_certificate_number(individual):
     before the caller's lock, and a full save would restore a death, origin
     correction or renumber committed since.
     """
+    _require_right_paper(individual)
     before = individual.cert_state()
     nextval = 100000
     max_number = Individual.select(fn.MAX(Individual.digital_certificate)).scalar()
@@ -1432,7 +1439,6 @@ def assign_certificate_number(individual):
         nextval = max_number + 1
     individual.digital_certificate = nextval
     individual.certificate = None
-    wrong_certificate.digital(individual)
     stamp_first_certificate(individual, before)
     individual.save(
         only=[

@@ -293,13 +293,6 @@ class Table(NewRabbitCase):
         db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
         return self.saves(path, rabbit), self.born().certificate, self.warning(rabbit)
 
-    def digitalt_och_gallrat_foto(self, rabbit):
-        """14 and then 1: a digital certificate is issued, and the original erased, while the next photo is compared."""
-        _, document, path = self.other_case()
-        self.assertEqual(self.digitalt(rabbit), ("utfärdat", None))
-        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
-        return self.saves(path, rabbit), self.born().certificate, self.born().digital_certificate is not None
-
     def tva_fellasta(self, rabbit):
         """
         3, with the number misread on two photos, in a case each: the other is dismissed, and waits again once the first
@@ -448,7 +441,7 @@ class Table(NewRabbitCase):
         return before, got()
 
     def digitalt(self, rabbit):
-        """14. The breeder issues a digital certificate; for a rabbit with a paper one, instead of it."""
+        """14. The breeder asks for a digital certificate; for a rabbit with a paper one, instead of it (#919)."""
         self.login("uppf")
         issue = self.client.patch if rabbit.certificate else self.client.post
         verb = "update" if rabbit.certificate else "issue"
@@ -502,7 +495,6 @@ CELLS = {
         **cells(("vantar", "sald"), ("nekas", None, "vantar")),
         "hade_avfardat": ("nekas", OWN, "fel"),
     },
-    "digitalt_och_gallrat_foto": cells(("vantar", "avfardat"), ("nekas", None, True)),
     "tva_fellasta": cells(("vantar", "avfardat"), (OTHER, None)),
     "omsparat_som_ratt_och_nytt_avfardat": cells(
         ("vantar", "avfardat", "sald"), ((409, OTHER, "kontrolleras"), (True, None))
@@ -546,8 +538,8 @@ CELLS = {
         "avfardat": ("visas inte", "visas inte"),
     },
     "digitalt": {
-        **cells((*THREE, "hade_vantar"), ("utfärdat", None)),
-        "sald": ("nekas", "vantar"),
+        **cells(("vantar", "hade_vantar", "samma_vantar", "sald"), ("nekas", "vantar")),
+        **cells(("avfardat", "stangt", "gallrat", "hade_avfardat"), ("nekas", "fel")),
     },
 }
 

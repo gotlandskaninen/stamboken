@@ -184,8 +184,8 @@ export interface Individual extends LimitedIndividual {
     corrected_at: string;
     reason_required: boolean;
   } | null;
-  /** Why the breeder cannot issue the first certificate: "sold" (#398). */
-  certificate_blocked?: "sold" | null;
+  /** Why the breeder cannot issue the first certificate: "sold" (#398), or a wrong paper one (#919). */
+  certificate_blocked?: "sold" | "wrong_paper" | null;
   /** The open request to change the sex; `sender` is given to a sex_editor only. */
   sex_request?: {
     item_id: number;

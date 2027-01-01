@@ -1611,8 +1611,11 @@ kopia kontrollerades gäller varningen, och märkningen "Intyget kontrollerat" f
 
 Varningen står i tabellen `inbox_wrong_certificate` (migration 90), en rad per felaktigt foto. Bara
 `app/utils/wrong_certificate.py` skriver i den, och där står reglerna. Raden är öppen tills kopian av ett rättat intyg
-är kontrollerad eller kaninen får ett digitalt intyg. Ångras registreringen tas den bort. Avfärda, stängt ärende och
-gallring ändrar den inte. Uppfödaren får också knappen Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
+är kontrollerad. Under tiden utfärdas inget digitalt intyg, varken ett första, i stället för pappersintyget eller genom
+en rättad registrering: 409 (`no_digital`, #919), och `certificate_blocked` är `"wrong_paper"` på en kanin utan intyg. En
+kanin som redan hade ett digitalt intyg när pappret sparades som fel behåller det och kan få det uppdaterat. Rader
+från före spärren kan ha slutat med ett digitalt intyg (`ended_how` `"digitalt"`). Ångras registreringen tas den bort.
+Avfärda, stängt ärende och gallring ändrar den inte. Uppfödaren får också knappen Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
 knappen, när brevet om vad som ska rättas har gått (#879). Ett foto därifrån läggs i ärendet som väntar (#878, se `…/flytta-svar`).
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte

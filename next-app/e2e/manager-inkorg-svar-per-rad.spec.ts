@@ -650,6 +650,62 @@ for (const width of [375, 1280]) {
   });
 
   // #851: the corrected certificate came by post, as a case of its own
+  test(`no digital certificate is issued while the paper one is wrong, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const password = crypto.randomUUID();
+    const { item, rabbit, logins } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      password,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    const as = async (user: { username: string; password: string }) => {
+      await loginInline(page, page.context(), user);
+      await page
+        .context()
+        .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    };
+    await as(TEST_USERS.manager);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await opened(page, "Farfar");
+    await answer(page, "Farfar", WRONG);
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await field(page, "Färg").selectOption({ index: 1 });
+    await save(page).click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+
+    const why =
+      "Pappersintyget är fel och ska rättas först. Därför går det inte att utfärda ett digitalt intyg nu.";
+    const issue = page.getByRole("button", { name: "Utfärda digitalt intyg" });
+    await as({ username: logins[0], password });
+    await page.goto(`/stamboken/individ/${rabbit}`);
+    await expect(page.getByText(why)).toBeVisible();
+    await expect(issue).toHaveCount(0);
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("uppfodaren.png"),
+      fullPage: true,
+    });
+    // a tab from before, or the API: refused all the same
+    const asked = await page.request.post(
+      `/api/v2/certificates/issue/${rabbit}`,
+      { data: {} },
+    );
+    expect(asked.status()).toBe(409);
+    expect((await asked.json()).detail).toBe(why);
+    expect((await rabbitOf(page, rabbit)).digital_certificate).toBeNull();
+
+    // the one who may not issue it is told of the paper only
+    await as(TEST_USERS.manager);
+    await page.goto(`/stamboken/individ/${rabbit}`);
+    await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
+    await expect(page.getByText(why)).toHaveCount(0);
+    await expect(issue).toHaveCount(0);
+  });
+
   test(`a photo is put in the case that waits for it, and back, at ${width} px`, async ({
     page,
     baseURL,
