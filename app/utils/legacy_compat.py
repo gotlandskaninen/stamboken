@@ -143,6 +143,7 @@ EXEMPT_ENDPOINTS = frozenset(
         # The association's forms, blank and without data: for every herd, also before the account is let into
         # production (stamboken #339). The view itself requires a herd and logs the download.
         ("blanketter.blankett_pdf", "GET"),
+        ("arsrapport.blank_form", "GET"),
         # The public rabbit ads (#60): reading them and the town list, reaching the seller or reporting the ad, and the
         # seller's own: a new member has no production access, and whoever advertised must always be able to take the
         # ad down.
