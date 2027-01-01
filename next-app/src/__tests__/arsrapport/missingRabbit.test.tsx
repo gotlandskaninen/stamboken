@@ -271,7 +271,7 @@ describe("a rabbit missing from the annual report", () => {
     await lookUp(" g9001-2501 ");
     expect(
       await screen.findByLabelText(/^Individnummer på pappret/),
-    ).toHaveValue(""); // nothing prefilled (#927)
+    ).toHaveValue("G9001-2501");
     expect(screen.getByLabelText(/^Namn/)).toHaveValue("");
     expect(screen.queryByRole("dialog", { name: title })).toBeNull();
   });
@@ -288,7 +288,7 @@ describe("a rabbit missing from the annual report", () => {
     );
     expect(
       await screen.findByLabelText(/^Individnummer på pappret/),
-    ).toHaveValue(""); // nothing prefilled (#927)
+    ).toHaveValue("G9001-2501");
   });
 
   it("asks for the certificate photo and sale date for an unlisted rabbit from another herd", async () => {

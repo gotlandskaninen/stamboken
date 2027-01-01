@@ -430,7 +430,8 @@ export function RegisterFromCertificate({
     <div className={`${styles.field} ${styles.wide}`}>
       <PaperNumberBoxes
         prefix={
-          herd && form.birth_date
+          // a date half typed has the year 0002: no herd and year yet
+          herd && form.birth_date >= "2000"
             ? `${herd}-${form.birth_date.slice(2, 4)}`
             : null
         }

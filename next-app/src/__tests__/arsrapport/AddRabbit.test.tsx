@@ -1096,12 +1096,11 @@ describe("a missing parent", () => {
         "Du lägger nu till modern från hennes intyg. När du har sparat henne kommer du tillbaka till ungen.",
       ),
     ).toBeInTheDocument();
-    expect(input(/^Individnummer på pappret/)).toHaveValue(""); // nothing prefilled (#927)
+    expect(input(/^Individnummer på pappret/)).toHaveValue("G9001-2411");
     expect(input(/^Namn/)).toHaveValue("");
     sparaAsksForPhoto(); // her own photo first
     choosePhoto();
     await screen.findByText("Fotot är uppladdat.");
-    type(/^Individnummer på pappret/, "G9001-2411");
     type(/^Intygsnummer/, "P-2411");
     type(/^Födelsedatum/, "2024-05-01");
     type(/^Mor/, "G9001-2201");

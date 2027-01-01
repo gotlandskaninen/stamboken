@@ -76,6 +76,14 @@ describe("PaperNumberBoxes", () => {
     expect((box("litter") as HTMLInputElement).value).toBe("");
   });
 
+  it("shows a held number of another year whole once the year is known", () => {
+    const { rerender } = render(<Form prefix={null} start="G1274-2511" />);
+    rerender(<Form prefix="G1274-26" start="G1274-2511" />);
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe(
+      "G1274-2511",
+    );
+  });
+
   it("writes another herd's number whole", () => {
     render(<Form prefix="G1274-26" />);
     paste("G1398-2611");
