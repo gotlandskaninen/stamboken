@@ -1300,7 +1300,8 @@ export function WorkView({
       <HandbookLink
         routine={
           formRoutine ??
-          (masking
+          // the same order as the cards below: a comparison or an undone save is not a masking
+          (maskStep && !purchase && doc && !undoneKept(doc)
             ? "maskera"
             : doc?.paper_waits
               ? "fel"

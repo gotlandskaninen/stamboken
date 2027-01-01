@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test, expect } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
-import { writable } from "./inkorg-rows";
+import { answer, writable } from "./inkorg-rows";
 
 // #916: from the queue and from a case to the right page of the handbook.
 // For a local run, name the test API in E2E_API_CONTAINER.
@@ -12,10 +12,17 @@ test.skip(
   "needs the API's container",
 );
 
-function fixture(user: string): { item: number; rabbit: string } {
+function fixture(user: string, variant = {}): { item: number; rabbit: string } {
   const output = execFileSync(
     "docker",
-    ["exec", "-i", container, "python3", "-", JSON.stringify({ user })],
+    [
+      "exec",
+      "-i",
+      container,
+      "python3",
+      "-",
+      JSON.stringify({ user, ...variant }),
+    ],
     {
       input: readFileSync(
         new URL("fixtures/skiljer_intyg.py", import.meta.url),
@@ -42,9 +49,12 @@ for (const [role, width] of [
       .addCookies([{ name: "sb_mode", value: "prod", url: baseURL! }]);
 
     await page.goto("/stamboken/inkorg");
-    await page.getByRole("link", { name: "Rutiner och hjälp" }).click();
+    const [start] = await Promise.all([
+      page.waitForEvent("popup"),
+      page.getByRole("link", { name: "Rutiner och hjälp" }).click(),
+    ]);
     await expect(
-      page.getByRole("heading", { name: "Ny i inkorgen" }),
+      start.getByRole("heading", { name: "Ny i inkorgen" }),
     ).toBeVisible();
 
     // the case as the list shows it
@@ -81,3 +91,55 @@ for (const [role, width] of [
     ).toBeLessThanOrEqual(width);
   });
 }
+
+const MISREAD =
+  "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
+
+// one save each: a right paper goes on to the masking, a wrong one waits
+for (const [end, date, slug] of [
+  ["the masking", MISREAD, "maskera-och"],
+  ["a corrected paper", "Stamboken stämmer: intyget är fel", "intyget-"],
+] as const) {
+  test(`the link follows the case to ${end}`, async ({ page, baseURL }) => {
+    const made = fixture(TEST_USERS.helper.username);
+    await loginInline(page, page.context(), TEST_USERS.helper);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL! }]);
+    await page.goto(`/stamboken/inkorg/${made.item}`);
+    await page.waitForLoadState("networkidle");
+    await (await writable(page, "Individnummer i Stamboken")).fill(made.rabbit);
+    await (await writable(page, "Individnummer på pappret")).fill(made.rabbit);
+    await answer(page, "Namn", MISREAD);
+    await answer(page, "Födelsedatum", date);
+    await page.getByRole("button", { name: "Spara och nästa" }).click();
+    await expect(
+      page.getByRole("link", { name: "Så här gör du" }),
+    ).toHaveAttribute("href", new RegExp(`/handbok/${slug}`));
+  });
+}
+
+test("the link follows Köpt kanin", async ({ page, baseURL }) => {
+  const made = fixture(TEST_USERS.helper.username, { new: true, bought: true });
+  await loginInline(page, page.context(), TEST_USERS.helper);
+  await page
+    .context()
+    .addCookies([{ name: "sb_mode", value: "prod", url: baseURL! }]);
+  await page.goto(`/stamboken/inkorg/${made.item}`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Köpt kanin", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Så här gör du" }),
+  ).toHaveAttribute("href", /\/handbok\/k%C3%B6pt-|\/handbok\/köpt-/);
+});
+
+test("one who does not work in the queue gets no handbook", async ({
+  page,
+}) => {
+  await loginInline(page, page.context(), TEST_USERS.owner);
+  await page.goto("/stamboken/handbok/intyget-%C3%A4r-fel");
+  await expect(
+    page.getByRole("heading", { name: "Intyget är fel", level: 1 }),
+  ).toHaveCount(0);
+  await expect(page.getByText(/404|finns inte/).first()).toBeVisible();
+});

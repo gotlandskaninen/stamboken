@@ -2611,6 +2611,4 @@ h3.sexTitle {
   align-items: center;
   align-self: flex-start;
   min-height: 44px;
-  color: var(--sb-skog-deep);
-  text-decoration: underline;
 }

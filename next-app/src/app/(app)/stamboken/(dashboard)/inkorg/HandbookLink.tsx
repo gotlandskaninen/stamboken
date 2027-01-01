@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { HANDBOK_PATH } from "@/lib/constants";
 import { headingSlugger } from "@/lib/headingSlug";
 import styles from "./inkorg.module.css";
@@ -22,7 +21,7 @@ export type Routine = keyof typeof ROUTINES;
 export function HandbookLink({ routine }: { routine: Routine }) {
   return (
     <a
-      className={styles.guide}
+      className={`sb-link ${styles.guide}`}
       href={`${HANDBOK_PATH}/${headingSlugger()(ROUTINES[routine])}`}
       target="_blank"
       rel="noopener"
@@ -32,15 +31,17 @@ export function HandbookLink({ routine }: { routine: Routine }) {
   );
 }
 
-/** From the queue's list to the handbook's part for the one who is new. */
+/** From the queue's list to the handbook's part for the one who is new; a case may be open beside it. */
 export function HandbookStart() {
   return (
-    <Link
-      className={styles.guide}
+    <a
+      className={`sb-link ${styles.guide}`}
       href={`${HANDBOK_PATH}#fragor-${headingSlugger()("Ny i inkorgen")}`}
+      target="_blank"
+      rel="noopener"
     >
       Rutiner och hjälp
-    </Link>
+    </a>
   );
 }
 
