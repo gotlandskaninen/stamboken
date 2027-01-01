@@ -1239,13 +1239,14 @@
     "number": "Individuennummer",
     "litterBox": "Wurf",
     "kitBox": "Junges",
+    "kitRange": "Junges ist 1–9.",
     "boxesHelp": "Steht {{year}} 01 01 auf dem Zertifikat? Das ist Wurf 1, Junges 1. In {{year}}11 ist {{year}} das Jahr, dann der Wurf (1) und zuletzt das Junge (1).",
     "boxesWait": "Zuerst den Wurf wählen oder das Geburtsdatum eintragen.",
     "somethingElse": "Auf dem Zertifikat steht etwas anderes",
     "backToBoxes": "Wurf und Junges eintragen",
     "pasteRefused": "Das lässt sich hier nicht einfügen. Wurf und Junges vom Zertifikat abschreiben.",
     "fits": "Passt, {{number}}",
-    "differs": "Passt nicht. Stamboken vergibt {{number}}. Beim Speichern wird gewählt."
+    "differs": "Passt nicht. Stamboken vergibt {{number}}."
   },
   "tour": {
     "start": "Rundgang",

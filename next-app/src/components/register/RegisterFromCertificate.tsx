@@ -226,8 +226,8 @@ const litterLabel = (l: ParentLitter) =>
  * yearly report: the fields, the paper number's check (a conflict opens
  * NumberConflictDialog) and the registry's record of each number, looked up
  * with `lookup`. The caller owns the values (`form`) and saves with `onSave`.
- * The report adds its photo, the mother's litters (from its lookup) with the
- * number Stamboken suggests for the chosen one (`suggest`), "var är kaninen
+ * The report adds its photo, the mother's litters (from its lookup) with
+ * Stamboken's answer to the paper's number (`checkNumber`), "var är kaninen
  * nu" and a missing parent's own registration.
  */
 export function RegisterFromCertificate({
@@ -281,8 +281,10 @@ export function RegisterFromCertificate({
   onWhere?: (where: Where) => void;
   onAddParent?: (parent: Parent, number: string) => void;
   searchParents?: Record<Parent, IndividualSearch>;
-  /** Stamboken's answer to the number copied from the paper (member only). */
-  checkNumber?: (body: Record<string, unknown>) => Promise<NumberCheck | null>;
+  /** Stamboken's answer to the number copied from the paper, or why it refuses it (member only). */
+  checkNumber?: (
+    body: Record<string, unknown>,
+  ) => Promise<NumberCheck | string | null>;
   header?: React.ReactNode;
   /** In place of the fields (the queue's reconciliation table), with the refusals placed at their field. */
   table?: (errors: Partial<Record<keyof CertForm, string>>) => React.ReactNode;
@@ -406,7 +408,7 @@ export function RegisterFromCertificate({
     asks && JSON.stringify([asks, typed, form.paper_certificate.trim()]);
   const [verdict, setVerdict] = useState<{
     about: string;
-    check: NumberCheck | null;
+    check: NumberCheck | string | null;
   } | null>(null);
   useEffect(() => {
     if (!about) return;
@@ -425,6 +427,7 @@ export function RegisterFromCertificate({
       clearTimeout(timer);
     };
   }, [about, checkNumber]);
+  const answer = verdict?.about === about ? (verdict?.check ?? null) : null;
   const boxes = member && mode === "ny_kanin";
   const paperNumberBoxes = boxes && (
     <div className={`${styles.field} ${styles.wide}`}>
@@ -440,10 +443,13 @@ export function RegisterFromCertificate({
           onChange("paper_number", number);
           setErrors((e) => ({ ...e, paper_number: undefined }));
         }}
-        error={errors.paper_number}
+        error={
+          errors.paper_number ?? (typeof answer === "string" ? answer : null)
+        }
         note={
           <NumberVerdict
-            check={verdict?.about === about ? (verdict?.check ?? null) : null}
+            typed={form.paper_number}
+            check={typeof answer === "string" ? null : answer}
           />
         }
       />

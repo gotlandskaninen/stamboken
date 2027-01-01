@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import TextField from "@mui/material/TextField";
 import { useTranslation } from "react-i18next";
 
@@ -38,7 +38,7 @@ function boxesOf(text: string, prefix: string): Boxes | null {
 }
 
 const build = (prefix: string | null, { litter, kit }: Boxes) =>
-  prefix && Number(litter) > 0 && Number(kit) > 0
+  prefix && Number(litter) > 0 && Number(kit) > 0 && Number(kit) <= 9
     ? `${prefix}${Number(litter)}${Number(kit)}`
     : "";
 
@@ -66,6 +66,9 @@ export function PaperNumberBoxes({
   const [boxes, setBoxes] = useState<Boxes>(EMPTY);
   const [whole, setWhole] = useState(false);
   const [refused, setRefused] = useState(false);
+  // the member's own click between boxes and whole number: focus follows, as the clicked button is gone
+  const [clicked, setClicked] = useState(false);
+  const saidId = useId();
   // what was last shown: another value came from outside (a draft); the boxes' own is noted in give()
   const [seen, setSeen] = useState<{
     value: string;
@@ -88,7 +91,10 @@ export function PaperNumberBoxes({
     else if (prefix) setWhole(true);
   }
   // the litter, and with it the year, was changed: the same boxes, another number
+  const built = useRef(prefix);
   useEffect(() => {
+    if (built.current === prefix) return;
+    built.current = prefix;
     const number = build(prefix, boxes);
     if (!whole && number && number !== value) onChange(number);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -106,6 +112,7 @@ export function PaperNumberBoxes({
           size="small"
           fullWidth
           required
+          autoFocus={clicked}
         />
         {note}
         <button
@@ -114,6 +121,7 @@ export function PaperNumberBoxes({
           style={{ marginTop: 8 }}
           onClick={() => {
             setWhole(false);
+            setClicked(true);
             give(EMPTY);
           }}
         >
@@ -145,17 +153,31 @@ export function PaperNumberBoxes({
       }
       onPaste={paste}
       disabled={!prefix}
+      autoFocus={clicked && key === "litter"}
       error={!!error}
       size="small"
       required
       slotProps={{
-        htmlInput: { inputMode: "numeric", autoComplete: "off" },
+        htmlInput: {
+          inputMode: "numeric",
+          autoComplete: "off",
+          "aria-describedby": said ? saidId : undefined,
+        },
         inputLabel: { shrink: true },
       }}
       sx={{ width: 84 }}
     />
   );
-  const said = error ?? (refused ? t("numberConflict.pasteRefused") : null);
+  // 12 as kit would read as another litter
+  const said =
+    error ??
+    (refused
+      ? t("numberConflict.pasteRefused")
+      : boxes.kit !== "0" &&
+          boxes.kit !== "" &&
+          (Number(boxes.kit) < 1 || Number(boxes.kit) > 9)
+        ? t("numberConflict.kitRange")
+        : null);
   return (
     <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <legend style={{ fontWeight: 600, padding: 0, marginBottom: 10 }}>
@@ -170,8 +192,12 @@ export function PaperNumberBoxes({
       </div>
       {said && (
         <p
+          id={saidId}
           role="alert"
-          style={{ color: "var(--danger, #a32d2d)", margin: "8px 0 0" }}
+          style={{
+            color: "var(--sb-danger, #a32d2d)",
+            margin: "8px 0 0",
+          }}
         >
           {said}
         </p>
@@ -188,6 +214,7 @@ export function PaperNumberBoxes({
         style={{ marginTop: 8 }}
         onClick={() => {
           setWhole(true);
+          setClicked(true);
           give(EMPTY);
         }}
       >
@@ -200,26 +227,28 @@ export function PaperNumberBoxes({
 /** "Stämmer, G1274-2611", or what Stamboken gives instead. */
 export function NumberVerdict({
   check,
+  typed,
 }: {
   check: { status: string; stamboken_number: string | null } | null;
+  typed: string;
 }) {
   const { t } = useTranslation();
-  if (!check?.stamboken_number) return null;
+  const number = check?.stamboken_number;
+  const fits = check?.status === "match";
+  // a conflict with the same number is about something else (a sibling, the certificate): the dialog says it
+  const says = !!number && (fits || number !== typed.trim().toUpperCase());
+  // always there, so that a screen reader hears the text arrive
   return (
     <p
       role="status"
       style={{
-        margin: "8px 0 0",
+        margin: says ? "8px 0 0" : 0,
         fontWeight: 600,
-        color: check.status === "match" ? undefined : "var(--danger, #a32d2d)",
+        color: fits ? undefined : "var(--sb-danger, #a32d2d)",
       }}
     >
-      {t(
-        check.status === "match"
-          ? "numberConflict.fits"
-          : "numberConflict.differs",
-        { number: check.stamboken_number },
-      )}
+      {says &&
+        t(fits ? "numberConflict.fits" : "numberConflict.differs", { number })}
     </p>
   );
 }

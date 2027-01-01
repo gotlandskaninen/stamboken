@@ -1691,13 +1691,14 @@
     "number": "Individual number",
     "litterBox": "Litter",
     "kitBox": "Kit",
+    "kitRange": "Kit is 1–9.",
     "boxesHelp": "Does the certificate say {{year}} 01 01? That is litter 1, kit 1. In {{year}}11, {{year}} is the year, then the litter (1) and last the kit (1).",
     "boxesWait": "Choose the litter or fill in the birth date first.",
     "somethingElse": "The certificate says something else",
     "backToBoxes": "Write litter and kit",
     "pasteRefused": "This cannot be pasted here. Write the litter and kit from the certificate.",
     "fits": "It fits, {{number}}",
-    "differs": "It does not fit. Stamboken gives {{number}}. You choose when you save."
+    "differs": "It does not fit. Stamboken gives {{number}}."
   },
   "tour": {
     "start": "Show me around",

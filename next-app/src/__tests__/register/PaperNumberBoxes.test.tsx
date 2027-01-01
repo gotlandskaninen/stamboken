@@ -1,10 +1,15 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PaperNumberBoxes } from "@/components/register/PaperNumberBoxes";
+import {
+  NumberVerdict,
+  PaperNumberBoxes,
+} from "@/components/register/PaperNumberBoxes";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, v?: { number?: string }) => `${key} ${v?.number ?? ""}`,
+  }),
 }));
 
 const box = (name: string) =>
@@ -45,6 +50,34 @@ describe("PaperNumberBoxes", () => {
     type("kit", "");
     expect(given).toHaveBeenLastCalledWith("");
     expect((box("litter") as HTMLInputElement).value).toBe("01");
+  });
+
+  it("gives no number for a two-digit kit, and says why", () => {
+    render(<Form prefix="G1274-26" />);
+    type("litter", "1");
+    type("kit", "12");
+    expect(given).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("alert").textContent).toContain("kitRange");
+  });
+
+  it("opens a stored long spelling without changing it", () => {
+    given.mockClear();
+    render(<Form prefix="G1274-26" start="G1274-26011" />);
+    expect(given).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["match", "G1274-2611", "numberConflict.fits G1274-2611"],
+    ["conflict", "G1274-2621", "numberConflict.differs G1274-2621"],
+    ["conflict", "G1274-2611", ""], // a conflict about something else than the number
+  ])("says %s with %s as %j", (status, number, said) => {
+    render(
+      <NumberVerdict
+        typed="G1274-2611"
+        check={{ status, stamboken_number: number }}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe(said);
   });
 
   it("shows a held number when the year arrives, and follows a change of year", () => {

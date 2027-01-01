@@ -648,6 +648,8 @@ function NewRegistrationDialog({
             birth_date: birthDateIso,
           }
         : null;
+    // the verdict of another litter or number is not shown while this one is asked
+    setNumberCheck(null);
     if (!paper || !paperNumberReady || litter === null) return;
     const req = ++checkReq.current;
     const result = await checkIndividualNumber(
@@ -2115,7 +2117,12 @@ function NewRegistrationDialog({
             )}
             {certificateType === "paper" && (
               <PaperNumberBoxes
-                prefix={litterYear ? `${litterHerd}-${litterYear}` : null}
+                // the herd at the birth is in the server's suggestion; a mother who has moved since is elsewhere now
+                prefix={
+                  litterYear
+                    ? `${suggestion?.suggested?.split("-")[0] ?? litterHerd}-${litterYear}`
+                    : null
+                }
                 value={paperNumber}
                 onChange={(number) => {
                   setPaperNumber(number);
@@ -2128,7 +2135,7 @@ function NewRegistrationDialog({
                     ? t("numberConflict.isCertificateNumber")
                     : null)
                 }
-                note={<NumberVerdict check={numberCheck} />}
+                note={<NumberVerdict check={numberCheck} typed={paperNumber} />}
               />
             )}
 
@@ -3276,8 +3283,27 @@ export function RegistrationCorrectionForm({
               />
             </label>
             <PaperNumberBoxes
-              prefix={correct.number.slice(0, correct.number.indexOf("-") + 3)}
+              prefix={`${correct.number.split("-")[0]}-${
+                selectedLitter?.birth_date?.slice(2, 4) ??
+                correct.number.split("-")[1].slice(0, 2)
+              }`}
               value={paper_number ?? ""}
+              note={
+                <NumberVerdict
+                  typed={paper_number ?? ""}
+                  check={
+                    previewNumber && paper_number
+                      ? {
+                          status:
+                            previewNumber === paper_number
+                              ? "match"
+                              : "conflict",
+                          stamboken_number: previewNumber,
+                        }
+                      : null
+                  }
+                />
+              }
               onChange={(text) => {
                 const number = text.toUpperCase().trim();
                 setValues((v) => ({

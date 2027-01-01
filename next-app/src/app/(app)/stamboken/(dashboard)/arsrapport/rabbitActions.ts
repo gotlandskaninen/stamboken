@@ -150,13 +150,13 @@ export async function getFormSetup(herd: string, year: number, env?: Mode) {
   }>(env, path(herd, year, "/kanin-formular"), { method: "GET" });
 }
 
-/** What Stamboken says about the number copied from the paper (the dry run); null when it cannot tell. */
+/** What Stamboken says about the number copied from the paper (the dry run): its refusal, or null when it cannot tell. */
 export async function checkNumber(
   herd: string,
   year: number,
   body: Record<string, unknown>,
   env?: Mode,
-): Promise<NumberCheck | null> {
+): Promise<NumberCheck | string | null> {
   const res = await call<NumberCheck>(
     env,
     path(herd, year, "/nummerkontroll"),
@@ -165,5 +165,8 @@ export async function checkNumber(
       body: JSON.stringify(body),
     },
   );
-  return res.ok ? res.data : null;
+  if (res.ok) return res.data;
+  return [400, 422].includes(res.problem.status)
+    ? (res.problem.detail ?? null)
+    : null;
 }
