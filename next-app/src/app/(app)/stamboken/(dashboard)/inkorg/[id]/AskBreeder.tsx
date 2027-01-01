@@ -296,8 +296,13 @@ export function AskBreeder({
             keep(lost ? { unsure: target } : {});
           if (!res || lost) return setUnsure(target);
           if (res.ok) close();
-          // shown beside the letter, which may be written anew or closed when the rows are compared again
-          else if (asHolder && res.problem.status === 409)
+          // shown beside the letter, which may be written anew or closed when the rows are compared again; of a herd
+          // the handler typed it is said here, by the field
+          else if (
+            asHolder &&
+            chosen === breederHerd &&
+            res.problem.status === 409
+          )
             asHolder.onRefused(res.problem.detail);
           else setError(res.problem.detail);
         });
