@@ -323,22 +323,70 @@ class LinkSellsTest(ArsrapportTest):
         self.assertEqual([status for _, status in self.buyer_mails()][-1], "queued")
         self.assertEqual([status for _, status in self.buyer_mails()].count("queued"), 1)
 
-    def test_changed_addresses_stop_at_the_days_limit(self):
+    def change(self, n, revision, who="link"):
+        """The n:th new buyer of a, with b's sale as the form sends one already reported."""
+        new = self.outside({**BUYER, "email": f"ny{n}@example.com"})
+        return self.send(new, self.outside(None, rabbit=self.b), who=who, revision=revision)
+
+    def test_changed_buyers_stop_at_the_days_limit(self):
         with mock.patch.object(arsrapport, "LINK_RESALES", 2):
-            first = (self.outside(BUYER), self.outside(OTHER, rabbit=self.b))
-            self.send(*first)  # the first sale of each rabbit is never stopped
-            unchanged = self.outside(None, rabbit=self.b)  # as the form sends a sale already reported
-            for n in (1, 2):
-                self.send(self.outside({**BUYER, "email": f"ny{n}@example.com"}), unchanged, revision=n)
-            changed = self.outside({**BUYER, "email": "ny3@example.com"})
+            self.send(self.outside(BUYER), self.outside(OTHER, rabbit=self.b))
+            for n in (1, 2, 3):
+                self.change(n, n)
             with self.assertRaises(ArsrapportError) as caught:
-                self.send(changed, unchanged, revision=3)
+                self.change(4, 4)
             self.assertEqual((caught.exception.status, caught.exception.detail), (429, arsrapport.LINK_RESALES_DETAIL))
             (sale,) = sales(self.a)  # the report and the sale stand as they were
-            self.assertEqual(sale.holder_contact.email, "ny2@example.com")
-            self.assertEqual(self.view()["report"]["revision"], 3)
-            # a change without an address, and the owner's, still go
-            self.send(self.sald(self.a, "G9002", 2025, 10, 3), unchanged, revision=3)
+            self.assertEqual(sale.holder_contact.email, "ny3@example.com")
+            self.assertEqual(self.view()["report"]["revision"], 4)
             self.code = self.reissued()  # a new link does not start the count again
-            self.refused(lambda: self.send(changed, unchanged, revision=4), 429)
-            self.send(changed, unchanged, revision=4, who="owner")
+            self.refused(lambda: self.change(4, 4), 429)
+            to_herd = self.sald(self.a, "G9002", 2025, 10, 3)  # whose main member may be mailed
+            self.refused(lambda: self.send(to_herd, self.outside(None, rabbit=self.b), revision=4), 429)
+            self.send(self.kvar(self.a, vikt=2.8), self.outside(None, rabbit=self.b), revision=4)  # no sale: no limit
+            self.change(4, 5, who="owner")
+
+    def test_a_withdrawn_report_is_sent_again_whatever_the_limit(self):
+        both = (self.outside(BUYER), self.outside(OTHER, rabbit=self.b))
+        with mock.patch.object(arsrapport, "LINK_RESALES", 0):
+            self.send(*both)
+            self.withdraw(self.view()["report"]["revision"])
+            self.send(*both)
+            self.withdraw(self.view()["report"]["revision"])
+            self.refused(lambda: self.send(*both), 429)
+            db.HerdTracking.update(created_at=arsrapport.now() - timedelta(days=2)).execute()
+            self.send(*both)
+
+    # What the buyer or a manager has written since
+
+    def later(self, rabbit, event):
+        """The buyer's herd reports the rabbit sold to it."""
+        if event == "dead":
+            db.Individual.update(death_date=date(2025, 12, 1)).where(db.Individual.id == rabbit.id).execute()
+        else:
+            herd_tracking.record_herd_tracking(rabbit, self.g9002, date(2025, 12, 31), "ATTESTATION", self.admin)
+
+    def test_a_sale_with_a_later_event_at_the_buyers_is_not_taken_back(self):
+        self.send(self.sald(self.a, "G9002", 2025, 10, 3), self.sald(self.b, "G9002", 2025, 10, 3))
+        for rabbit, event in ((self.a, "dead"), (self.b, "attested")):
+            self.later(rabbit, event)
+        for call in (
+            lambda: self.withdraw(1),
+            lambda: self.send(self.outside(BUYER), self.outside(OTHER, rabbit=self.b), revision=1),
+        ):
+            self.assertEqual(self.refused(call), [(self.a.id, "senare_handelse"), (self.b.id, "senare_handelse")])
+        self.assertEqual((len(sales(self.a)), len(sales(self.b))), (1, 1))
+
+    def test_a_sale_the_manager_undid_is_the_links_to_report_again(self):
+        self.send(self.sald(self.a, "G9002", 2025, 10, 3), self.kept())
+        (sale,) = sales(self.a)
+        manager = db.User.get_by_id(self.manager.id)
+        herd_tracking.void_herd_tracking(sale.id, manager, "Fel datum")
+        self.assertNotIn("sale_locked", self.row(self.a))
+        self.send(self.sald(self.a, "G9002", 2025, 11, 5), self.kept(), revision=1)
+        self.assertEqual([s.herd_tracking_date for s in sales(self.a)], [date(2025, 11, 5)])
+
+    def test_a_sale_without_its_day_is_logged_so(self):  # the mail to the buyer's herd then names the month
+        self.send(self.sald(self.a, "G9002", 2025, 10), self.kept())
+        (sale,) = sales(self.a)
+        self.assertEqual(arsrapport.month_only([sale.operation_id]), {str(sale.operation_id)})

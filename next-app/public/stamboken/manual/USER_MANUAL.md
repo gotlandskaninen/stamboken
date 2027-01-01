@@ -2290,8 +2290,9 @@ Under **Det här rapporterades** står vad du rapporterade: **Finns kvar 31 dece
 avslutas. Under **I Stamboken för** året står kullar och köp som de är i Stamboken nu. Därefter kan du **Ändra** och skicka ändringarna, eller klicka **Dra tillbaka** (det går i 7
 dagar efter att du skickade första gången, medan rundan är öppen; datumet står bredvid knappen). Rutan **Dra tillbaka rapporten**
 säger vad som händer: kaninerna räknas inte som levande 31 december förrän du skickar
-igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Är du inloggad ångras
-också försäljningar som registrerades när rapporten skickades; en försäljning som genbanksansvarig har godkänt står kvar. Kullar du har lagt till och
+igen, försäljningar som väntar tas bort, och det du fyllt i finns kvar. Försäljningar som
+registrerades när rapporten skickades ångras också. Via länken gäller det bara försäljningar som
+rapporterades via länken, och köpare utanför genbanken fyller du i igen. En försäljning som genbanksansvarig har godkänt står kvar. Kullar du har lagt till och
 försäljningar som registrerades innan du skickade står också kvar. Säger rutan
 **Rapporten kan inte skickas** listar den vad som saknas.
 

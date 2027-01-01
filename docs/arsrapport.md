@@ -213,9 +213,11 @@ En försäljning via länken registreras vid Skicka, som en inloggads (#897), oc
 här är de som skickades tidigare och fortfarande väntar. Länken ändrar och drar tillbaka bara försäljningar som
 rapporterats via en länk till besättningen i samma rapport; andra får `salj_via_lank`, och kaninen har då
 `sale_locked` i rapportvyn. Skickas en ändrad försäljning medan förslaget väntar tas förslaget tillbaka och
-försäljningen registreras. Köparens sparade uppgifter (`kopare_id` i utkastet) gäller aldrig via länken. Högst 20
-nya försäljningar med köparens e-postadress på redan sålda kaniner går per besättning och dygn via länken
-(`LINK_RESALES`), sedan svarar Skicka 429 och ingenting skrivs.
+försäljningen registreras. Köparens sparade uppgifter (`kopare_id` i utkastet) gäller aldrig via länken. Varje
+försäljning kan ge ett mejl till köparen eller köparens besättning. Därför kan varje kanin säljas två gånger per dygn
+via besättningens länkar, så att en rapport kan dras tillbaka och skickas igen, och därutöver går 20 försäljningar
+(`LINK_RESALES`). Sedan svarar Skicka 429 och ingenting skrivs. Har köparens besättning eller genbanksansvarig
+registrerat något senare på kaninen, också att den har dött, kan länken inte ändra eller dra tillbaka försäljningen.
 
 `GET …/besattning/<besättning>/<år>/forslag` svarar `{"forslag": [{id, individual_id, number, name,
 to_herd, buyer, buyer_not_recorded, sale_date, buyer_notified_at, kopanmalan}]}` med de förslag som väntar.
