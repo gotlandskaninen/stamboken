@@ -275,6 +275,31 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+describe("WorkView: who has the case, in a Tyck till picture", () => {
+  it.each([
+    ["hidden", "the sender", other, "dolj"],
+    ["shown", "another", null, undefined],
+  ])("is %s when the handler is %s", (_, __, sender, mark) => {
+    render(
+      view(
+        item({
+          assigned_to: other,
+          sender,
+          documents: [doc({ status: "ny", individual: null })],
+        }),
+      ),
+    );
+    const { lockNote } = certificateForm.mock.lastCall![0] as {
+      lockNote: React.ReactNode;
+    };
+    render(<div data-testid="lock">{lockNote}</div>);
+    expect(
+      within(screen.getByTestId("lock")).getByText(/^Konto 9 har ärendet/)
+        .dataset.tyckTill,
+    ).toBe(mark);
+  });
+});
+
 describe("WorkView: the frame round the row's field (#834)", () => {
   const corners = [
     [0.1, 0.1],

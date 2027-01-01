@@ -1104,11 +1104,15 @@ export function WorkView({
                 // the same as the line at the top of the messages (#758); it may name the sender
                 <span data-tyck-till="dolj">{wait.full} </span>
               )}
-              {item.assigned_to?.id === user.id
-                ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
-                : item.assigned_to
-                  ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                  : "Ta ärendet för att spara."}
+              {item.assigned_to?.id === user.id ? (
+                `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
+              ) : item.assigned_to ? (
+                <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
+                  {`${item.assigned_to.name} har ärendet. Ta över det för att spara.`}
+                </span>
+              ) : (
+                "Ta ärendet för att spara."
+              )}
             </>
           )}
         {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
