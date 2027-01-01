@@ -254,7 +254,7 @@ fotot.
 **När e-post saknas:** det står i rutan. Ring, eller klicka **Skriv ut brevet**, skriv ditt telefonnummer
 eller din adress, klicka **Skriv ut** och posta brevet. Klicka sedan **Anteckna att du har hört av dig**.
 
-**När intyget var rätt ändå:** då är det Stamboken som ska ändras: lämna över till genbanksansvarig. När kaninen
+**När intyget var rätt ändå:** det är Stamboken som ska ändras. Lämna över till genbanksansvarig. När kaninen
 är rättad klickar du **Jämför intyget igen** och sparar. Står knappen **Skriv att intyget är rätt** där
 klickar du den och **Skicka mejlet**, så att den som har kaninen inte väntar eller rättar i onödan.
 
