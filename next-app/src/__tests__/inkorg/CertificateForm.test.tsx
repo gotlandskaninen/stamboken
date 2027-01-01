@@ -1875,6 +1875,15 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect(answer(WRONG)).toBeVisible();
     });
 
+    it("shows the number asked about when the page is loaded while the photo is read again", async () => {
+      suggest([]);
+      show(doc({ proposal: null, interpretation_status: "vantar" }));
+      type("Far", "G9003-2011");
+      await wait(250);
+      expect(answer(WRONG)).toBeVisible();
+      expect(rowOf("Far")).toHaveTextContent("BildtolkningenG9003-2101");
+    });
+
     it("does not go back to the click on the sender's once the paper was said to be wrong", async () => {
       suggest([]);
       show(doc({ proposal: READ, ...SENDER }));
