@@ -322,11 +322,16 @@ describe("Svara och Fråga någon annan", () => {
   });
 
   it("tells which rabbit it is when a certificate is to be corrected, also to a herd the handler typed (#870)", async () => {
+    const onRefused = vi.fn();
+    askBreeder.mockResolvedValue({
+      ok: false,
+      problem: { status: 409, detail: "Mejlet är inte skickat." },
+    });
     render(
       <AskBreeder
         {...props(null, "G2")}
         newPaperFor={31}
-        held={{ rabbit: 7, onRefused: vi.fn() }}
+        held={{ rabbit: 7, onRefused }}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
@@ -343,6 +348,8 @@ describe("Svara och Fråga någon annan", () => {
         31,
       ]),
     );
+    await screen.findByText("Mejlet är inte skickat."); // in the letter, by the herd
+    expect(onRefused).not.toHaveBeenCalled();
   });
 
   it("follows the suggestion until the handler types, so a withdrawn one never goes", () => {
