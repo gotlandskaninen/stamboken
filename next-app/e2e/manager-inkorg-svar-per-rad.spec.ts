@@ -463,7 +463,7 @@ for (const width of [375, 1280]) {
       button: "Fråga uppfödaren vem som är far",
       line: ({ herd }: Made) =>
         `på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav`,
-      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.",
+      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Kontrollera hela intyget. Är något fel: rätta samma papper och skicka med ett nytt foto.",
     },
   ])
     test(`${why}, at ${width} px`, async ({ page, baseURL }, info) => {

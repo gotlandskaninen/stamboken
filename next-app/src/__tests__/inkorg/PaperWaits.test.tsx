@@ -94,7 +94,7 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     expect(letter().value).toBe(
       "Hej! Pappersintyget för G9001-2511 och Stamboken skiljer sig åt:\n" +
         LINE +
-        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.",
+        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Kontrollera hela intyget. Är något fel: rätta samma papper och skicka med ett nytt foto.",
     );
   });
 
@@ -122,7 +122,7 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
         "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.\n" +
         "Intyget och Stamboken skiljer sig också åt här:\n" +
         LINE +
-        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.",
+        "Vem är far till kaninen? Svara på det här mejlet med hans nummer.",
     );
   });
 

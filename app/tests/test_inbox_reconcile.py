@@ -1402,6 +1402,9 @@ class TestTypoOrAnotherParent(ReconcileTest):
         found = answer["rows"][key].get("advice")
         return found and (found["kind"], found["text"])
 
+    def same_as(self, **changes):
+        return self.answer(**changes)["rows"]["farfar"]["advice"].get("same_as")
+
     def test_no_other_buck_fits(self):
         self.assertEqual(self.advice(), ("skrivfel", self.NO_BUCK))
         self.assertIsNone(self.advice("farmor"))  # agrees
@@ -1483,9 +1486,17 @@ class TestTypoOrAnotherParent(ReconcileTest):
         self.assertEqual(self.advice(farfar="G9004-2011"), ("skrivfel", text))
         text = "Samma kanin står som farfar och far. Farfar är troligen avskriven från fel ruta."
         self.assertEqual(self.advice(farfar="G9003-2311"), ("skrivfel", text))
+        self.assertEqual(self.same_as(farfar="G9004-2011"), "morfar")
+        self.assertEqual(self.same_as(farfar="G9003-2311"), "far")
         # a buck of morfar's and farmor's: the same number twice may well be right
         self.litter("G9002", "G9003-2112", "G9004-2011", date(2024, 5, 1), [("G9002-2411", "male", "Bo")])
         self.assertEqual(self.advice(farfar="G9004-2011")[0], "foralder")
+
+    def test_farfars_number_in_the_box_for_far_too_may_be_what_is_wrong(self):  # #880, Opus 2027-01-01
+        # the paper's far is his own father's number: farfar is right, and farmor differs as he does
+        typed = {"farfar": "G9003-2311", "farmor": "G9004-2112"}
+        self.assertEqual(self.advice(**typed), ("oklart", self.CANNOT + "Farfar har samma nummer som far."))
+        self.assertIsNone(self.same_as(**typed))
 
     def test_the_mothers_and_fathers_own_litter_is_no_answer(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 5, 1), [("G9001-2411", "male", "Bror")])
