@@ -505,6 +505,77 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(input("Far")).toHaveValue("G9003-2311");
   });
 
+  describe("tells the photo which row is worked on (#834)", () => {
+    const UNSURE = {
+      paper_number: { registry: null, status: "osaker" },
+      father: { registry: "finns inte", status: "skiljer" },
+      mother: { registry: "finns inte", status: "skiljer" },
+    } as const;
+    const answers = (rows: object) =>
+      vi.mocked(reconcileDocument).mockResolvedValue({ rows, checks: [] });
+    const onRow = vi.fn();
+    const begin = async (rows: object) => {
+      onRow.mockClear();
+      answers(rows);
+      const shown = render(
+        <CertificateForm
+          itemId={12}
+          doc={doc()}
+          colors={["viltgrå"]}
+          canSave
+          onSaved={() => undefined}
+          onSkip={() => undefined}
+          onRow={onRow}
+        />,
+      );
+      await wait(250);
+      return shown;
+    };
+    const row = () => onRow.mock.lastCall![0];
+
+    it("the open one, then the one with the focus until another has it", async () => {
+      const { unmount } = await begin(UNSURE);
+      expect(row()).toBe("paper_number");
+      fireEvent.focus(input("Namn"));
+      expect(row()).toBe("name");
+      fireEvent.blur(input("Namn")); // a click on the photo
+      expect(row()).toBe("name");
+      fireEvent.focus(
+        screen.getByRole("region", {
+          name: "Att avgöra: Individnummer på pappret",
+        }),
+      );
+      expect(row()).toBe("paper_number");
+      opened("Far");
+      expect(row()).toBe("father");
+      unmount();
+      expect(row()).toBeNull();
+    });
+
+    it("an answer that comes while another row is read does not take it away", async () => {
+      await begin({ paper_number: UNSURE.paper_number });
+      answers({ father: UNSURE.father }); // the number is settled, and the father opens
+      type("Namn", "Runa");
+      fireEvent.focus(input("Namn"));
+      fireEvent.blur(input("Namn"));
+      onRow.mockClear();
+      await wait(250);
+      expect(
+        screen.getByRole("region", { name: "Att avgöra: Far" }),
+      ).toBeVisible();
+      expect(onRow).not.toHaveBeenCalled();
+    });
+
+    it("Klar goes straight to the next, past one that was left open before it", async () => {
+      await begin(UNSURE);
+      const far = opened("Far");
+      onRow.mockClear();
+      fireEvent.click(within(far).getByRole("button", { name: /^Klar/ }));
+      expect(onRow.mock.calls.flat()).not.toContain("paper_number");
+      expect(row()).toBe("mother");
+    });
+  });
+
   it("says what each green row was checked against, never a bare stämmer", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({
       rows: {
@@ -4222,6 +4293,39 @@ describe("#809: an answer for each row, about what the paper says", () => {
       expect(await saved()).toMatchObject(body);
       cleanup();
     }
+  });
+
+  it("writes no letter about a sold rabbit before it is saved, and takes a corrected copy (#879)", async () => {
+    await open();
+    pick(WRONG, "Namn");
+    pick(WRONG, "Födelsedatum");
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: TELL }));
+    expect(box()).not.toBeNull();
+    vi.mocked(reconcileDocument).mockImplementation(
+      async (item, id, typed) => ({
+        ...(await respond(item, id, typed)),
+        wrong_before: ["farfar"],
+        sold: true,
+      }),
+    );
+    type("Namn", "Fårö Runa 2"); // compared again: sold meanwhile
+    await settle();
+    pick(WRONG, "Namn");
+    await settle();
+    expect(
+      screen.queryByRole("button", { name: /pappret behöver rättas/ }),
+    ).toBeNull();
+    expect(box()).toBeNull(); // the letter that was open goes too
+    expect(screen.getByText(/^Kaninen är såld\. Spara först/)).toBeVisible();
+    const gone = () => screen.queryByLabelText(/^Originalet är borta/);
+    expect(gone()).toBeNull(); // it is wrong still
+    pick(MISREAD, "Namn");
+    pick(MISREAD, "Födelsedatum");
+    type("Farfar", "G9003-2011");
+    fireEvent.click(gone()!);
+    await settle();
+    expect(await saved()).toMatchObject({ original_gone: true });
   });
 
   it("uses what the handler reads on the photo, not the misreading", async () => {

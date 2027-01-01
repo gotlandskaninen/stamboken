@@ -342,6 +342,8 @@ interface CertificateFormProps {
   onRefused?: (why: string) => void;
   /** Hoppa över opens another document, so what is written here goes. */
   leavesOnSkip?: boolean;
+  /** #834: the row being worked on. */
+  onRow?: (key: RowKey | null) => void;
 }
 
 export function CertificateForm(props: CertificateFormProps) {
@@ -422,6 +424,7 @@ function NewCertificateForm({
   savedOn,
   onRefused,
   leavesOnSkip = true,
+  onRow,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
@@ -984,6 +987,8 @@ function NewCertificateForm({
     bornIn !== buyer.toUpperCase()
       ? buyer
       : null;
+  // #879: a corrected copy counts when the original is gone; the handler says so, the photo is not asked about
+  const [originalGone, setOriginalGone] = useState(false);
   const withSale = (payload: Record<string, unknown>) =>
     sellTo ? { ...payload, sale: { date: saleDate, buyer: sellTo } } : payload;
   const shown = answer?.version === version ? answer.result : null;
@@ -1186,6 +1191,7 @@ function NewCertificateForm({
   );
   if (writes && comparedId != null && first?.number !== comparedNumber)
     setFirst({ number: comparedNumber, id: comparedId });
+  const mayBeCopy = !!wrongBefore && !doc.paper_waits && !wrongNow.length;
   const keptKeys = JSON.stringify([keptRows, wrongNow.map((r) => r.key)]);
   const comparedRows = (values: Record<string, string>) =>
     Object.fromEntries(
@@ -1310,7 +1316,10 @@ function NewCertificateForm({
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
-        : [wrongNow.length && tellHerd ? fixDraft : null, tellHerd];
+        : [
+            wrongNow.length && tellHerd && !last?.sold ? fixDraft : null, // #879: written once it is saved
+            tellHerd,
+          ];
     // it opens at once, held until the advice is there, and closes at once with nothing left to ask
     if (
       (advised || text === null || !letterNow) &&
@@ -1645,7 +1654,12 @@ function NewCertificateForm({
   );
   const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const tell =
-    askBreeder && shown && !isNew && !buying && (tellHerd || needsNumber)
+    askBreeder &&
+    shown &&
+    !isNew &&
+    !buying &&
+    !last?.sold &&
+    (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
   const questions = differs.map((r) => ({
@@ -1679,6 +1693,7 @@ function NewCertificateForm({
   /** What the table asks and shows, in both views. */
   const tableRows = {
     ref: rowsTable,
+    onRow,
     questions,
     onAnswer: (r: Question, given: Answer) => {
       setAnswers((all) => [
@@ -1786,6 +1801,7 @@ function NewCertificateForm({
           ? "breeder"
           : "holder"
       }
+      sold={!buying && !isNew && !!last?.sold}
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>
@@ -2005,6 +2021,7 @@ function NewCertificateForm({
                 seen_new_paper_asked: doc.new_paper_asked, // #832
                 seen_wrong: doc.paper_waits?.event, // #870
                 seen_wrong_before: last?.wrong_before,
+                original_gone: (mayBeCopy && originalGone) || undefined,
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -2096,6 +2113,16 @@ function NewCertificateForm({
                   )
                 )}
               </fieldset>
+            )}
+            {mayBeCopy && (
+              <label className={styles.letter}>
+                <input
+                  type="checkbox"
+                  checked={originalGone}
+                  onChange={(e) => setOriginalGone(e.target.checked)}
+                />
+                {t("queueDetail.paperWaits.originalGone")}
+              </label>
             )}
             {compareStatus}
             {explained.length > 0 && (

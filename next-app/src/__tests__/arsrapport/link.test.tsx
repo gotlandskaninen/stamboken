@@ -596,6 +596,17 @@ describe("ReportForm in link mode", () => {
     ).toBeTruthy();
   });
 
+  it("fetches the blank form through the link, which has no login", () => {
+    render(linkForm(actions()));
+    const form = screen.getByRole("link", {
+      name: "Blanketten på papper (PDF)",
+    });
+    expect(form.getAttribute("href")).toBe(
+      "/api/v2/arsrapport/besattning/G9001/2026/blankett.pdf?via=lank",
+    );
+    expect(form.hasAttribute("download")).toBe(true); // the report stays open
+  });
+
   it("goes to the page for a link that no longer works", async () => {
     const a = actions({
       dryRun: vi.fn(() => fail(403, { code: "lank_ogiltig" })),

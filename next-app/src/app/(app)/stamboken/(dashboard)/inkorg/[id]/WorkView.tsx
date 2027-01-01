@@ -117,6 +117,7 @@ import {
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
+import { seenPaper, TellItWasRight, type WriteLetter } from "./PaperLetters";
 import { PaperWaits } from "./PaperWaits";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
@@ -204,7 +205,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}${d.original_gone ? ". Originalet är borta, så en rättad kopia gäller" : ""}`;
   if (e.kind === "paminnelse")
     return d.on ? `${label}: ${formatDay(d.on)}` : "Påminnelsen borttagen";
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
@@ -230,7 +231,7 @@ function eventText(e: InboxEvent): string {
       ? "Säljaren avvisade begäran"
       : "Säljaren kunde inte godkänna: kaninen har en händelse på säljdatumet eller senare";
   if (e.kind === "fraga")
-    return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
+    return `${d.paper_letter ? "Brev till den som har kaninen" : (QUESTION_TO[d.to as string] ?? label)}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
@@ -628,6 +629,7 @@ export function WorkView({
   const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
   const [shownStep, setShownStep] = useState(step);
   const [rotation, setRotation] = useState(doc?.rotation ?? 0);
+  const [row, setRow] = useState<RowKey | null>(null); // the form's row being worked on
   // The masking's black boxes and the frame the copy is cropped to, each as it was drawn: where they are on the photo
   // at the turn and angle it has now is counted when they are shown and sent (#854).
   const [drawnRects, setDrawnRects] = useState<Placed[]>(() =>
@@ -704,6 +706,49 @@ export function WorkView({
         />
       </details>
     );
+  const soldPaper = !!doc?.paper_waits?.sold;
+  const writeLetter: WriteLetter | undefined =
+    asks && doc
+      ? (text, herd, onDone, letter) => {
+          // the names of the breeder and the buyer may be on the photo, and neither letter goes to both (#879)
+          const mayAttach = !letter && !soldPaper;
+          return (
+            <AskBreeder
+              itemId={item.id}
+              replyTo={item.reply_to ?? null}
+              breederHerd={herd}
+              managers={mayAttach && item.can_ask_managers === true}
+              documentId={mayAttach && !unsavedAngle ? doc.id : null}
+              crop={
+                mayAttach && crop && cropFor === "differs"
+                  ? toApiRects([
+                      rotateRect(crop, (doc.rotation - rotation) / 90),
+                    ])[0]
+                  : null
+              }
+              turn={{ rotation: doc.rotation, straighten }}
+              onFrame={frameFor("differs")}
+              draft={text}
+              about="tell"
+              // a refusal is said in the letter when nothing else here follows who has the rabbit
+              held={
+                mayAttach && doc.individual_id != null
+                  ? { rabbit: doc.individual_id, onRefused: setError }
+                  : null
+              }
+              newPaperFor={doc.id}
+              paperLetter={letter}
+              seenPaper={seenPaper(doc.paper_waits)}
+              onClose={onDone}
+            />
+          );
+        }
+      : undefined;
+  // #879: saved as right after all, before the one told to wait with it has heard
+  const rightAfterAll = doc?.individual &&
+    !doc.paper_wrong &&
+    !doc.paper_waits &&
+    writeLetter && <TellItWasRight item={item} doc={doc} write={writeLetter} />;
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
@@ -739,6 +784,16 @@ export function WorkView({
   const digital = DIGITAL_FORMATS.includes(format ?? "");
   const turned = { rotation, straighten };
   const photo = drawn && drawn.id === doc?.id ? drawn : null;
+  // #834: where the row's field is, counted by the API for the saved turn and angle only; the frame for a letter is
+  // drawn without another beside it
+  const corners =
+    row &&
+    doc &&
+    !crop &&
+    rotation === doc.rotation &&
+    straighten === doc.straighten
+      ? doc.field_frames?.[row === "color_note" ? "color" : row] // one field on the paper
+      : undefined;
   /** Drawn, moved or resized on the photo as it is turned now. */
   const place = (rect: Rect): Placed => ({ rect, ...turned });
   const boxes = drawnRects.flatMap((p, at) => {
@@ -1158,11 +1213,15 @@ export function WorkView({
                 // the same as the line at the top of the messages (#758); it may name the sender
                 <span data-tyck-till="dolj">{wait.full} </span>
               )}
-              {item.assigned_to?.id === user.id
-                ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
-                : item.assigned_to
-                  ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                  : "Ta ärendet för att spara."}
+              {item.assigned_to?.id === user.id ? (
+                `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
+              ) : item.assigned_to ? (
+                <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
+                  {`${item.assigned_to.name} har ärendet. Ta över det för att spara.`}
+                </span>
+              ) : (
+                "Ta ärendet för att spara."
+              )}
             </>
           )}
         {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
@@ -1659,6 +1718,7 @@ export function WorkView({
                   )
                 }
                 onReady={(photo) => setDrawn(photo && { id: doc.id, ...photo })}
+                mark={row && { field: row, corners }}
                 mask={
                   masking && mayMask && !digital
                     ? {
@@ -2216,6 +2276,7 @@ export function WorkView({
                   </button>
                 )}
               </div>
+              {rightAfterAll}
             </div>
           ) : masking ? (
             <>
@@ -2569,48 +2630,16 @@ export function WorkView({
                   </p>
                 )}
               </div>
+              {rightAfterAll}
               {saleOnPaper}
             </>
           ) : doc.paper_waits && comparing !== waitsSince ? (
             <PaperWaits
               key={doc.id}
-              itemId={item.id}
+              item={item}
               doc={{ ...doc, paper_waits: doc.paper_waits }}
               asked={doc.new_paper_asked != null}
-              ask={
-                asks
-                  ? (text, herd, onDone) => (
-                      <AskBreeder
-                        itemId={item.id}
-                        replyTo={item.reply_to ?? null}
-                        breederHerd={herd}
-                        managers={item.can_ask_managers === true}
-                        documentId={unsavedAngle ? null : doc.id}
-                        crop={
-                          crop && cropFor === "differs"
-                            ? toApiRects([
-                                rotateRect(
-                                  crop,
-                                  (doc.rotation - rotation) / 90,
-                                ),
-                              ])[0]
-                            : null
-                        }
-                        turn={{ rotation: doc.rotation, straighten }}
-                        onFrame={frameFor("differs")}
-                        draft={text}
-                        about="tell"
-                        held={
-                          doc.individual_id != null
-                            ? { rabbit: doc.individual_id, onRefused: setError }
-                            : null
-                        }
-                        newPaperFor={doc.id}
-                        onClose={onDone}
-                      />
-                    )
-                  : undefined
-              }
+              ask={writeLetter}
               refused={refusedSave === doc.id}
               onCompare={
                 saving
@@ -2652,6 +2681,7 @@ export function WorkView({
             <CertificateForm
               genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={waitsSince ?? doc.id}
+              onRow={setRow}
               onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
               itemId={item.id}

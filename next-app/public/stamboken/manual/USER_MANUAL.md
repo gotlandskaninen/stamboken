@@ -1854,9 +1854,11 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 - **Intyg** – numret på kaninens digitala intyg eller pappersintyg.
   - **Intyget behöver rättas** ser alla när pappersintyget som skickades in är fel. Kaninen är
-    registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren: rätta intyget och
-    skicka in ett nytt foto med **Ladda upp intyg** på raden. Är kaninen såld har köparen kanske
-    pappret: kom överens om hur det ska rättas.
+    registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren och har
+    kaninen kvar: rätta intyget och skicka in ett nytt foto med **Ladda upp intyg** på raden. Är kaninen
+    såld har köparen originalet. Har du fött upp den svarar du när vi frågar dig vad som är rätt. Har du köpt
+    den väntar du tills vi skriver vad som ska ändras. Rätta sedan originalet och klicka **Ladda upp intyg**.
+    Är originalet borta: säg det till oss.
   - **Intyget kontrolleras** står i stället när det rättade intyget har kommit in.
   - **Visa intyget** visar en kopia av pappersintyget, med säljarens och köparens uppgifter
     överstrukna, ovanpå sidan. **Förstora** gör texten läsbar och **Stäng** tar dig tillbaka.
@@ -2020,8 +2022,8 @@ att välja **Rex** vid **Päls**.
 <!-- route: /stamboken/blanketter -->
 
 Du hittar sidan under **Resurser** i menyn, om du har en besättning, eller är
-genbanksansvarig eller administratör. Där laddar du ner **Datormallen för
-genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning av datormallen
+genbanksansvarig eller administratör. Där laddar du ner **Blanketten för årsrapporten**,
+**Datormallen för genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning av datormallen
 antecknas i Stambokens aktivitetslogg: vem, vilken blankett och när. I testmiljön på dess egen
 adress går blanketterna inte att hämta.
 
@@ -2099,8 +2101,9 @@ rundan stänger den 30 mars. Datumen står i inbjudan. Ändras sista dagen för 
 efter det gäller den som står i rapporten. När rundan
 öppnar mejlas en personlig länk till huvudmedlemmen, om det finns en e-postadress för
 inloggning. Länken fungerar utan inloggning. Du kan också logga
-in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten som kom med Koharen och
-skicka den med posten till genbanksansvarig. Rapportera på ett av sätten, inte båda.
+in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten och skicka den med posten
+till genbanksansvarig. Blanketten kommer med Koharen. Du kan också hämta den med
+**Blanketten på papper** i rapporten, eller under **Resurser** > **Blanketter** när du är inloggad. Rapportera på ett av sätten, inte båda.
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du

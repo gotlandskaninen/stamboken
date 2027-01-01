@@ -32,6 +32,9 @@ def _ask(item_id, to):
             herd=body.get("herd") if to == "innehavaren" else None,
             held_rabbit=body.get("held_rabbit") if to == "innehavaren" else None,
             new_paper_for=body.get("new_paper_for") if to == "innehavaren" else None,
+            paper_letter=body.get("paper_letter") if to == "innehavaren" else None,
+            seen_paper=body.get("seen_paper") if to == "innehavaren" else None,
+            by_hand=to == "innehavaren" and body.get("by_hand") is True,
         )
 
     return _locked(item_id, _then_item(ask))

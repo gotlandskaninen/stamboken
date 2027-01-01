@@ -1058,9 +1058,7 @@ export function IndividualDetail({
               <RabbitFacts
                 rabbit={individual}
                 onFillIn={canEdit ? openForm : undefined}
-                breederHerd={user.is_owner?.find(
-                  (herd) => herd === individual.origin_herd?.herd,
-                )}
+                myHerds={user.is_owner ?? undefined}
                 certificate={
                   <>
                     {/* In a row of their own, above the digital certificate's buttons */}

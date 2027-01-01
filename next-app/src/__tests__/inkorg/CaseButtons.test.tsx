@@ -69,6 +69,15 @@ describe("the buttons of a case (#697)", () => {
     expect(filled(button("Ta över från Konto"))).toBe(true);
   });
 
+  it("Ta över hides its name from Tyck till when the handler is the sender", () => {
+    const held = { state: "tagen", assigned_to: other };
+    view({ ...held, sender: other });
+    expect(button("Ta över från Konto").dataset.tyckTill).toBe("dolj");
+    cleanup();
+    view({ ...held, sender: { id: 7, name: "Konto Sju" } });
+    expect(button("Ta över från Konto").dataset.tyckTill).toBeUndefined();
+  });
+
   it.each([
     ["kopanmalan", "G1274-2511"],
     ["sale_proposal", "G1274-2511"],

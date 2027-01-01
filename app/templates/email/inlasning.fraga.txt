@@ -1,6 +1,12 @@
-{% block subject %}{% if to_sender %}Om ditt inskick till Stamboken{% elif to_manager %}Fråga från inkorgen i Stamboken{% else %}Fråga om ett inskick till Stamboken{% endif %} (ärende {{ item_id }}){% endblock %}
+{% block subject %}{% if letter %}Om ett pappersintyg i Stamboken{% elif to_sender %}Om ditt inskick till Stamboken{% elif to_manager %}Fråga från inkorgen i Stamboken{% else %}Fråga om ett inskick till Stamboken{% endif %} (ärende {{ item_id }}){% endblock %}
 
-{% block body %}
+{% block body %}{% if letter %}
+{{ text }}
+{% if crop %}
+Bilden i mejlet visar den del av fotot som frågan gäller.
+{% endif %}
+{% if wants_answer %}Behåll ärendenumret i ämnesraden när du svarar.{% else %}Vill du svara? Behåll ärendenumret i ämnesraden.{% endif %}
+{% else %}
 Hej!
 
 {% if to_sender %}Det här gäller det du skickade till Stamboken:{% elif to_manager %}En handläggare i inkorgen har en fråga till dig som genbanksansvarig. Ärendet finns i inkorgen i Stamboken.{% else %}Vi lägger in ett intyg och har en fråga till dig:{% endif %}
@@ -11,4 +17,4 @@ Bilden i mejlet visar den del av fotot som {% if to_sender %}det gäller{% else 
 {% endif %}
 Svara på det här mejlet och behåll ärendenumret i ämnesraden.{% if sex %}
 Foton sparas inte i det här ärendet: beskriv i stället med ord.{% endif %}
-{% endblock %}
+{% endif %}{% endblock %}

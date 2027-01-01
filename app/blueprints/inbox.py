@@ -1651,6 +1651,7 @@ def _save(item_id, document_id, body, user):
         renamed=written["name"][1] if "name" in written else None,
         texts_written=[key for key in written if key != "name"],
         on_paper=inbox_reconcile.held_back(body) if wrong else None,
+        original_gone=bool(before) and not wrong and body.get("original_gone") is True,
     )
     if not wrong:
         inbox.replace_wrong_papers(item, document)

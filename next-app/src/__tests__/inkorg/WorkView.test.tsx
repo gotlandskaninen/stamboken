@@ -51,6 +51,7 @@ vi.mock(
         straightenLocked,
         onFindPaper,
         mask,
+        mark,
         onReady,
         note,
       }: {
@@ -61,6 +62,7 @@ vi.mock(
         straightenLocked: boolean;
         onFindPaper?: () => void;
         mask?: MaskLayer;
+        mark?: { field: string; corners?: unknown } | null;
         onReady?: (photo: { width: number; height: number } | null) => void;
         note?: React.ReactNode;
       }) => {
@@ -73,6 +75,7 @@ vi.mock(
           <div>
             {note}
             <span data-testid="rotation">{rotation}</span>
+            <span data-testid="mark">{mark?.corners ? mark.field : ""}</span>
             <span data-testid="straighten">{straighten}</span>
             <button onClick={() => onRotate(1)}>Vrid</button>
             <button disabled={straightenLocked} onClick={() => onStraighten(4)}>
@@ -125,13 +128,21 @@ vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/[id]/AskBreeder", () => ({
     crop,
     turn,
     onFrame,
+    breederHerd,
+    paperLetter,
   }: {
+    breederHerd: string | null;
+    paperLetter?: string;
     documentId: number | null;
     crop: unknown;
     turn: { rotation: number; straighten: number } | null;
     onFrame: (on: boolean) => void;
   }) => (
-    <div data-testid="ask">
+    <div
+      data-testid="ask"
+      data-herd={breederHerd}
+      data-letter={paperLetter ?? "uppfödaren"}
+    >
       {turn && (
         <span data-testid="turn">{`${turn.rotation}:${turn.straighten}`}</span>
       )}
@@ -271,6 +282,83 @@ beforeEach(() => {
   actions.confirmMask.mockResolvedValue(ok(doc({ status: "klar" })));
 });
 afterEach(cleanup);
+
+describe("WorkView: who has the case, in a Tyck till picture", () => {
+  it.each([
+    ["hidden", "the sender", other, "dolj"],
+    ["shown", "another", null, undefined],
+  ])("is %s when the handler is %s", (_, __, sender, mark) => {
+    render(
+      view(
+        item({
+          assigned_to: other,
+          sender,
+          documents: [doc({ status: "ny", individual: null })],
+        }),
+      ),
+    );
+    const { lockNote } = certificateForm.mock.lastCall![0] as {
+      lockNote: React.ReactNode;
+    };
+    render(<div data-testid="lock">{lockNote}</div>);
+    expect(
+      within(screen.getByTestId("lock")).getByText(/^Konto 9 har ärendet/)
+        .dataset.tyckTill,
+    ).toBe(mark);
+  });
+});
+
+describe("WorkView: the frame round the row's field (#834)", () => {
+  const corners = [
+    [0.1, 0.1],
+    [0.5, 0.1],
+    [0.5, 0.2],
+    [0.1, 0.2],
+  ] as [number, number][];
+  const framed = (changes: Partial<InboxDocument> = {}) =>
+    item({
+      documents: [
+        doc({
+          status: "ny",
+          individual: null,
+          field_frames: { name: corners, color: corners },
+          ...changes,
+        }),
+      ],
+    });
+  const mark = () => screen.getByTestId("mark").textContent;
+  const work = (row: string | null) =>
+    act(() =>
+      (
+        certificateForm.mock.lastCall![0] as {
+          onRow(row: string | null): void;
+        }
+      ).onRow(row),
+    );
+
+  it("is where the row is on the paper, and nowhere for a row the paper lacks", () => {
+    render(view(framed()));
+    expect(mark()).toBe("");
+    work("name");
+    expect(mark()).toBe("name");
+    work("color_note"); // the same box as the colour
+    expect(mark()).toBe("color_note");
+    work("claw_color");
+    expect(mark()).toBe("");
+  });
+
+  it.each([
+    ["turned", "Vrid", { rotation: 90 }],
+    ["straightened", "Räta", { straighten: 4 }],
+  ])("waits for the boxes of the photo as it is %s", (_, button, now) => {
+    const { rerender } = render(view(framed()));
+    work("name");
+    fireEvent.click(screen.getByText(button));
+    expect(mark()).toBe("");
+    rerender(view(framed(now)));
+    expect(mark()).toBe("name");
+  });
+});
 
 describe("WorkView: folded while a certificate is worked on (#787)", () => {
   const written = {
@@ -1419,6 +1507,69 @@ describe("WorkView: masking", () => {
         "prod",
       ),
     );
+  });
+
+  it("sends the letters about a sold rabbit without any part of the photo (#879)", () => {
+    const sold = (waits: object) =>
+      doc({
+        individual_id: 7,
+        paper_waits: {
+          event: 77,
+          on_paper: {},
+          settled: false,
+          rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+          says: { farfar: "G9004-2011" },
+          holder: "G9001",
+          holder_mail: true,
+          ...waits,
+        },
+      });
+    const buyer = { herd: "G9005", outside: false, mail: true };
+    // the ordinary question has its own
+    const attach = () =>
+      screen.getAllByRole("button", { name: "Bifoga utsnitt" }).length - 1;
+    const click = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const { unmount } = render(view(item({ documents: [sold({})] })));
+    click(/ett rättat intyg$/);
+    expect(attach()).toBe(1);
+    unmount();
+    render(view(item({ documents: [sold({ sold: buyer })] })));
+    click("Fråga uppfödaren vad som är rätt");
+    click("Skriv att intyget är fel");
+    expect(attach()).toBe(0);
+    expect(
+      screen
+        .getAllByTestId("ask")
+        .filter((el) => el.dataset.herd)
+        .map(({ dataset }) => [dataset.herd, dataset.letter]),
+    ).toEqual([
+      ["G9001", "uppfödaren"],
+      ["G9005", "vanta"],
+    ]);
+  });
+
+  it("offers to say that the certificate was right once it is saved so (#879)", () => {
+    const holder_told = {
+      herd: "G9005",
+      letter: "vanta" as const,
+      at: "2026-12-20T10:00:00Z",
+      mail: true,
+    };
+    const button = () =>
+      screen.queryByRole("button", { name: "Skriv att intyget är rätt" });
+    const saved = doc({ status: "sparad", paper_wrong: false });
+    const { rerender } = render(
+      view(item({ documents: [{ ...saved, holder_told }] })),
+    );
+    expect(button()).toBeVisible();
+    // also when its copy is made, before the case is closed
+    rerender(
+      view(item({ documents: [{ ...saved, status: "klar", holder_told }] })),
+    );
+    expect(button()).toBeVisible();
+    rerender(view(item({ documents: [saved] })));
+    expect(button()).toBeNull();
   });
 
   it("says that Spara was refused when another has saved the certificate as wrong meanwhile (#870)", () => {

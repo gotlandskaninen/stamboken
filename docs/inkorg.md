@@ -1599,8 +1599,8 @@ kopia kontrollerades gäller varningen, och märkningen "Intyget kontrollerat" f
 Varningen står i tabellen `inbox_wrong_certificate` (migration 90), en rad per felaktigt foto. Bara
 `app/utils/wrong_certificate.py` skriver i den, och där står reglerna. Raden är öppen tills kopian av ett rättat intyg
 är kontrollerad eller kaninen får ett digitalt intyg. Ångras registreringen tas den bort. Avfärda, stängt ärende och
-gallring ändrar den inte. Den som har besättningen kaninen föddes i får också en länk till Ladda upp intyg. Ett foto därifrån blir ett
-eget ärende; det som väntar får `got` när intyget är sparat och avfärdas då för hand.
+gallring ändrar den inte. Uppfödaren får också en länk till Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
+länken, när brevet om vad som ska rättas har gått (#879). Ett foto därifrån blir ett eget ärende; det som väntar får `got` när intyget är sparat och avfärdas då för hand.
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
 stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räknas om varje gång ärendet läses:
@@ -1613,6 +1613,7 @@ stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räkn
 | `on_paper` | numren och raderna som intyget jämfördes med, också de som stämde. Formuläret börjar där nästa gång |
 | `settled` | varje rad som var fel stämmer nu, alltså har Stamboken rättats |
 | `holder` | besättningen som mejlet går till: uppfödarens för en kanin som registrerades eller såldes här, eller registrerades i ett annat ärende från ett felaktigt intyg, också när den är såld |
+| `holder_mail`, `sold` | om uppfödaren kan få mejl, och vem som har en såld kanin, se [Breven när kaninen är såld](#breven-när-kaninen-är-såld) |
 | `got` | `{"number", "digital"}` när kaninen har fått ett digitalt intyg, eller ett rättat från ett annat ärende, sedan sparningen, annars `null`. Fotot kan då avfärdas. Ett nummer som skrevs in för hand räknas inte |
 
 Den som inte arbetar med ärendet, eller inte får se kaninen, får bara `event` och tomma värden.
@@ -1649,8 +1650,9 @@ Så länge raden är öppen, också efter Avfärda och stängt ärende:
 - **Kaninen** får inget annat nummer för hand: `PATCH /api/individual/{nummer}` svarar 409. Numret den hade före felet
   går att skriva in, och numret på det rättade fotot när ett sådant är sparat.
 - **Rätta registreringen** svarar 409 för en kanin utan intyg, eftersom rättelsen skriver intygsnumret.
-- **Mejlet om rättelse** (`new_paper_for`) går till besättningen kaninen föddes i, och ingen annan: en annan `herd`
-  ger 409. Är dokumentet sparat på en kanin är det den som gäller, annars kaninen vars sida
+- **Mejlet om rättelse** (`new_paper_for`) utan `paper_letter` går till besättningen kaninen föddes i, och ingen
+  annan: en annan `herd` ger 409. Breven till den som har en såld kanin står under
+  [Breven när kaninen är såld](#breven-när-kaninen-är-såld). Är dokumentet sparat på en kanin är det den som gäller, annars kaninen vars sida
   fotot kom från, annars `held_rabbit`, som krävs (400) när tolkningen har hittat kaninen i Stamboken.
 - **Märkningen** "Stämmer med Stamboken" kräver en jämförelse gjord efter att intyget senast sparades som fel, i vilket
   ärende som helst: `seen_correction` är då den sparningen, och ett äldre värde ger 409.
@@ -1667,6 +1669,50 @@ handläggaren har svarat för.
 Svarets foto blir ett nytt dokument i samma ärende och jämförs för sig. Det sparas på samma kanin (`pappersintyg`), och de
 felaktiga dokumenten för kaninen i ärendet blir då klara. Är det Stamboken som är fel rättas den först, och sedan
 sparas samma dokument en gång till med `pappersintyg`.
+
+#### Breven när kaninen är såld
+
+Köparen har originalet och uppfödaren vet vad som är rätt (#879). `paper_waits` har då `sold`:
+`{"herd": "G2", "outside": false, "mail": true}`, besättningen som har kaninen och om dess innehavare har en
+e-postadress i matrikeln. Har uppfödaren kaninen är `sold` `null`. Är den såld utanför föreningen är `outside` `true`
+och `herd` besättningen som sålde den senast. `holder_mail` säger om uppfödaren kan få mejl. Breven går genom
+`…/fraga-besattning` med `new_paper_for`:
+
+| `paper_letter` | Till | Ärendet |
+|---|---|---|
+| utelämnat | uppfödaren: vad är rätt? | väntar på uppfödaren |
+| `vanta` | den som har kaninen: vänta med att rätta | oförändrat |
+| `ratta` | den som har kaninen: det här ska ändras | väntar på den som har kaninen |
+| `klart` | den som har kaninen: intyget var rätt | oförändrat |
+
+`vanta`, `ratta` och `klart` till en annan besättning än den som har kaninen ger 409. `vanta` och `ratta` kräver
+`seen_paper`: `{"event": <paper_waits.event>, "rows": {"farfar": <rows.farfar.registry>}}`, alltså det brevet skrevs
+från. Har något ändrats sedan dess, eller har kaninen fått ett annat intyg, ger det 409, så att en gammal flik inte ber
+någon rätta till fel värde. Brevet till uppfödaren prövas likadant när fältet finns. `klart` ger 409 så länge intyget är
+fel. När mejlet ska gå prövas samma sak igen, och att besättningen har kaninen och inte har fått ett senare brev. `klart` går också efter att ärendet har stängts.
+
+`ratta` börjar en ny väntan när ärendet bara väntar på svar om samma kanins intyg: nu är det köparens tur. Har kaninen
+sålts igen räknas bara brev till den som har den nu. Ett eget mejl med ärendenumret från en besättning som ärendet
+inte väntar på, till exempel en köpare som bara har fått `vanta`, avslutar inte väntan. `seen_paper` sparas på händelsen,
+och gränssnittet räknar uppfödarens svar bara för de rader som frågan gällde.
+
+Dokumentet har `holder_told`, `{"herd", "letter", "at", "mail"}`, det senaste brevet till den som har kaninen nu. Det
+saknas när inget har gått, eller när mejlet studsade.
+
+Breven om en såld kanin får ingen del av fotot (400), som kan visa den andra partens
+uppgifter, och de nämner inte den andra. Mejlen om ett felaktigt intyg har ämnesraden
+"Om ett pappersintyg i Stamboken (ärende 12)" och bara handläggarens text, utan mallens hälsning. Det gäller också en fråga till en besättning som själv börjar med
+"Hej!", till exempel formulärets förslag före Spara.
+
+Utan e-post i matrikeln ringer handläggaren eller postar brevet (#850). `"by_hand": true` sparar händelsen utan att
+något mejl köas, och ärendet väntar som efter ett mejl. Webbläsaren skriver ut brevet: telefonnumret eller adressen
+som handläggaren skriver på det skickas inte till API:t.
+
+`"original_gone": true` i `…/spara` säger att originalet är borta och att fotot visar en rättad kopia med samma nummer.
+Det sparas på händelsen `sparad`, och bara när det rättade intyget sparas.
+
+På kaninens sida är `paper_certificate_told` `true` när den som har kaninen nu har fått brevet `ratta` och mejlet inte studsade. Då står där vad
+köparen ska göra, med länken Ladda upp intyg.
 
 Registreringen kan ångras medan ärendet väntar. Uppfödaren kan under tiden utfärda ett
 digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där bara för en kanin som har ett pappersintyg.
@@ -1699,7 +1745,7 @@ nytt foto blir ett nytt dokument i samma ärende, se
 [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
 
 `…/avstamning` svarar också med `holder`, besättningen som den jämförda kaninen föddes i (i Köpt kanin den som har
-kaninen), och raden
+kaninen), `"sold": true` när kaninen är såld (formuläret har då inget mejl om pappret: breven skrivs efter Spara), och raden
 `birth_date` med `tip` när året i numret ("Numret börjar med 22, så kaninen är född 2022.") inte är det
 inskrivna. Tipset ges bara för ett nummer i formen besättning-ÅÅ, kullnummer och plats, med ett år
 till och med i år, och inte när kaninens kull i Stamboken har ett annat år.
@@ -2191,6 +2237,9 @@ Alla tar samma fält:
 | `herd` | krävs på `…/fraga-besattning`: besättningen vars innehavare får frågan, med bokstav (G1274 eller G 1274), så att formuläret visar den som får frågan. En kod som finns i flera genbanker avvisas, eftersom formuläret inte kan säga vilken |
 | `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet handlar om en kanin i Stamboken. Med `new_paper_for` ska `herd` vara besättningen kaninen föddes i, annars 409 (#870). Utan det prövas under lås att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan `held_rabbit` prövas inget |
 | `new_paper_for` | valfritt på `…/fraga-besattning`: id för intyget som uppfödaren ombeds rätta (#832), se [Spara det intyget visar](#spara-det-intyget-visar). 404 när dokumentet inte hör till posten |
+| `paper_letter` | valfritt med `new_paper_for`: `vanta`, `ratta` eller `klart`, brevet till den som har en såld kanin, se [Breven när kaninen är såld](#breven-när-kaninen-är-såld) |
+| `seen_paper` | krävs med `vanta` och `ratta`: vad brevet skrevs från, se samma avsnitt |
+| `by_hand` | valfritt: `true` när handläggaren har ringt eller postat brevet. Inget mejl skickas |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |
 | `rotation`, `straighten` | krävs med `crop`: vridningen och vinkeln som utsnittet ritades i. Är de inte längre dokumentets svarar API:t 409 (`Fotot har vridits sedan utsnittet ritades.`) och ingenting skickas |
@@ -3014,7 +3063,9 @@ tolkare som skickar foton från servern kräver styrelsens beslut och ett avtal 
 
 ### Var fälten sitter på fotot
 
-Arbetsvyn kan rita en ram på fotot runt fältet som raden gäller (#834). Servern räknar ut rutorna när
+Arbetsvyn ritar en ram på fotot runt fältet för raden som handläggaren arbetar med (#834): den öppna raden under "Att
+avgöra", eller den som senast hade fokus. Ett svar från servern flyttar den inte från en rad som handläggaren har gått
+till själv. Färganteckning visar färgens ruta. Ramen visas inte medan ett utsnitt till ett mejl ramas in. Servern räknar ut rutorna när
 fotot har kommit in, och dokumentet har dem i `field_frames`:
 
 ```json

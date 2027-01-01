@@ -11,7 +11,8 @@ import {
 } from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
-import { askBreeder, type AskTo } from "./ask";
+import { askBreeder, type AskTo, type SeenPaper } from "./ask";
+import type { PaperLetter } from "./letter";
 import styles from "../inkorg.module.css";
 
 type Kept = {
@@ -58,6 +59,8 @@ export function AskBreeder({
   about,
   held = null,
   newPaperFor = null,
+  paperLetter,
+  seenPaper,
   onOwn,
   onClose,
 }: {
@@ -80,6 +83,10 @@ export function AskBreeder({
   held?: { rabbit: number; onRefused: (why: string) => void } | null;
   /** The certificate the letter asks the breeder to correct (#832). */
   newPaperFor?: number | null;
+  /** #879: it is to the one who has the sold rabbit: which letter. */
+  paperLetter?: PaperLetter;
+  /** #879: what the letter was written from. */
+  seenPaper?: SeenPaper;
   onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
@@ -289,6 +296,14 @@ export function AskBreeder({
             to === "innehavaren" ? chosen : null,
             asHolder?.rabbit ?? null,
             to === "innehavaren" ? newPaperFor : null,
+            ...(paperLetter || seenPaper
+              ? [
+                  {
+                    ...(paperLetter && { paper_letter: paperLetter }),
+                    ...(seenPaper && { seen_paper: seenPaper }),
+                  },
+                ]
+              : []),
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
@@ -369,7 +384,7 @@ export function AskBreeder({
             keep({ text: e.target.value });
           }}
           readOnly={pending}
-          rows={4}
+          rows={draft ? 10 : 4} // a letter written for them is read before it is sent
           maxLength={2000}
           required
           autoFocus={!recalled && (to === "avsandaren" || !!breederHerd)}
