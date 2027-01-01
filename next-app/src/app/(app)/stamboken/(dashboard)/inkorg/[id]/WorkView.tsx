@@ -2000,8 +2000,9 @@ export function WorkView({
                 <div>
                   <strong>Stamboken:</strong>
                   {otherHolder &&
-                    !isOutsideGenebankHerd(otherHolder.herd) &&
-                    ` ${otherHolder.herd} har kaninen${otherHolder.since ? ` sedan ${fmtDate(otherHolder.since)}` : ""}.`}
+                    (isOutsideGenebankHerd(otherHolder.herd)
+                      ? ` kaninen är såld utanför genbanken${otherHolder.since ? ` sedan ${fmtDate(otherHolder.since)}` : ""}.`
+                      : ` ${otherHolder.herd} har kaninen${otherHolder.since ? ` sedan ${fmtDate(otherHolder.since)}` : ""}.`)}
                   {stored?.certificate_number &&
                     ` Numret är intygsnumret. Kaninen är ${stored.number}.`}
                 </div>

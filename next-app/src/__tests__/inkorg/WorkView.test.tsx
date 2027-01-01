@@ -4381,6 +4381,33 @@ describe("WorkView: what the sender wrote of a purchase (#911)", () => {
     ]);
   });
 
+  it.each([
+    ["2025-08-22", "sedan 22 augusti 2025."],
+    [null, "genbanken."],
+  ])(
+    "says that the rabbit is sold outside the genebank (since %s)",
+    (since, end) => {
+      render(
+        view(
+          upload({
+            documents: [doc()],
+            purchase_holder: holder({
+              herd: "GX1",
+              since,
+              certificate_number: false,
+              askable: false,
+            }),
+          }),
+        ),
+      );
+      expect(rows()[1]).toBe(
+        since
+          ? `Stamboken: kaninen är såld utanför genbanken ${end}`
+          : "Stamboken: kaninen är såld utanför genbanken.",
+      );
+    },
+  );
+
   it("shows only the sender's line when all agrees", () => {
     render(view(upload({ purchase_holder: null, documents: [doc()] })));
     expect(rows()).toHaveLength(1);
