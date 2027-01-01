@@ -774,7 +774,7 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         return {"registry": None, "status": NOTHING}
     scratch = {}
     alive = _count(typed["litter_size6w"]) if typed["litter_size6w"] else None
-    full = _number_against_litter(
+    full, offered = _number_against_litter(
         registry, paper, False, typed["paper_number"], litter, fit, birth, scratch, checks, user, alive
     )
     # The rabbit is not in the registry yet: never a bare number here, which would read as a rabbit that is.
@@ -786,7 +786,8 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         theirs = f"Stamboken ger {given}" if given and given != own else USED
         return {"registry": theirs, "status": DIFFERS, "note": "numret är redan använt"}
     if field["source"] == DEVIATES:
-        return {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
+        row = {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
+        return {**row, "gives": offered} if offered else row  # #787: answered on its row
     if field["source"] == READ:  # the litter gives the paper's number: one in Stamboken they may see, or a new one
         return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS if litter else FITS_NEW}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with

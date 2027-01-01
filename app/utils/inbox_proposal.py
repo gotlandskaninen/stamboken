@@ -891,7 +891,8 @@ def _number_against_litter(
     """
     The rabbit's number against its litter: the paper-number conflict rule of registration (rule 5). The rabbits
     and litters it names are those `viewer` may see (the genebank's by default). `alive`: the paper's count at six
-    weeks, which saving confirms on a litter without a confirmed one. True when the litter's quota is full.
+    weeks, which saving confirms on a litter without a confirmed one. (Whether the litter's quota is full, the number
+    the handler may take over the paper's without another question, or None.)
     """
     mother, father = parents["mother"], parents["father"]
     viewer = viewer or registry.viewer or _viewer(registry.genebank_id)
@@ -930,7 +931,8 @@ def _number_against_litter(
             checks.append(_check(None, f"{held or 'En kanin'} i kullen saknar intyg. Är det samma kanin?"))
         elif conflict["kind"] == "duplicate_litter":
             checks.append(_check(None, f"Modern har en annan kull, född {conflict['stamboken']}."))
-    return full
+    offered = "use_stamboken_number" in check.get("choices", ()) and kinds <= _NUMBER_CONFLICTS
+    return full, check["stamboken_number"] if offered else None
 
 
 def _litter_counts(registry, raw, struck, litter, fields, checks):
