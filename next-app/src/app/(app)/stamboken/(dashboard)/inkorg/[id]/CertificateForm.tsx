@@ -2108,7 +2108,7 @@ function NewCertificateForm({
               </fieldset>
             )}
             {mayBeCopy && (
-              <label className={styles.check}>
+              <label className={styles.letter}>
                 <input
                   type="checkbox"
                   checked={originalGone}

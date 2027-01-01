@@ -95,6 +95,18 @@ describe("RabbitFacts", () => {
     screen.getByText(
       /^Något på pappersintyget är fel\. Köparen har originalet\. Svara på vårt mejl om vad som är rätt\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
     );
+    cleanup();
+    // the breeder has answered, and the one who has the paper knows what to correct
+    render(
+      <RabbitFacts
+        rabbit={{ ...sold, paper_certificate_told: true }}
+        certificate={null}
+        myHerds={["G2"]}
+      />,
+    );
+    screen.getByText(
+      /^Pappersintyget är fel\. Vi väntar på ett rättat intyg\./,
+    );
     expect(screen.queryByRole("link")).toBeNull(); // #879: the breeder has no paper to send in
     cleanup();
     render(<RabbitFacts rabbit={sold} certificate={null} />);

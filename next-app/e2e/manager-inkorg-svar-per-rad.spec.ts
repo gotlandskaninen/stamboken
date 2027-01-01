@@ -347,7 +347,7 @@ for (const width of [375, 1280]) {
     baseURL,
   }, info) => {
     const password = `pw-${Date.now()}`;
-    const { item, rabbit, herd, buyer, logins } = fixture(
+    const { item, rabbit, herd, buyer, logins, reading } = fixture(
       TEST_USERS.manager.username,
       { new: true, bought: true, password },
     );
@@ -488,7 +488,10 @@ for (const width of [375, 1280]) {
     await expect(
       page.getByText(/^Svarade .* Läs svaret ovanför\.$/),
     ).toBeVisible();
-    await button("Skriv vad som ska rättas").click();
+    await expect(async () => {
+      await button("Skriv vad som ska rättas").click();
+      await expect(letterTo(buyer)).toBeVisible({ timeout: 1000 });
+    }).toPass(); // a click before the page is ready does nothing
     await expect(letterTo(buyer)).toHaveValue(
       `Hej! Nu vet vi vad som ska stå på pappersintyget för ${rabbit}:\n` +
         `- Farfar: ändra ${herd}-1911 till ${herd}-2011 Gustav.\n\n` +
@@ -513,6 +516,112 @@ for (const width of [375, 1280]) {
     await expect(
       page.getByRole("heading", { name: "Ladda upp intyg", level: 1 }),
     ).toBeVisible();
+
+    // the buyer answers with a corrected copy, in the same case
+    fixture(TEST_USERS.manager.username, {
+      answer: item,
+      reading: {
+        ...reading,
+        farfar: { genbanksnr: herd, ar_kull_individ: "2011", namn: "Gustav" },
+      },
+    });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    const gone = page.getByLabel(/^Originalet är borta/);
+    await expect(async () => {
+      await page.getByRole("button", { name: /^2\b/ }).click();
+      await expect(gone).toBeVisible({ timeout: 2000 });
+    }).toPass();
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await gone.check();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("rattad-kopia.png"),
+      fullPage: true,
+    });
+    await save(page).click();
+    await expect(page.getByText(/är sparad\./)).toBeVisible();
+    await expect(page.getByText("Väntar på rättat intyg")).toHaveCount(0);
+    expect((await rabbitOf(page, rabbit)).paper_certificate_warning).toBe(
+      "kontrolleras",
+    );
+  });
+
+  // #850: nobody can mail the breeder, so the handler prints the letter and notes that it is sent
+  test(`a letter for a breeder without an address is printed and noted, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const { item, rabbit, herd } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      unreachable: true,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await answer(page, "Farfar", WRONG);
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await field(page, "Färg").selectOption({ index: 1 });
+    await expect(page.getByText(REGISTERED)).toBeVisible();
+    await save(page).click();
+    await expect(
+      page.getByText(
+        "Har ingen e-post i matrikeln. Ring, eller skriv ut brevet och posta det.",
+      ),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Skriv ut brevet" }).click();
+    await expect(page.getByLabel("Brevet")).toHaveValue(
+      /Skicka sedan ett nytt foto till mig\.\n\nMed vänlig hälsning\n.+$/,
+    );
+    const print = page.getByRole("button", { name: "Skriv ut", exact: true });
+    await print.click();
+    await expect(
+      page.getByText("Skriv ditt telefonnummer eller din adress, så att"),
+    ).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("utan-mejl.png"),
+      fullPage: true,
+    });
+    await page
+      .getByLabel("Ditt telefonnummer eller din adress")
+      .fill("070-000 00 00");
+    const [paper] = await Promise.all([
+      page.waitForEvent("popup"),
+      print.click(),
+    ]);
+    await expect(paper.locator("body")).toContainText(
+      `Hej! Pappersintyget för ${rabbit} har fel uppgifter`,
+    );
+    await expect(paper.locator("body")).toContainText("070-000 00 00");
+    await paper.pdf({ path: info.outputPath("brev.pdf") });
+    await paper.close();
+    await page
+      .getByRole("button", { name: "Anteckna att du har hört av dig" })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: `Du ringde eller skickade brev till innehavaren av ${herd}`,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(`Väntar på svar från innehavaren av ${herd}`).first(),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByText(/^Du ringde eller skickade brev/),
+    ).toBeVisible();
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("antecknat.png"),
+      fullPage: true,
+    });
   });
 
   // #869: what is likeliest is said on the row, and the letter follows it

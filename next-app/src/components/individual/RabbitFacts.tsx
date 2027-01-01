@@ -98,7 +98,11 @@ export function RabbitFacts({
         ? rabbit.paper_certificate_told
           ? "correct"
           : warning === "vantar" && "wait"
-        : bred && warning === "vantar" && "breederSold";
+        : // told: the breeder has answered
+          bred &&
+          warning === "vantar" &&
+          !rabbit.paper_certificate_told &&
+          "breederSold";
   const uploads = mine === "breeder" ? bred : mine === "correct" ? has : null;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });

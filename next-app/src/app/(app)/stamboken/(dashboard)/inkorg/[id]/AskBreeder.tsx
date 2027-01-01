@@ -374,7 +374,7 @@ export function AskBreeder({
             keep({ text: e.target.value });
           }}
           readOnly={pending}
-          rows={4}
+          rows={draft ? 10 : 4} // a letter written for them is read before it is sent
           maxLength={2000}
           required
           autoFocus={!recalled && (to === "avsandaren" || !!breederHerd)}

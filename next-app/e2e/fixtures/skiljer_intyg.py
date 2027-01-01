@@ -13,7 +13,8 @@ With {"new": true, "fathers": true} the sender has written another father ("othe
 nothing else differs.
 
 With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo. With {"password": …} the
-herds' holders ("logins": breeder, buyer) can log in.
+herds' holders ("logins": breeder, buyer) can log in. With {"new": true, "unreachable": true} the breeder has no
+address in the member register.
 
 With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
 photo read as that certificate. With {"answer": <item>, "says": <text>} the breeder answers in words only, whoever
@@ -93,8 +94,9 @@ def main(arg):
             owner.add_role("owner", herd.id)
             if arg.get("password"):
                 Authenticators.create(user=owner, auth="password", auth_data=generate_password_hash(arg["password"]))
+            email = None if arg.get("unreachable") and who == "uppfodare" else owner.email
             Member.create(
-                first_name="Test", last_name="Uppfödare", email=owner.email, user=owner.id, membership=membership.id
+                first_name="Test", last_name="Uppfödare", email=email, user=owner.id, membership=membership.id
             )
             return code, herd, owner
 

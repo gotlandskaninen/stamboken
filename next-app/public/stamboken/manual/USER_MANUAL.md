@@ -1854,9 +1854,11 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   Se [Lägg till bilder på en kanin](#lägg-till-bilder-på-en-kanin).
 - **Intyg** – numret på kaninens digitala intyg eller pappersintyg.
   - **Intyget behöver rättas** ser alla när pappersintyget som skickades in är fel. Kaninen är
-    registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren: rätta intyget och
-    skicka in ett nytt foto med **Ladda upp intyg** på raden. Är kaninen såld har köparen kanske
-    pappret: kom överens om hur det ska rättas.
+    registrerad, men intyget läggs in först när det är rättat. Är du uppfödaren och har
+    kaninen kvar: rätta intyget och skicka in ett nytt foto med **Ladda upp intyg** på raden. Är kaninen
+    såld har köparen originalet. Har du fött upp den svarar du på vårt mejl om vad som är rätt. Har du köpt
+    den väntar du tills vi mejlar vad som ska ändras. Rätta sedan originalet och klicka **Ladda upp intyg**.
+    Är originalet borta: svara på mejlet och säg det.
   - **Intyget kontrolleras** står i stället när det rättade intyget har kommit in.
   - **Visa intyget** visar en kopia av pappersintyget, med säljarens och köparens uppgifter
     överstrukna, ovanpå sidan. **Förstora** gör texten läsbar och **Stäng** tar dig tillbaka.
