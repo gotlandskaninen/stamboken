@@ -8393,6 +8393,44 @@ describe("#787: a new rabbit whose paper has another number or count than Stambo
     expect(rowOf(NUMBER)).toHaveTextContent("passar inte kullen");
   });
 
+  it("the plan is for the answer on the row, also when the mode is changed and back", async () => {
+    await open();
+    await say(NUMBER, PAPER);
+    vi.mocked(trySave).mockClear();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    await wait(600);
+    await wait(600);
+    vi.mocked(trySave).mockResolvedValueOnce({
+      plan: ["När du sparar öppnas rutan där du väljer."],
+    } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Ny kanin" }));
+    await wait(600);
+    expect(
+      screen.queryByText("När du sparar öppnas rutan där du väljer."),
+    ).toBeNull();
+    await wait(600);
+    expect(vi.mocked(trySave).mock.lastCall![2]).toMatchObject({
+      resolution: { expected_number: OURS },
+    });
+  });
+
+  it("a count that is asked about is listed once as left to do", async () => {
+    await open(read(OURS));
+    openRow("Antal födda");
+    type("Antal födda", "3"); // fewer than the 5 alive
+    openRow("Levande efter 6 veckor");
+    type("Levande efter 6 veckor", "4"); // Stamboken has 5
+    await wait(600);
+    await wait(600);
+    expect(screen.getByText(/^Kvar att fylla i/)).toHaveTextContent(
+      "Kvar att fylla i: vad som gäller för antal födda och levande efter 6 veckor.",
+    );
+  });
+
   it("a count typed once more is asked about once more", async () => {
     await open(read(OURS, "4"));
     await say("Antal födda", MISREAD);

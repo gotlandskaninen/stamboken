@@ -559,6 +559,8 @@ function NewCertificateForm({
     version: string;
     /** The values the answers of a new rabbit depend on (#787). */
     weighed: string;
+    /** The answer about a new rabbit's number that `trial` was run with. */
+    resolved?: string;
     misread?: string;
     result: Reconciliation;
     /** Undefined when the form was not complete; null when the trial failed. */
@@ -1379,6 +1381,7 @@ function NewCertificateForm({
     choice: "use_stamboken_number",
     kinds: wrongNumber.conflict!.conflicts.map((c) => c.kind),
   };
+  const resolved = JSON.stringify(resolution);
   const skiljerBody = (values: Record<string, string>) =>
     effective === "pappersintyg"
       ? {
@@ -1550,7 +1553,8 @@ function NewCertificateForm({
       !String(compared[key] ?? "").trim(),
   );
   const lacking = [
-    ...missing,
+    // a row that is asked about is named once, with its question
+    ...missing.filter((l) => !locked.some((r) => labelOf(r.key) === l)),
     ...unreadWrong.map(labelOf).filter((l) => !missing.includes(l)),
     ...unchosen.map((s) => labelOf(s.key)).filter((l) => !missing.includes(l)),
     ...(blockedBy ? [blockedBy] : []),
@@ -1577,6 +1581,7 @@ function NewCertificateForm({
   const typed = useRef({
     version: "",
     weighed: "",
+    resolved: undefined as string | undefined,
     values: {} as Record<string, string>,
     payload: null as Record<string, unknown> | null,
   });
@@ -1631,6 +1636,7 @@ function NewCertificateForm({
       setAnswer({
         version: sent.version,
         weighed: sent.weighed,
+        resolved: sent.resolved,
         misread: sent.values.misread,
         result,
         trial,
@@ -1640,6 +1646,7 @@ function NewCertificateForm({
     typed.current = {
       version,
       weighed,
+      resolved,
       values: {
         mode: effective,
         ...form,
@@ -1676,6 +1683,7 @@ function NewCertificateForm({
     ask,
     complete,
     weighed,
+    resolved,
     rex,
     sellTo,
     saleDate,
@@ -1711,7 +1719,10 @@ function NewCertificateForm({
       )}
     </div>
   );
-  const trial = answer?.version === version ? answer.trial : undefined;
+  const trial =
+    answer?.version === version && answer.resolved === resolved
+      ? answer.trial
+      : undefined;
   // #762: before everything is answered the trial cannot be run (…/provspara refuses): "När du sparar" then says
   // what is left, and what the table already knows is added.
   const adds =
