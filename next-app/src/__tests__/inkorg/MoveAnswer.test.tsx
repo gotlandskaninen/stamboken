@@ -79,6 +79,22 @@ describe("MoveAnswer (#412)", () => {
     expect(actions.moveAnswer).toHaveBeenCalledWith(5, 1, "prod");
   });
 
+  it("offers to put the photo in the case that waits for the rabbit's certificate (#851)", async () => {
+    actions.moveAnswer.mockResolvedValue({ ok: true, data: { id: 1 } });
+    show(answer({ kind: "upload" }, { corrects: "G9001-2511" }));
+    expect(
+      screen.getByRole("link", { name: "Ärende 1" }).closest("p"),
+    ).toHaveTextContent("Ärende 1 väntar på ett rättat intyg för G9001-2511.");
+    expect(screen.queryByText("Svaret kom från")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Lägg fotot i ärende 1" }),
+    );
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/stamboken/inkorg/1"),
+    );
+    expect(actions.moveAnswer).toHaveBeenCalledWith(5, 1, "prod");
+  });
+
   it("shows the address asked and the question, to compare with the answer", () => {
     const asked = { text: "Vilken färg?", address: "vera@example.com" };
     show(answer({}, { asked }));

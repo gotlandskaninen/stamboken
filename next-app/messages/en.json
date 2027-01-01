@@ -567,6 +567,9 @@
     },
     "move": {
       "label": "Maybe an answer in another case",
+      "photoLabel": "Corrected certificate in another case",
+      "waitsForPaper": "is waiting for a corrected certificate for {{number}}.",
+      "photoButton": "Put the photo in case {{id}}",
       "maybe": "This may be an answer in",
       "case": "case {{id}}",
       "from": "The answer came from",
@@ -1169,8 +1172,7 @@
         "breeder": "The paper certificate is wrong. Correct it and send in a new photo.",
         "breederSold": "Something on the paper certificate is wrong. The buyer has the original. Answer when we ask you what is right.",
         "wait": "Something on the paper certificate is wrong. We are asking the breeder what is right. Do not correct it yet: wait until you hear from us.",
-        "correct": "Correct the original as we have written to you. Then upload a photo of it.",
-        "upload": "Upload certificate"
+        "correct": "Correct the original as we have written to you. Then upload a photo of it."
       },
       "noCertificate": "No certificate",
       "weight": "Weight",

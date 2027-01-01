@@ -51,6 +51,55 @@ export function MoveAnswer({
   const target = item.answer_to;
   if (!target) return null;
   const unknown = !item.sender && !item.member_name;
+  const other = (
+    <Link
+      prefetch={false}
+      href={`/stamboken/inkorg/${target.id}`}
+      target="_blank"
+      rel="noopener"
+      className="sb-link"
+    >
+      {t(target.corrects ? "queueDetail.caseNumber" : "queueDetail.move.case", {
+        id: target.id,
+      })}
+    </Link>
+  );
+  const move = target.refusal ? (
+    <p className={styles.muted}>{target.refusal}</p>
+  ) : (
+    <>
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary"
+        disabled={pending}
+        onClick={() => run(() => moveAnswer(item.id, target.id, mode))}
+      >
+        {t(
+          target.corrects
+            ? "queueDetail.move.photoButton"
+            : "queueDetail.move.button",
+          { id: target.id },
+        )}
+      </button>
+      <p className={styles.muted}>{t("queueDetail.move.what")}</p>
+    </>
+  );
+  // #851: the number on the photo says so, and the handler sees the photo beside it
+  if (target.corrects)
+    return (
+      <section
+        className={styles.moveAnswer}
+        aria-label={t("queueDetail.move.photoLabel")}
+        data-keep
+      >
+        <p>
+          <strong>{other}</strong>{" "}
+          {t("queueDetail.move.waitsForPaper", { number: target.corrects })}
+        </p>
+        {move}
+        {error && <p role="alert">{error}</p>}
+      </section>
+    );
   return (
     <section
       className={styles.moveAnswer}
@@ -58,16 +107,7 @@ export function MoveAnswer({
       data-keep
     >
       <p>
-        <strong>{t("queueDetail.move.maybe")}</strong>{" "}
-        <Link
-          prefetch={false}
-          href={`/stamboken/inkorg/${target.id}`}
-          target="_blank"
-          rel="noopener"
-          className="sb-link"
-        >
-          {t("queueDetail.move.case", { id: target.id })}
-        </Link>
+        <strong>{t("queueDetail.move.maybe")}</strong> {other}
       </p>
       <dl>
         <dt>{t("queueDetail.move.from")}</dt>
@@ -109,21 +149,7 @@ export function MoveAnswer({
           </>
         )}
       </dl>
-      {target.refusal ? (
-        <p className={styles.muted}>{target.refusal}</p>
-      ) : (
-        <>
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary"
-            disabled={pending}
-            onClick={() => run(() => moveAnswer(item.id, target.id, mode))}
-          >
-            {t("queueDetail.move.button", { id: target.id })}
-          </button>
-          <p className={styles.muted}>{t("queueDetail.move.what")}</p>
-        </>
-      )}
+      {move}
       {error && <p role="alert">{error}</p>}
     </section>
   );

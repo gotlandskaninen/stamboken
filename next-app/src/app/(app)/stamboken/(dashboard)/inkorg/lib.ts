@@ -710,6 +710,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
         refusal: string | null;
         /** The question it waits for, and the address it went to when that was its sender's. */
         asked?: { text: string | null; address: string | null };
+        /** #851: the rabbit whose corrected certificate that case waits for, when this one seems to bring it. */
+        corrects?: string;
       })
     | null;
   other_cases?: OtherCases | null;

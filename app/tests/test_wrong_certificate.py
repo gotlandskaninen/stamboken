@@ -80,6 +80,15 @@ class Table(NewRabbitCase):
                 self.ok(self.post(f"{self.path}/angra", **undo))
         return self.born()
 
+    def holders(self, **herds):
+        people = {}
+        for herd, name in herds.items():
+            membership = db.Membership.create(member_number=900 + len(people))
+            db.Herd.update(membership=membership).where(db.Herd.herd == herd).execute()
+            person = {"email": f"{herd.lower()}@example.com", "role": "huvudmedlem", "membership": membership}
+            people[herd] = db.Member.create(first_name=name, last_name="Test", **person)
+        return people
+
     def ok(self, resp):
         self.assertIn(resp.status_code, (200, 201), resp.get_json())
         return resp.get_json()
@@ -224,9 +233,10 @@ class Table(NewRabbitCase):
 
     def kaninens_sida_till_markt(self, rabbit):
         """7 and then 10: the photo is compared as any other, and only then is the certificate corrected."""
+        before = self.warning(rabbit)
         if self.kaninens_sida(rabbit) == "nekas":
             return "nekas"
-        self.assertEqual(self.warning(rabbit), "fel")
+        self.assertEqual(self.warning(rabbit), before)
         self.assertEqual(self.kaninens_sida(rabbit), "nekas")  # the first one waits
         document = db.InboxDocument.select().order_by(db.InboxDocument.id.desc()).get()
         path = f"/{document.item_id}/dokument/{document.id}"
@@ -482,8 +492,8 @@ CELLS = {
         **cells(("hade_vantar", "hade_avfardat"), ("nekas", True)),
     },
     "ratta_med_eget": cells(("hade_vantar", "hade_avfardat"), ("sparas", True)),
-    "kaninens_sida": {**cells((*THREE, "hade_vantar"), "nekas"), "hade_avfardat": "sparas"},
-    "kaninens_sida_till_markt": {"hade_vantar": "nekas", **cells(("hade_avfardat", "samma_avfardat"), (True, None))},
+    "kaninens_sida": cells((*THREE, "hade_vantar", "hade_avfardat"), "sparas"),
+    "kaninens_sida_till_markt": cells(("vantar", "hade_vantar", "hade_avfardat", "samma_avfardat"), (True, None)),
     "eget_papper_sedan_for_hand": cells(("hade_vantar", "hade_avfardat"), ("nekas", OWN)),
     "avfardat_och_omsparat": cells(("vantar", "sald", "overlaten"), ["nekas", "nekas", "sparas"]),
     "omsparat_som_ratt": cells(("vantar", "avfardat", "sald"), (("nekas", OTHER), "sparas")),
@@ -606,15 +616,6 @@ class TestTable(Table):
         self.assertEqual(self.warning(rabbit), "vantar")
         # its number before the first fault is still its own
         self.assertEqual(self.by_hand(self.born(), OWN), ("sparas", OWN))
-
-    def holders(self, **herds):
-        people = {}
-        for herd, name in herds.items():
-            membership = db.Membership.create(member_number=900 + len(people))
-            db.Herd.update(membership=membership).where(db.Herd.herd == herd).execute()
-            person = {"email": f"{herd.lower()}@example.com", "role": "huvudmedlem", "membership": membership}
-            people[herd] = db.Member.create(first_name=name, last_name="Test", **person)
-        return people
 
     def sold_to(self, rabbit, herd):
         moved = {"herd": db.Herd.get(db.Herd.herd == herd), "herd_tracking_date": inbox.now()}

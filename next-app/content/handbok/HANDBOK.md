@@ -706,10 +706,14 @@ sina egna kaniner blir du alltså avsändare.
      du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
-     "Rätta det och skicka in ett nytt foto" med en länk. Är kaninen såld ser uppfödaren att köparen har
-     originalet och att ni frågar om vad som är rätt. Den som har kaninen ser att de ska vänta, och får länken när du har skrivit vad som ska rättas.
-     Ett foto därifrån blir ett eget ärende som börjar med "Från kaninens sida" och numret: spara
-     det först, och avfärda sedan det gamla fotot i ärendet som väntar.
+     "Rätta det och skicka in ett nytt foto" med knappen **Ladda upp intyg**. Är kaninen såld ser uppfödaren att köparen har
+     originalet och att ni frågar om vad som är rätt. Den som har kaninen ser att de ska vänta, och får knappen när du har skrivit vad som ska rättas.
+     Ett foto därifrån läggs i ärendet som väntar, precis som ett svar på mejlet.
+
+     **Kommer det rättade intyget på annat sätt**, till exempel med post, blir det ett eget ärende. Har Stamboken
+     läst kaninens nummer på fotot står det överst bland meddelandena vilket ärende som väntar på intyget. Jämför
+     numret med fotot och klicka **Lägg fotot i ärende** med numret. Blev det fel klickar du **Ångra flytten**
+     under fotots meddelande i det andra ärendet.
 
      **När uppfödaren skickar ett rättat intyg:**
 

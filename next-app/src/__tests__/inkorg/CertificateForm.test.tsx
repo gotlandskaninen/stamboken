@@ -1713,6 +1713,31 @@ describe("CertificateForm's mandatory rows", () => {
         .queryAllByRole("option")
         .map((o) => o.textContent);
 
+    it("is about the rabbit whose corrected certificate the case waits for, unless the photo says another (#878)", () => {
+      const inBox = (proposal: Proposal | null) => {
+        cleanup();
+        render(
+          <CertificateForm
+            itemId={12}
+            doc={doc({ proposal })}
+            colors={[]}
+            canSave
+            corrects="G9001-2411"
+            onSaved={() => undefined}
+            onSkip={() => undefined}
+          />,
+        );
+        return screen.queryByLabelText<HTMLInputElement>(
+          "Individnummer i Stamboken",
+        )?.value;
+      };
+      expect(inBox(null)).toBe("G9001-2411");
+      const read = { value: "G9001-2599", read: "2599", source: "läst" };
+      expect(
+        inBox({ fields: { paper_number: read }, checks: [] } as never),
+      ).toBeUndefined(); // a new rabbit
+    });
+
     it("takes the colours of the genebank the paper's number names, and saves", async () => {
       vi.mocked(saveCertificate).mockResolvedValue({
         ok: true,
