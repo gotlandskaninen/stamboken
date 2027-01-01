@@ -1316,9 +1316,9 @@ NUMBER_PATTERN = re.compile(r"([A-Za-z]+\d+)-(\d{2})(\d+)(\d)")
 # As a certificate may write it, year, litter and kit in pairs (#927): 260101 or 26 01 01 is 2611.
 PAIRED_DIGITS = re.compile(r"(?:(?<=-)|^)(\d{2}) ?(\d{2}) ?0(\d)$")
 PAPER_NUMBER_REQUIRED = (
-    "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer."
+    "Individnumret börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer."
 )
-CERTIFICATE_AS_NUMBER = "Det här är intygsnumret. Skriv individnumret här, till exempel G1-2611."
+CERTIFICATE_AS_NUMBER = "Det här är intygsnumret. Skriv individnumret här, till exempel G1274-2611."
 # A litter of the same mother this close is the same litter registered twice: closer than data_access's
 # MIN_DAYS_BETWEEN_LITTERS (26 days, a doe mated the day she kindles), which imports this module.
 DUPLICATE_LITTER_DAYS = 25

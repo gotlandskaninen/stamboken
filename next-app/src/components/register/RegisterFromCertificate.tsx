@@ -507,7 +507,7 @@ export function RegisterFromCertificate({
             // Under what the reading saw, "as on the certificate" reads as a caption of it.
             helperText: [
               !proposalHint(proposed.paper_number) &&
-                "Börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
+                "Börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer.",
               suggestion && `Stamboken föreslår ${suggestion}.`,
             ]
               .filter(Boolean)

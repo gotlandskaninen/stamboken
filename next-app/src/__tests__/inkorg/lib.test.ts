@@ -597,7 +597,7 @@ describe("problemField", () => {
       p(
         400,
         "Bad Request",
-        "Individnumret börjar med besättningen, till exempel G1972-2611. Intygsnumret skriver du i fältet Intygsnummer.",
+        "Individnumret börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer.",
       ),
       "paper_number",
     ],
@@ -605,7 +605,7 @@ describe("problemField", () => {
       p(
         400,
         "Bad Request",
-        "Det här är intygsnumret. Skriv individnumret här, till exempel G1-2611.",
+        "Det här är intygsnumret. Skriv individnumret här, till exempel G1274-2611.",
       ),
       "paper_number",
     ],
