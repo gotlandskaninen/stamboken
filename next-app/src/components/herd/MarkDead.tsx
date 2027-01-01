@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Checkbox, FormControlLabel, Radio } from "@mui/material";
 import { useTranslation } from "react-i18next";
 import type { MarkDeadBody, MarkDeadOffer } from "@/lib/markDead";
 import styles from "./MarkDead.module.css";
@@ -69,40 +70,50 @@ export function MarkDead({
       </div>
     );
   const one = count === 1;
+  const Mark = one ? Radio : Checkbox; // as Päls above it
   const choice = (
     <fieldset className={styles.box} disabled={disabled}>
       <legend>{t("markDead.which", { count })}</legend>
       <p>{t("markDead.why", { listed: alive + count, alive })}</p>
       {rows.map((row) => (
-        <label key={row.id}>
-          <input
-            type={one ? "radio" : "checkbox"}
-            name={name}
-            required={one}
-            checked={chosen.includes(row.id)}
-            onChange={(e) =>
-              onChange(
-                one
-                  ? [row.id]
-                  : e.target.checked
-                    ? [...chosen, row.id]
-                    : chosen.filter((id) => id !== row.id),
-              )
-            }
-          />
-          {row.text}
-        </label>
+        <FormControlLabel
+          key={row.id}
+          className={styles.row}
+          label={row.text}
+          control={
+            <Mark
+              size="small"
+              name={name}
+              slotProps={{ input: { required: one } }} // not the prop: it puts an asterisk on every kit
+              disabled={disabled}
+              checked={chosen.includes(row.id)}
+              onChange={(e) =>
+                onChange(
+                  one
+                    ? [row.id]
+                    : e.target.checked
+                      ? [...chosen, row.id]
+                      : chosen.filter((id) => id !== row.id),
+                )
+              }
+            />
+          }
+        />
       ))}
       {ask && (
-        <label>
-          <input
-            type={one ? "radio" : "checkbox"}
-            name={name}
-            checked={ask.chosen}
-            onChange={(e) => ask.onChoose(e.target.checked)}
-          />
-          {ask.label}
-        </label>
+        <FormControlLabel
+          className={styles.row}
+          label={ask.label}
+          control={
+            <Mark
+              size="small"
+              name={name}
+              disabled={disabled}
+              checked={ask.chosen}
+              onChange={(e) => ask.onChoose(e.target.checked)}
+            />
+          }
+        />
       )}
       {ask?.chosen && ask.more}
       {again}

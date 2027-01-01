@@ -22,14 +22,9 @@ div.box {
   margin: 0;
 }
 
-.box label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+/* the whole line is the target */
+.box .row {
+  margin-right: 0;
   min-height: 44px;
   overflow-wrap: anywhere;
-}
-
-.box input {
-  flex: none;
 }

@@ -191,9 +191,12 @@ for (const width of [375, 1280]) {
     );
     await expect(which(page)).not.toContainText("Vet inte");
     await expect(dialog.getByRole("button", register)).toBeDisabled();
-    await which(page)
-      .getByLabel(/^Unge 4 /)
-      .check();
+    // the whole line is the target, not only the button
+    const row = which(page).locator("label", { hasText: "Unge 4 " });
+    const { width: wide, height } = (await row.boundingBox())!;
+    expect(height).toBeGreaterThanOrEqual(44);
+    await row.click({ position: { x: wide - 4, y: height / 2 } });
+    await expect(which(page).getByLabel(/^Unge 4 /)).toBeChecked();
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath("registrera.png") });
     expect(await fates(page, made)).not.toContain("died");
