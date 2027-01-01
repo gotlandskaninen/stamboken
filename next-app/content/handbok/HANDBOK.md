@@ -1028,8 +1028,8 @@ sina egna kaniner blir du alltså avsändare.
 
      Kan det vara flera står högst tre, och hur många till som passar. Syskon går bara att skilja åt på
      namnet. Är det intyget som är fel väljer du då ingen av dem: klicka **Intyget är fel: fråga uppfödaren
-     vem som är far** och sedan **Skriv frågan till uppfödaren**. Mejlet räknar upp kaninerna och säger att det
-     också kan vara någon annan. Förslaget kan komma också när numret finns i Stamboken, om resten av intyget
+     vem som är far** och sedan **Skriv frågan till uppfödaren**. Mejlet föreslår ingen, så att svaret blir
+     uppfödarens eget. Förslaget kan komma också när numret finns i Stamboken, om resten av intyget
      pekar på en annan kanin.
 
      **Skriver du ett annat nummer för fadern eller modern än det som lästes** väljer du mellan samma två svar,
@@ -1055,7 +1055,6 @@ sina egna kaniner blir du alltså avsändare.
      det vara fel far eller mor står det också där: kontrollera vem det är innan du sparar.
 
      Efter Spara står **Väntar på ett rättat intyg** på dokumentet:
-
      1. Klicka **Skriv till uppfödaren om ett rättat intyg**. Mejlet är ifyllt: det säger vad som står
         på intyget, vad Stamboken har, och ber uppfödaren kontrollera hela intyget, rätta samma papper och
         skicka ett nytt foto. Är ett nummer troligen avskrivet från fel ruta säger mejlet det. Kan det vara fel
@@ -1078,7 +1077,6 @@ sina egna kaniner blir du alltså avsändare.
 
      **Är kaninen såld** har köparen originalet, men uppfödaren vet vad som är rätt. Under **Väntar på
      ett rättat intyg** skriver du därför till båda. Mejlen är ifyllda och säger inte vem den andra är:
-
      1. Klicka **Fråga uppfödaren vad som är rätt**. Ärendet väntar på uppfödaren.
      2. Klicka **Skriv att intyget är fel** vid den som har kaninen. Mejlet ber dem vänta med att rätta och
         spara originalet.
@@ -1114,7 +1112,6 @@ sina egna kaniner blir du alltså avsändare.
      det först, och avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
-
      1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
      2. Välj det nya fotot under **Dokument** och jämför raderna. Det ska vara samma papper, med samma
         intygsnummer. Har fotot ett annat nummer säger Stamboken det, och intyget går inte att spara. Jämför

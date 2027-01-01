@@ -191,9 +191,11 @@ for (const width of [375, 1280])
     const letter = page.getByRole("textbox").filter({ hasText: made.misread });
     await expect(letter).toHaveValue(
       new RegExp(
-        `Far: på intyget står ${made.misread}\\. Det kan vara (${made.father} Grundare|${made.brother} Gråben), .* eller någon annan\\.`,
+        `Far: på intyget står ${made.misread}\\. Det stämmer inte med Stamboken\\.`,
       ),
     );
+    for (const likely of [made.father, made.brother])
+      await expect(letter).not.toHaveValue(new RegExp(likely)); // the answer is the breeder's own
     await shot(page, letter, info.outputPath("fraga.png"));
   });
 

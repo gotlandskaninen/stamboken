@@ -1767,7 +1767,7 @@ export type ReconciledRow = {
   /** #874: a new rabbit's father or mother: who it may be by the rest of the paper, and how many more as likely. */
   suggested?: {
     /** `asks`: as below, once this one is filled in. */
-    rabbits: { number: string; name?: string; text: string; asks?: ReadAs[] }[];
+    rabbits: { number: string; text: string; asks?: ReadAs[] }[];
     more: number;
   };
   /** #874: a new rabbit's father or mother: the numbers read that are not the one typed. The save wants to know why. */

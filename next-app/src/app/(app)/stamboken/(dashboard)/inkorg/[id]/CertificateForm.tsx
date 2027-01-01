@@ -1073,8 +1073,7 @@ function NewCertificateForm({
         const source = asks[0].from === "photo" ? "read" : "written";
         return [{ ...base, id, typed, source, asks, answer: null }];
       }
-      const oneOf = row?.suggested?.rabbits;
-      const read = oneOf?.[0]?.asks;
+      const read = row?.suggested?.rabbits[0]?.asks;
       const id = read && parentId(key, read, "");
       return read && id && answers.some((a) => a.id === id)
         ? [
@@ -1083,7 +1082,7 @@ function NewCertificateForm({
               id,
               typed: read[0].number,
               source: "paper",
-              oneOf,
+              askWho: true,
               answer: null,
             },
           ]
@@ -1309,7 +1308,7 @@ function NewCertificateForm({
     tipOf(key) ? `${line}. ${tipOf(key)}` : line;
   // #869: where the paper may have another father or mother, the breeder is asked who it is, never told who fits
   const mayBeAnother = (r: (typeof differs)[number]) =>
-    !!r.oneOf || last?.rows[r.key]?.advice?.kind === "foralder";
+    !!r.askWho || last?.rows[r.key]?.advice?.kind === "foralder";
   const named = (rows: typeof differs) =>
     listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
   const askWho = askRows.filter(mayBeAnother);
@@ -1317,9 +1316,8 @@ function NewCertificateForm({
   const draft = [
     `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
     ...askRows.map((r) =>
-      // #874: only where the breeder is asked who the father or mother is are the likely ones named (Jonas 2027-01-01)
-      r.oneOf
-        ? `- ${r.label}: på intyget står ${r.typed}. Det kan vara ${r.oneOf.map((o) => [o.number, o.name].filter(Boolean).join(" ")).join(", ")} eller någon annan.`
+      r.askWho
+        ? `- ${r.label}: på intyget står ${r.typed}. Det stämmer inte med Stamboken.`
         : (copied(r) ??
           withTip(
             `- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`,
@@ -1330,7 +1328,7 @@ function NewCertificateForm({
       ? [
           whoIs(
             askWho.map((r) =>
-              r.oneOf ? { key: r.key === "father" ? "far" : "mor" } : r,
+              r.askWho ? { key: r.key === "father" ? "far" : "mor" } : r,
             ),
             askWhat.length > 0,
           ),

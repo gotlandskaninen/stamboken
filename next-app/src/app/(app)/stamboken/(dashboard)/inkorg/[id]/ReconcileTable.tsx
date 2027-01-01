@@ -646,7 +646,7 @@ export function ReconcileTable({
       typing.includes(key) ||
       sidesOf(key)?.pending ||
       (q && !q.answer) ||
-      (!q?.oneOf && lacks(mode, key, values, colors)) ||
+      (!q?.askWho && lacks(mode, key, values, colors)) ||
       (doubtful(key) && !isPassed(key)) ||
       errorOf(key)
     );
@@ -990,7 +990,7 @@ export function ReconcileTable({
     if (q?.answer === "ask")
       return [
         t(`queueDetail.differs.answer.${canAsk ? "ask" : "unsure"}`),
-        q.oneOf
+        q.askWho
           ? `På intyget står ${q.typed}.`
           : `På intyget står ${q.typed}, i Stamboken ${q.registry}.`,
       ];
@@ -1135,7 +1135,7 @@ export function ReconcileTable({
               ? registry(row, key)
               : afterName(shown(key, row.registry))
             : (q?.registry ?? "") // kept while the next answer is awaited
-          : source && !q!.asks && !q!.oneOf
+          : source && !q!.asks && !q!.askWho
             ? q!.typed
             : word(
                 key,
@@ -1332,7 +1332,7 @@ export function ReconcileTable({
             )}
           </div>
         )}
-        {q && !q.asks && !q.oneOf && !both?.pending && (
+        {q && !q.asks && !q.askWho && !both?.pending && (
           <>
             {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
             <div className={styles.answers}>

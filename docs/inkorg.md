@@ -1473,7 +1473,6 @@ bildtolkningen läste och det insändaren skrev.
 "suggested": {
   "rabbits": [{
     "number": "G2-1711",
-    "name": "Olle",
     "text": "Troligen G2-1711 Olle. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer.",
     "asks": [{"number": "G2-1171", "from": "photo"}]
   }],
@@ -1494,8 +1493,8 @@ bildtolkningen läste och det insändaren skrev.
   bara åt av namnet.
 - Har en kanin numret som redan står där, och säger ingen far- eller morförälder emot den, kommer inget förslag. Undantag:
   bara den andra har namnet.
-- När flera passar lika bra och intyget är fel väljer handläggaren ingen av dem. Frågan till uppfödaren räknar då upp dem
-  ("Det kan vara G2-1711 Olle, G2-1712 Ove eller någon annan."). Det är det enda mejl som föreslår vem en förälder är.
+- När flera passar lika bra och intyget är fel väljer handläggaren ingen av dem. Frågan till uppfödaren säger då bara vad
+  som står på intyget och nämner ingen av dem, som vid `foralder`.
 
 **Ett annat nummer än det lästa (#874).** Registreras kaninen med en annan far eller mor än den som lästes är antingen
 läsningen eller intyget fel, och är det intyget ska det inte läggas på kaninen. `father` och `mother` har därför `asks`: de

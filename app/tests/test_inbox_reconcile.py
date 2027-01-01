@@ -816,7 +816,7 @@ class TestWhatTheUserMayRead(ReconcileTest):
         expected_rows["birth_date"]["tip"] = "Numret börjar med 23, så kaninen är född 2023."  # G9003-2311 typed
         # #874: his brother has the paper's grandparents too; he himself is only counted
         text = "Kan vara G9003-2312 Mats (uppfödarens besättning). Farfar och farmor stämmer."
-        brother = {"number": "G9003-2312", "name": "Mats", "text": text, "asks": []}  # nothing was read
+        brother = {"number": "G9003-2312", "text": text, "asks": []}  # nothing was read
         expected_rows["father"]["suggested"] = {"rabbits": [brother], "more": 1}
         links = {key: row.pop("link") for key, row in answer["rows"].items() if "link" in row}
         known = [key for key, row in answer["rows"].items() if row.pop("known", False)]
@@ -1733,7 +1733,7 @@ class TestWhoTheParentMayBe(ReconcileTest):
         row = self.suggested()
         text = "Troligen G9003-2311 Max. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer."
         asks = [{"number": "G9003-2331", "from": "photo"}]  # what taking it answers
-        rabbit = {"number": "G9003-2311", "name": "Max", "text": text, "asks": asks}
+        rabbit = {"number": "G9003-2311", "text": text, "asks": asks}
         self.assertEqual(row, {"rabbits": [rabbit], "more": 0})
         self.assertEqual((self.rows["father"]["status"], self.rows["father"]["registry"]), ("ingen", None))
         self.assertNotIn("value", self.rows["father"])  # nothing to fill in by itself

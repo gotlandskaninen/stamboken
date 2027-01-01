@@ -1701,13 +1701,11 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
         [
           {
             number: "G9003-2011",
-            name: "Ett",
             text: "Kan vara A.",
             asks: PHOTO,
           },
           {
             number: "G9003-2012",
-            name: "Två",
             text: "Kan vara B.",
             asks: PHOTO,
           },
@@ -1738,8 +1736,10 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect(spara()).toBeDisabled();
       fireEvent.click(answer("Skriv frågan till uppfödaren"));
       await wait(250);
-      expect(screen.getByTestId("ask").textContent).toContain(
-        "- Far: på intyget står G9003-2101. Det kan vara G9003-2011 Ett, G9003-2012 Två eller någon annan.\nVem är far till kaninen? Svara på det här mejlet med hans nummer.",
+      const letter = screen.getByTestId("ask").textContent;
+      expect(letter).not.toMatch(/G9003-201[12]/); // the answer is the breeder's own
+      expect(letter).toContain(
+        "- Far: på intyget står G9003-2101. Det stämmer inte med Stamboken.\nVem är far till kaninen? Svara på det här mejlet med hans nummer.",
       );
       // the photo looked at again
       fireEvent.click(screen.getByRole("button", { name: "Ändra Far" }));

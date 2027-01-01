@@ -1009,7 +1009,7 @@ def _suggest(registry, view, role, said, birth, breeder):
             text += " Ett tecken i numret skiljer."
         elif _close(rabbit.number, said[role]):
             text += " Två siffror i numret har bytt plats."
-        rabbits.append({"number": rabbit.number, "name": rabbit.name, "text": text})
+        rabbits.append({"number": rabbit.number, "text": text})
     return {"rabbits": rabbits, "more": len(likely) - len(rabbits)}
 
 

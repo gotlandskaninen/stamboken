@@ -37,8 +37,8 @@ export type Question = Differing & {
   mayChange?: boolean;
   /** #874: a new rabbit's father or mother (`registry`) is another than these: misread, or wrong on the paper. */
   asks?: ReadAs[];
-  /** #874: the breeder is asked which of these is the father or mother. */
-  oneOf?: NonNullable<ReconciledRow["suggested"]>["rabbits"];
+  /** #874: several fit, so the breeder is asked who the father or mother is. */
+  askWho?: boolean;
 };
 
 /**
