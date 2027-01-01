@@ -314,7 +314,10 @@ genbanken, men inte ett svar som har flyttats in i posten; `unverified` när Gma
 `answer_to` (#412) är posten som ett mejl kanske är ett svar på (`maybe_item`), i listform med `refusal`: skälet till att
 svaret inte kan flyttas dit, eller `null`, och `asked`: `{"text", "address"}`, frågan som posten väntar på svar på och
 adressen den gick till när det var postens avsändare, annars `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
-och för den som inte arbetar i båda posternas genbank.
+och för den som inte arbetar i båda posternas genbank. Har posten ingen öppen `maybe_item` är `answer_to` det enda öppna ärendet som
+väntar på ett rättat intyg för postens kanin (#851), och har då `corrects`, kaninens nummer. Kaninen är den vars sida fotot
+skickades från, annars den vars nummer har lästs på fotot eller skrivits av insändaren. Alla foton i posten ska då vara
+intyg med samma nummer, eftersom alla flyttas. Ett ärende vars kanin har fått ett intyg sedan dess (`paper_waits.got`) väntar inte.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
 när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
@@ -730,7 +733,10 @@ posten skapas. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
 Är kaninens intyg fel och ska rättas (`paper_certificate_warning`) kopplas fotot inte till kaninen. Posten blir en
 vanlig `upload` med `ref_data` `{"kaninens_sida": kaninens id}`, numret och anteckningen i `message`, och fotot jämförs och
 sparas som alla andra intyg i kön (#870). Säljare och köpare står på dokumentet direkt, så att en radering av någon av dem
-hittar fotot, och de står kvar när det sparas på samma kanin. I årsrapporten är det ett inskickat foto av kaninens intyg. Medan det väntar är `paper_certificate_photo` `vantar`.
+hittar fotot, och de står kvar när det sparas på samma kanin. Väntar exakt ett öppet ärende på kaninens rättade intyg
+läggs fotot där direkt efter att det är sparat, som `…/flytta-svar` (#878). Posten stängs då som `dubblett` av det, och i
+Mina inskick står den som under arbete tills det andra ärendet är klart. Annars, eller om flytten nekas, är fotot ett eget
+ärende. Fotot med det felaktiga intyget räknas inte som ett foto som väntar på kön. I årsrapporten är det ett inskickat foto av kaninens intyg. Medan det väntar är `paper_certificate_photo` `vantar`.
 
 Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
 efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren
@@ -1606,8 +1612,8 @@ kopia kontrollerades gäller varningen, och märkningen "Intyget kontrollerat" f
 Varningen står i tabellen `inbox_wrong_certificate` (migration 90), en rad per felaktigt foto. Bara
 `app/utils/wrong_certificate.py` skriver i den, och där står reglerna. Raden är öppen tills kopian av ett rättat intyg
 är kontrollerad eller kaninen får ett digitalt intyg. Ångras registreringen tas den bort. Avfärda, stängt ärende och
-gallring ändrar den inte. Uppfödaren får också en länk till Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
-länken, när brevet om vad som ska rättas har gått (#879). Ett foto därifrån blir ett eget ärende; det som väntar får `got` när intyget är sparat och avfärdas då för hand.
+gallring ändrar den inte. Uppfödaren får också knappen Ladda upp intyg så länge kaninen är kvar. Är den såld får den som har kaninen
+knappen, när brevet om vad som ska rättas har gått (#879). Ett foto därifrån läggs i ärendet som väntar (#878, se `…/flytta-svar`).
 
 Dokumentet är då `sparad` med `paper_waits` tills ett rättat intyg är inlagt eller fotot avfärdat, och ärendet kan inte
 stängas som klart dessförinnan. `…/maskning` svarar 409. `paper_waits` räknas om varje gång ärendet läses:
@@ -1719,10 +1725,11 @@ som handläggaren skriver på det skickas inte till API:t.
 Det sparas på händelsen `sparad`, och bara när det rättade intyget sparas.
 
 På kaninens sida är `paper_certificate_told` `true` när den som har kaninen nu har fått brevet `ratta` och mejlet inte studsade. Då står där vad
-köparen ska göra, med länken Ladda upp intyg.
+köparen ska göra, med knappen Ladda upp intyg.
 
 Registreringen kan ångras medan ärendet väntar. Uppfödaren kan under tiden utfärda ett
-digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där bara för en kanin som har ett pappersintyg.
+digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där för en kanin som har ett pappersintyg, eller som har ett
+felaktigt som ska rättas.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
 ändå numret som lästes, så att handläggaren svarar på om fotot lästes fel eller intyget är fel. En far- eller morförälder
@@ -2647,7 +2654,11 @@ händelsen `svar`.
 Mejlets text och foton flyttas till posten 12 som en händelse `svar`, och mejlets post stängs som `dubblett` av den (#412).
 Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet visar vem som skrev bredvid vem posten väntar på.
 
-- Bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
+- Ett foto av ett rättat intyg kan flyttas på samma sätt till ärendet som väntar på det (`answer_to.corrects`), också när det
+  kom som en `upload`. `detail` har då `corrects`, kaninens id. Det avslutar väntan på svar på brevet om den kaninens
+  intyg, vem som än skickade fotot, men inte när ärendet bara väntar på svar om en annan kanins intyg. Väntar det på båda
+  gäller samma som för andra svar: det första avslutar väntan. Från kaninens sida sker flytten av sig själv, utan `moved_by`.
+- Annars bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
 - 409 när ett foto i mejlet är sparat eller avfärdat eller väntar på en försäljning, när mejlets post har fått egna svar
   eller själv väntar på något (bara `ny` och `tagen` går att flytta), och när posten 12 är en könsändring eller en
   försäljningsbegäran hos genbanksansvarig. Ett mejl med foton går inte in i någon post med `ref_type`: där går de inte
@@ -2655,10 +2666,11 @@ Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet vis
 - Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`. Ett mejl som kom
   före frågorna eller begäran som posten väntar på avslutar inte väntan, och inte heller ett svar på en äldre fråga.
 - `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
-  `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
+  `unknown_sender` när avsändaren är okänd (en uppladdning har `sender_user`) och `unverified` när Gmail inte godkände den. Adressen står aldrig
   där. `colleague`, `shared_address` och `forwarded` följer med från mejlets `inkommen`; med `shared_address` visas inget
   namn.
-  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
+  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare. Den som laddade upp ett
+  flyttat foto ser sitt eget inskick, och får `klar` när ärendet som fotot ligger i är klart.
 - Texten, ämnet och namnen på det som inte sparades flyttas, de kopieras inte: de gallras med posten de ligger i. När
   avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. Raderas
   köparen i en försäljning från ett flyttat foto försvinner adressen också från mejlets post. En flytt väntar på en
@@ -2720,7 +2732,7 @@ ska kunna kvittera någons notiser.
 | `klart` | Klart | `klar`, inget dokument avfärdat |
 | `delvis_avfardat` | Delvis avfärdat | `klar`, något men inte alla dokument avfärdade |
 | `avfardat` | Avfärdat | `klar`, alla dokument avfärdade |
-| `avslutat` | Avslutat | `dubblett`, `skrap` |
+| `avslutat` | Avslutat | `dubblett`, `skrap`; en post vars foton flyttades till en annan post (`…/flytta-svar`) är `under_arbete` tills den är stängd och får sedan dess läge |
 
 `individuals` är numren på kaninerna som sparats från uppladdarens egna dokument i inskicket (inte från
 någon annans svar på posten, Jonas 2026-12-09), eller kaninen ett byte av kön gäller;
@@ -3152,7 +3164,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Händelsen `anteckning`, och `varfor` ("Varför?") i en `lage` | 12 månader efter att den skrevs (`purge_notes`). Övrig textgallring efter ålder rör dem inte |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | Förklaringen (`message`) i ett avgjort byte av kön, och texten i dess frågor, svar och avslag | 12 månader efter stängningen (`purge_sex_reasons`) |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig, samt en uppladdning vars foton har flyttats till en annan post (#878) | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |

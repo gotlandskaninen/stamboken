@@ -714,6 +714,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
         refusal: string | null;
         /** The question it waits for, and the address it went to when that was its sender's. */
         asked?: { text: string | null; address: string | null };
+        /** #851: the rabbit whose corrected certificate that case waits for, when this one seems to bring it. */
+        corrects?: string;
       })
     | null;
   other_cases?: OtherCases | null;
@@ -1904,6 +1906,34 @@ export function takeRead(
 }
 
 /** A proposal that found the rabbit in Stamboken is for its paper certificate. */
+/**
+ * #878: the rabbit whose corrected certificate the photo is sent as: it came in an answer, and the case waits for that
+ * rabbit's, or for just one's. Undefined for the other photos of the case.
+ */
+export function correctedRabbit(
+  item: Pick<InboxDetail, "events" | "documents">,
+  doc: Pick<InboxDocument, "id">,
+): string | undefined {
+  const answer = item.events.find(
+    (e) =>
+      e.kind === "svar" &&
+      (e.detail?.documents as number[] | undefined)?.includes(doc.id),
+  )?.detail;
+  if (!answer) return undefined;
+  const letter = item.events.find((e) => e.id === answer.question)?.detail;
+  const waiting = item.documents.filter(
+    (d) =>
+      d.paper_waits &&
+      !d.paper_waits.got &&
+      d.individual &&
+      (answer.corrects
+        ? d.individual_id === answer.corrects
+        : !letter?.new_paper_for || d.id === letter.new_paper_for),
+  );
+  const rabbits = new Set(waiting.map((d) => d.individual as string));
+  return rabbits.size === 1 ? [...rabbits][0] : undefined;
+}
+
 export const initialSaveMode = (proposal: Proposal | null): SaveMode =>
   proposal?.fields.individual ? "pappersintyg" : "ny_kanin";
 

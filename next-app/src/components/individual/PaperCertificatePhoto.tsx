@@ -153,7 +153,13 @@ export function PaperCertificatePhoto({
     p?.number ? [p.number, p.name].filter(Boolean).join(" ") : null;
   const rows: [string, string | null | undefined][] = [
     [t("individual.paperPhoto.number"), number],
-    [t("individual.paperPhoto.certificate"), individual.certificate],
+    // none yet for a rabbit that waits for a corrected certificate (#870): then no row to compare
+    ...(individual.certificate
+      ? ([[t("individual.paperPhoto.certificate"), individual.certificate]] as [
+          string,
+          string,
+        ][])
+      : []),
     [t("individual.paperPhoto.birthDate"), individual.birth_date],
     [
       t("individual.edit.sex"),

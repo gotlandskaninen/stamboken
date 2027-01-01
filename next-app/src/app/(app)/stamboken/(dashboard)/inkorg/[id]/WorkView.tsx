@@ -54,6 +54,7 @@ import {
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
+  correctedRabbit,
   docStatusLabel,
   DOC_TYPE_LABEL,
   handoverLabel,
@@ -2713,6 +2714,7 @@ export function WorkView({
               onRow={setRow}
               onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
+              corrects={correctedRabbit(item, doc)}
               itemId={item.id}
               doc={doc}
               colors={colors}

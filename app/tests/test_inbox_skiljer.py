@@ -739,11 +739,13 @@ class TestNewRabbit(NewRabbitCase):
         self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")
         self.assertEqual((self.born().certificate, self.born().digital_certificate), ("620999", 4711))
 
-    def test_a_photo_from_the_rabbits_page_does_not_pass_a_waiting_one(self):  # #870, #532
+    def test_the_rabbits_page_takes_the_corrected_certificate(self):  # #878; one at a time: test_corrected_photo
         rabbit, _ = self.register_without()
-        self.assertEqual(inbox.paper_photo_refusal(rabbit), inbox.NO_PAPER_CERTIFICATE)
+        self.assertIsNone(inbox.paper_photo_refusal(rabbit))
         rabbit.certificate = "620999"  # one that had a certificate all along
-        self.assertEqual(inbox.paper_photo_refusal(rabbit), inbox.PHOTO_WAITING)
+        self.assertIsNone(inbox.paper_photo_refusal(rabbit))
+        rabbit.digital_certificate = 4711
+        self.assertEqual(inbox.paper_photo_refusal(rabbit), inbox.NO_PAPER_CERTIFICATE)
 
     def test_a_bought_rabbit_is_sold_with_a_warning_until_the_paper_is_right(self):  # Jonas 2026-12-31
         body = {**self.body, **self.answers(), **self.SALE}

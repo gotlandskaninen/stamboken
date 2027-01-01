@@ -1344,9 +1344,14 @@ class PurchaseNoticeTest(ArsrapportTest):
         self.assertEqual(item.ref_data, {inbox.RABBIT_PAGE: self.own.id})
         row = {"id": item.id, "what": "foto", "number": self.own.number, "photos": 1}
         db.InboxDocument.update(interpretation_status="av").where(db.InboxDocument.item == item.id).execute()
+        self.assertEqual((item.state, item.duplicate_of_id), ("dubblett", wrong.id))  # #878: it lies there
         self.assertEqual(self.view()["arenden"], [{**row, "state": "vantar"}])
-        db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
-        self.assertEqual(self.view()["arenden"], [{**row, "state": "klart"}])
+        long_ago = inbox.now() - timedelta(days=60)
+        db.InboxItem.update(closed_at=long_ago).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.view()["arenden"], [{**row, "state": "vantar"}])  # as long as that case is open
+        for closed_at, rows in ((inbox.now(), [{**row, "state": "klart"}]), (long_ago, [])):
+            db.InboxItem.update(state="klar", closed_at=closed_at).where(db.InboxItem.id == wrong.id).execute()
+            self.assertEqual(self.view()["arenden"], rows)
 
     def inskick(self):
         """An upload for the buyer herd on the member upload page (Skicka in): its item's id."""

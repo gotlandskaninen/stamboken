@@ -62,12 +62,15 @@ export type FormField = "name" | "notes" | (typeof EXPECTED)[number];
 export function RabbitFacts({
   rabbit,
   certificate,
+  paperPhoto,
   onFillIn,
   myHerds = [],
 }: {
   rabbit: Individual;
   /** The certificate's picture and actions */
   certificate: React.ReactNode;
+  /** Ladda upp intyg, for the one who is to send a photo of the paper certificate (#532, #878) */
+  paperPhoto?: React.ReactNode;
   /** Opens the form at the first field that is missing; undefined for someone who may not edit */
   onFillIn?: (field: FormField) => void;
   /** The reader's herds: the breeder knows what is right, the one who has the rabbit corrects it (#870, #879) */
@@ -87,9 +90,8 @@ export function RabbitFacts({
   const has = myHerds.find((herd) => herd === holder);
   // what the reader is to do; nothing once the corrected one is in, or its photo waits for the queue
   const warning = rabbit.paper_certificate_warning;
-  const nothingLeft =
-    warning === "kontrolleras" ||
-    (warning === "fel" && rabbit.paper_certificate_photo === "vantar");
+  const sent = !!warning && rabbit.paper_certificate_photo === "vantar";
+  const nothingLeft = warning === "kontrolleras" || sent;
   const mine = nothingLeft
     ? null
     : !sold
@@ -103,7 +105,6 @@ export function RabbitFacts({
           warning === "vantar" &&
           !rabbit.paper_certificate_told &&
           "breederSold";
-  const uploads = mine === "breeder" ? bred : mine === "correct" ? has : null;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -133,23 +134,18 @@ export function RabbitFacts({
           {rabbit.paper_certificate_warning && (
             <div>
               {t(
-                `individual.view.paperWarning.${mine || rabbit.paper_certificate_warning}`,
+                `individual.view.paperWarning.${mine || (sent ? "kontrolleras" : warning)}`,
               )}
               {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
-              {uploads && (
-                <>
-                  <br />
-                  <NextLink
-                    className={`${styles.textButton} ${styles.paperLink}`}
-                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(uploads)}`}
-                  >
-                    {t("individual.view.paperWarning.upload")}
-                  </NextLink>
-                </>
-              )}
             </div>
           )}
           {certificate}
+          {/* while the queue waits for it: only the one who is to send it, never who has no original (#879) */}
+          {!sent &&
+            (warning !== "vantar" ||
+              mine === "breeder" ||
+              mine === "correct") &&
+            paperPhoto}
         </Row>
         {/* What the member writes about the rabbit herself, so near the top and never out of sight (drift #234) */}
         {rabbit.notes || !onFillIn ? (
