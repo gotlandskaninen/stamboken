@@ -10,8 +10,7 @@ runs:
   using: composite
   steps:
     - name: Build API test image
-      shell: bash
-      run: docker build --target test --tag herdbook-api-test:latest -f .docker/api .
+      uses: ./.github/actions/api-test-image
 
     # Digitala intyg (e2e/manual/mutation-manual-flows.spec.ts) laddar upp PDF:en
     # till S3; samma rustfs-image som dev-stackens s3backend, på host-nätet.
