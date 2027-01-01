@@ -1673,6 +1673,7 @@
     "nothingSaved": "Nothing is saved until you choose.",
     "useStamboken": "The paper is corrected",
     "useStambokenHelp": "The rabbit is registered as {{number}}. Cross out the number on the paper and write the right one.",
+    "useStambokenHelpInbox": "The rabbit is registered as {{number}}. The certificate and the photo are not added until a corrected certificate has come.",
     "paperIsRight": "The paper is right",
     "paperIsRightHelp": "Nothing is saved. Stamboken shows what you need to do to make the register right.",
     "nothingWritten": "Nothing has been saved. This is what you need to do:",

@@ -1234,6 +1234,10 @@ describe("CertificateForm saves as before the move", () => {
       name: "Pappret rättas",
     });
     await waitFor(() => expect(corrected).toBeEnabled()); // the first save has finished
+    // #787: the certificate waits for a corrected one
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Kaninen registreras som G9001-2511. Intyget och fotot läggs inte in förrän ett rättat intyg har kommit.",
+    );
     fireEvent.click(corrected);
     await waitFor(() => expect(saveCertificate).toHaveBeenCalledTimes(2));
     expect(vi.mocked(saveCertificate).mock.calls[1][2]).toMatchObject({

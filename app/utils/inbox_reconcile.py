@@ -39,6 +39,7 @@ from utils.database import (
     Herd,
     HerdTracking,
     Individual,
+    PendingLitter,
     current_holder_row,
     ht_not_voided,
 )
@@ -134,7 +135,9 @@ ROWS = (
 )
 # The rows a handler weighs against the registry (#617): numbers have their own flows. Labels as the table shows them.
 DATA_ROWS = tuple(key for key in ROWS if key not in ("paper_number", "paper_certificate"))
+COUNTS = ("litter_size", "litter_size6w")
 LABELS = {
+    "paper_number": "Individnummer",
     "name": "Namn",
     "sex": "Kön",
     "birth_date": "Födelsedatum",
@@ -562,8 +565,14 @@ def reconcile(item, document, body, user):
                 rows[key]["note"] = EMPTY_HERE if may else f"{EMPTY_HERE}, och du får inte ändra"
                 if may and not marked:  # a marked digital certificate is refused whole
                     checks.append({**_check(True, added(key, typed[key])), "adds": True})
-    for key in ("litter_size", "litter_size6w"):
-        theirs = getattr(litter, key) if litter else None
+    counted = litter
+    if not existing and litter is None and fit["mother"] and fit["father"] and birth:
+        # reported, but not a litter yet: the registration makes it one, with these counts
+        same = (PendingLitter.mother == fit["mother"].id) & (PendingLitter.father == fit["father"].id)
+        waiting = PendingLitter.get_or_none(same & (PendingLitter.birth_date == birth))
+        counted = waiting if waiting is not None and waiting.herd.genebank_id in view.genebanks else None
+    for key in COUNTS:
+        theirs = getattr(counted, key) if counted else None
         if key == "litter_size6w" and litter and litter.litter_size6w_preliminary:
             theirs = None  # a copy of the count born, not confirmed: nothing to compare with (as in the proposal)
         rows[key] = valued(compare(key, theirs, lambda text, theirs: _count(text) == theirs), theirs)
@@ -650,6 +659,18 @@ def paper_wrong(compared, wrong, kept, body_kept):
     if empty := [k for k in DATA_ROWS if k in wrong and not str((compared or {}).get(k, "")).strip()]:
         raise InboxError(400, f"Skriv vad som står på intyget för {_names(empty)}, eller välj ett annat svar.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
+
+
+def number_wrong(body):
+    """
+    #787: {"paper_number": the paper's} when the handler takes Stamboken's number over it (resolution), which says that
+    the paper is wrong. Not when that is the paper's own, where only the rabbit or the litter was asked about.
+    """
+    resolution, paper = body.get("resolution"), body.get("paper_number")
+    chosen = resolution.get("expected_number") if isinstance(resolution, dict) else None
+    if not isinstance(chosen, str) or not isinstance(paper, str) or as_registered(paper) in (None, chosen):
+        return {}
+    return {"paper_number": paper.strip().upper()[:MAX_TYPED]}
 
 
 def held_back(body):
@@ -1146,7 +1167,8 @@ def _certificate(view, typed, rabbit, empty, checks, marked, other=None):
 def _data_rows(item, document, compared, number, user, new=False, buying=False):
     """
     The data rows of the table for what was typed (#617): {row key: {registry, status, …}}. For a `new` rabbit only
-    the parents of a mother or father who is in Stamboken (#809): its other rows have the registration's checks.
+    the parents of a mother or father who is in Stamboken (#809), and the counts its litter has (#787): its other rows
+    have the registration's checks.
     `buying`: Köpt kanin, where an empty box is not asked about.
     """
     typed = {"mode": "ny_kanin", "paper_number": number} if new else {"mode": "pappersintyg", "individual": number}
@@ -1156,7 +1178,7 @@ def _data_rows(item, document, compared, number, user, new=False, buying=False):
             gp: rows[gp]
             for gp, (role, _) in GRANDPARENTS.items()
             if rows[gp].get("known") and rows[role]["status"] == MATCH
-        }
+        } | {key: rows[key] for key in COUNTS if rows[key].get("value") is not None}
     return {key: rows.get(key, {}) for key in DATA_ROWS}
 
 
@@ -1164,7 +1186,7 @@ def with_registered_parents(compared, form, genebank_id, user):
     """
     `compared` of a new rabbit with the mother and father that `form` registers it from, its own fields or the litter
     chosen: they decide whose parents the grandparents are held against. Raises InboxError 400 where the two disagree;
-    a litter's parent the user may not read answers as one that is not there.
+    a litter's parent the user may not read answers as one that is not there. Its counts are also the form's (#787).
     """
     if not isinstance(compared, dict):
         return compared
@@ -1185,7 +1207,8 @@ def with_registered_parents(compared, form, genebank_id, user):
                 isinstance(said, str) and isinstance(number, str) and _number(said) and _number(said) == _number(number)
             ):
                 raise InboxError(400, f"{LABELS[role]} i compared är en annan än den kaninen registreras med.")
-    return {**compared, **{role: number or "" for role, number in parents.items()}}
+    counts = {key: str(form[key]) for key in COUNTS if key in compared and form.get(key) is not None}
+    return {**compared, **counts, **{role: number or "" for role, number in parents.items()}}
 
 
 def differing(item, document, compared, number, user):
@@ -1246,7 +1269,8 @@ def kept_rows(item, document, compared, kept, number, user, written=(), new=Fals
     rows = _data_rows(item, document, compared, number, user, new, buying)
     # #829: a voided rabbit with the paper's own number leaves nothing to choose
     differs = [key for key, row in rows.items() if row.get("status") == DIFFERS and row.get("note") != VOIDED]
-    if missing := [k for k in differs if k not in kept and k not in written]:
+    # a new rabbit's count nobody answered for is refused by the save, in its own words (_as_on_paper)
+    if missing := [k for k in differs if k not in (*kept, *written, *(COUNTS if new else ()))]:
         raise InboxError(
             409,
             f"{'Raden' if len(missing) == 1 else 'Raderna'} {_names(missing)} skiljer från Stamboken. "
@@ -1255,6 +1279,7 @@ def kept_rows(item, document, compared, kept, number, user, written=(), new=Fals
     # every row kept, also one that no longer differs: a count made preliminary since must not let the paper's
     # stand unseen (Codex 2026-12-19)
     seen = {k: rows[k].get("registry") for k in kept}
-    if changed := [k for k in DATA_ROWS if k in kept and str(kept[k]) != str("" if seen[k] is None else seen[k])]:
+    changed = [k for k in DATA_ROWS if k in kept and str(kept[k]) != str("" if seen[k] is None else seen[k])]
+    if changed := changed or [k for k in COUNTS if new and k in kept and seen[k] is None]:  # no count to let stand
         raise InboxError(409, f"Stamboken har ändrats för {_names(changed)} sedan du valde. Ladda om sidan.")
-    return [k for k in differs if k not in written]
+    return [k for k in differs if k in kept]
