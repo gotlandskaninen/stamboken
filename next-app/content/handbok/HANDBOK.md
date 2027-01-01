@@ -69,7 +69,8 @@ i den genbank där du har din roll.
 2. Under **Nya att ta** ligger ärenden som ingen har. **Visa alla** visar fler. Klicka på ett. Det visas bredvid listan.
 3. Läs vad medlemmen har skrivit och titta på fotot. Du kan titta utan att ta ärendet.
 4. Klicka **Börja registrera** (eller **Börja jämföra**) när du vill arbeta med ärendet. Då är det ditt.
-5. Välj rutinen som passar under rubriken Rutiner i handboken och följ den.
+5. Klicka **Så här gör du** i ärendet. Rutinen som passar öppnas i en ny flik. Alla rutiner
+   finns också bakom **Rutiner och hjälp** ovanför listan.
 6. Hinner du inte, eller fastnar du: gå till listan, öppna ärendet och klicka **Lägg tillbaka**.
 
 Gör ett ärende i taget. Be gärna en kollega sitta med första gången.

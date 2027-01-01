@@ -93,6 +93,7 @@ import {
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
 import { SEND_CORRECTED, copiedLine, parentsOf, whoIs } from "./letter";
+import { FormRoutine, type Routine } from "../HandbookLink";
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -344,6 +345,8 @@ interface CertificateFormProps {
   leavesOnSkip?: boolean;
   /** #834: the row being worked on. */
   onRow?: (key: RowKey | null) => void;
+  /** #916: which routine in the handbook the form is about. */
+  onRoutine?: (routine: Routine | null) => void;
 }
 
 export function CertificateForm(props: CertificateFormProps) {
@@ -425,6 +428,7 @@ function NewCertificateForm({
   onRefused,
   leavesOnSkip = true,
   onRow,
+  onRoutine,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
@@ -1567,6 +1571,12 @@ function NewCertificateForm({
   const header = (
     <div className={styles.formHead}>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
+      {onRoutine && (
+        <FormRoutine
+          routine={savedOn ? "fel" : buying ? "kopt" : mode}
+          onChange={onRoutine}
+        />
+      )}
       {doc.interpretation_status === "vantar" && (
         <p className={styles.muted}>
           Fotot tolkas. Det inlästa kommer om några minuter; ladda om sidan då.
