@@ -103,7 +103,7 @@ Gissa aldrig på det här. Fråga i stället:
 
 **När:** du ska börja, pausa eller avsluta ett ärende.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Klicka **Inkorg** och sedan på ärendet i listan. Syns det inte, klicka **Visa alla**.
 2. Klicka **Börja registrera** eller **Jag tar den**. Står det **Ta över från** och ett namn
@@ -128,19 +128,21 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** intyget gäller en kanin som inte finns i Stamboken.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Vrid fotot med **Vrid vänster** eller **Vrid höger** tills det står rätt. Klicka **Ny kanin**.
 3. Finns rubriken **Att avgöra**: titta på fotot och klicka det som står där. **Ta inläst**
-   väljer det som datorn har läst.
+   väljer det som bildtolkningen har läst.
 4. Fyll i alla fält med stjärna under **Resten av intyget** (ibland heter det **Hela intyget**).
    Jämför varje rad med fotot.
 5. Står det inte på pappret, till exempel färgen: gissa inte. Fråga medlemmen, se
    [Fråga medlemmen och ta hand om svaret](#fråga-medlemmen-och-ta-hand-om-svaret).
 6. Står det **Vad gäller?** vid en rad, se
    [Intyget och Stamboken skiljer sig](#intyget-och-stamboken-skiljer-sig).
-7. Klicka **Spara och nästa** och dölj säljare och köpare, se
+7. Klicka **Spara och nästa**. Står det **Försäljningen till** i formuläret är kaninen köpt:
+   fyll i **Säljdatum** från pappret och klicka **Spara kaninen och försäljningen**. Står inget
+   datum, fråga först. Dölj sedan säljare och köpare, se
    [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida).
 8. Klicka **Stäng ärendet**.
 
@@ -155,7 +157,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** kaninen står i Stamboken men saknar sitt intyg.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Klicka **Pappersintyg på en kanin som finns**.
@@ -182,7 +184,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 **När:** en rad visar en annan uppgift i Stamboken än på fotot. Klicka på raden, så står det
 **Vad gäller?**. Du kan inte spara förrän du har svarat.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Titta på fotot en gång till.
 2. Står det något annat på fotot än i rutan: klicka **Står det något annat på fotot? Skriv själv**.
@@ -209,12 +211,14 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 **När:** pappret har fel uppgift. Ett fel intyg läggs aldrig på kaninen, varken numret eller
 fotot.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Klicka **Stamboken stämmer: intyget är fel** vid raden.
-2. Klicka **Spara och nästa**. Kaninen sparas utan intyget.
+2. Står det att du ska kontrollera vem som är mor eller far, gör det först. Klicka sedan
+   **Spara och nästa**. Kaninen sparas utan intyget.
 3. Under **Väntar på ett rättat intyg**: klicka **Skriv till uppfödaren om ett rättat intyg**.
    Står det **Skriv till den som har kaninen om ett rättat intyg** klickar du den.
+   Gäller felet far eller mor heter knappen **Fråga uppfödaren vem som är far** (eller mor).
 4. Läs mejlet och klicka **Skicka mejlet**. Uppfödaren säger vad som är rätt. Den som har
    originalet rättar det. Är originalet borta rättas en kopia med samma nummer.
 5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna.
@@ -231,10 +235,10 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 ### Köpt kanin och försäljning på intyget
 
-**När:** kaninen står hos en annan besättning än den som skickade in. Registrerar du en ny
-kanin fyller du i försäljningen under maskningen i stället.
+**När:** kaninen står i Stamboken hos en annan besättning än den som skickade in. Är det en ny
+kanin, se [Registrera en ny kanin från ett pappersintyg](#registrera-en-ny-kanin-från-ett-pappersintyg).
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Klicka **Köpt kanin** och gå längst ned. Hittas inte kaninen: skriv numret och klicka **Sök**.
 2. Titta på fotot. Har säljaren skrivit under försäljningen till just den här köparen, och står
@@ -259,7 +263,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** något saknas eller är oklart.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Öppna ärendet som är ditt. I registreringen: klicka **Visa meddelandena**.
 2. Klicka **Svara** och namnet. Ska du fråga någon annan: klicka **Fråga någon annan**.
@@ -270,12 +274,11 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 6. Kommer svaret som ett eget ärende står det **Det här kan vara ett svar i** där. Hör de
    ihop: klicka knappen **Flytta svaret till ärende** med numret.
 7. Blev flytten fel: klicka **Ångra flytten**.
-8. Står svaret i fel ärende och det finns ingen sådan knapp: klicka **Skriv anteckning** i rätt
-   ärende och skriv vad medlemmen svarade.
 
 **Klart när:** du har fått svar och gjort det som behövdes.
 
-**Lämna över när:** svaret inte går att förstå, eller medlemmen vill ha ett beslut.
+**Lämna över när:** svaret inte går att förstå, medlemmen vill ha ett beslut, eller svaret har
+hamnat i fel ärende och knappen **Flytta svaret till ärende** saknas.
 
 Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
@@ -283,7 +286,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** du inte kan läsa intyget, eller det som är ifyllt inte stämmer med fotot.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Klicka på fotot för att förstora. Prova **Förstärk blyerts**, och klicka ur rutan om fotot blir
@@ -306,7 +309,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** du har sparat kaninen och rubriken är **Dölj säljare och köpare**.
 
-**Gör så här:**
+**Gör så här:** i den här ordningen.
 
 1. Titta var säljarens och köparens uppgifter står.
 2. Dra i ramen så att de hamnar utanför. Det innanför ramen blir bilden.
@@ -329,14 +332,14 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** något i Stamboken ska rättas, eller ett beslut behövs.
 
-**Gör så här, som genbankshjälpare:**
+**Gör så här:** som genbankshjälpare.
 
 1. Öppna ärendet. I registreringen: klicka **Visa uppgifter och åtgärder**.
 2. Öppna **Fler åtgärder**.
 3. Klicka knappen som börjar med **Lämna till**.
 4. Skriv under **Varför? (frivilligt)** vad som ska göras, och klicka **Lämna till** igen.
 
-**Gör så här, som genbanksansvarig:**
+**Gör så här:** som genbanksansvarig.
 
 1. Ärendet står under **Du ska besluta**. Öppna det.
 2. Byte av kön: klicka **Godkänn**, eller **Avslå** och **Skicka avslaget**.
