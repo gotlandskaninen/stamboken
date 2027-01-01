@@ -697,14 +697,17 @@ def parents_wrong(item, document, registered, said, number):
         asks = _read_as_another(registry, document, role, registered.get(role))
         if role in said:
             read = said[role].get("read")
-            stands = (
-                not asks
-                and said[role]["answer"] == "wrong"
-                and isinstance(read, str)
-                and _number(read)
-                and _another(registry, read, registered.get(role))
-            )
-            if not stands and read not in [a["number"] for a in asks]:
+            numbers = [a["number"] for a in asks]
+            if said[role]["answer"] == "misread":  # about the photo's, when it has one: what the handler was shown
+                known = read in numbers[:1]
+            else:
+                known = read in numbers or (
+                    not asks
+                    and isinstance(read, str)
+                    and _number(read)
+                    and _another(registry, read, registered.get(role))
+                )
+            if not known:
                 text = f"Det som lästes som {LABELS[role].lower()} har ändrats sedan du valde. Ladda om sidan."
                 raise InboxError(409, text)
             if said[role]["answer"] == "wrong":
@@ -943,8 +946,8 @@ def _read_as_another(registry, document, role, number):
         if parsed := registry.parse(entry):
             letter = re.match(r"\s*([A-Za-z]?)", _number_text(entry))[1].upper() or registry.letter
             found.append({"number": as_registered(f"{letter}{parsed[0]}-{parsed[1]}"), "from": source})
-        elif outside := _number(_number_text(entry)):  # GX1-1811, outside the genebank: a herd the parser does not read
-            found.append({"number": outside, "from": source})
+        elif (outside := _number(_number_text(entry))) and re.match(r"[GM]X\d", outside):
+            found.append({"number": outside, "from": source})  # GX1, MX1: herds the parser does not read
 
     def another(read):
         return _another(registry, read["number"], number)

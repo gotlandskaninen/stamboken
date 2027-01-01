@@ -1067,27 +1067,33 @@ function NewCertificateForm({
       const value = form[key].trim();
       const taken = row?.suggested?.rabbits.find((r) => r.number === value);
       // read again since, and nothing else is read now: what the handler saw on the paper stands
-      const given = answers.findLast((a) => a.key === key && a.asks);
+      const given = answers.find((a) => a.key === key && a.asks);
+      // and while it is read again, and if that fails, the last reading still counts
+      const field = latest ? undefined : reading?.fields[key];
+      const before = wasRead(field) && numberRead(field, numberLetter);
       const asks =
         row?.asks ??
         taken?.asks ??
-        (given?.answer === "wrong" ? given.asks : undefined);
+        (given && given.answer !== "misread" ? given.asks : undefined) ??
+        (before ? [{ number: before, from: "photo" as const }] : undefined);
       const base = { key, label: labelOf(key), registry: value, raw: value };
-      if (asks?.length && value && normalNumber(value) !== asks[0].number) {
+      // the letter aside, as the API
+      const digits = (text: string) =>
+        (normalNumber(text) ?? text).replace(/^[A-Z]+/, "");
+      if (asks?.length && value && digits(value) !== digits(asks[0].number)) {
         const id = parentId(key, asks, value);
         const paper = answers.find((a) => a.id === id)?.paper;
         const typed = paper ?? asks[0].number;
         const source = asks[0].from === "photo" ? "read" : "written";
         return [{ ...base, id, typed, source, asks, answer: null }];
       }
-      const read = row?.suggested?.rabbits[0]?.asks;
-      const id = read && parentId(key, read, "");
-      return read && id && answers.some((a) => a.id === id)
+      // stays until the handler says who it is, also when no one is suggested any more
+      return given?.answer === "ask" && given.asks?.length
         ? [
             {
               ...base,
-              id,
-              typed: read[0].number,
+              id: given.id,
+              typed: given.asks[0].number,
               source: "paper",
               askWho: true,
               answer: null,
@@ -1243,7 +1249,10 @@ function NewCertificateForm({
     ...keptNow.filter((r) => !r.asks).map((r) => [r.key, r.raw]),
   ]);
   const parentsRead = Object.fromEntries(
-    readRows.map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
+    readRows
+      // misread, and nothing that is read now says so: nothing for the API to have an answer about
+      .filter((r) => answerOf(r) === "wrong" || last?.rows[r.key]?.asks)
+      .map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
   );
   // The rabbit first compared for this number: the free texts are filled in on that one only, also after a refusal
   // asks again and the number has passed to another (#729).
@@ -1293,7 +1302,9 @@ function NewCertificateForm({
             keptNow.filter((r) => !r.asks).map((r) => [r.key, r.raw]),
           ),
           ...paperWrong,
-          ...(readRows.length ? { parents_read: parentsRead } : {}),
+          ...(Object.keys(parentsRead).length
+            ? { parents_read: parentsRead }
+            : {}),
         };
   const SAYS = {
     paper: "på intyget",
@@ -1804,7 +1815,7 @@ function NewCertificateForm({
       const id = parentId(key, asks, number);
       if (number) type(key, number);
       setAnswers((all) => [
-        ...all.filter((a) => a.id !== id),
+        ...all.filter((a) => a.key !== key),
         {
           id,
           key,
@@ -1818,7 +1829,8 @@ function NewCertificateForm({
     },
     onAnswer: (r: Question, given: Answer, paper?: string) => {
       setAnswers((all) => [
-        ...all.filter((a) => a.id !== r.id),
+        // of a parent only the latest: an earlier one is not taken up when the same number is read once more
+        ...all.filter((a) => a.id !== r.id && !(r.asks && a.key === r.key)),
         {
           id: r.id,
           key: r.key,

@@ -1510,7 +1510,7 @@ registreras med, också när de kommer från `breeding_id` och när `compared` s
 "parents_read": {"father": {"read": "G2-1171", "answer": "misread"}}
 ```
 
-- `misread`: fotot (eller insändaren) hade fel. Intyget sparas som vanligt.
+- `misread`: fotot (eller insändaren) hade fel. Intyget sparas som vanligt. `read` är det första numret i `asks`, annars 409.
 - `wrong`: intyget är fel. `read` går in i `paper_wrong`, och kaninen registreras utan intygsnummer och foto (#870).
 - Inget svar: 409 med vad som lästes. Ett svar om ett nummer som inte längre är läst: 409, ladda om. Annan form: 400.
 - `wrong` står kvar när fotot har tolkats om och inget annat nummer läses (tolkningen misslyckades, eller läste det som

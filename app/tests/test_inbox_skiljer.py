@@ -428,6 +428,7 @@ class TestAParentReadAsAnother(NewRabbitCase):
             "only the sender has another": {"photo": number, "sender": "G9003-2331"},
             "without the genebank's letter": {"photo": "9003-2311"},
             "a space for the hyphen": {"photo": "G 9003-23 11"},
+            "a word before it": {"photo": "Nr 9003-2311"},
         }.items():
             with self.subTest(case):
                 self.read(**read)
@@ -461,6 +462,11 @@ class TestAParentReadAsAnother(NewRabbitCase):
             with self.subTest(now=now, said=said):
                 self.read(photo=now)
                 self.refused(self.save(said, "G9003-2331"), "Ladda om sidan")
+
+    def test_misread_is_about_the_photo(self):  # Codex 2027-01-01
+        """Read again since to a third number, while the sender still has the one answered about."""
+        self.read(photo="G9003-2113", sender="G9003-2331")
+        self.refused(self.save("misread", "G9003-2331"), "Ladda om sidan")
 
     def test_a_wrong_paper_stays_wrong_when_the_photo_is_read_again(self):  # Codex 2027-01-01
         """The reading failed, or now says what is registered: the handler has seen what the paper says."""
