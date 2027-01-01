@@ -1167,9 +1167,9 @@
         "fel": "The paper certificate was wrong and has not been corrected.",
         "sold": "The sale is registered, but not verified until the certificate is corrected.",
         "breeder": "The paper certificate is wrong. Correct it and send in a new photo.",
-        "breederSold": "Something on the paper certificate is wrong. The buyer has the original. Answer our e-mail about what is right.",
-        "wait": "Something on the paper certificate is wrong. We are asking the breeder what is right. Do not correct it yet: we will e-mail you when we know.",
-        "correct": "Correct the original as our e-mail says. Then upload a photo of it.",
+        "breederSold": "Something on the paper certificate is wrong. The buyer has the original. Answer when we ask you what is right.",
+        "wait": "Something on the paper certificate is wrong. We are asking the breeder what is right. Do not correct it yet: wait until you hear from us.",
+        "correct": "Correct the original as we have written to you. Then upload a photo of it.",
         "upload": "Upload certificate"
       },
       "noCertificate": "No certificate",

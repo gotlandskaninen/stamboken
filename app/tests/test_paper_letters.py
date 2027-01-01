@@ -35,6 +35,8 @@ class TestLetters(NewRabbitCase):
         body = {"herd": herd, "text": "Hej! Ett brev.", "new_paper_for": self.document.id, **extra}
         if letter:
             body["paper_letter"] = letter
+        if letter in ("vanta", "ratta"):
+            body.setdefault("seen_paper", self.seen())
         return self.post(f"/{self.queue_item.id}/fraga-besattning", **body)
 
     def sent(self, herd, letter=None, **extra):
@@ -68,6 +70,10 @@ class TestLetters(NewRabbitCase):
 
     def waits(self):
         return self.shown()["paper_waits"]
+
+    def seen(self):
+        waits = self.shown().get("paper_waits") or {"event": 0, "rows": {}}
+        return {"event": waits["event"], "rows": {key: row["registry"] for key, row in waits["rows"].items()}}
 
     def outside(self):
         genebank = self.h["G9001"].genebank_id
@@ -103,8 +109,6 @@ class TestLetters(NewRabbitCase):
         self.assertEqual(self.case_state(), "vantar_uppfodare")
         self.assertTrue(self.page())
         self.assertEqual(self.answer(corrects), "tagen")
-        self.sent("G1", "klart")
-        self.assertEqual(self.case_state(), "tagen")
         # the letter to the breeder is the one that the save must have seen (#832)
         self.assertEqual(self.shown()["new_paper_asked"], asked)
         self.sell(self.h["G9003"], date(2025, 9, 1))  # the next owner has no letter
@@ -131,6 +135,63 @@ class TestLetters(NewRabbitCase):
                 self.assertIn("en del av fotot", resp.get_json()["detail"])
         self.assertEqual(self.mails(), [])
 
+    def test_no_part_of_the_photo_goes_along_before_it_is_saved(self):
+        db.InboxDocument.update(individual=None).where(db.InboxDocument.id == self.document.id).execute()
+        part = {"document": self.document.id, "crop": {"x": 0, "y": 0, "w": 1, "h": 0.5}, "rotation": 0}
+        resp = self.write("G9001", held_rabbit=self.rabbit.id, **part, straighten=0)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertIn("en del av fotot", resp.get_json()["detail"])
+
+    def test_an_old_view_writes_nothing_to_correct(self):
+        seen = self.seen()
+        self.assertEqual(self.write("G1", "ratta", seen_paper=None).status_code, 409)
+        other = {"event": seen["event"], "rows": {"farfar": "G9003-1111"}}
+        for stale in (other, {**seen, "event": seen["event"] - 1}):
+            for herd, letter in (("G9001", None), ("G1", "ratta")):
+                self.assertEqual(self.write(herd, letter, seen_paper=stale).status_code, 409)
+        self.assertEqual(self.write("G1", "klart").status_code, 409)  # it is wrong
+        db.Individual.update(digital_certificate=4711).where(db.Individual.id == self.rabbit.id).execute()
+        self.assertEqual(self.write("G1", "ratta", seen_paper=seen).status_code, 409)
+        self.assertEqual(self.mails(), [])
+
+    def test_the_rabbit_is_sold_again(self):
+        self.holder("G9003")
+        self.sent("G9001")
+        self.sent("G1", "ratta")  # the breeder was reached otherwise: now it is the holder's turn
+        waiting = lambda: inbox.waited_for([self.queue_item.id])[self.queue_item.id]  # noqa: E731
+        self.assertEqual([q.detail["herd"] for q in waiting()], ["G1"])
+        queued = db.MailMessage.select().order_by(db.MailMessage.id.desc()).first()
+        self.assertIsNotNone(mail.MAIL_KINDS[queued.kind].build(queued.params))
+        before = self.last().id
+        self.sell(self.h["G9003"], date(2025, 9, 1))
+        self.assertIsNone(mail.MAIL_KINDS[queued.kind].build(queued.params))  # not to who had it
+        self.assertNotIn("holder_told", self.shown())
+        self.sent("G9003", "ratta")
+        self.assertEqual([q.detail["herd"] for q in waiting()], ["G9003"])
+        self.assertEqual(self.answer(before), "vantar_uppfodare")
+        self.assertEqual(self.shown()["holder_told"]["herd"], "G9003")
+
+    def test_a_mail_of_its_own_from_the_one_who_was_told_ends_no_wait(self):
+        self.sent("G1", "vanta")
+        self.sent("G9001")
+        member = {h: inbox.herd_holder(db.Herd.get(db.Herd.herd == h).id).id for h in ("G1", "G9001")}
+
+        def writes(herd):
+            inbox.add_answer(inbox.lock_item(self.queue_item.id), {"text": "Ok", "sender_member": member[herd]})
+            return self.case_state()
+
+        self.assertEqual(writes("G1"), "vantar_uppfodare")
+        self.assertEqual(writes("G9001"), "tagen")
+        self.sent("G1", "ratta")
+        self.assertEqual(writes("G1"), "tagen")
+
+    def test_a_letter_that_came_back_told_nobody(self):
+        self.sent("G1", "ratta")
+        self.assertTrue(self.page())
+        db.MailMessage.update(status="bounced").execute()
+        self.assertFalse(self.page())
+        self.assertNotIn("holder_told", self.shown())
+
     def test_nothing_to_correct_once_it_is_saved_as_right(self):
         self.sent("G1", "vanta")
         seen = {"seen_wrong": self.waits()["event"]}
@@ -140,6 +201,11 @@ class TestLetters(NewRabbitCase):
         for letter in ("vanta", "ratta"):
             self.assertEqual(self.write("G1", letter).status_code, 409)
         self.sent("G1", "klart")
+        self.assertEqual(self.case_state(), "tagen")
+        queued = db.MailMessage.select().order_by(db.MailMessage.id.desc()).first()
+        db.InboxItem.update(state="klar").where(db.InboxItem.id == self.queue_item.id).execute()
+        self.assertIsNotNone(mail.MAIL_KINDS[queued.kind].build(queued.params))  # the case closed before it went
+        self.assertEqual(self.shown()["holder_told"]["letter"], "klart")
 
     def test_the_mail_is_the_letter(self):
         self.sent("G9001")

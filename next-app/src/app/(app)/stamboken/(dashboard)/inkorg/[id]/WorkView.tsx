@@ -115,7 +115,7 @@ import {
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
-import { TellItWasRight, type WriteLetter } from "./PaperLetters";
+import { seenPaper, TellItWasRight, type WriteLetter } from "./PaperLetters";
 import { PaperWaits } from "./PaperWaits";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
@@ -672,6 +672,7 @@ export function WorkView({
               }
               newPaperFor={doc.id}
               paperLetter={letter}
+              seenPaper={seenPaper(doc.paper_waits)}
               onClose={onDone}
             />
           );
@@ -2179,6 +2180,7 @@ export function WorkView({
                   </button>
                 )}
               </div>
+              {rightAfterAll}
             </div>
           ) : masking ? (
             <>

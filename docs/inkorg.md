@@ -1684,8 +1684,20 @@ och `herd` besättningen som sålde den senast. `holder_mail` säger om uppföda
 | `ratta` | den som har kaninen: det här ska ändras | väntar på den som har kaninen |
 | `klart` | den som har kaninen: intyget var rätt | oförändrat |
 
-`vanta`, `ratta` och `klart` till uppfödarens besättning ger 409. `vanta` och `ratta` ger 409 när dokumentet inte längre
-väntar på ett rättat intyg. Breven om en såld kanin får ingen del av fotot (400), som kan visa den andra partens
+`vanta`, `ratta` och `klart` till en annan besättning än den som har kaninen ger 409. `vanta` och `ratta` kräver
+`seen_paper`: `{"event": <paper_waits.event>, "rows": {"farfar": <rows.farfar.registry>}}`, alltså det brevet skrevs
+från. Har något ändrats sedan dess, eller har kaninen fått ett annat intyg, ger det 409, så att en gammal flik inte ber
+någon rätta till fel värde. Brevet till uppfödaren prövas likadant när fältet finns. `klart` ger 409 så länge intyget är
+fel. När mejlet ska gå prövas igen att besättningen har kaninen. `klart` går också efter att ärendet har stängts.
+
+`ratta` börjar en ny väntan när ärendet bara väntar på svar om samma kanins intyg: nu är det köparens tur. Har kaninen
+sålts igen räknas bara brev till den som har den nu. Ett eget mejl med ärendenumret från någon som bara har fått `vanta`
+eller `klart` avslutar inte väntan på uppfödaren.
+
+Dokumentet har `holder_told`, `{"herd", "letter", "at", "mail"}`, det senaste brevet till den som har kaninen nu. Det
+saknas när inget har gått, eller när mejlet studsade.
+
+Breven om en såld kanin får ingen del av fotot (400), som kan visa den andra partens
 uppgifter, och de nämner inte den andra. Mejlen om ett felaktigt intyg har ämnesraden
 "Om ett pappersintyg i Stamboken (ärende 12)" och bara handläggarens text, utan mallens hälsning.
 
@@ -1696,7 +1708,7 @@ som handläggaren skriver på det skickas inte till API:t.
 `"original_gone": true` i `…/spara` säger att originalet är borta och att fotot visar en rättad kopia med samma nummer.
 Det sparas på händelsen `sparad`, och bara när det rättade intyget sparas.
 
-På kaninens sida är `paper_certificate_told` `true` när den som har kaninen har fått brevet `ratta`. Då står där vad
+På kaninens sida är `paper_certificate_told` `true` när den som har kaninen nu har fått brevet `ratta` och mejlet inte studsade. Då står där vad
 köparen ska göra, med länken Ladda upp intyg.
 
 Registreringen kan ångras medan ärendet väntar. Uppfödaren kan under tiden utfärda ett
@@ -2223,6 +2235,7 @@ Alla tar samma fält:
 | `held_rabbit` | valfritt på `…/fraga-besattning`: kaninens id, när mejlet handlar om en kanin i Stamboken. Med `new_paper_for` ska `herd` vara besättningen kaninen föddes i, annars 409 (#870). Utan det prövas under lås att den fortfarande har kaninen, annars 409 med var den står nu, om handläggaren arbetar i den genbanken, och ingenting skickas (#813). Sidan jämför då raderna igen. Utan `held_rabbit` prövas inget |
 | `new_paper_for` | valfritt på `…/fraga-besattning`: id för intyget som uppfödaren ombeds rätta (#832), se [Spara det intyget visar](#spara-det-intyget-visar). 404 när dokumentet inte hör till posten |
 | `paper_letter` | valfritt med `new_paper_for`: `vanta`, `ratta` eller `klart`, brevet till den som har en såld kanin, se [Breven när kaninen är såld](#breven-när-kaninen-är-såld) |
+| `seen_paper` | krävs med `vanta` och `ratta`: vad brevet skrevs från, se samma avsnitt |
 | `by_hand` | valfritt: `true` när handläggaren har ringt eller postat brevet. Inget mejl skickas |
 | `crop` | valfritt: utsnittet av fotot som frågan gäller, en rektangel som i [Maskning](#maskning-och-kopian-på-kaninen) (bråkdelar av bilden efter dokumentets sparade vridning och upprätning, som sparas med frågan) |
 | `document` | krävs med `crop`: dokumentet som utsnittet är ur |

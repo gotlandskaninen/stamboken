@@ -187,6 +187,13 @@ export interface InboxDocument {
     /** The certificate the rabbit has got some other way since: the photo is not needed. */
     got?: { number: string; digital: boolean } | null;
   };
+  /** #879: the latest letter about the certificate to the one who has the sold rabbit, and whether they can have a mail. */
+  holder_told?: {
+    herd: string;
+    letter: "vanta" | "ratta" | "klart";
+    at: string;
+    mail: boolean;
+  };
   /** A report photo's latest check ("Stämmer"/"Rättat"), or null; the masking follows it. Absent on other items. */
   checked?: "stammer" | "rattat" | null;
   /** The genebank of the rabbit the document is saved on: where its copy is redone or removed. */

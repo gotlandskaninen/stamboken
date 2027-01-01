@@ -93,7 +93,7 @@ describe("RabbitFacts", () => {
     } as Individual;
     render(<RabbitFacts rabbit={sold} certificate={null} myHerds={["G2"]} />);
     screen.getByText(
-      /^Något på pappersintyget är fel\. Köparen har originalet\. Svara på vårt mejl om vad som är rätt\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
+      /^Något på pappersintyget är fel\. Köparen har originalet\. Svara när vi frågar dig vad som är rätt\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
     );
     cleanup();
     // the breeder has answered, and the one who has the paper knows what to correct
@@ -151,7 +151,7 @@ describe("RabbitFacts", () => {
       return rows()[0];
     };
     expect(facts({ paper_certificate_warning: "vantar" })).toContain(
-      "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta: vi mejlar dig när vi vet.",
+      "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta tills vi hör av oss.",
     );
     expect(screen.queryByRole("link")).toBeNull();
     // the case is closed: nobody asks the breeder any more
@@ -165,7 +165,7 @@ describe("RabbitFacts", () => {
           paper_certificate_told: true,
         }),
       ).toContain(
-        "Rätta originalet så som det står i vårt mejl. Ladda sedan upp ett foto av det.",
+        "Rätta originalet så som vi har skrivit till dig. Ladda sedan upp ett foto av det.",
       );
       expect(
         screen

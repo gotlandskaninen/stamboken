@@ -15,6 +15,12 @@ const isId = (n: unknown): n is number =>
  */
 export type AskTo = "avsandaren" | "innehavaren" | "genbanksansvarig";
 
+/** #879: what a letter about a wrong certificate was written from: refused once that has changed. */
+export interface SeenPaper {
+  event: number;
+  rows: Record<string, unknown>;
+}
+
 const PATH: Record<AskTo, string> = {
   avsandaren: "svara",
   innehavaren: "fraga-besattning",
@@ -47,7 +53,11 @@ export async function askBreeder(
   /** The certificate the letter asks the breeder to correct (#832). */
   newPaperFor: number | null = null,
   /** #879: which letter to the one who has the sold rabbit; #850: phoned or posted, so no mail goes. */
-  how: { paper_letter?: "vanta" | "ratta" | "klart"; by_hand?: true } = {},
+  how: {
+    paper_letter?: "vanta" | "ratta" | "klart";
+    by_hand?: true;
+    seen_paper?: SeenPaper;
+  } = {},
 ): Promise<ActionResult<InboxItem>> {
   if (
     !isId(id) ||
@@ -82,6 +92,7 @@ export async function askBreeder(
     ...(newPaperFor !== null && { new_paper_for: newPaperFor }),
     ...(how.paper_letter && { paper_letter: how.paper_letter }),
     ...(how.by_hand && { by_hand: true }),
+    ...(how.seen_paper && { seen_paper: how.seen_paper }),
   };
   try {
     const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${PATH[to]}`, {

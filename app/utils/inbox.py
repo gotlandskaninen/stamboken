@@ -720,6 +720,21 @@ def someone_has_the_question(item):
     return any(question.id not in sent or sent[question.id]["reached"] for question in asked)
 
 
+def _only_told(item, member_id):
+    """#879: every letter in the case to the member only told them something, so nothing is waited for from them."""
+    if member_id is None:
+        return False
+    mails = MailMessage.select(MailMessage.params).where(
+        (MailMessage.kind == "inlasning.fraga")
+        & (MailMessage.ref_type == "inbox_item")
+        & (MailMessage.ref_id == item.id)
+        & (MailMessage.recipient_kind == "member")
+        & (MailMessage.recipient_id == member_id)
+    )
+    letters = InboxEvent.select(InboxEvent.detail).where(InboxEvent.id.in_([m.params["event_id"] for m in mails]))
+    return bool(letters) and not any(asks_for_answer(letter.detail or {}) for letter in letters)
+
+
 def _late(item, detail):
     """An answer to something else than what the item waits for now, which is still to come (#758)."""
     question = detail.get("question")
@@ -735,7 +750,9 @@ def _late(item, detail):
     asked = waits[item.id]  # None: a sale request, which no mail answers
     if asked is None or (came is not None and all(came < event.at for event in asked)):
         return True
-    return question is not None and question not in [event.id for event in asked]
+    if question is None:  # a mail of its own, with the case's number: known by who wrote it
+        return _only_told(item, detail.get("sender_member"))
+    return question not in [event.id for event in asked]
 
 
 def _last_asked(item_ids):
@@ -2893,6 +2910,55 @@ def mail_reaches(herd_id):
     return holder is not None and _normalize(holder.email) is not None
 
 
+def holder_told(document, rabbit, since=0):
+    """
+    #879: the latest letter about the certificate to the herd that has the sold rabbit now, sent after the event
+    `since`, or None. One whose mail came back or was stopped told nobody anything.
+    """
+    about = {"new_paper_for": document.id, "herd": rabbit.current_herd.herd}
+    letters = (
+        InboxEvent.select()
+        .where(
+            InboxEvent.item == document.item_id,
+            InboxEvent.kind == "fraga",
+            InboxEvent.id > since,
+            InboxEvent.detail.contains(about),
+            InboxEvent.detail.has_key("paper_letter"),
+        )
+        .order_by(InboxEvent.id.desc())
+    )
+    sent = questions_sent(document.item) if letters else {}
+    return next((e for e in letters if e.id not in sent or sent[e.id]["reached"]), None)
+
+
+def _told_json(document, rabbit):
+    """holder_told for a certificate that may be right after all: the one who was told to wait is to hear it."""
+    letter = holder_told(document, rabbit)
+    if letter is None:
+        return {}
+    told = {"herd": letter.detail["herd"], "letter": letter.detail["paper_letter"], "at": _iso(letter.at)}
+    return {"holder_told": {**told, "mail": mail_reaches(rabbit.current_herd.id)}}
+
+
+SEEN_PAPER = "Brevet är inte skickat. Uppgifterna om intyget har ändrats. Ladda om sidan och läs brevet igen."
+
+
+def require_letter_current(document, letter, seen, user):
+    """
+    #879: what a letter says of the certificate is still so: it is wrong by the same save (`seen`: {"event", "rows"},
+    the registry's value on each row), or for "klart" nothing on it is wrong.
+    """
+    said = wrong_decisions([document.item_id]).get(document.id)
+    waits = _still_wrong(document, said, user) if said and waits_for_paper(document, {document.id}) else None
+    if letter == "klart":
+        current = said is None or (waits is not None and waits["settled"])
+    else:
+        rows = waits and {key: row.get("registry") for key, row in waits["rows"].items()}
+        current = bool(rows) and waits["got"] is None and seen == {"event": waits["event"], "rows": rows}
+    if not current:
+        raise InboxError(409, SEEN_PAPER)
+
+
 def _has_original(rabbit, user):
     """
     #879: the herd that has a sold rabbit, and so its certificate, and whether it can have a mail; None while the
@@ -3055,6 +3121,7 @@ def documents_json(documents, report=False, user=None):
             # #870: done because the corrected certificate was saved, not dismissed by anyone
             **({"replaced": True} if d.id in replaced else {}),
             **({"paper_waits": _still_wrong(d, wrong[d.id], user)} if user and waits_for_paper(d, wrong) else {}),
+            **(_told_json(d, rabbits[d.individual_id]) if user and d.individual_id in rabbits else {}),
             **(
                 {"seen_correction": corrections[(d.item_id, d.individual_id)]}
                 if (d.item_id, d.individual_id) in corrections

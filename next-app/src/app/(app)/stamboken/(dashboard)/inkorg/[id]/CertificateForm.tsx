@@ -1313,7 +1313,10 @@ function NewCertificateForm({
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
-        : [wrongNow.length && tellHerd ? fixDraft : null, tellHerd];
+        : [
+            wrongNow.length && tellHerd && !last?.sold ? fixDraft : null, // #879: written once it is saved
+            tellHerd,
+          ];
     // it opens at once, held until the advice is there, and closes at once with nothing left to ask
     if (
       (advised || text === null || !letterNow) &&

@@ -11,7 +11,7 @@ import {
 } from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
-import { askBreeder, type AskTo } from "./ask";
+import { askBreeder, type AskTo, type SeenPaper } from "./ask";
 import type { PaperLetter } from "./letter";
 import styles from "../inkorg.module.css";
 
@@ -60,6 +60,7 @@ export function AskBreeder({
   held = null,
   newPaperFor = null,
   paperLetter,
+  seenPaper,
   onOwn,
   onClose,
 }: {
@@ -84,6 +85,8 @@ export function AskBreeder({
   newPaperFor?: number | null;
   /** #879: it is to the one who has the sold rabbit: which letter. */
   paperLetter?: PaperLetter;
+  /** #879: what the letter was written from. */
+  seenPaper?: SeenPaper;
   onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
@@ -293,7 +296,14 @@ export function AskBreeder({
             to === "innehavaren" ? chosen : null,
             asHolder?.rabbit ?? null,
             to === "innehavaren" ? newPaperFor : null,
-            ...(paperLetter ? [{ paper_letter: paperLetter }] : []),
+            ...(paperLetter || seenPaper
+              ? [
+                  {
+                    ...(paperLetter && { paper_letter: paperLetter }),
+                    ...(seenPaper && { seen_paper: seenPaper }),
+                  },
+                ]
+              : []),
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));

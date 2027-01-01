@@ -15,6 +15,7 @@ import { parentsOf, wrongPaperLetter } from "./letter";
 import {
   Letter,
   PaperLetters,
+  seenPaper,
   TellItWasRight,
   type WriteLetter,
 } from "./PaperLetters";
@@ -40,7 +41,8 @@ export function PaperWaits({
   pending,
   children,
 }: {
-  item: Pick<InboxDetail, "id" | "state" | "events" | "assigned_to">;
+  item: Pick<InboxDetail, "id" | "state" | "events" | "assigned_to"> &
+    Partial<Pick<InboxDetail, "documents">>;
   doc: InboxDocument & {
     paper_waits: NonNullable<InboxDocument["paper_waits"]>;
   };
@@ -70,7 +72,7 @@ export function PaperWaits({
       key: r.key as RowKey,
       label: r.label,
       paper: r.typed,
-      registry: r.registry,
+      registry: ["", "finns inte"].includes(r.raw) ? "" : r.registry, // none to give
       mayBeAnother: rows[r.key]?.advice?.kind === "foralder",
       advice: rows[r.key]?.advice?.text,
       sameAs: rows[r.key]?.advice?.same_as,
@@ -153,6 +155,7 @@ export function PaperWaits({
           label=""
           primary={!asked}
           text={wrongPaperLetter(number, wrong)}
+          seen={seenPaper(doc.paper_waits)}
           write={mayAsk}
         />
       )}

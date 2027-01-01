@@ -76,6 +76,7 @@ describe("the letters about a sold rabbit's certificate (#879)", () => {
     waits: Partial<Waits> = {},
     events: InboxEvent[] = [],
     state: ItemState = "tagen",
+    { documents, ...doc }: Partial<InboxDocument> & { documents?: object } = {},
   ) => {
     const ask = vi.fn(
       (
@@ -101,12 +102,14 @@ describe("the letters about a sold rabbit's certificate (#879)", () => {
             state,
             events,
             assigned_to: { id: 1, name: "Hanna Handläggare" },
+            documents: documents as InboxDocument[] | undefined,
           }}
           doc={
             {
               id: 31,
               individual: "G9001-2511",
               paper_waits: { ...SOLD, ...waits },
+              ...doc,
             } as never
           }
           asked={events.length > 0}
@@ -224,6 +227,64 @@ Rätta originalet: stryk eller måla över det som är fel och skriv det rätta 
     ).toBeVisible();
   });
 
+  it("credits no one with a letter to another: the rabbit is sold again (#879)", () => {
+    show(
+      { sold: { herd: "G9006", outside: false, mail: true } },
+      [ASKED, TOLD],
+      "vantar_uppfodare",
+    );
+    const has = part("2. Den som har kaninen, G9006");
+    expect(has.queryByText(/Fick veta/)).toBeNull();
+    expect(
+      has.getByRole("button", { name: "Skriv att intyget är fel" }),
+    ).toBeVisible();
+  });
+
+  it("never asks the one who is to correct it to wait, and can write again", () => {
+    // the breeder was phoned, so no answer is in the case, and it waits for the one who corrects
+    show({}, [ASKED, CORRECTS], "vantar_uppfodare");
+    expect(
+      screen.queryByRole("button", { name: "Skriv att intyget är fel" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Skriv vad som ska rättas" }),
+    ).toBeVisible();
+  });
+
+  it("knows the breeder's answer when the next photo is wrong too", () => {
+    const events = [ASKED, TOLD, ANSWER].map((e) => ({
+      ...e,
+      detail: {
+        ...e.detail,
+        ...(e.detail?.new_paper_for ? { new_paper_for: 30 } : {}),
+      },
+    })) as InboxEvent[];
+    const documents = (individual: string) => ({
+      documents: [{ id: 30, individual }],
+    });
+    show({ event: 11 }, events, "tagen", documents("G9001-2511"));
+    expect(
+      screen.getByRole("button", { name: "Skriv vad som ska rättas" }),
+    ).toBeVisible();
+    cleanup();
+    show({ event: 11 }, events, "tagen", documents("G9001-2512"));
+    expect(
+      screen.queryByRole("button", { name: "Skriv vad som ska rättas" }),
+    ).toBeNull();
+  });
+
+  it("gives no value where Stamboken has none", () => {
+    for (const registry of ["finns inte", null]) {
+      show(
+        { rows: { farfar: { registry, status: "skiljer" } } as Waits["rows"] },
+        [ASKED, ANSWER],
+      );
+      click("Skriv vad som ska rättas");
+      expect(letter().value).toContain("\n- Farfar: stryk G9004-2011.\n");
+      cleanup();
+    }
+  });
+
   it("leaves a buyer outside the association to the one who sold it", () => {
     const outside = (herd: string) =>
       show({ sold: { herd, outside: true, mail: false } });
@@ -250,14 +311,18 @@ Rätta originalet: stryk eller måla över det som är fel och skriv det rätta 
   });
 
   it("tells the one who waits that the certificate was right", () => {
-    show({ settled: true, rows: {}, says: {} }, [ASKED, TOLD, ANSWER]);
+    const told = { herd: "G9005", letter: "vanta" as const, mail: true };
+    const right = { settled: true, rows: {}, says: {} };
+    show(right, [], "tagen", {
+      holder_told: { ...told, at: "2027-01-02T10:00:00Z" },
+    });
     click("Skriv att intyget är rätt");
     expect(letter().dataset).toMatchObject({ herd: "G9005", letter: "klart" });
     expect(letter().value).toBe(
       "Hej! Uppfödaren har svarat: pappersintyget för G9001-2511 är rätt. Vi har rättat Stamboken i stället. Du behöver inte göra något.",
     );
     cleanup();
-    show({ settled: true, rows: {}, says: {} }, [ASKED, ANSWER]); // nobody waits
+    show(right, [ASKED, ANSWER]); // nobody waits
     expect(
       screen.queryByRole("button", { name: "Skriv att intyget är rätt" }),
     ).toBeNull();
@@ -295,15 +360,23 @@ Rätta originalet: stryk eller måla över det som är fel och skriv det rätta 
     );
     expect(printed).not.toContain("mejl");
     expect(askBreeder).not.toHaveBeenCalled();
+    fireEvent.change(breeder.getByLabelText("Brevet"), {
+      target: { value: "Hej! Som jag skrev det." },
+    });
     click("Anteckna att du har hört av dig");
     await waitFor(() => expect(askBreeder).toHaveBeenCalledOnce());
-    expect(vi.mocked(askBreeder).mock.calls[0].slice(3)).toEqual([
+    const [, kept, ...rest] = vi.mocked(askBreeder).mock.calls[0];
+    expect(kept).toBe("Hej! Som jag skrev det."); // what was posted, without the phone number
+    expect(rest.slice(1)).toEqual([
       null,
       "innehavaren",
       "G9001",
       null,
       31,
-      { by_hand: true },
+      {
+        by_hand: true,
+        seen_paper: { event: 5, rows: { farfar: "G9003-2011 Gustav" } },
+      },
     ]);
     open.mockRestore();
   });

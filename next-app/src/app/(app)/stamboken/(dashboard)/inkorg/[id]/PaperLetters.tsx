@@ -13,7 +13,7 @@ import { formatDay } from "@/lib/inkorg";
 import { useMode } from "@/lib/mode-context";
 import type { InboxDetail, InboxDocument, InboxEvent } from "../lib";
 import styles from "../inkorg.module.css";
-import { askBreeder } from "./ask";
+import { askBreeder, type SeenPaper } from "./ask";
 import {
   correctIt,
   itWasRight,
@@ -33,12 +33,31 @@ export type WriteLetter = (
   letter?: PaperLetter,
 ) => ReactNode;
 
-type Case = Pick<InboxDetail, "id" | "state" | "events" | "assigned_to">;
+type Case = Pick<InboxDetail, "id" | "state" | "events" | "assigned_to"> & {
+  documents?: Pick<InboxDocument, "id" | "individual">[];
+};
 
-/** The latest letter about the certificate that may have arrived, and when it was answered. */
+/** #879: what the letters about a waiting certificate are written from: the API refuses them once it has changed. */
+export const seenPaper = (
+  waits: InboxDocument["paper_waits"],
+): SeenPaper | undefined =>
+  waits && !waits.settled
+    ? {
+        event: waits.event,
+        rows: Object.fromEntries(
+          Object.entries(waits.rows).map(([key, row]) => [
+            key,
+            row?.registry ?? null,
+          ]),
+        ),
+      }
+    : undefined;
+
+/** The latest letter to the herd about one of the photos that may have arrived, and when it was answered. */
 function sent(
   item: Case,
-  documentId: number,
+  documentIds: number[],
+  herd: string | null | undefined,
   letter?: PaperLetter,
   since = 0,
 ): { event: InboxEvent; answered: string | null } | null {
@@ -46,8 +65,9 @@ function sent(
     (e) =>
       e.kind === "fraga" &&
       e.id > since &&
-      e.detail?.new_paper_for === documentId &&
-      e.detail.paper_letter === letter &&
+      documentIds.includes(e.detail?.new_paper_for as number) &&
+      e.detail?.herd === herd &&
+      e.detail?.paper_letter === letter &&
       !lost(e.mail),
   );
   const answer =
@@ -68,6 +88,7 @@ export function Letter({
   primary,
   text,
   letter,
+  seen,
   write,
 }: {
   item: Case;
@@ -79,6 +100,7 @@ export function Letter({
   primary: boolean;
   text: string;
   letter?: PaperLetter;
+  seen?: SeenPaper;
   write: WriteLetter;
 }) {
   const { t } = useTranslation();
@@ -86,6 +108,10 @@ export function Letter({
   const [writing, setWriting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const paper = onPaper(text, item.assigned_to?.name ?? "");
+  // as the handler has it in the form: that is what the case keeps
+  const [edited, setEdited] = useState({ of: paper, letter: paper });
+  const letterNow = edited.of === paper ? edited.letter : paper;
   const done = () => setWriting(false);
   const button = primary ? "sb-btn" : "sb-btn sb-btn-secondary";
   if (mail)
@@ -123,14 +149,18 @@ export function Letter({
             start(async () => {
               const res = await askBreeder(
                 item.id,
-                text,
+                letterNow,
                 env,
                 null,
                 "innehavaren",
                 herd,
                 null,
                 documentId,
-                { by_hand: true, ...(letter && { paper_letter: letter }) },
+                {
+                  by_hand: true,
+                  ...(letter && { paper_letter: letter }),
+                  ...(seen && { seen_paper: seen }),
+                },
               ).catch(() => null);
               if (!res) setError(t("queueDetail.paperWaits.noteLost"));
               else if (!res.ok) setError(res.problem.detail);
@@ -147,8 +177,8 @@ export function Letter({
       )}
       {writing && (
         <PrintLetter
-          key={text} // the rows are compared again: another letter
-          text={onPaper(text, item.assigned_to?.name ?? "")}
+          letter={letterNow}
+          onEdit={(now) => setEdited({ of: paper, letter: now })}
           onDone={done}
         />
       )}
@@ -157,9 +187,16 @@ export function Letter({
 }
 
 /** Nothing is printed before the letter says where to answer: whoever gets it has no mail to reply to. */
-function PrintLetter({ text, onDone }: { text: string; onDone: () => void }) {
+function PrintLetter({
+  letter,
+  onEdit,
+  onDone,
+}: {
+  letter: string;
+  onEdit: (letter: string) => void;
+  onDone: () => void;
+}) {
   const { t } = useTranslation();
-  const [letter, setLetter] = useState(text);
   const [contact, setContact] = useState("");
   const contactField = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<"contact" | "popup" | null>(null);
@@ -195,7 +232,7 @@ function PrintLetter({ text, onDone }: { text: string; onDone: () => void }) {
           className="sb-input"
           rows={10}
           value={letter}
-          onChange={(e) => setLetter(e.target.value)}
+          onChange={(e) => onEdit(e.target.value)}
         />
       </label>
       <label className="sb-label">
@@ -255,13 +292,24 @@ export function PaperLetters({
   const { holder, holder_mail, sold, event: since } = doc.paper_waits;
   if (!sold) return null;
   const number = doc.individual ?? "";
-  const asked = sent(item, doc.id);
-  const told = sent(item, doc.id, "vanta", since);
-  const corrects = sent(item, doc.id, "ratta", since);
+  const seen = seenPaper(doc.paper_waits);
+  // the breeder's answer about the first photo holds for a later one of the same certificate
+  const photos = [
+    doc.id,
+    ...(item.documents ?? [])
+      .filter((d) => d.individual === doc.individual)
+      .map((d) => d.id),
+  ];
+  const asked = sent(item, photos, holder);
+  const told = sent(item, [doc.id], sold.herd, "vanta", since);
+  const corrects = sent(item, [doc.id], sold.herd, "ratta", since);
   const day = (e: { at: string }) => ({ date: formatDay(e.at, i18n.language) });
   // the wait is over, by an answer or because the handler has reached them otherwise
   const known =
-    !holder || !!asked?.answered || (!!asked && item.state === "tagen");
+    !holder ||
+    !!corrects ||
+    !!asked?.answered ||
+    (!!asked && item.state === "tagen");
   const buyer = !sold.outside
     ? "we"
     : sold.herd === holder
@@ -293,6 +341,7 @@ export function PaperLetters({
               label={say("breeder.write")}
               primary={!asked}
               text={whatIsRight(number, rows, buyer)}
+              seen={seen}
               write={write}
             />
           )}
@@ -338,6 +387,7 @@ export function PaperLetters({
                   primary={!corrects}
                   text={correctIt(number, rows)}
                   letter="ratta"
+                  seen={seen}
                   write={write}
                 />
               ) : (
@@ -352,6 +402,7 @@ export function PaperLetters({
                     primary={false}
                     text={waitWithIt(number, rows)}
                     letter="vanta"
+                    seen={seen}
                     write={write}
                   />
                 )
@@ -375,19 +426,15 @@ export function TellItWasRight({
   write: WriteLetter;
 }) {
   const { t, i18n } = useTranslation();
-  const last = (["vanta", "ratta", "klart"] as const)
-    .map((letter) => sent(item, doc.id, letter)?.event)
-    .filter((e) => !!e)
-    .sort((a, b) => b.id - a.id)[0];
-  const herd = last?.detail?.herd;
-  if (!last || typeof herd !== "string") return null;
-  const values = { herd, date: formatDay(last.at, i18n.language) };
+  const told = doc.holder_told;
+  if (!told) return null;
+  const values = { herd: told.herd, date: formatDay(told.at, i18n.language) };
   return (
     <section className={styles.differsNext}>
       <h3 className={styles.cardTitle}>
         {t("queueDetail.paperWaits.has.title2", values)}
       </h3>
-      {last.detail?.paper_letter === "klart" ? (
+      {told.letter === "klart" ? (
         <p className={styles.note}>
           {t("queueDetail.paperWaits.right.told", values)}
         </p>
@@ -397,8 +444,8 @@ export function TellItWasRight({
           <Letter
             item={item}
             documentId={doc.id}
-            herd={herd}
-            mail={!last.detail?.by_hand}
+            herd={told.herd}
+            mail={told.mail}
             label={t("queueDetail.paperWaits.right.write")}
             primary={false}
             text={itWasRight(doc.individual ?? "")}

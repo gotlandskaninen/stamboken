@@ -1045,9 +1045,6 @@ def _receipt_mail(params):
     return built
 
 
-NOT_WAITING = "Mejlet är inte skickat. Intyget väntar inte längre på att bli rättat. Ladda om sidan."
-
-
 def _require_held(rabbit_id, herd, user, to_correct=False):
     """
     The letter is to whoever has the rabbit: refused when `herd` no longer does, with where it is now when `user`
@@ -1061,11 +1058,11 @@ def _require_held(rabbit_id, herd, user, to_correct=False):
     now = rabbit.current_herd if rabbit else None
     if rabbit and to_correct:
         if rabbit.origin_herd == herd:
-            return
+            return rabbit
         where = f"Intyget rättas av uppfödaren, besättning {rabbit.origin_herd.herd}. Ladda om sidan."
         raise inbox.InboxError(409, f"Mejlet är inte skickat. {where}")
     if now is not None and now.id == herd.id:
-        return
+        return rabbit
     if now is None or not inbox.can_handle(user, now.genebank_id):
         where = f"Kaninen står inte längre i besättning {herd.herd}."
     elif now.herd in OUTSIDE_GENEBANK_HERDS:
@@ -1075,13 +1072,11 @@ def _require_held(rabbit_id, herd, user, to_correct=False):
     raise inbox.InboxError(409, f"Mejlet är inte skickat. {where}")
 
 
-def _require_letter_due(document, herd, letter):
-    """#879: a letter to the one who has the sold rabbit: never to its breeder, nor once its news is old."""
-    rabbit = document.individual
-    if rabbit is None or herd == rabbit.origin_herd:
-        raise inbox.InboxError(409, "Mejlet är inte skickat. Brevet är till den som har köpt kaninen. Ladda om sidan.")
-    if letter != "klart" and not inbox.waits_for_paper(document):
-        raise inbox.InboxError(409, NOT_WAITING)
+def _turn_of_holder(item, document):
+    """Everything the item waits for is about this rabbit's certificate: with "ratta" it is the holder's turn (#879)."""
+    about = [d.id for d in item.documents.where(InboxDocument.individual == document.individual_id)]
+    waits = inbox.waited_for([item.id]).get(item.id) or ()
+    return all((question.detail or {}).get("new_paper_for") in about for question in waits)
 
 
 def ask_breeder(
@@ -1098,6 +1093,7 @@ def ask_breeder(
     held_rabbit=None,
     new_paper_for=None,
     paper_letter=None,
+    seen_paper=None,
     by_hand=False,
 ):
     """
@@ -1110,7 +1106,8 @@ def ask_breeder(
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     `held_rabbit` is the id of the rabbit the letter is about, when it is to the herd that has it (#813).
     `new_paper_for` is the id of the wrong certificate the letter is about (#832): to its breeder, or with
-    `paper_letter` (inbox.PAPER_LETTERS) to the one who has the sold rabbit (#879). With `by_hand` no mail goes: the
+    `paper_letter` (inbox.PAPER_LETTERS) to the one who has the sold rabbit (#879), and `seen_paper` is what it was
+    written from (inbox.require_letter_current). With `by_hand` no mail goes: the
     handler has phoned or posted the letter to a herd without an address, and the item waits as after a mail (#850).
     """
     sex = item.ref_type == inbox.SEX_CHANGE
@@ -1180,14 +1177,21 @@ def ask_breeder(
             found = ((to_correct.proposal or {}).get("fields") or {}).get("individual") or {}
             if held_rabbit is None and found.get("value"):  # a new rabbit has none before it is saved
                 raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
-        if paper_letter is not None:
-            _require_letter_due(to_correct, chosen, paper_letter)
+        if paper_letter is not None and (
+            to_correct.individual_id is None or chosen == to_correct.individual.origin_herd
+        ):
+            raise inbox.InboxError(409, "Brevet är inte skickat. Det är till den som har köpt kaninen. Ladda om sidan.")
+        rabbit = None
         if held_rabbit is not None:
-            _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None and paper_letter is None)
-        if crop is not None and to_correct is not None and to_correct.individual_id is not None:
-            rabbit = to_correct.individual
-            if rabbit.current_herd != rabbit.origin_herd:  # the names and addresses of both may be on the photo (#879)
-                raise inbox.InboxError(400, "Kaninen är såld, så en del av fotot kan inte skickas med i brevet.")
+            rabbit = _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None and not paper_letter)
+        if crop is not None and to_correct is not None and rabbit and rabbit.current_herd != rabbit.origin_herd:
+            # the names and addresses of both may be on the photo (#879)
+            raise inbox.InboxError(400, "Kaninen är såld, så en del av fotot kan inte skickas med i brevet.")
+        if to_correct is not None and (paper_letter is not None or seen_paper is not None):
+            inbox.require_letter_current(to_correct, paper_letter, seen_paper, user)
+        if paper_letter == "ratta" and further and _turn_of_holder(item, to_correct):
+            further = False
+            del detail["further"]
         recipients, herd_id = [], chosen.id
         if not by_hand:
             holder = inbox.herd_holder(chosen.id)
@@ -1233,6 +1237,14 @@ def _cropped(document, rect, rotation, straighten):
     return buffer.getvalue()
 
 
+def _letter_stands(event, herd_id):
+    """#879: the herd still has the rabbit when the letter goes, and the certificate is still wrong, or right."""
+    document = InboxDocument.get_or_none(InboxDocument.id == event.detail["new_paper_for"])
+    if document is None or document.individual is None or document.individual.current_herd.id != herd_id:
+        return False
+    return event.detail["paper_letter"] == "klart" or inbox.waits_for_paper(document)
+
+
 @mail_kind("inlasning.fraga", priority=1, category="T")
 def _question_mail(params):
     """The question as it stands when the mail goes, with its frame cut from the original; none once its text is
@@ -1244,8 +1256,12 @@ def _question_mail(params):
         return None
     to_sender = event.detail.get("to") == "avsandaren"  # a question from before #377 has no "to": the holder's
     to_manager = event.detail.get("to") == "genbanksansvarig"
+    letter = event.detail.get("paper_letter")
     # a closed sex request's answer would become a new item, so its question is not worth sending either
     if event.item.state in inbox.CLOSED_STATES and (not to_sender or event.item.ref_type == inbox.SEX_CHANGE):
+        if letter != "klart":  # the last thing in the case: the one who waits still hears it (#879)
+            return None
+    if letter is not None and not _letter_stands(event, params["herd"]):
         return None
     if to_manager:
         genebank = event.item.genebank_id

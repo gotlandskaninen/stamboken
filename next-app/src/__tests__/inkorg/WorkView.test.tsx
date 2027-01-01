@@ -1429,27 +1429,25 @@ describe("WorkView: masking", () => {
   });
 
   it("offers to say that the certificate was right once it is saved so (#879)", () => {
-    const told = {
-      id: 5,
+    const holder_told = {
+      herd: "G9005",
+      letter: "vanta" as const,
       at: "2026-12-20T10:00:00Z",
-      kind: "fraga",
-      user: null,
-      detail: {
-        to: "innehavaren",
-        herd: "G9005",
-        new_paper_for: 31,
-        paper_letter: "vanta",
-        text: "Vänta.",
-      },
+      mail: true,
     };
     const button = () =>
       screen.queryByRole("button", { name: "Skriv att intyget är rätt" });
     const saved = doc({ status: "sparad", paper_wrong: false });
     const { rerender } = render(
-      view(item({ documents: [saved], events: [told] })),
+      view(item({ documents: [{ ...saved, holder_told }] })),
     );
     expect(button()).toBeVisible();
-    rerender(view(item({ documents: [saved], events: [] })));
+    // also when its copy is made, before the case is closed
+    rerender(
+      view(item({ documents: [{ ...saved, status: "klar", holder_told }] })),
+    );
+    expect(button()).toBeVisible();
+    rerender(view(item({ documents: [saved] })));
     expect(button()).toBeNull();
   });
 

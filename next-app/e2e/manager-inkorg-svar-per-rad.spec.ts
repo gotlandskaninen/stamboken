@@ -465,13 +465,13 @@ for (const width of [375, 1280]) {
     await as(logins[1]);
     await says(
       "kopare",
-      "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta: vi mejlar dig när vi vet.",
+      "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta tills vi hör av oss.",
       0,
     );
     await as(logins[0]);
     await says(
       "uppfodare",
-      "Något på pappersintyget är fel. Köparen har originalet. Svara på vårt mejl om vad som är rätt.",
+      "Något på pappersintyget är fel. Köparen har originalet. Svara när vi frågar dig vad som är rätt.",
       0,
     );
 
@@ -509,7 +509,7 @@ for (const width of [375, 1280]) {
     await as(logins[1]);
     await says(
       "kopare-ratta",
-      "Rätta originalet så som det står i vårt mejl. Ladda sedan upp ett foto av det.",
+      "Rätta originalet så som vi har skrivit till dig. Ladda sedan upp ett foto av det.",
       1,
     );
     await upload.click();
