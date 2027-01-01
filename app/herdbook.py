@@ -81,6 +81,7 @@ from utils.matrikel import purge_matrikel_audit_values, purge_previous_addresses
 from utils import inbox  # isort:skip
 from utils.inbox import queue_digests  # isort:skip
 from utils.arsrapport_invite import send_due_invitations  # isort:skip
+from utils.arsrapport_purge import purge_closed_drafts  # isort:skip
 from utils.arsrapport_remind import send_due_reminders, send_due_unanswered, send_missing_questions  # isort:skip
 from utils import inbox_gmail  # isort:skip
 from utils.gmail import Gmail  # isort:skip
@@ -274,8 +275,8 @@ def _reconcile_all_history():
 def _purge_command_free_text():
     """Nightly leader job (ADR-0017), built as _reconcile_all_history: it closes its thread's connection itself.
 
-    It purges the mail queue, the login codes and the previous addresses first and counts the login address
-    collisions, each on its own, so no step failing skips another."""
+    It purges the mail queue, the login codes, the previous addresses and the closed rounds' report drafts first and
+    counts the login address collisions, each on its own, so no step failing skips another."""
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
         try:
@@ -300,6 +301,11 @@ def _purge_command_free_text():
             APP.logger.info("Purged contact values from %s matrikel log rows", purge_matrikel_audit_values(now))
         except Exception:  # pylint: disable=broad-except
             APP.logger.exception("Purging the matrikel log values failed")
+        try:
+            APP.logger.info("Deleted %s report drafts left when their round closed", purge_closed_drafts(now))
+        except Exception as exc:  # pylint: disable=broad-except  # by its type alone: a draft holds free text (#304)
+            APP.logger.error("Deleting the closed rounds' report drafts failed: %s", type(exc).__name__)
+        # arsrapport_purge.purge_free_text waits here for step 8's question 3 (#304)
         count = purge_command_free_text(now)
         APP.logger.info("Purged free text from %s command log rows", count)
     finally:

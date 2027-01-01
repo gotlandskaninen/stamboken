@@ -313,6 +313,7 @@ export interface DraftData {
   // data as it is). The body-shaped keys below stay for a draft the server
   // writes itself, after Dra tillbaka.
   form?: FormState & { vantande?: Record<string, Entry> };
+  rensad?: string; // ReportView.rensad the answers were read with; the server takes no other
   vantande?: Record<string, BodyEntry>;
   reason: string | null;
   rabbits: Record<string, BodyEntry>;
@@ -490,7 +491,14 @@ export interface ReportView {
     account_end: string | null;
   };
   member_details?: MemberDetailsView;
+  // #304: when the server last cleared the report's free text; missing if never. Answers go with the one they were
+  // read with, so text from before a clearing never comes back.
+  rensad?: string;
 }
+
+// Today, not as the page was read: the server makes no draft of a report withdrawn after the last day (#304).
+export const pastLastDay = ({ round }: ReportView) =>
+  !!round.end_date && round.end_date < todayStockholm();
 
 export interface MyReport {
   herd: string;

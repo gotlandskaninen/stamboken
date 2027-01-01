@@ -54,6 +54,7 @@ import {
   toDraft,
   withoutGoneBuyer,
   wordForm,
+  pastLastDay,
   todayStockholm,
   autosaveAnswerKept,
   saleIsProposal,
@@ -354,6 +355,10 @@ const outdated = (v: ReportView, key: string) =>
   (shownAt.get(v) ?? Infinity) < (writes.get(key) ?? 0) ||
   (lastDraft.has(key) && lastDraft.get(key) !== (v.draft?.updated_at ?? null));
 
+// #304: a copy from before the server cleared the report's free text holds that text: it is never offered.
+const beforeClearing = (local: LocalCopy, v: ReportView) =>
+  !!v.rensad && (local.data.rensad ?? "") < v.rensad; // one format, in UTC
+
 // A copy the server never confirmed (closed tab, lost connection) wins while
 // the server is still at the version it was edited from; otherwise the
 // server's version stays and the user chooses.
@@ -363,6 +368,10 @@ const localChoice = (v: ReportView, store: Mode | "link", isPaper: boolean) => {
   if (v.read_only) return null; // the round has closed: nothing here can be saved
   const local = readLocal(store, v.herd.herd, v.year);
   if (!local) return null;
+  if (beforeClearing(local, v)) {
+    writeLocal(store, v.herd.herd, v.year, null);
+    return null;
+  }
   const current =
     local.updated_at === (v.draft?.updated_at ?? null) &&
     local.revision === (v.report?.revision ?? null);
@@ -675,7 +684,10 @@ function ReportFormBody({
   const [failTick, setFailTick] = React.useState(0);
   const [receipt, setReceipt] = React.useState<ReceiptData | null>(null);
   // the view the receipt came on: a newer one is the refresh after Skicka
-  const [withdrawn, setWithdrawn] = React.useState<string | null>(null);
+  const [withdrawn, setWithdrawn] = React.useState<{
+    date: string;
+    saved: boolean; // false once the round has closed: no draft is made (#304)
+  } | null>(null);
   const [withdrawing, setWithdrawing] = React.useState(false);
   // The report revision this page's own Skicka of a change, or Dra tillbaka, just replaced. Until router.refresh
   // brings a view past it, view.report is stale: Ändra, Dra tillbaka and Skicka wait instead of sending its revision.
@@ -772,6 +784,8 @@ function ReportFormBody({
   const baseRevision = React.useRef<number | null>(
     view.report?.revision ?? null,
   );
+  // ReportView.rensad the answers were read with (#304): it follows them as the revision does
+  const cleared = React.useRef(view.rensad);
   const frozen = React.useRef<Submission | null>(null);
   const frozenCompletion = React.useRef<Completion | null>(null);
   const keepMissingEdits = React.useRef(false);
@@ -907,16 +921,17 @@ function ReportFormBody({
       clock();
     });
   }, [key, refreshView]);
+  // The answers and the clearing they were read after (#304)
+  const draftNow = (): DraftData => ({
+    ...toDraft(stateRef.current, waitingRef.current, viewRef.current.rabbits),
+    ...(cleared.current && { rensad: cleared.current }),
+  });
   // Another user changed or sent the report. What was entered from paper stays as a local copy to choose afterwards.
-  const reloadChanged = () => {
-    if (isPaper) {
+  const reloadChanged = (keep = false) => {
+    if (keep || isPaper) {
       keepLocal.current = true;
       writeLocal(store, herd.herd, year, {
-        data: toDraft(
-          stateRef.current,
-          waitingRef.current,
-          viewRef.current.rabbits,
-        ),
+        data: draftNow(),
         updated_at: updatedAt.current,
         revision: baseRevision.current,
         writer,
@@ -957,6 +972,7 @@ function ReportFormBody({
     // answers kept across the reload (#647) keep the versions they were edited from
     if (!kept) {
       baseRevision.current = revision;
+      cleared.current = view.rensad;
       updatedAt.current = view.draft?.updated_at ?? null;
     } else if (!goOn) setSaveState("conflict");
     waitingEdits.current = null;
@@ -1028,11 +1044,7 @@ function ReportFormBody({
         const mine = versionRef.current;
         const sentAt = submissions.current;
         const slow = setTimeout(() => setSaveState("saving"), 1000);
-        const sent = toDraft(
-          stateRef.current,
-          waitingRef.current,
-          viewRef.current.rabbits,
-        );
+        const sent = draftNow();
         const res = await safe(
           track(
             key,
@@ -1068,11 +1080,7 @@ function ReportFormBody({
           // a newer edit waits: its copy now builds on the version just saved
           else
             writeLocal(store, herd.herd, year, {
-              data: toDraft(
-                stateRef.current,
-                waitingRef.current,
-                viewRef.current.rabbits,
-              ),
+              data: draftNow(),
               updated_at: res.data.updated_at,
               revision: baseRevision.current,
               writer,
@@ -1082,10 +1090,14 @@ function ReportFormBody({
         const p = res.problem;
         const ext = p.extensions ?? {};
         if (p.status === 409 && "draft" in ext) {
+          const same =
+            ext.revision === baseRevision.current &&
+            // a cleared draft that was deleted took its mark with it
+            (!ext.rensad || ext.rensad === cleared.current);
           // a draft of another revision is read only with that report's view (#647)
-          if (ext.draft && ext.revision === baseRevision.current)
-            adoptDraft(ext.draft as ServerDraft);
-          else reloadChanged();
+          if (ext.draft && same) adoptDraft(ext.draft as ServerDraft);
+          // the draft was deleted after the round closed (#304): the answers here are the only ones
+          else reloadChanged(same);
           setSaveState("conflict");
         } else if (p.status === 400 && ext.code === "vantande_andrade") {
           reloadWaiting();
@@ -1142,11 +1154,7 @@ function ReportFormBody({
       copy.writer === writer
     )
       writeLocal(store, herd.herd, year, {
-        data: toDraft(
-          stateRef.current,
-          waitingRef.current,
-          viewRef.current.rabbits,
-        ),
+        data: draftNow(),
         updated_at: updatedAt.current,
         revision: baseRevision.current,
         writer,
@@ -1705,7 +1713,7 @@ function ReportFormBody({
   };
 
   const prepareReport = () => {
-    let body = toBody(
+    let body: Submission = toBody(
       state,
       keyRef.current!,
       baseRevision.current,
@@ -1733,6 +1741,7 @@ function ReportFormBody({
         incomplete.push(id);
     }
     halfDone.current = incomplete.map((id) => leftOut(state, id));
+    if (cleared.current) body = { ...body, rensad: cleared.current };
     if (!ownMembership)
       body = {
         ...body,
@@ -1868,12 +1877,17 @@ function ReportFormBody({
       baseRevision.current = null; // the report is gone
       keepMissingEdits.current = false;
       const d = res.data.draft;
-      if (d) {
-        setState(fromBody(d.data, view, waiting));
-        updatedAt.current = d.updated_at;
-      }
+      // without a draft the answers stay on screen as the report had them, not as typed before a clearing (#304)
+      setState(
+        fromBody(d?.data ?? view.report!.submitted ?? {}, view, waiting),
+      );
+      cleared.current = d ? res.data.rensad : view.rensad;
+      updatedAt.current = d?.updated_at ?? null;
       lastDraft.set(key, d ? d.updated_at : null);
-      setWithdrawn(fmtDate(new Date().toISOString()));
+      setWithdrawn({
+        date: fmtDate(new Date().toISOString()),
+        saved: !!d && !pastLastDay(view),
+      });
       setReceipt(null);
       setMode("form");
       setVersion(0); // so that "Dragen tillbaka" shows until the next edit
@@ -1911,6 +1925,7 @@ function ReportFormBody({
     setState(next);
     updatedAt.current = view.draft?.updated_at ?? null;
     baseRevision.current = view.report?.revision ?? null;
+    cleared.current = view.rensad;
     if (local?.older) {
       setOlderCopy(local.older);
       setVersion(0); // nothing is saved before the choice
@@ -1949,7 +1964,7 @@ function ReportFormBody({
                 : saveState === "closed"
                   ? { kind: "closed" }
                   : withdrawn && version === 0
-                    ? { kind: "withdrawn", date: withdrawn }
+                    ? { kind: "withdrawn", ...withdrawn }
                     : saveState === "saving"
                       ? { kind: "saving" }
                       : { kind: "saved", at: savedAt, changing: !!view.report };
@@ -2064,6 +2079,7 @@ function ReportFormBody({
           onClick={() => {
             const s = fromBody(olderCopy, view, waiting);
             baseRevision.current = view.report?.revision ?? null; // the user's choice, over the version shown
+            cleared.current = olderCopy.rensad; // a clearing since it was offered: the server refuses it
             setState({ ...s, reason: state.reason || s.reason }); // the one just typed at the paper gate goes first
             setEntered(enteredFrom(view.rabbits, s));
             setLocalCopy(true);
@@ -2268,6 +2284,7 @@ function ReportFormBody({
                           waiting,
                         );
                     baseRevision.current = view.report!.revision;
+                    if (!localCopy) cleared.current = view.rensad;
                     setState({ ...base, reason: state.reason });
                     setEntered(enteredFrom(view.rabbits, base));
                     setGate(null);

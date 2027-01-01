@@ -1371,7 +1371,17 @@ besättning med e-post frågar
 **Den gamla länken slutar gälla. Skicka en ny länk till huvudmedlemmen?**; svarar du ja
 får huvudmedlemmen ett mejl med en ny länk, och den gamla slutar fungera. Det du eller
 medlemmen redan fyllt i finns kvar, och en medlem som redan rapporterat behöver den nya
-länken för att ändra eller dra tillbaka. Genbanksansvariga ser också huvudmedlemmens telefonnummer på raden, så att de kan ringa;
+länken för att ändra eller dra tillbaka.
+
+**När rundan har stängt** tar Stamboken bort det som är ifyllt men inte skickat, den andra natten efter
+rundans sista dag. Stänger rundan 30 mars är det borta på morgonen 1 april. En besättning som stod som
+**Påbörjad** står då som **Ej rapporterad**. Behöver någon mer tid flyttar du fram rundans sista dag med
+**Ändra datum** innan dess. Flyttar du i stället sista dagen till ett datum som redan har varit, tas det som
+var ifyllt före den dagen bort nästa natt, och det går inte att få tillbaka. Det du själv fyller i och sparar
+efter att rundan har stängt finns kvar. Drar du tillbaka en rapport då sparas inte svaren som utkast. Använd
+**Ändra** om du bara ska rätta något.
+
+Genbanksansvariga ser också huvudmedlemmens telefonnummer på raden, så att de kan ringa;
 hjälpare ser det inte.
 
 ## Administratör

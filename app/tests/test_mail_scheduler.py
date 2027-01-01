@@ -49,6 +49,33 @@ class TestMailJobs(MailTest):
         self.assertFalse(db.MailMessage.select().where(db.MailMessage.id == old).exists())
         close.assert_called_once()
 
+    def test_purge_failure_does_not_skip_other_jobs(self):
+        """#304: the closed drafts fail on their own, without their text in the log, and the others still run."""
+        old = self.queue()
+        db.MailMessage.update(created_at=self.now - timedelta(days=400)).where(db.MailMessage.id == old).execute()
+        with (
+            mock.patch.object(herdbook, "purge_closed_drafts", side_effect=RuntimeError("Vaktpost")) as drafts,
+            mock.patch.object(herdbook, "purge_command_free_text", return_value=0) as commands,
+            mock.patch.object(herdbook.genetics.ps, "_close_db_connection") as close,
+            self.assertLogs(herdbook.APP.logger, "ERROR") as logs,
+        ):
+            herdbook._purge_command_free_text()
+        self.assertFalse(db.MailMessage.select().where(db.MailMessage.id == old).exists())
+        drafts.assert_called_once()
+        commands.assert_called_once()
+        close.assert_called_once()
+        self.assertIn("RuntimeError", "".join(logs.output))
+        self.assertNotIn("Vaktpost", "".join(logs.output))
+
+        with (
+            mock.patch.object(herdbook, "purge_old_mail", side_effect=RuntimeError("database gone")),
+            mock.patch.object(herdbook, "purge_closed_drafts", return_value=0) as drafts,
+            mock.patch.object(herdbook.genetics.ps, "_close_db_connection"),
+            self.assertLogs(herdbook.APP.logger, "ERROR"),
+        ):
+            herdbook._purge_command_free_text()
+        drafts.assert_called_once()
+
     def test_leader_registers_mail_send(self):
         lock = os.path.join(tempfile.mkdtemp(), "scheduler.lock")
         with (

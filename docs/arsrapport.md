@@ -425,6 +425,42 @@ Mejlet har bara id:n och flaggor (`round_id`, `code_id`, `slot`, `scheduled`); l
 det skickas. Påminnelsen läggs i kön under rapportens lås. I demon köar jobbet inget, och knappen
 svarar 409.
 
+## Gallring
+
+Reglerna finns i `app/utils/arsrapport_purge.py` (#304).
+
+**Utkasten.** Nattjobbet kl. 03.30 (`purge_closed_drafts`) tar bort de utkast som fanns när rundan stängde, också för
+en besättning utan inskick. Det sker natten till andra dagen efter `end_date`, samma natt som köpare som sparats efter
+Dra tillbaka (`kept_until`): stänger rundan 30 mars går utkasten natten till 1 april. Rundans datum läses om under
+lås för varje utkast, så en runda som har öppnats igen behåller sina, och en runda utan `end_date` stänger aldrig.
+
+- Ett utkast som sparats efter stängningen är sent arbete av genbanksansvarig eller från blankett och står kvar.
+- Serverns egna ändringar av ett gammalt utkast (Dra tillbaka, en avvisad försäljning, en rensning) ger det en ny
+  version men behåller tiden då användaren sparade det (`next_version`), också om `end_date` flyttas efteråt.
+- Drar genbanksansvarig tillbaka en rapport efter stängningen skapas inget utkast av den, och rutan säger det.
+- Försvinner utkastet medan genbanksansvarig har det öppet erbjuder sidan svaren som lokal kopia.
+- Flyttas `end_date` till ett datum som har passerat går utkasten från före den dagen nästa natt. Det går inte att
+  ångra.
+
+**Fritexten.** `redact_report(runda, besättning)` tömmer `message`, `reason`, `ej_vagd` och värdena i `not_weighed`,
+dödsfallets `anteckning`, defektens `beskrivning`, sjukdomens `alder` och `annat.namn`, `void_reason` och skälet till
+en avvisad försäljning, i rapporterna, alla inskick och utkastet, också i `vantande` och `form`. Val, datum, antal,
+vikter, id:n, `submission_key` och `request_hash` står kvar, och äldre rapporter (`legacy`) rörs inte. Inget skrivs i
+registret, i loggen eller i mejlkön.
+
+- Rapportens revision och utkastets version flyttas fram, så en sida som var öppen får 409.
+- Tiden för rensningen (`rensad`) står i inskickets och utkastets JSON och skrivs bara av servern. Sidan skickar
+  `ReportView.rensad` med varje utkast och Skicka. Är den en annan än serverns är svaren från före rensningen: servern
+  svarar 409, och en lokal kopia kastas i stället för att erbjudas.
+- Ej vägd är val och skäl i samma fält. Skälet blir "Skälet är borttaget", så att valet står kvar när rapporten skickas
+  igen.
+- Tas ett rensat utkast bort innan något är inskickat försvinner märket med det. Öppnas rundan igen kan en webbläsare
+  som har kvar en lokal kopia från före rensningen då spara den.
+
+**Åldersregeln är inte på.** `purge_free_text` rensar 396 dagar efter besättningens första inskick i rundan, eller
+efter att utkastet senast sparades om inget är inskickat. Den körs inte i nattjobbet förrän det är beslutat när tiden
+börjar räknas (steg 8, fråga 3).
+
 ## Den tomma blanketten
 
 `GET /api/v2/arsrapport/blankett.pdf` skickar filen

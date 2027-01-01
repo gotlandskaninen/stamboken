@@ -195,7 +195,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
                   x.e.ej_vagd,
                   x.r?.castrated ? "Kastrerad" : null,
                   defects.has(x.id)
-                    ? `Defekt: ${defects.get(x.id) ?? "ingen beskrivning"}`
+                    ? `Defekt: ${defects.get(x.id) || "ingen beskrivning"}`
                     : null,
                 ]
                   .filter(Boolean)
@@ -283,7 +283,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
           {(sub.defects ?? []).map((d) => (
             <p key={d.individual_id}>
               Defekt, {numberOf(d.individual_id)}:{" "}
-              {d.beskrivning ?? "ingen beskrivning"}.
+              {d.beskrivning || "ingen beskrivning"}.
             </p>
           ))}
         </section>

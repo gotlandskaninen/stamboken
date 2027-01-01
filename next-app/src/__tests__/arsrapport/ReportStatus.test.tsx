@@ -41,8 +41,12 @@ const cases: [StatusKind, string][] = [
     "Vi vet inte om rapporten kom fram. Tryck Försök igen. Den skickas inte två gånger.",
   ],
   [
-    { kind: "withdrawn", date: "5 januari 2027" },
+    { kind: "withdrawn", date: "5 januari 2027", saved: true },
     "Dragen tillbaka 5 januari 2027. Inte inskickad. Det du fyllt i är sparat.",
+  ],
+  [
+    { kind: "withdrawn", date: "5 april 2027", saved: false },
+    "Dragen tillbaka 5 april 2027. Inte inskickad.",
   ],
   [
     { kind: "closed" },

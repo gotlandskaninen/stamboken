@@ -774,7 +774,7 @@ class KeptBuyerTest(ArsrapportTest):
         self.login("man")
         self.withdrawn(1, reason="Fel i rapporten")
         self.assertEqual(contacts(), {})
-        self.assertNotIn("kopare_id", json.dumps(self.draft()))
+        self.assertFalse(db.YearlyReportDraft.select().exists())  # #304: no draft of it once the round has closed
 
     # Codex review of 8b19610: the nightly purge and a moved end_date against the writers, in two transactions
 
