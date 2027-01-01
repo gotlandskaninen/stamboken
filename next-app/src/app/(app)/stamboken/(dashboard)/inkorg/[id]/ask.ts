@@ -46,6 +46,8 @@ export async function askBreeder(
   heldRabbit: number | null = null,
   /** The certificate the letter asks the breeder to correct (#832). */
   newPaperFor: number | null = null,
+  /** #879: which letter to the one who has the sold rabbit; #850: phoned or posted, so no mail goes. */
+  how: { paper_letter?: "vanta" | "ratta" | "klart"; by_hand?: true } = {},
 ): Promise<ActionResult<InboxItem>> {
   if (
     !isId(id) ||
@@ -78,6 +80,8 @@ export async function askBreeder(
     ...(herd !== null && { herd }),
     ...(heldRabbit !== null && { held_rabbit: heldRabbit }),
     ...(newPaperFor !== null && { new_paper_for: newPaperFor }),
+    ...(how.paper_letter && { paper_letter: how.paper_letter }),
+    ...(how.by_hand && { by_hand: true }),
   };
   try {
     const data = await fetchApi<InboxItem>(`/v2/inkorg/${id}/${PATH[to]}`, {

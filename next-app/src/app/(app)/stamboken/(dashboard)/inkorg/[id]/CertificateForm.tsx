@@ -984,6 +984,8 @@ function NewCertificateForm({
     bornIn !== buyer.toUpperCase()
       ? buyer
       : null;
+  // #879: a corrected copy counts when the original is gone; the handler says so, the photo is not asked about
+  const [originalGone, setOriginalGone] = useState(false);
   const withSale = (payload: Record<string, unknown>) =>
     sellTo ? { ...payload, sale: { date: saleDate, buyer: sellTo } } : payload;
   const shown = answer?.version === version ? answer.result : null;
@@ -1186,6 +1188,7 @@ function NewCertificateForm({
   );
   if (writes && comparedId != null && first?.number !== comparedNumber)
     setFirst({ number: comparedNumber, id: comparedId });
+  const mayBeCopy = !!wrongBefore && !doc.paper_waits && !wrongNow.length;
   const keptKeys = JSON.stringify([keptRows, wrongNow.map((r) => r.key)]);
   const comparedRows = (values: Record<string, string>) =>
     Object.fromEntries(
@@ -1645,7 +1648,12 @@ function NewCertificateForm({
   );
   const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const tell =
-    askBreeder && shown && !isNew && !buying && (tellHerd || needsNumber)
+    askBreeder &&
+    shown &&
+    !isNew &&
+    !buying &&
+    !last?.sold &&
+    (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
   const questions = differs.map((r) => ({
@@ -1786,6 +1794,7 @@ function NewCertificateForm({
           ? "breeder"
           : "holder"
       }
+      sold={!buying && !isNew && !!last?.sold}
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>
@@ -2005,6 +2014,7 @@ function NewCertificateForm({
                 seen_new_paper_asked: doc.new_paper_asked, // #832
                 seen_wrong: doc.paper_waits?.event, // #870
                 seen_wrong_before: last?.wrong_before,
+                original_gone: (mayBeCopy && originalGone) || undefined,
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -2096,6 +2106,16 @@ function NewCertificateForm({
                   )
                 )}
               </fieldset>
+            )}
+            {mayBeCopy && (
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={originalGone}
+                  onChange={(e) => setOriginalGone(e.target.checked)}
+                />
+                {t("queueDetail.paperWaits.originalGone")}
+              </label>
             )}
             {compareStatus}
             {explained.length > 0 && (

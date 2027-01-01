@@ -33,8 +33,7 @@ describe("RabbitFacts", () => {
       cleanup();
       return first;
     };
-    const wrong =
-      "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.";
+    const wrong = "Pappersintyget är fel. Vi väntar på ett rättat intyg.";
     const unverified =
       " Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.";
     const sold = { origin_herd: { herd: "G2", herd_name: "", id: 2 } };
@@ -66,12 +65,17 @@ describe("RabbitFacts", () => {
   });
 
   it("säger åt uppfödaren, och bara uppfödaren, att skicka in ett rättat intyg (#870)", () => {
-    const wrong = { ...rabbit, paper_certificate_warning: "vantar" } as const;
+    const own = {
+      ...rabbit,
+      herd: { herd: "G2" },
+      origin_herd: { herd: "G2" },
+    } as Individual;
+    const wrong = { ...own, paper_certificate_warning: "vantar" } as const;
     render(<RabbitFacts rabbit={wrong} certificate={null} />);
     expect(screen.queryByText(/Rätta det/)).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     cleanup();
-    render(<RabbitFacts rabbit={wrong} certificate={null} breederHerd="G2" />);
+    render(<RabbitFacts rabbit={wrong} certificate={null} myHerds={["G2"]} />);
     screen.getByText(
       /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\.$/,
     );
@@ -87,20 +91,21 @@ describe("RabbitFacts", () => {
       herd: { herd: "G3" },
       origin_herd: { herd: "G2" },
     } as Individual;
-    render(<RabbitFacts rabbit={sold} certificate={null} breederHerd="G2" />);
+    render(<RabbitFacts rabbit={sold} certificate={null} myHerds={["G2"]} />);
     screen.getByText(
-      /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\. Köparen har kanske pappret\. Kom överens om hur det ska rättas\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
+      /^Något på pappersintyget är fel\. Köparen har originalet\. Svara på vårt mejl om vad som är rätt\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
     );
+    expect(screen.queryByRole("link")).toBeNull(); // #879: the breeder has no paper to send in
     cleanup();
     render(<RabbitFacts rabbit={sold} certificate={null} />);
-    expect(screen.queryByText(/Köparen har kanske/)).toBeNull();
+    expect(screen.queryByText(/Köparen har originalet/)).toBeNull();
     cleanup();
-    const sent = { ...rabbit, paper_certificate_warning: "kontrolleras" };
+    const sent = { ...own, paper_certificate_warning: "kontrolleras" };
     render(
       <RabbitFacts
         rabbit={sent as Individual}
         certificate={null}
-        breederHerd="G2"
+        myHerds={["G2"]}
       />,
     );
     screen.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det.");
@@ -108,16 +113,60 @@ describe("RabbitFacts", () => {
     cleanup();
     // sent from this page, and not compared yet: nothing more to send
     const waits = {
-      ...rabbit,
+      ...own,
       paper_certificate_warning: "fel",
       paper_certificate_photo: "vantar",
     } as Individual;
-    render(<RabbitFacts rabbit={waits} certificate={null} breederHerd="G2" />);
+    render(<RabbitFacts rabbit={waits} certificate={null} myHerds={["G2"]} />);
     screen.getByText("Pappersintyget var fel och är inte rättat.");
     expect(screen.queryByRole("link")).toBeNull();
     cleanup();
-    render(<RabbitFacts rabbit={rabbit} certificate={null} breederHerd="G2" />);
+    render(<RabbitFacts rabbit={own} certificate={null} myHerds={["G2"]} />);
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("säger åt den som har köpt kaninen att vänta, och sedan att rätta originalet (#879)", () => {
+    const facts = (over: Partial<Individual>) => {
+      cleanup();
+      const sold = {
+        ...rabbit,
+        certificate: "12",
+        herd: { herd: "G3" },
+        origin_herd: { herd: "G2" },
+        ...over,
+      } as Individual;
+      render(<RabbitFacts rabbit={sold} certificate={null} myHerds={["G3"]} />);
+      return rows()[0];
+    };
+    expect(facts({ paper_certificate_warning: "vantar" })).toContain(
+      "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta: vi mejlar dig när vi vet.",
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+    // the case is closed: nobody asks the breeder any more
+    expect(facts({ paper_certificate_warning: "fel" })).toContain(
+      "Pappersintyget var fel och är inte rättat.",
+    );
+    for (const warning of ["vantar", "fel"] as const) {
+      expect(
+        facts({
+          paper_certificate_warning: warning,
+          paper_certificate_told: true,
+        }),
+      ).toContain(
+        "Rätta originalet så som det står i vårt mejl. Ladda sedan upp ett foto av det.",
+      );
+      expect(
+        screen
+          .getByRole("link", { name: "Ladda upp intyg" })
+          .getAttribute("href"),
+      ).toBe("/stamboken/inskick/ny?herd=G3");
+    }
+    expect(
+      facts({
+        paper_certificate_warning: "kontrolleras",
+        paper_certificate_told: true,
+      }),
+    ).toContain("Ett rättat intyg har kommit in. Vi kontrollerar det.");
   });
 
   it("visar bara det som är ifyllt, inga tomma rader", () => {

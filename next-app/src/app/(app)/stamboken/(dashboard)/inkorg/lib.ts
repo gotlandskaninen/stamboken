@@ -176,8 +176,14 @@ export interface InboxDocument {
     on_paper: Partial<Record<RowKey, string>>;
     /** Every row it was wrong on agrees now. */
     settled: boolean;
-    /** The herd that has the rabbit, when the handler may write to it. */
+    /** The breeder's herd, when the handler may write to it, and whether it can have a mail (#850). */
     holder?: string | null;
+    holder_mail?: boolean;
+    /**
+     * #879: who has the certificate once the rabbit is sold: the herd, or `outside` the association the one that sold
+     * it last. No herd: one the handler may not write to.
+     */
+    sold?: { herd: string | null; outside: boolean; mail: boolean } | null;
     /** The certificate the rabbit has got some other way since: the photo is not needed. */
     got?: { number: string; digital: boolean } | null;
   };
@@ -1766,6 +1772,8 @@ export type Reconciliation = {
   checks: (Proposal["checks"][number] & { adds?: boolean })[];
   /** #763: the herd that has the compared rabbit. */
   holder?: string;
+  /** #879: another than its breeder has it: both are written to, once the certificate is saved. */
+  sold?: boolean;
   /** #870: the rows that a certificate waiting on the rabbit is wrong on: compared as they are read. */
   wrong_before?: RowKey[];
 };

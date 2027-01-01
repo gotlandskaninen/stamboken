@@ -342,6 +342,37 @@ describe("what a waiting case waits for (#758)", () => {
     ).toContain("Bo Lind");
   });
 
+  it("does not wait for the one only told to wait with a sold rabbit's certificate (#879)", () => {
+    const letter = (id: number, paper_letter?: string, name = "Köp Are") =>
+      question(id, "innehavaren", name, "sent", { paper_letter });
+    const asked = letter(2, undefined, "Bo Lind");
+    expect(
+      full("vantar_uppfodare", [letter(1, "vanta"), asked, letter(3, "vanta")]),
+    ).toContain("Bo Lind");
+    expect(full("vantar_uppfodare", [asked, letter(3, "ratta")])).toContain(
+      "Köp Are",
+    );
+    show(item([letter(1, "vanta")]));
+    expect(screen.getByText("Skickat")).toBeVisible();
+    expect(screen.queryByText(/inget svar/)).toBeNull();
+  });
+
+  it("says that the handler phoned or posted a letter to one without an address (#850)", () => {
+    const asked = event(
+      1,
+      "fraga",
+      { text: "Brev.", to: "innehavaren", herd: "G9003", by_hand: true },
+      { user: you },
+    );
+    show(item([asked]));
+    expect(
+      screen.getByRole("heading", {
+        name: "Du ringde eller skickade brev till innehavaren av G9003",
+      }),
+    ).toBeVisible();
+    expect(full("vantar_uppfodare", [asked])).toContain("innehavaren av G9003");
+  });
+
   it("does not guess when no question has reached anyone", () => {
     expect(full("vantar_uppfodare")).toBe(
       "Ärendet väntar på svar sedan 21 december. Ingen skickad fråga finns i ärendet.",

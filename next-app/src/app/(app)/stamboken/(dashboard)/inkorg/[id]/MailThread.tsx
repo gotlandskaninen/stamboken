@@ -19,8 +19,11 @@ type Reader = { t: TFunction; lang: string };
 
 /** The mail never reached anyone: nobody has the question. */
 const LOST = ["bounced", "failed", "cancelled", "blocked"];
-const lost = (mail: InboxEvent["mail"]) =>
+export const lost = (mail: InboxEvent["mail"]) =>
   !!mail && LOST.includes(mail.status) && !mail.reached;
+/** #879: the one who has a sold rabbit is only told to wait, or that the certificate was right. */
+const wantsAnswer = (e: InboxEvent) =>
+  !["vanta", "klart"].includes(e.detail?.paper_letter as string);
 /** "Något saknas": what the sender was asked to send is their message too. */
 const askedForRest = (e: InboxEvent) =>
   e.kind === "lage" &&
@@ -101,7 +104,7 @@ export function waitFacts(item: InboxDetail, { t, lang }: Reader) {
           : null,
     );
   // the question that began the wait, and those sent since
-  const asked = item.events.filter((e) => e.kind === "fraga");
+  const asked = item.events.filter((e) => e.kind === "fraga" && wantsAnswer(e));
   const began = asked.findLastIndex((e) => !e.detail?.further);
   const waits = asked.slice(Math.max(began, 0));
   const first = waits.find((e) => !lost(e.mail));
@@ -184,9 +187,11 @@ function messagesOf(
         text: say("notSent"),
         why: say(`why.${status}`),
       };
+    if (e.detail?.by_hand && !wantsAnswer(e)) return undefined;
     if (status === "queued" || status === "sending")
       return { tone: "waits", text: say("soon"), why };
     if (status === "logged") return { tone: "waits", text: say("logged"), why };
+    if (!wantsAnswer(e)) return { tone: "waits", text: say("wasSent"), why };
     return {
       tone: "waits",
       text: say(status ? "noAnswer" : "noAnswerYet"),
@@ -311,7 +316,10 @@ function messagesOf(
     return {
       id: e.id,
       way: "out",
-      title: say("sent", { name: by(e), to: name ?? role }),
+      title: say(e.detail?.by_hand ? "byHand" : "sent", {
+        name: by(e),
+        to: name ?? role,
+      }),
       at: e.at,
       about: [name && capital(role), e.detail?.crop ? say("part") : null],
       text: e.detail?.text ?? "", // a purged question keeps its place without the text

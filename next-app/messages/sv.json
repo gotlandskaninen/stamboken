@@ -413,6 +413,7 @@
       "arrived": "{{name}} skrev till er",
       "arrivedUnknown": "Ett meddelande kom",
       "sent": "{{name}} skrev till {{to}}",
+      "byHand": "{{name}} ringde eller skickade brev till {{to}}",
       "answer": "{{name}} svarade {{to}}",
       "answerUnknown": "Ett svar kom",
       "note": "{{name}} skrev en anteckning",
@@ -552,6 +553,7 @@
         "holder": "Skriv till den som har kaninen att pappret behöver rättas",
         "who": "Fråga uppfödaren vem som är {{parents}}"
       },
+      "tellSold": "Kaninen är såld. Spara först, så kan du sedan skriva till uppfödaren och till den som har kaninen.",
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
@@ -587,6 +589,7 @@
       },
       "why": {
         "wrong": "är sparad. Intyget är fel, så numret och fotot läggs in när uppfödaren har skickat ett rättat intyg.",
+        "sold": "är sparad. Intyget är fel. Kaninen är såld, så köparen har originalet.",
         "settled": "är rättad i Stamboken, så intyget och Stamboken säger samma sak. Jämför intyget igen och spara det.",
         "got": "har {{kind}} {{certificate}} i Stamboken. Det felaktiga intyget behövs inte längre: avfärda fotot."
       },
@@ -599,6 +602,45 @@
         "holder": "Skriv till den som har kaninen om ett rättat intyg"
       },
       "refused": "Det du sparade gick inte igenom. Intyget är redan sparat som fel. Läs det här först.",
+      "breeder": {
+        "title": "1. Uppfödaren, {{herd}}",
+        "why": "Vet vad som är rätt.",
+        "asked": "Fick frågan {{date}}.",
+        "write": "Fråga uppfödaren vad som är rätt"
+      },
+      "has": {
+        "title": "2. Den som har kaninen, {{herd}}",
+        "title2": "Den som har kaninen, {{herd}}",
+        "outside": "2. Den som har kaninen",
+        "why": "Har originalet och ska rätta det.",
+        "told": "Fick veta {{date}} att intyget är fel.",
+        "corrects": "Fick veta {{date}} vad som ska rättas.",
+        "writeWait": "Skriv att intyget är fel",
+        "writeCorrect": "Skriv vad som ska rättas",
+        "byBreeder": "Kaninen är såld utanför föreningen, så vi kan inte mejla köparen härifrån. Brevet till uppfödaren, som sålde den, säger åt uppfödaren att be köparen rätta originalet.",
+        "bySeller": "Kaninen är såld utanför föreningen, så vi kan inte mejla köparen härifrån. Be den som sålde den senast, {{herd}}, att kontakta köparen.",
+        "gone": "Är originalet borta? Då räcker en rättad kopia med samma nummer, till exempel uppfödarens eget blad eller ett foto som finns sparat."
+      },
+      "right": {
+        "why": "Intyget var rätt. Den som har kaninen väntar på besked från oss.",
+        "write": "Skriv att intyget är rätt",
+        "told": "Fick veta {{date}} att intyget är rätt."
+      },
+      "answered": "Svarade {{date}}. Läs svaret ovanför.",
+      "noMail": "Har ingen e-post i matrikeln. Ring, eller skriv ut brevet och posta det.",
+      "print": "Skriv ut brevet",
+      "noted": "Anteckna att du har hört av dig",
+      "noteLost": "Anslutningen bröts. Ladda om sidan och se om anteckningen finns.",
+      "printText": "Brevet",
+      "printTitle": "Brev om ett pappersintyg",
+      "contact": "Ditt telefonnummer eller din adress",
+      "printProblem": {
+        "contact": "Skriv ditt telefonnummer eller din adress, så att mottagaren kan svara.",
+        "popup": "Webbläsaren stoppade utskriften. Tillåt popup-fönster för sidan och försök igen."
+      },
+      "thenNote": "Klicka sedan på Anteckna att du har hört av dig, så väntar ärendet på svar.",
+      "printNow": "Skriv ut",
+      "originalGone": "Originalet är borta. Fotot visar en rättad kopia med samma nummer.",
       "compare": "Jämför intyget igen",
       "compareWhen": "Var det Stamboken som var fel? Rätta kaninen där först. Jämför sedan intyget igen.",
       "dismiss": "Avfärda fotot"
@@ -1259,11 +1301,13 @@
       "paperChecked": "Kontrollerat {{date}}",
       "paperWarning": {
         "kontrolleras": "Ett rättat intyg har kommit in. Vi kontrollerar det.",
-        "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.",
+        "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg.",
         "fel": "Pappersintyget var fel och är inte rättat.",
         "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
         "breeder": "Pappersintyget är fel. Rätta det och skicka in ett nytt foto.",
-        "breederSold": "Köparen har kanske pappret. Kom överens om hur det ska rättas.",
+        "breederSold": "Något på pappersintyget är fel. Köparen har originalet. Svara på vårt mejl om vad som är rätt.",
+        "wait": "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta: vi mejlar dig när vi vet.",
+        "correct": "Rätta originalet så som det står i vårt mejl. Ladda sedan upp ett foto av det.",
         "upload": "Ladda upp intyg"
       },
       "noCertificate": "Inget intyg",

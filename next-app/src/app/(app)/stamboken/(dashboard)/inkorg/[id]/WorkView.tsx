@@ -115,6 +115,7 @@ import {
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
+import { TellItWasRight, type WriteLetter } from "./PaperLetters";
 import { PaperWaits } from "./PaperWaits";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
@@ -202,7 +203,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}${d.original_gone ? ". Originalet är borta, så en rättad kopia gäller" : ""}`;
   if (e.kind === "paminnelse")
     return d.on ? `${label}: ${formatDay(d.on)}` : "Påminnelsen borttagen";
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
@@ -228,7 +229,7 @@ function eventText(e: InboxEvent): string {
       ? "Säljaren avvisade begäran"
       : "Säljaren kunde inte godkänna: kaninen har en händelse på säljdatumet eller senare";
   if (e.kind === "fraga")
-    return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
+    return `${d.paper_letter ? "Brev till den som har kaninen" : (QUESTION_TO[d.to as string] ?? label)}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
@@ -639,6 +640,48 @@ export function WorkView({
         />
       </details>
     );
+  const soldPaper = !!doc?.paper_waits?.sold;
+  const writeLetter: WriteLetter | undefined =
+    asks && doc
+      ? (text, herd, onDone, letter) => {
+          // the names of the breeder and the buyer may be on the photo, and neither letter goes to both (#879)
+          const mayAttach = !letter && !soldPaper;
+          return (
+            <AskBreeder
+              itemId={item.id}
+              replyTo={item.reply_to ?? null}
+              breederHerd={herd}
+              managers={mayAttach && item.can_ask_managers === true}
+              documentId={mayAttach && !unsavedAngle ? doc.id : null}
+              crop={
+                mayAttach && crop && cropFor === "differs"
+                  ? toApiRects([
+                      rotateRect(crop, (doc.rotation - rotation) / 90),
+                    ])[0]
+                  : null
+              }
+              turn={{ rotation: doc.rotation, straighten }}
+              onFrame={frameFor("differs")}
+              draft={text}
+              about="tell"
+              // a refusal is said in the letter when nothing else here follows who has the rabbit
+              held={
+                mayAttach && doc.individual_id != null
+                  ? { rabbit: doc.individual_id, onRefused: setError }
+                  : null
+              }
+              newPaperFor={doc.id}
+              paperLetter={letter}
+              onClose={onDone}
+            />
+          );
+        }
+      : undefined;
+  // #879: saved as right after all, before the one told to wait with it has heard
+  const rightAfterAll = doc?.individual &&
+    !doc.paper_wrong &&
+    !doc.paper_waits &&
+    writeLetter && <TellItWasRight item={item} doc={doc} write={writeLetter} />;
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
@@ -2476,48 +2519,16 @@ export function WorkView({
                   </p>
                 )}
               </div>
+              {rightAfterAll}
               {saleOnPaper}
             </>
           ) : doc.paper_waits && comparing !== waitsSince ? (
             <PaperWaits
               key={doc.id}
-              itemId={item.id}
+              item={item}
               doc={{ ...doc, paper_waits: doc.paper_waits }}
               asked={doc.new_paper_asked != null}
-              ask={
-                asks
-                  ? (text, herd, onDone) => (
-                      <AskBreeder
-                        itemId={item.id}
-                        replyTo={item.reply_to ?? null}
-                        breederHerd={herd}
-                        managers={item.can_ask_managers === true}
-                        documentId={unsavedAngle ? null : doc.id}
-                        crop={
-                          crop && cropFor === "differs"
-                            ? toApiRects([
-                                rotateRect(
-                                  crop,
-                                  (doc.rotation - rotation) / 90,
-                                ),
-                              ])[0]
-                            : null
-                        }
-                        turn={{ rotation: doc.rotation, straighten }}
-                        onFrame={frameFor("differs")}
-                        draft={text}
-                        about="tell"
-                        held={
-                          doc.individual_id != null
-                            ? { rabbit: doc.individual_id, onRefused: setError }
-                            : null
-                        }
-                        newPaperFor={doc.id}
-                        onClose={onDone}
-                      />
-                    )
-                  : undefined
-              }
+              ask={writeLetter}
               refused={refusedSave === doc.id}
               onCompare={
                 saving

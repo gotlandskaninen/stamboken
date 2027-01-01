@@ -12,6 +12,7 @@ import {
 import { useMode } from "@/lib/mode-context";
 import type { Rect } from "../lib";
 import { askBreeder, type AskTo } from "./ask";
+import type { PaperLetter } from "./letter";
 import styles from "../inkorg.module.css";
 
 type Kept = {
@@ -58,6 +59,7 @@ export function AskBreeder({
   about,
   held = null,
   newPaperFor = null,
+  paperLetter,
   onOwn,
   onClose,
 }: {
@@ -80,6 +82,8 @@ export function AskBreeder({
   held?: { rabbit: number; onRefused: (why: string) => void } | null;
   /** The certificate the letter asks the breeder to correct (#832). */
   newPaperFor?: number | null;
+  /** #879: it is to the one who has the sold rabbit: which letter. */
+  paperLetter?: PaperLetter;
   onOwn?: (own: boolean) => void;
   onClose?: (gone?: boolean) => void;
 }) {
@@ -289,6 +293,7 @@ export function AskBreeder({
             to === "innehavaren" ? chosen : null,
             asHolder?.rabbit ?? null,
             to === "innehavaren" ? newPaperFor : null,
+            ...(paperLetter ? [{ paper_letter: paperLetter }] : []),
           ).catch(() => null);
           const lost =
             !res || (!res.ok && [408, 502, 504].includes(res.problem.status));
