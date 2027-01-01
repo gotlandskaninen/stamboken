@@ -337,16 +337,18 @@ describe("StatusTable", () => {
     );
     for (const text of [
       "Ändring väntar på bekräftelse",
-      "Kontobyte förföll",
+      "Nytt bankkonto för stödet bekräftades inte",
       "Det var inte jag",
-      "Nytt konto",
+      "Medlemmen har skapat en inloggning",
     ])
       expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.queryByText("Kontobyte väntar på bekräftelse")).toBeNull();
-    expect(screen.queryByText("Koppla bort kontot")).toBeNull(); // a helper sees, but does not undo
+    expect(
+      screen.queryByText("Nytt bankkonto för stödet, medlemmen ska bekräfta"),
+    ).toBeNull();
+    expect(screen.queryByText("Koppla bort inloggningen")).toBeNull(); // a helper sees, but does not undo
     unmount();
     render(<StatusTable {...props} view={view([flagged])} canEdit />);
-    fireEvent.click(screen.getByText("Koppla bort kontot"));
+    fireEvent.click(screen.getByText("Koppla bort inloggningen"));
     expect(screen.getByText(/Andra behörigheter påverkas inte\./)).toBeTruthy();
     expect(undoAccountLink).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Koppla bort" }));

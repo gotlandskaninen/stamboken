@@ -156,4 +156,7 @@ test("4. Genbanksansvarig ser alla tre som inskickade", async ({
   await expect(paper).toContainText(/Inskickad\s*blankett/);
   await expect(paper).toContainText("3 ej angivna (påverkar stödet)");
   await expect(row(page, "G9003")).toContainText("Ingen e-post");
+  // #899: the last condition once ran off the card on a phone
+  const onTime = await paper.getByText(/^I tid [✓✗]/).boundingBox();
+  expect(onTime!.x + onTime!.width).toBeLessThanOrEqual(375);
 });
