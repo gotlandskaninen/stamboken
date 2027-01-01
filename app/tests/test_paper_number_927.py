@@ -35,7 +35,7 @@ class TestPaperNumber927(NumberCheckMixin, DatabaseTest):
     def test_an_unnumbered_litter_takes_nothing_from_another_years_number(self):
         litter = self._litter(date(2025, 4, 3), None, **self._parents())
         self._login()
-        for typed in ("G1-23999", "G1-24441"):  # another herd is refused before the check
+        for typed in ("G1-23121", "G1-24441"):  # another herd is refused before the check
             data = self._check(breeding_id=litter.id, paper_number=typed, paper_certificate="P-1").get_json()
             self.assertEqual(data.get("stamboken_number"), "G1-2511", data)
 
