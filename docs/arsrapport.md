@@ -218,6 +218,8 @@ försäljning kan ge ett mejl till köparen eller köparens besättning. Därfö
 via besättningens länkar, så att en rapport kan dras tillbaka och skickas igen, och därutöver går 20 försäljningar
 (`LINK_RESALES`). Sedan svarar Skicka 429 och ingenting skrivs. Har köparens besättning eller genbanksansvarig
 registrerat något senare på kaninen, också att den har dött, kan länken inte ändra eller dra tillbaka försäljningen.
+Detsamma gäller en försäljning som genbanksansvarig har kopplat ett försäljningsbevis till, eftersom köparen då kan
+komma från beviset. Skrivs köparen om via länken måste adressen skrivas igen: den sparade används inte.
 
 `GET …/besattning/<besättning>/<år>/forslag` svarar `{"forslag": [{id, individual_id, number, name,
 to_herd, buyer, buyer_not_recorded, sale_date, buyer_notified_at, kopanmalan}]}` med de förslag som väntar.

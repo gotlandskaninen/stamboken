@@ -363,6 +363,8 @@ class LinkSellsTest(ArsrapportTest):
         """The buyer's herd reports the rabbit sold to it."""
         if event == "dead":
             db.Individual.update(death_date=date(2025, 12, 1)).where(db.Individual.id == rabbit.id).execute()
+        elif event == "undated":
+            db.Individual.update(death_note="Datum okänt").where(db.Individual.id == rabbit.id).execute()
         else:
             herd_tracking.record_herd_tracking(rabbit, self.g9002, date(2025, 12, 31), "ATTESTATION", self.admin)
 
@@ -376,6 +378,41 @@ class LinkSellsTest(ArsrapportTest):
         ):
             self.assertEqual(self.refused(call), [(self.a.id, "senare_handelse"), (self.b.id, "senare_handelse")])
         self.assertEqual((len(sales(self.a)), len(sales(self.b))), (1, 1))
+
+    def test_a_sale_with_an_undated_death_at_the_buyers_is_not_taken_back(self):
+        self.send(self.sald(self.a, "G9002", 2025, 10, 3), self.kept())
+        self.later(self.a, "undated")
+        for call in (lambda: self.withdraw(1), lambda: self.send(self.outside(BUYER), self.kept(), revision=1)):
+            self.assertEqual(self.refused(call), [(self.a.id, "senare_handelse")])
+        self.assertEqual(len(sales(self.a)), 1)
+
+    def test_a_sale_with_a_proof_since_is_the_managers(self):
+        """The manager adds the buyer that the proof shows to the link's own row: neither may go through the link."""
+        self.send(self.outside({"not_recorded": True}), self.kept())
+        (sale,) = sales(self.a)
+        item = db.InboxItem.create(kind="intyg", state="klar", genebank=self.gotland.id, herd=self.h.id)
+        db.InboxDocument.create(
+            item=item, mime="image/jpeg", sha256="a" * 64, doc_type="bevis", herd_tracking_id=sale.id
+        )
+        herd_tracking.attach_buyer(sale, BUYER, db.User.get_by_id(self.manager.id))
+        self.assertIs(self.row(self.a)["sale_locked"], True)
+        change = lambda: self.send(self.kvar(self.a, vikt=2.8), self.kept(), revision=1)  # noqa: E731
+        self.assertEqual(self.refused(change), [(self.a.id, "salj_via_lank")])
+        self.withdraw(1)
+        (sale,) = sales(self.a)
+        self.assertEqual(sale.holder_contact.name, BUYER["name"])
+
+    def test_the_link_types_the_buyers_address_again(self):  # the stored one would tell whether the name is right
+        self.send(self.outside(BUYER), self.kept())
+        typed = {**BUYER, "postal_address": ""}
+        wrong = {**typed, "name": "Ylva Annankopare"}
+        texts = []
+        for buyer in (typed, wrong):
+            with self.assertRaises(ArsrapportError) as caught:
+                self.send(self.outside(buyer), self.kept(), revision=1)
+            texts.append(caught.exception.extra["refusals"])
+        self.assertEqual(texts[0], texts[1])
+        self.assertEqual(texts[0][0]["code"], "kopare")
 
     def test_a_sale_the_manager_undid_is_the_links_to_report_again(self):
         self.send(self.sald(self.a, "G9002", 2025, 10, 3), self.kept())
