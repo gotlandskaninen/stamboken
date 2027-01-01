@@ -967,10 +967,10 @@ describe("WorkView: masking", () => {
   });
 
   it.each([
-    [null, "Ingen kopia visas nu på kaninens sida.", null],
+    [null, /Ingen kopia visas nu på kaninens sida\./, null],
     [
       { item_id: 7, document_id: 70 },
-      "visar nu en äldre kopia.",
+      /visar nu en äldre kopia\./,
       "Öppna ärende 7",
     ],
   ])(
@@ -998,9 +998,7 @@ describe("WorkView: masking", () => {
       fireEvent.click(
         screen.getByRole("button", { name: "Ja, ta bort kopian" }),
       );
-      expect(
-        await screen.findByText(new RegExp(said.replace(".", "\\."))),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(said)).toBeInTheDocument();
       if (link)
         expect(screen.getByRole("link", { name: link })).toHaveAttribute(
           "href",
