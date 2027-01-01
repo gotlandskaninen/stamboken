@@ -928,7 +928,7 @@ describe("the lookups", () => {
     await pickTheLitter();
     expect(
       await screen.findByText(
-        "Som det står på intyget. Stamboken föreslår G9001-2511.",
+        "Börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer. Stamboken föreslår G9001-2511.",
       ),
     ).toBeInTheDocument();
     expect(input(/^Individnummer på pappret/)).toHaveValue("G9001-2521");
@@ -1007,7 +1007,7 @@ describe("a litter's suggested number", () => {
     await pickLitter("2025-05-10");
     expect(
       await screen.findByText(
-        "Som det står på intyget. Stamboken föreslår G9001-2511.",
+        "Börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer. Stamboken föreslår G9001-2511.",
       ),
     ).toBeInTheDocument();
     expect(paperNumber()).toHaveValue("G9001-2531");

@@ -478,14 +478,14 @@ class TestTheNumbersGenebank(ReconcileTest):
         body = {"action": "pappersintyg", "paper_number": "G9001-2311", "paper_certificate": "55001"}
         saved = self.post(path, **body, individual="M9005-2511" + " " * 100)
         self.assertEqual((saved.status_code, saved.get_json()["detail"]), (403, NOT_WORKED.format("M9005-2511")))
-        db.Individual.update(number="M9005-251101").where(db.Individual.number == "M9005-2511").execute()
-        for number in ("M9005-251101", "M9005-259901"):
+        db.Individual.update(number="M9005-251111").where(db.Individual.number == "M9005-2511").execute()
+        for number in ("M9005-251111", "M9005-259999"):
             with self.subTest(number=number):
                 saved = self.post(path, **body, individual=number)
                 self.assertEqual(
                     (saved.status_code, saved.get_json()["detail"]), (404, "Kaninen finns inte i Stamboken.")
                 )
-        self.assertIsNone(db.Individual.get(db.Individual.number == "M9005-251101").certificate)
+        self.assertIsNone(db.Individual.get(db.Individual.number == "M9005-251111").certificate)
 
 
 class TestExistingRabbit(ReconcileTest):
