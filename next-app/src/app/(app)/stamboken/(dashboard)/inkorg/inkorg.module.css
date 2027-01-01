@@ -800,6 +800,26 @@ dl.foldWarning:empty {
   width: 100%;
   height: auto;
 }
+/* #834: round the field of the row being worked on: a line that shows on the paper and on ink */
+.mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.mark polygon {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 7px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mark polygon + polygon {
+  stroke: var(--sb-lera);
+  stroke-width: 3px;
+}
 .rect {
   position: absolute;
   padding: 0;

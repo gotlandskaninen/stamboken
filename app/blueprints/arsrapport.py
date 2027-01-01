@@ -730,10 +730,25 @@ def undo_account_link(herd, year, link_id):
 @arsrapport_bp.route("/v2/arsrapport/blankett.pdf", methods=["GET"])
 @json_login_required
 def blank_form():
+    return _blank_form()
+
+
+# [Next.js] The same form from the report's own page, where the personal link has no login (#908).
+@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/blankett.pdf", methods=["GET"])
+@report_actor_required
+def report_blank_form(herd, year):
+    _report_target(herd, year)
+    # an attachment: the report stays open, as it may hold unsaved answers
+    response = current_app.make_response(_blank_form(as_attachment=True))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _blank_form(as_attachment=False):
     path = inbox.private_path(arsrapport.BLANK_FORM)
     if not os.path.isfile(path):
         return problem(404, "Hittades inte", "Blanketten finns inte på servern än.")
-    return send_file(path, mimetype="application/pdf", max_age=0)
+    return send_file(path, mimetype="application/pdf", max_age=0, as_attachment=as_attachment)
 
 
 def _genebank_round(year, genebank_id):

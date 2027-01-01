@@ -3071,7 +3071,9 @@ tolkare som skickar foton från servern kräver styrelsens beslut och ett avtal 
 
 ### Var fälten sitter på fotot
 
-Arbetsvyn kan rita en ram på fotot runt fältet som raden gäller (#834). Servern räknar ut rutorna när
+Arbetsvyn ritar en ram på fotot runt fältet för raden som handläggaren arbetar med (#834): den öppna raden under "Att
+avgöra", eller den som senast hade fokus. Ett svar från servern flyttar den inte från en rad som handläggaren har gått
+till själv. Färganteckning visar färgens ruta. Ramen visas inte medan ett utsnitt till ett mejl ramas in. Servern räknar ut rutorna när
 fotot har kommit in, och dokumentet har dem i `field_frames`:
 
 ```json

@@ -564,6 +564,7 @@ export function WorkView({
   const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
   const [shownStep, setShownStep] = useState(step);
   const [rotation, setRotation] = useState(doc?.rotation ?? 0);
+  const [row, setRow] = useState<RowKey | null>(null); // the form's row being worked on
   // The masking's black boxes and the frame the copy is cropped to, each as it was drawn: where they are on the photo
   // at the turn and angle it has now is counted when they are shown and sent (#854).
   const [drawnRects, setDrawnRects] = useState<Placed[]>(() =>
@@ -718,6 +719,16 @@ export function WorkView({
   const digital = DIGITAL_FORMATS.includes(format ?? "");
   const turned = { rotation, straighten };
   const photo = drawn && drawn.id === doc?.id ? drawn : null;
+  // #834: where the row's field is, counted by the API for the saved turn and angle only; the frame for a letter is
+  // drawn without another beside it
+  const corners =
+    row &&
+    doc &&
+    !crop &&
+    rotation === doc.rotation &&
+    straighten === doc.straighten
+      ? doc.field_frames?.[row === "color_note" ? "color" : row] // one field on the paper
+      : undefined;
   /** Drawn, moved or resized on the photo as it is turned now. */
   const place = (rect: Rect): Placed => ({ rect, ...turned });
   const boxes = drawnRects.flatMap((p, at) => {
@@ -1137,11 +1148,15 @@ export function WorkView({
                 // the same as the line at the top of the messages (#758); it may name the sender
                 <span data-tyck-till="dolj">{wait.full} </span>
               )}
-              {item.assigned_to?.id === user.id
-                ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
-                : item.assigned_to
-                  ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                  : "Ta ärendet för att spara."}
+              {item.assigned_to?.id === user.id ? (
+                `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
+              ) : item.assigned_to ? (
+                <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
+                  {`${item.assigned_to.name} har ärendet. Ta över det för att spara.`}
+                </span>
+              ) : (
+                "Ta ärendet för att spara."
+              )}
             </>
           )}
         {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
@@ -1644,6 +1659,7 @@ export function WorkView({
                   )
                 }
                 onReady={(photo) => setDrawn(photo && { id: doc.id, ...photo })}
+                mark={row && { field: row, corners }}
                 mask={
                   masking && mayMask && !digital
                     ? {
@@ -2578,6 +2594,7 @@ export function WorkView({
             <CertificateForm
               genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={waitsSince ?? doc.id}
+              onRow={setRow}
               onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
               corrects={corrects}

@@ -344,6 +344,8 @@ interface CertificateFormProps {
   onRefused?: (why: string) => void;
   /** Hoppa över opens another document, so what is written here goes. */
   leavesOnSkip?: boolean;
+  /** #834: the row being worked on. */
+  onRow?: (key: RowKey | null) => void;
 }
 
 export function CertificateForm(props: CertificateFormProps) {
@@ -425,6 +427,7 @@ function NewCertificateForm({
   corrects,
   onRefused,
   leavesOnSkip = true,
+  onRow,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
@@ -1701,6 +1704,7 @@ function NewCertificateForm({
   /** What the table asks and shows, in both views. */
   const tableRows = {
     ref: rowsTable,
+    onRow,
     questions,
     onAnswer: (r: Question, given: Answer) => {
       setAnswers((all) => [
