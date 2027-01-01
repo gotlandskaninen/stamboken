@@ -106,7 +106,12 @@ def main(arg):
             herd = Herd.create(genebank=genebank, herd=code, is_active=True, membership=membership.id)
             name = f"{who}-{run}"
             owner = User.create(
-                uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True, v2_prod_access=True
+                uuid=uuid.uuid4(),
+                username=name,
+                fullname="Test Uppfödare",  # who attests a digital certificate
+                email=f"{name}@example.com",
+                validated=True,
+                v2_prod_access=True,
             )
             owner.add_role("owner", herd.id)
             if arg.get("password"):
