@@ -738,7 +738,8 @@ def blank_form():
 @report_actor_required
 def report_blank_form(herd, year):
     _report_target(herd, year)
-    response = current_app.make_response(_blank_form(as_attachment=True))  # the report stays open: it may hold unsaved answers
+    # an attachment: the report stays open, as it may hold unsaved answers
+    response = current_app.make_response(_blank_form(as_attachment=True))
     response.headers["Cache-Control"] = "no-store"
     return response
 
