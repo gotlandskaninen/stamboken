@@ -30,10 +30,28 @@ function Dialog({ onBack }: { onBack: () => boolean }) {
   );
 }
 
-const landed = () =>
-  act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+// Every step in the history has landed (#888), also the one the hook takes when act() lets React close the dialog:
+// that is after the wait inside act(), so it is asked for again outside it.
+let onTheWay = 0;
+for (const step of ["back", "forward"] as const) {
+  const take = window.history[step].bind(window.history);
+  window.history[step] = () => {
+    onTheWay++;
+    take();
+  };
+}
+// in the capture phase and before the hook's listener, which stops the event
+window.addEventListener("popstate", () => onTheWay--, true);
 
-afterEach(cleanup);
+const landed = async () => {
+  do await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  while (onTheWay > 0);
+};
+
+afterEach(async () => {
+  cleanup();
+  await landed(); // the next test's dialog takes no entry while this one's step is on its way
+});
 
 describe("useBackStep", () => {
   it.each([false, true])(
