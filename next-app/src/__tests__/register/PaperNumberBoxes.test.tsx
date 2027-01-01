@@ -27,15 +27,18 @@ const given = vi.fn();
 function Form({
   prefix,
   start = "",
+  error,
 }: {
   prefix: string | null;
   start?: string;
+  error?: string;
 }) {
   const [value, setValue] = useState(start);
   return (
     <PaperNumberBoxes
       prefix={prefix}
       value={value}
+      error={error}
       onChange={(number) => {
         given(number);
         setValue(number);
@@ -69,6 +72,14 @@ describe("PaperNumberBoxes", () => {
     type("litter", "23999");
     expect(given).toHaveBeenLastCalledWith("");
     expect(screen.getByRole("alert").textContent).toContain("litterRange");
+  });
+
+  it("keeps saying what is wrong in the box when the save's refusal arrives", () => {
+    const { rerender } = render(<Form prefix="G1274-26" />);
+    type("litter", "3");
+    type("kit", "12");
+    rerender(<Form prefix="G1274-26" error="the server's text" />);
+    expect(screen.getByRole("alert").textContent).toContain("kitRange");
   });
 
   it("opens a stored long spelling without changing it", () => {

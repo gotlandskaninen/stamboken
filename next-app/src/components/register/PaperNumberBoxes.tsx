@@ -173,19 +173,20 @@ export function PaperNumberBoxes({
       sx={{ width: 84 }}
     />
   );
-  // 12 as kit would read as another litter
+  // 12 as kit would read as another litter. Said before `error`: a Spara sends no number then, and the
+  // server's answer to that is about the whole number
+  const range =
+    boxes.litter.length > 2 || boxes.litter === "00"
+      ? t("numberConflict.litterRange")
+      : boxes.kit.length > 2 ||
+          (boxes.kit !== "0" &&
+            boxes.kit !== "" &&
+            (Number(boxes.kit) < 1 || Number(boxes.kit) > 9))
+        ? t("numberConflict.kitRange")
+        : null;
   const said =
-    error ??
-    (refused
-      ? t("numberConflict.pasteRefused")
-      : boxes.litter.length > 2
-        ? t("numberConflict.litterRange")
-        : boxes.kit.length > 2 ||
-            (boxes.kit !== "0" &&
-              boxes.kit !== "" &&
-              (Number(boxes.kit) < 1 || Number(boxes.kit) > 9))
-          ? t("numberConflict.kitRange")
-          : null);
+    range ?? error ?? (refused ? t("numberConflict.pasteRefused") : null);
+
   return (
     <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <legend style={{ fontWeight: 600, padding: 0, marginBottom: 10 }}>
