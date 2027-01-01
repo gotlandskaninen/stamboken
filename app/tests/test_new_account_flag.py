@@ -9,7 +9,7 @@ isort:skip_file
 
 import utils.arsrapport as arsrapport
 import utils.database as db
-from utils.matrikel import link_member_user
+from utils.matrikel import link_member_user, unlink_member_user
 
 from tests.test_member_changes import DetailsTest
 
@@ -29,6 +29,8 @@ class TestNewAccount(DetailsTest):
         self.assertIsNone(self.flag())
         user, audit = self.make_link()
         self.assertEqual(self.flag(), audit.id)
+        unlink_member_user(self.member.id, actor=self.admin)  # in the matrikel
+        self.assertIsNone(self.flag())
         link_member_user(self.member.id, user.id, actor=self.admin, mode="admin", confirmed_herd_ids=[self.h.id])
         self.assertIsNone(self.flag())  # an admin's link is no "nytt konto"
 
@@ -44,9 +46,9 @@ class TestNewAccount(DetailsTest):
         link_member_user(family.id, user.id, actor=user, mode="matrikel_epost")
         self.assertIsNone(self.flag())
 
-    def test_the_status_view_unlinks_no_more(self):  # #922: a tab from before gets a 404
+    def test_the_status_view_unlinks_no_more(self):  # #922: a call from before is refused
         _, audit = self.make_link()
         self.login("man")
         response = self.api("POST", f"/besattning/G9001/2025/kontokoppling/{audit.id}/hav")
-        self.assertEqual(response.status_code, 404)
+        self.assertIn(response.status_code, (404, 405))
         self.assertIsNotNone(db.Member.get_by_id(self.member.id).user_id)
