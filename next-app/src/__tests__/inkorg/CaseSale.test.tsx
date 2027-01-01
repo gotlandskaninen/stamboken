@@ -85,6 +85,25 @@ describe("CaseSale (#896)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  // another manager approved it: the refresh brings the case back closed
+  it("keeps the refusal when the case comes back closed", async () => {
+    saleProposals.mockResolvedValue(list(sale(7, "G9001-2401")));
+    approveSale.mockResolvedValue({
+      ok: false,
+      problem: { title: "Konflikt", detail: "Förslaget är redan avgjort." },
+    });
+    const { rerender } = view();
+    fireEvent.click(await screen.findByRole("button", { name: "Godkänn" }));
+    await screen.findByRole("alert");
+    rerender(
+      <ModeProvider mode="prod">
+        <CaseSale item={item} closed />
+      </ModeProvider>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("redan avgjort");
+    expect(screen.queryByRole("button", { name: "Godkänn" })).toBeNull();
+  });
+
   it("says so when it was decided meanwhile", async () => {
     saleProposals
       .mockResolvedValueOnce(list(sale(7, "G9001-2401")))

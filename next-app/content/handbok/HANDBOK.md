@@ -1330,7 +1330,8 @@ densamma som i listan, med ärendets nummer ovanför:
   **Avvisa …**, både i listan och i det öppna ärendet. De fungerar som i statusvyn, se
   [Status för årsrapporten](#status-för-årsrapporten). Väntar fler försäljningar från samma
   besättning säger ärendet det, med länken **Öppna statusvyn**. En genbankshjälpare ser att
-  genbanksansvarig godkänner eller avvisar den.
+  genbanksansvarig godkänner eller avvisar den. Stänger du ärendet som skräp eller dubblett
+  väntar försäljningen ändå, och avgörs då i statusvyn.
 - **Ändring av kön** på en kanin som har bytt besättning – i listan står det "Vill ändra kön: G1274-2512,
   hane till hona". Ärendet säger vem som ber om det, vad som ska ändras, varför (eller **Ingen förklaring
   lämnad**) och när det skickades. Har kaninen flyttat sedan dess står det också.

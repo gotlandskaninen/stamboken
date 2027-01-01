@@ -48,7 +48,15 @@ export function CaseSale({
   const others = items?.filter((p) => p.id !== item.ref_id).length ?? 0;
 
   // decided here, a case closes and still says what became of the sale
-  if (closed && !done) return fallback;
+  if (closed && !done)
+    // a refusal is still said when the case turns out to be closed already
+    return error ? (
+      <p role="alert" className={styles.error}>
+        {error}
+      </p>
+    ) : (
+      fallback
+    );
 
   return (
     <div className={styles.caseTask}>
