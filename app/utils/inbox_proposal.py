@@ -116,6 +116,12 @@ def _one_off(a, b):
     return len(long) - len(short) == 1 and any(long[:i] + long[i + 1 :] == short for i in range(len(long)))
 
 
+def _swapped(a, b):
+    """a and b are the same but for two characters side by side that have changed places (#874)."""
+    at = [i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y]
+    return len(a) == len(b) and len(at) == 2 and at[1] == at[0] + 1 and a[at[0]] == b[at[1]] and a[at[1]] == b[at[0]]
+
+
 def _digits(text):
     """(digits, swapped) without spaces, dots and dashes; letters read as digits (S, O, l) only as swapped."""
     clean = re.sub(r"[\s.,\-–]", "", text)
@@ -221,6 +227,22 @@ def _given(name):
     """
     words = _words(name)
     return words[: max((i for i in range(len(words) - 1) if words[i] in _PARTICLES), default=len(words))]
+
+
+def _name_agrees(read, own):
+    """
+    #874: whether the name read is the rabbit's `own`. True: each word of the shorter one is in the other, and both end
+    with the same given name ("Grundare", "Fårö Grundare"). None: it may be, as with a letter of a long word off, only
+    a kennel name read, or none in Stamboken. Stricter than _same_name: here the name picks the littermate.
+    """
+    given, words = [_given(name) for name in (read, own)], []
+    for name, first in zip((read, own), given, strict=True):
+        words.append(first + [w for w in _words(name)[len(first) :] if w not in _PARTICLES])
+    short, long = sorted(words, key=len)
+    if not all(any(w == o or (min(len(w), len(o)) >= 5 and _one_off(w, o)) for o in long) for w in short):
+        return False
+    same = all(given) and given[0][-1] == given[1][-1] and set(short) <= set(long)
+    return True if same and re.findall(r"\d+", read) == re.findall(r"\d+", own) else None
 
 
 def _may_be_misread(words, word):
@@ -449,6 +471,15 @@ class _Registry:
     def _near(number, herd, ind):
         match = re.fullmatch(r"[A-Z](\d+)-(\d+)", number)
         return match is not None and match[2] == ind and _one_off(match[1], herd)
+
+    def close(self, number):
+        """
+        #874: the rabbits whose number is `number`, one character from it, or it with two digits that have changed
+        places: in the herd's part, as `near`, or in the rabbit's own.
+        """
+        herd, ind = number.split("-")
+        where = Individual.number.startswith(f"{herd}-") | Individual.number.endswith(f"-{ind}")
+        return [r for r in self._rabbits(where) if _one_off(r.number, number) or _swapped(r.number, number)]
 
     def compare(self, parsed, expected, hidden=False):
         """

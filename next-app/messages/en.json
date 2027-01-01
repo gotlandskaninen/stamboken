@@ -546,6 +546,18 @@
         "ask": "I do not know: ask the breeder",
         "unsure": "I do not know"
       },
+      "parent": {
+        "misread": {
+          "photo": "The photo was misread: the certificate says {{number}}",
+          "sender": "The sender wrote it wrong: the certificate says {{number}}"
+        },
+        "wrong": "The certificate is wrong: {{number}} is right",
+        "wrongOf": "The certificate is wrong: it says {{paper}}, {{number}} is right",
+        "ask": {
+          "father": "The certificate is wrong: ask the breeder who the father is",
+          "mother": "The certificate is wrong: ask the breeder who the mother is"
+        }
+      },
       "askBreeder": "Write the question to the breeder",
       "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
       "tell": {

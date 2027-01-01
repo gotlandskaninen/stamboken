@@ -1171,7 +1171,8 @@ registreringen aldrig väntar på den; jobbet `inbox_wake` väcker varje timme d
 ### `POST /api/v2/inkorg/{id}/dokument/{dok}/tolka-igen`
 
 "Tolka igen", till exempel när fotot har vridits rätt: dokumentet väntar på tolkningen igen
-(`interpretation_status: "vantar"`), med två nya försök, och det gamla förslaget tas bort. Se
+(`interpretation_status: "vantar"`), med två nya försök, och det gamla förslaget tas bort. Det som lästes
+sparas tills en ny tolkning finns, utan säljare och köpare, så att en far eller mor som skiljer fortfarande frågas om (#874). Se
 [Tolkning](#tolkning). Händelsen `tolka_igen` loggas.
 
 **Vem:** handläggaren (posten i ett läge med handläggare).
@@ -1328,7 +1329,7 @@ värde för raden: ett nummer med kaninens namn, ett datum ÅÅÅÅ-MM-DD, ett a
   är `G1-2511`), datum som ÅÅÅÅ-MM-DD.
 - `skiljer`: det inskrivna är något annat, eller ett nummer som inte finns i registret
   (`registry: "finns inte"`). `near` listar då kaninerna vars besättningsnummer är ett tecken ifrån,
-  med samma individsiffror. Ingen av dem väljs.
+  med samma individsiffror. Ingen av dem väljs. Har raden `suggested` (#874, se nedan) utelämnas `near`.
 - `osaker`: inget är inskrivet, men tolkningen läste något där (`read` i dokumentets `proposal`).
 - `ingen`: registret har inget att jämföra med, eller inget är inskrivet eller läst.
 
@@ -1436,7 +1437,7 @@ väljs, och far- och morföräldrarna sparas inte. Handläggaren svarar på rade
 - Fel förälder på pappret eller i avskriften: far- och morföräldrarna på pappret är i registret
   föräldrar till en annan kanin som kan vara föräldern enligt rådet nedan ("Farfar och farmor på pappret
   är föräldrar till G2-1712 Olle."). Högst fem. Vid `ny_kanin`
-  frågar raden "Menar du G2-1712?" och har `fill` för föräldern.
+  frågar raden "Menar du G2-1712?" och har `fill` för föräldern, om inte förälderns rad redan har `suggested` (#874).
 - Föräldern i fel kull: far- och morföräldrarna på pappret har en kull född samma dag som
   förälderns kull.
 - Makulerad: registrets far- eller morförälder är makulerad, så numret kan inte slås upp ("Farfar:
@@ -1469,6 +1470,64 @@ ruta. Alla mejl ber uppfödaren kontrollera hela intyget och rätta samma papper
 
 Svarar handläggaren "fotot lästes fel" på en rad skickar formuläret raden i `misread` (radernas nycklar med komma
 emellan). Rådet på de andra raderna, och kontrollerna, blir då som om Stambokens värde stod där. Raden jämförs som förut.
+
+**Trolig far eller mor (#874).** Vid `ny_kanin` kan raderna `father` och `mother` ha `suggested`: vem föräldern troligen
+är när numret lästes eller skrevs fel. Inget fylls i. Handläggaren klickar, och raden jämförs sedan som vanligt.
+Modellen som läser fotot får aldrig något ur Stamboken; sökningen görs efteråt, lika för det
+bildtolkningen läste och det insändaren skrev.
+
+```json
+"suggested": {
+  "rabbits": [{
+    "number": "G2-1711",
+    "text": "Troligen G2-1711 Olle. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer.",
+    "asks": [{"number": "G2-1171", "from": "photo"}]
+  }],
+  "more": 0
+}
+```
+
+- Sökningen är den i #869 (kön, ålder, levde, besättning), bland barnen till far- och morföräldrarna på pappret. Är
+  ett namn läst söks också kaniner vars nummer är ett tecken från det lästa eller har två tecken som bytt plats.
+- Båda far- eller morföräldrarna, eller namnet, måste stämma. Numret ensamt räcker aldrig. Säger namnet
+  eller en far- eller morförälder emot är kaninen ute. Namnet stämmer när tilltalsnamnet är detsamma och alla ord i det
+  kortare namnet finns i det längre. Är det bara ett uppfödarnamn, eller skiljer en bokstav, säger det varken för eller emot.
+- Skiljer bildtolkningen och insändaren sig åt gäller ingen av dem som säker: allt som någon av dem läste ska stämma. Står
+  något i rutan gäller det i stället. En ruta med den andra genbankens bokstav räknas inte, inte heller en läsning som görs om.
+- Bara de som passar bäst visas, högst tre. `more` är hur många till som passar lika bra, också de som anroparen
+  inte får se eller som har för få uppgifter i Stamboken för att jämföras; de nämns inte.
+- Texten börjar med "Troligen" när bara en passar och namnet stämmer, annars med "Kan vara". Syskon i samma kull skiljs
+  bara åt av namnet.
+- Har en kanin numret som redan står där, och säger ingen far- eller morförälder emot den, kommer inget förslag. Undantag:
+  bara den andra har namnet.
+- När flera passar lika bra och intyget är fel väljer handläggaren ingen av dem. Frågan till uppfödaren säger då bara vad
+  som står på intyget och nämner ingen av dem, som vid `foralder`.
+
+**Ett annat nummer än det lästa (#874).** Registreras kaninen med en annan far eller mor än den som lästes är antingen
+läsningen eller intyget fel, och är det intyget ska det inte läggas på kaninen. `father` och `mother` har därför `asks`: de
+nummer som lästes och inte är det som står i rutan, bildtolkningens först (`from`: `photo` eller `sender`). `asks` på ett
+förslag är detsamma för den kaninen. Raden är `stammer` som förut. `asks` saknas när inget nummer lästes, när
+bildtolkningen läste det som står i rutan (vad insändaren än skrev), när bara skrivsättet eller genbankens bokstav
+skiljer, och i en ruta som är överstruken. Har bildtolkningen inget nummer gäller insändarens.
+
+`…/spara` och `…/provspara` kräver ett svar för varje rad med `asks`, räknat om på servern mot den far och mor som kaninen
+registreras med, också när de kommer från `breeding_id` och när `compared` saknas:
+
+```json
+"parents_read": {"father": {"read": "G2-1171", "answer": "misread"}}
+```
+
+- `misread`: fotot (eller insändaren) hade fel. Intyget sparas som vanligt. `read` är det första numret i `asks`, annars 409.
+- `wrong`: intyget är fel. `read` går in i `paper_wrong`, och kaninen registreras utan intygsnummer och foto (#870).
+- Inget svar: 409 med vad som lästes. Ett svar om ett nummer som inte längre är läst: 409, ladda om. Annan form: 400.
+- `wrong` står kvar när fotot har tolkats om och inget annat nummer läses (tolkningen misslyckades, eller läste det som
+  registreras): handläggaren har sett pappret. Läses ett tredje nummer frågas det igen.
+- Medan fotot tolkas om ger `ny_kanin` 409 (`Fotot tolkas om. Vänta tills det är klart och ladda om sidan.`), i högst 15
+  minuter efter "Tolka igen" (`READ_AGAIN_WAIT`): två försök kan ta en timme, kön före kommer till, och står jobbet still
+  blir det aldrig klart. Har tiden gått, eller misslyckas omtolkningen, gäller den förra läsningen, också efter att sidan
+  laddats om. Läser den nya tolkningen inget nummer alls
+  ställs ingen fråga: inget är läst. En första tolkning väntar sparandet inte på.
+- Ett nummer utan bokstav räknas till genbanken i kaninens nummer, som i `…/avstamning`, inte till postens.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får
