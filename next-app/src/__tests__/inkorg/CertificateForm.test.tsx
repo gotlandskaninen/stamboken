@@ -4299,6 +4299,39 @@ describe("#809: an answer for each row, about what the paper says", () => {
     }
   });
 
+  it("writes no letter about a sold rabbit before it is saved, and takes a corrected copy (#879)", async () => {
+    await open();
+    pick(WRONG, "Namn");
+    pick(WRONG, "Födelsedatum");
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: TELL }));
+    expect(box()).not.toBeNull();
+    vi.mocked(reconcileDocument).mockImplementation(
+      async (item, id, typed) => ({
+        ...(await respond(item, id, typed)),
+        wrong_before: ["farfar"],
+        sold: true,
+      }),
+    );
+    type("Namn", "Fårö Runa 2"); // compared again: sold meanwhile
+    await settle();
+    pick(WRONG, "Namn");
+    await settle();
+    expect(
+      screen.queryByRole("button", { name: /pappret behöver rättas/ }),
+    ).toBeNull();
+    expect(box()).toBeNull(); // the letter that was open goes too
+    expect(screen.getByText(/^Kaninen är såld\. Spara först/)).toBeVisible();
+    const gone = () => screen.queryByLabelText(/^Originalet är borta/);
+    expect(gone()).toBeNull(); // it is wrong still
+    pick(MISREAD, "Namn");
+    pick(MISREAD, "Födelsedatum");
+    type("Farfar", "G9003-2011");
+    fireEvent.click(gone()!);
+    await settle();
+    expect(await saved()).toMatchObject({ original_gone: true });
+  });
+
   it("uses what the handler reads on the photo, not the misreading", async () => {
     await open();
     pick(WRONG, "Födelsedatum");

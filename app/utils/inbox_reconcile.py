@@ -600,6 +600,8 @@ def reconcile(item, document, body, user):
     herd = (rabbit.current_herd if body.get("buying") else rabbit.origin_herd) if existing and rabbit else None
     if herd and herd.herd not in OUTSIDE_GENEBANK_HERDS and can_handle(user, herd.genebank_id):  # a herd …/fraga takes
         answer["holder"] = herd.herd
+    if existing and rabbit and not body.get("buying") and rabbit.current_herd != rabbit.origin_herd:
+        answer["sold"] = True  # #879: the letters are to two, and written once it is saved
     if existing and rabbit and (before := wrong_before(rabbit)):  # the form asks about these as they were read (#870)
         answer["wrong_before"] = sorted(before)
     return answer
