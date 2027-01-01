@@ -1700,7 +1700,8 @@ saknas när inget har gått, eller när mejlet studsade.
 
 Breven om en såld kanin får ingen del av fotot (400), som kan visa den andra partens
 uppgifter, och de nämner inte den andra. Mejlen om ett felaktigt intyg har ämnesraden
-"Om ett pappersintyg i Stamboken (ärende 12)" och bara handläggarens text, utan mallens hälsning.
+"Om ett pappersintyg i Stamboken (ärende 12)" och bara handläggarens text, utan mallens hälsning. Det gäller också en fråga till en besättning som själv börjar med
+"Hej!", till exempel formulärets förslag före Spara.
 
 Utan e-post i matrikeln ringer handläggaren eller postar brevet (#850). `"by_hand": true` sparar händelsen utan att
 något mejl köas, och ärendet väntar som efter ett mejl. Webbläsaren skriver ut brevet: telefonnumret eller adressen

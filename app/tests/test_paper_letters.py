@@ -266,6 +266,14 @@ class TestLetters(NewRabbitCase):
             self.assertEqual(title, subject)
             self.assertTrue(text.startswith(f"Hej! Ett brev.\n\n{last[herd]}"), text)
 
+    def test_the_question_before_it_is_saved_greets_once(self):
+        for text, own in (("Hej! Intyget och Stamboken skiljer sig åt.", True), ("Vilken färg har den?", False)):
+            resp = self.post(f"/{self.queue_item.id}/fraga-besattning", herd="G9001", text=text)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            title, body, *_ = self.mails()[-1][1]
+            self.assertEqual((body.count("Hej!"), title.startswith("Om ett pappersintyg")), (1, own), body)
+            self.assertIn(text, body)
+
     def test_a_herd_without_an_address_is_noted_by_hand(self):
         """#850"""
         db.Member.update(email=None).execute()

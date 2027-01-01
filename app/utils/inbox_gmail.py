@@ -1286,6 +1286,9 @@ def _question_mail(params):
     if "holder" in params and getattr(inbox.herd_holder(params["herd"]), "id", None) != params["holder"]:
         return None
     detail, attachments = event.detail, []
+    sex = event.item.ref_type == inbox.SEX_CHANGE
+    # the form's question to the breeder before Spara greets too: never "Hej!" twice
+    greets = not (to_sender or to_manager or sex) and detail["text"].lstrip().startswith("Hej!")
     # never a photo that an undone move has taken back to its own item (#412)
     asked_of = (InboxDocument.id == detail.get("document")) & (InboxDocument.item == event.item_id)
     document = InboxDocument.get_or_none(asked_of) if "crop" in detail else None
@@ -1299,9 +1302,9 @@ def _question_mail(params):
         "crop": bool(attachments),
         "to_sender": to_sender,
         "to_manager": to_manager,
-        "sex": event.item.ref_type == inbox.SEX_CHANGE,
+        "sex": sex,
         # a letter with its own greeting, that says itself what it is about (#879)
-        "letter": "new_paper_for" in detail,
+        "letter": "new_paper_for" in detail or greets,
         "wants_answer": inbox.asks_for_answer(detail),
         "attachments": attachments,
     }
