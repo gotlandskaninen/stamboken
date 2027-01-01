@@ -1031,11 +1031,12 @@ export function ReconcileTable({
   };
   /** The answers to a question in their order, the same for every row: what was misread, what is wrong, or not known. */
   const answersOf = (q: Question): [Answer | "right", string][] => {
-    // a rabbit that is voided or not there is no number to say is right
-    const known =
-      !GRANDPARENTS.has(q.key) || !!(answer ?? seen)?.rows[q.key]?.link;
-    const from = `queueDetail.differs.${known ? "parent" : "answer"}`;
-    const number = q.registry;
+    // of a rabbit its number only, and none to say is right when it is voided or not there
+    const number =
+      !q.conflict && (NUMBER_FIELDS.includes(q.key) || GRANDPARENTS.has(q.key))
+        ? (answer ?? seen)?.rows[q.key]?.link
+        : q.registry;
+    const from = `queueDetail.differs.${number ? "parent" : "answer"}`;
     return [
       ["misread", t(`${from}.misread.${misreadBy(q)}`, { number })],
       ...(q.empty

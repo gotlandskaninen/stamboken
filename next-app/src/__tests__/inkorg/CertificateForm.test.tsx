@@ -8343,6 +8343,158 @@ describe("#787: a new rabbit whose paper has another number or count than Stambo
     });
   });
 
+  const withRows = (rows: Reconciliation["rows"]) =>
+    vi.mocked(reconcileDocument).mockImplementation(async (...args) => {
+      const [item, document_, typed] = args;
+      const as = await respond(item, document_, typed);
+      return { ...as, rows: { ...as.rows, ...rows } };
+    });
+
+  it("an answer for a count holds for another number, and for no other litter", async () => {
+    await open(read(PAPERS, "5", "4"));
+    await say("Levande efter 6 veckor", WRONG);
+    await say(NUMBER, PHOTO);
+    expect(spara()).toBeEnabled();
+    expect(await sent()).toMatchObject({
+      registry_kept: { litter_size6w: "5" },
+      paper_wrong: ["litter_size6w"],
+    });
+    type("Födelsedatum", "2025-08-20"); // another litter with as many
+    await wait(600);
+    await wait(600);
+    expect(spara()).toBeDisabled();
+  });
+
+  it("a count that has become preliminary is not confirmed when the number is corrected", async () => {
+    await open(read(PAPERS, "5", "4"));
+    openRow("Levande efter 6 veckor");
+    type("Levande efter 6 veckor", "3");
+    type("Levande efter 6 veckor", "4");
+    await wait(600);
+    await say("Levande efter 6 veckor", WRONG);
+    withRows({ litter_size6w: { registry: null, status: "ingen" } });
+    await say(NUMBER, PHOTO);
+    await wait(600);
+    expect(await sent()).toMatchObject({
+      litter_size6w: 4,
+      registry_kept: { litter_size6w: "5" }, // 409 from the API
+    });
+  });
+
+  it("a count typed once more is asked about once more", async () => {
+    await open(read(OURS, "4"));
+    await say("Antal födda", MISREAD);
+    expect(spara()).toBeEnabled();
+    openRow("Antal födda");
+    type("Antal födda", "5");
+    await wait(600);
+    type("Antal födda", "4");
+    await wait(600);
+    await wait(600);
+    expect(spara()).toBeDisabled();
+  });
+
+  it("something more that is wrong with the number is asked about", async () => {
+    await open();
+    await say(NUMBER, PAPER);
+    const { paper_number } = (
+      await respond(12, 31, { paper_number: PAPERS } as never)
+    ).rows;
+    const [first] = paper_number!.conflict!.conflicts;
+    withRows({
+      paper_number: {
+        ...paper_number!,
+        conflict: {
+          ...paper_number!.conflict!,
+          conflicts: [first, { ...first, kind: "number_taken" }],
+        },
+      },
+    });
+    type("Intygsnummer", "990025"); // compared once more
+    await wait(600);
+    await wait(600);
+    expect(spara()).toBeDisabled();
+  });
+
+  it("an open letter is not sent while the number has no answer", async () => {
+    const blocked = vi.fn();
+    await open(read(PAPERS, "4"), true, {
+      askBreeder: (...args) => {
+        blocked(args[3]);
+        return letterStub(...args);
+      },
+    });
+    await say(NUMBER, PAPER);
+    await say("Antal födda", UNSURE);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Skriv frågan till uppfödaren" }),
+    );
+    await wait(600);
+    expect(blocked).toHaveBeenLastCalledWith(false);
+    await say(NUMBER, RIGHT);
+    fireEvent.click(screen.getByRole("button", { name: "Stäng" }));
+    await wait(600);
+    expect(blocked).toHaveBeenLastCalledWith(
+      "Svara på individnumret först, så att rätt nummer står i mejlet.",
+    );
+    expect((screen.getByTestId("ask") as HTMLTextAreaElement).value).toContain(
+      `pappersintyget för ${OURS}`,
+    );
+  });
+
+  it("Spara waits for the comparison after another reading and another mode too", async () => {
+    const { rerender } = await open(read(OURS));
+    openRow("Far");
+    type("Far", "G9001-2312");
+    await wait(600);
+    await wait(600);
+    expect(spara()).toBeEnabled();
+    vi.mocked(reconcileDocument).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    const more = read(OURS);
+    more.proposal!.fields.father = f("G9001-2313");
+    rerender(page(more));
+    expect(spara()).toBeDisabled();
+  });
+
+  it("a comparison of a rabbit in Stamboken is not one of a new rabbit", async () => {
+    await open(read(OURS));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Pappersintyg på en kanin som finns",
+      }),
+    );
+    await wait(600);
+    vi.mocked(reconcileDocument).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ny kanin" }));
+    expect(spara()).toBeDisabled();
+  });
+
+  it.each([
+    ["G9001-2012 Greta", "G9001-2012", "Intyget är fel: rätt är G9001-2012"],
+    ["finns inte", undefined, "Intyget är fel"],
+  ])(
+    "a mother who is %s in Stamboken: the right number is hers or none",
+    async (registry, link, name) => {
+      withRows({
+        mother: { registry, link, status: "skiljer", value: "G9001-2012" },
+      });
+      const more = read(OURS);
+      more.proposal!.fields.individual = f(OURS);
+      render(page(more));
+      await wait(600);
+      await wait(600);
+      openRow("Mor");
+      expect(
+        within(rowOf("Mor")).getByRole("button", { name }),
+      ).toBeInTheDocument();
+      expect(rowOf("Mor")).not.toHaveTextContent("står finns inte");
+    },
+  );
+
   it("a number said to be wrong stays the new rabbit's when the photo is read as another", async () => {
     const { rerender } = await open();
     await say(NUMBER, PAPER);

@@ -1203,9 +1203,9 @@ sina egna kaniner blir du alltså avsändare.
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det varken är det
-   bildtolkningen läste eller det insändaren skrev, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
-   Läste bildtolkningen ett annat nummer står det vilket.
+   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och bildtolkningen inte läste
+   något, står "Numret … är inskrivet för hand. Kontrollera det mot intyget." Läste den ett annat nummer
+   än det som står i rutan står "Bildtolkningen läste …, inte …. Kontrollera numret mot intyget."
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.
    Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
