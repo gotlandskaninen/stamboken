@@ -38,6 +38,7 @@ const shown = (text: string) =>
 
 // Put together by the code, so not one string in it: each part must be.
 const composed: Record<string, string[]> = {
+  "Fråga uppfödaren vem som är far": ["Fråga uppfödaren vem som är"],
   "Står det något annat på fotot? Skriv själv": [
     "Står det något annat på fotot?",
     "Skriv själv",
