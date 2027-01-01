@@ -1339,6 +1339,89 @@ describe("WorkView: masking", () => {
     ).toBeVisible();
   });
 
+  it("a certificate that waits for a corrected one has no masking, and is compared again or dismissed (#870)", async () => {
+    const waits = doc({
+      ...({
+        registration: { individual_id: 7, values: {}, can_correct: false },
+      } as object),
+      paper_waits: {
+        event: 77,
+        on_paper: { farfar: "G9004-2011" },
+        settled: false,
+        rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+        says: { farfar: "G9004-2011" },
+        holder: "G9001",
+      },
+    });
+    render(view(item({ documents: [waits] })));
+    expect(screen.getAllByText("Väntar på rättat intyg")).not.toHaveLength(0);
+    expect(screen.queryByLabelText(/^Jag har jämfört intyget/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Ångra" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Rätta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nästa dokument" })).toBeNull(); // there is no other
+    certificateForm.mockClear();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Jämför intyget igen" }),
+    );
+    expect(certificateForm.mock.lastCall?.[0]).toMatchObject({
+      savedOn: "G9001-2512",
+    });
+    act(() =>
+      (certificateForm.mock.lastCall![0] as { onSkip(): void }).onSkip(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Avfärda fotot" }));
+    await waitFor(() =>
+      expect(actions.updateDocument).toHaveBeenCalledWith(
+        12,
+        31,
+        { dismissed: true, seen_cert_format: null, seen_wrong: 77 },
+        "prod",
+      ),
+    );
+  });
+
+  it("says that Spara was refused when another has saved the certificate as wrong meanwhile (#870)", () => {
+    const wrong = (event: number) =>
+      doc({
+        paper_waits: {
+          event,
+          on_paper: {},
+          settled: false,
+          rows: { farfar: { registry: "G9003-2011", status: "skiljer" } },
+          says: { farfar: "G9004-2011" },
+          holder: "G9001",
+        },
+      });
+    const props = () =>
+      certificateForm.mock.lastCall![0] as {
+        onRefused(why: string): void;
+        onSaved(saved: InboxDocument): void;
+      };
+    const compare = () =>
+      screen.getByRole("button", { name: "Jämför intyget igen" });
+    const REFUSED = /^Det du sparade gick inte igenom/;
+    certificateForm.mockClear();
+    const { rerender } = render(
+      view(item({ documents: [doc({ status: "ny", individual: null })] })),
+    );
+    act(() => props().onRefused("Ladda om sidan."));
+    rerender(view(item({ documents: [wrong(77)] })));
+    expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+    fireEvent.click(compare());
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    // saved as wrong again by another: the card is back, and the old answers are not sent with the new event
+    act(() => props().onRefused("Ladda om sidan."));
+    rerender(view(item({ documents: [wrong(78)] })));
+    expect(screen.getByRole("alert")).toHaveTextContent(REFUSED);
+    // refused once, corrected and saved: nothing went wrong
+    fireEvent.click(compare());
+    act(() => props().onRefused("Numret är upptaget."));
+    act(() => props().onSaved(wrong(79)));
+    rerender(view(item({ documents: [wrong(79)] })));
+    expect(screen.queryByText(REFUSED)).toBeNull();
+    expect(compare()).toBeVisible();
+  });
+
   it("clears the comparison when the same document refreshes with another rabbit at the same number", () => {
     const saved = doc({ individual_id: 51 });
     const { rerender } = render(view(item({ documents: [saved] })));
@@ -2852,6 +2935,35 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
     ).toBeNull();
   });
 
+  it("asks whether a colleague's rabbit is bought once its certificate is saved as wrong (#870)", () => {
+    // Köpt kanin in the form saves a wrong certificate first: the sale is asked for afterwards
+    render(
+      view(
+        item({
+          documents: [
+            doc({
+              status: "sparad",
+              paper_wrong: true,
+              from_colleague: true,
+              held_elsewhere: {
+                id: 7,
+                number: "G9002-2501",
+                name: "Kanel",
+                herd: "G9002",
+                waiting: null,
+              },
+            }),
+          ],
+        }),
+      ),
+    );
+    expect(screen.queryByRole("heading", { name: "Köpt kanin" })).toBeNull();
+    const ask = screen.getByText("Skicka försäljningsbegäran");
+    expect(ask).not.toBeVisible(); // nothing bought is assumed (#701)
+    fireEvent.click(screen.getByText("Är kaninen köpt?"));
+    expect(ask).toBeVisible();
+  });
+
   it("still asks for the sale beside masking and once done", () => {
     const held = {
       id: 7,
@@ -2983,6 +3095,18 @@ describe("WorkView: the item's sale requests (#450)", () => {
     ).toBeVisible();
     // Its sale stays, so it is not reopened (Codex 2026-12-06); a rejected one is.
     expect(screen.queryByRole("button", { name: "Ångra avfärda" })).toBeNull();
+    cleanup();
+    // nor is a wrong certificate's sale touched, but it may wait for a corrected one again (#870)
+    render(
+      view(
+        item({
+          documents: [{ ...done, sale_ended: "godkand", paper_wrong: true }],
+        }),
+      ),
+    );
+    expect(
+      screen.getByRole("button", { name: "Ångra avfärda" }),
+    ).toBeInTheDocument();
     cleanup();
     render(view(item({ documents: [{ ...done, sale_ended: "avvisad" }] })));
     expect(

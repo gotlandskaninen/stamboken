@@ -18,6 +18,8 @@ type Made = {
   herd: string;
   fits: string;
   sender_herd: string;
+  buyer: string;
+  logins: string[];
   reading: Record<string, unknown>;
   read: string;
 };
@@ -48,6 +50,7 @@ const WRONG = "Stamboken stämmer: intyget är fel";
 const MISREAD =
   "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
 const UNSURE = "Vet inte: fråga uppfödaren";
+const REGISTERED = /Kaninen registreras\. Intyget läggs in när det är rättat\./;
 const field = (page: Page, label: string) =>
   page.getByLabel(label, { exact: true });
 const save = (page: Page) =>
@@ -192,7 +195,7 @@ for (const width of [375, 1280]) {
     ).toBeAttached();
   });
 
-  test(`a new rabbit's farfar is asked about at once, and a wrong paper waits for a corrected one, at ${width} px`, async ({
+  test(`a new rabbit's farfar is asked about at once, and it is registered while a wrong paper is corrected, at ${width} px`, async ({
     page,
     baseURL,
   }, info) => {
@@ -232,28 +235,39 @@ for (const width of [375, 1280]) {
       ),
     );
 
-    // #832: the paper is wrong, so the rabbit waits for a corrected one
+    // #870: the paper is wrong, so the rabbit is registered without it
     await field(page, "Färg").selectOption({ index: 1 });
     await answer(page, "Farfar", WRONG);
-    const form = page.locator("form").filter({ has: save(page) });
-    const why = form.getByText(/^Intyget är fel för farfar\./);
-    await expect(why).toContainText(
-      "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
+    const why = page.getByText(REGISTERED);
+    await expect(why).toBeVisible();
+    await expect(plan(page)).toContainText(
+      `Kaninen registreras som ${rabbit}. Intyget läggs in när det är rättat.`,
     );
-    await expect(save(page)).toBeDisabled();
-    await expect(plan(page)).toHaveCount(0);
-    // misread, not wrong: it can be saved
+    // misread, not wrong: with its certificate
     await answer(page, "Farfar", MISREAD);
-    await expect(save(page)).toBeEnabled();
     await expect(why).toHaveCount(0);
     await answer(page, "Farfar", WRONG);
-    await expect(save(page)).toBeDisabled();
+    await expect(why).toBeVisible();
+    await expect(save(page)).toBeEnabled();
     await save(page).scrollIntoViewIfNeeded();
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath("fel-intyg.png") });
-    await form
+    await save(page).click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    expect(await rabbitOf(page, rabbit)).toMatchObject({
+      number: rabbit,
+      certificate: null,
+    });
+    await expect(
+      page.getByRole("button", { name: "Lägg bilden på kaninens sida" }),
+    ).toHaveCount(0);
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("vantar.png") });
+    await page
       .getByRole("button", {
-        name: "Skriv till uppfödaren att pappret behöver rättas",
+        name: "Skriv till uppfödaren om ett rättat intyg",
       })
       .click();
     await expect(
@@ -261,19 +275,17 @@ for (const width of [375, 1280]) {
         name: `Det här blir ett mejl till innehavaren av ${herd}`,
       }),
     ).toHaveValue(
-      `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas innan vi kan lägga in kaninen i Stamboken:\n` +
+      `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas:\n` +
         `- Farfar: på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav\n` +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     );
     await page.getByRole("button", { name: "Skicka mejlet" }).click();
     await expect(
       page.getByText(`Väntar på svar från ${herd}`).first(),
     ).toBeVisible();
-    await expect(save(page)).toBeDisabled();
-    await expect(why).not.toContainText("Nästa steg");
-    expect(
-      (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
-    ).toBe(404);
+    await expect(
+      page.getByText(/Uppfödaren är ombedd att rätta intyget/),
+    ).toBeVisible();
 
     // the corrected certificate comes in on the same case
     fixture(TEST_USERS.manager.username, {
@@ -285,38 +297,173 @@ for (const width of [375, 1280]) {
     });
     await page.goto(`/stamboken/inkorg/${item}`);
     await page.waitForLoadState("networkidle");
-    const asked = page.locator('[data-row="Farfar"][data-question]');
-    await expect(asked).toBeVisible(); // the old photo, still first
-    await page.getByRole("button", { name: "Avfärda", exact: true }).click();
-    await page.getByRole("button", { name: /^2\b/ }).click();
-    await expect(asked).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible(); // the old photo, still first
+    await expect(async () => {
+      await page.getByRole("button", { name: /^2\b/ }).click();
+      await expect(
+        page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+      ).toHaveCount(0, { timeout: 1000 });
+    }).toPass(); // a click before the page is ready does nothing
+    // the same rabbit, found by its number, and nothing differs
+    await expect(
+      page.getByRole("button", { name: "Pappersintyg på en kanin som finns" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.locator('[data-row="Farfar"][data-question]'),
+    ).toHaveCount(0);
     await field(page, "Individnummer på pappret").fill(rabbit);
-    await field(page, "Färg").selectOption({ index: 1 });
-    await expect(plan(page)).toContainText(`registreras som ${rabbit}`);
+    // the same paper is corrected, so its number is the same (Jonas 2026-12-31)
+    const number = page.getByLabel(/^Intygsnummer/);
+    const held = await number.inputValue();
+    await number.fill("620802");
+    await number.blur();
+    await expect(plan(page)).toContainText(
+      `Spara avvisas: Det här är ett annat papper: det felaktiga intyget hade nummer ${held}.`,
+    );
+    await save(page).click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "Det här är ett annat papper" }),
+    ).toBeVisible();
+    expect((await rabbitOf(page, rabbit)).certificate).toBeNull();
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("annat-papper.png") });
+    await number.fill(held);
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
-    expect((await rabbitOf(page, rabbit)).number).toBe(rabbit);
+    expect(await rabbitOf(page, rabbit)).toMatchObject({
+      certificate: held,
+      paper_certificate_warning: "kontrolleras",
+    });
+    // the wrong photo is done by itself
+    await expect(page.getByText("Väntar på rättat intyg")).toHaveCount(0);
+  });
+
+  test(`a bought rabbit is saved with its sale from a wrong paper, and its page warns, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const password = `pw-${Date.now()}`;
+    const { item, rabbit, herd, buyer, logins } = fixture(
+      TEST_USERS.manager.username,
+      { new: true, bought: true, password },
+    );
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await answer(page, "Farfar", WRONG);
+    await field(page, "Individnummer på pappret").fill(rabbit);
+    await field(page, "Färg").selectOption({ index: 1 });
+    const sold = page.getByRole("group", { name: "Säljdatum" }).last();
+    await sold.getByRole("spinbutton").first().click();
+    await page.keyboard.type("20250801");
+    await expect(page.getByText(REGISTERED)).toContainText(
+      "Försäljningen registreras också.",
+    );
+    await expect(plan(page)).toContainText(
+      `Försäljningen till ${buyer} registreras med datum 2025-08-01.`,
+    );
+    await expect(plan(page)).toContainText(
+      "Kaninens sida får en varning tills intyget är rättat.",
+    );
+    await noSideScroll(page);
+    await page.screenshot({ path: info.outputPath("kopt.png") });
+    await page
+      .getByRole("button", { name: "Spara kaninen och försäljningen" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    expect(await rabbitOf(page, rabbit)).toMatchObject({
+      certificate: null,
+      paper_certificate_warning: "vantar",
+      herd: { herd: buyer },
+    });
+    // the breeder wrote it, whoever has the rabbit now
+    await page
+      .getByRole("button", {
+        name: "Skriv till uppfödaren om ett rättat intyg",
+      })
+      .click();
+    await expect(
+      page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${herd}`,
+      }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await expect(
+      page.getByText(`Väntar på svar från ${herd}`).first(),
+    ).toBeVisible();
+
+    // everyone who sees the rabbit is warned; only the breeder is told to correct the certificate
+    const upload = page.getByRole("main").getByRole("link", {
+      name: "Ladda upp intyg",
+    });
+    for (const [who, username] of [
+      ["handlaggare", null],
+      ["kopare", logins[1]],
+      ["uppfodare", logins[0]],
+    ] as const) {
+      if (username) {
+        await loginInline(page, page.context(), { username, password });
+        await page
+          .context()
+          .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+      }
+      await page.goto(`/stamboken/individ/${rabbit}`);
+      await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
+      await expect(
+        page.getByText(
+          `Pappersintyget är fel. ${
+            who === "uppfodare"
+              ? "Rätta det och skicka in ett nytt foto. Köparen har kanske pappret. Kom överens om hur det ska rättas."
+              : "Vi väntar på ett rättat intyg från uppfödaren."
+          } Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.`,
+        ),
+      ).toBeVisible();
+      await expect(upload).toHaveCount(who === "uppfodare" ? 1 : 0);
+      await noSideScroll(page);
+      await page.screenshot({
+        path: info.outputPath(`varning-${who}.png`),
+        fullPage: true,
+      });
+    }
+    await upload.click();
+    await expect(
+      page.getByRole("heading", { name: "Ladda upp intyg", level: 1 }),
+    ).toBeVisible();
   });
 
   // #869: what is likeliest is said on the row, and the letter follows it
-  for (const { why, variant, says, next, button, asks } of [
+  for (const { why, variant, says, warns, button, line, asks } of [
     {
       why: "a number from another box is a slip",
       variant: { copied: true },
-      says: (made: Made) =>
-        `Troligen avskriven från fel ruta: ${made.herd}-1911 står också som morfar.`,
-      next: "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
-      button: "Skriv till uppfödaren att pappret behöver rättas",
-      asks: "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+      says: () =>
+        "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta.",
+      warns: false,
+      button: "Skriv till uppfödaren om ett rättat intyg",
+      line: ({ herd }: Made) =>
+        `på intyget står ${herd}-1911, samma kanin som morfar. I Stamboken är farfar ${herd}-2011 Gustav. Numret är troligen avskrivet från fel ruta.`,
+      asks: "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     },
     {
       why: "another buck has the parents on the paper",
       variant: { another: true },
       says: (made: Made) =>
         `Kan vara fel far. ${made.fits} Nils (uppfödarens besättning) har föräldrarna som står på intyget.`,
-      next: "Nästa steg: fråga uppfödaren vem som är far.",
+      warns: true,
       button: "Fråga uppfödaren vem som är far",
-      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
+      line: ({ herd }: Made) =>
+        `på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav`,
+      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Kontrollera hela intyget. Är något fel: rätta samma papper och skicka med ett nytt foto.",
     },
   ])
     test(`${why}, at ${width} px`, async ({ page, baseURL }, info) => {
@@ -343,25 +490,28 @@ for (const width of [375, 1280]) {
       await page.screenshot({ path: info.outputPath("rad.png") });
 
       await answer(page, "Farfar", WRONG);
-      const form = page.locator("form").filter({ has: save(page) });
+      await field(page, "Färg").selectOption({ index: 1 });
+      const note = page.getByText(REGISTERED);
+      await expect(note).toBeVisible();
       await expect(
-        form.getByText(/^Intyget är fel för farfar\./),
-      ).toContainText(next);
-      await form.getByRole("button", { name: button }).click();
+        page.getByText("Kontrollera vem som är far: det kan vara en annan"),
+      ).toHaveCount(warns ? 1 : 0);
+      await note.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: info.outputPath("spara.png") });
+      await save(page).click();
+      await page.getByRole("button", { name: button }).click();
       const letter = page.getByRole("textbox", {
         name: `Det här blir ett mejl till innehavaren av ${made.herd}`,
       });
       await expect(letter).toHaveValue(
-        new RegExp(
-          `- Farfar: på intyget ${made.herd}-1911, i Stamboken ${made.herd}-2011 Gustav\n${asks.replace("?", "\\?")}$`,
-        ),
+        new RegExp(`- Farfar: ${line(made)}\n${asks.replace("?", "\\?")}$`),
       );
       await expect(letter).not.toHaveValue(new RegExp(made.fits)); // nobody is suggested
       await noSideScroll(page);
       await page.screenshot({ path: info.outputPath("mejl.png") });
     });
 
-  test(`a farfar one digit from Stamboken's is asked about too, and an older tab cannot save past the letter, at ${width} px`, async ({
+  test(`a farfar one digit from Stamboken's is asked about too, and an older tab cannot put the wrong paper on the rabbit, at ${width} px`, async ({
     page,
     baseURL,
   }) => {
@@ -391,11 +541,11 @@ for (const width of [375, 1280]) {
     await open(page);
     await expect(save(page)).toBeDisabled();
     await answer(page, "Farfar", WRONG);
-    await expect(save(page)).toBeDisabled();
     await noSideScroll(page);
+    await save(page).click();
     await page
       .getByRole("button", {
-        name: "Skriv till uppfödaren att pappret behöver rättas",
+        name: "Skriv till uppfödaren om ett rättat intyg",
       })
       .click();
     await expect(
@@ -403,23 +553,10 @@ for (const width of [375, 1280]) {
     ).toHaveValue(
       new RegExp(`Farfar: på intyget ${read}, i Stamboken ${herd}-2011 Gustav`),
     );
-    await page.getByRole("button", { name: "Skicka mejlet" }).click();
-    await expect(
-      page.getByText(`Väntar på svar från ${herd}`).first(),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Arbeta vidare" }).first().click();
-    await expect(page.getByText(`Väntar på svar från ${herd}`)).toHaveCount(0);
 
     await save(older).click();
-    await expect(
-      older.getByText(/Uppfödaren är ombedd att rätta intyget/).first(),
-    ).toBeVisible();
-    // the refusal has reloaded the case: the old answer is asked for again, and Spara is locked until it is given
-    await expectAnswer(older, "Farfar", MISREAD, false);
-    await expect(save(older)).toBeDisabled();
-    expect(
-      (await page.request.get(`/api/v2/individual/${rabbit}`)).status(),
-    ).toBe(404);
+    await expect(older.getByRole("alert").first()).toBeVisible();
+    expect((await rabbitOf(page, rabbit)).certificate).toBeNull();
   });
 
   test(`no letter goes to a herd on a guess, and it follows what is shown, at ${width} px`, async ({

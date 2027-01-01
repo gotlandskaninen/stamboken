@@ -20,7 +20,7 @@ from typing import ClassVar, Protocol
 
 from peewee import DateField, fn
 
-from utils import number_assets
+from utils import number_assets, wrong_certificate
 from utils.buyer_mail import sv_date
 from utils.certificate_lifecycle import CertState, Event, check
 from utils.database import DB_PROXY as DATABASE
@@ -76,6 +76,7 @@ from utils.individual_number_v2 import (
     ReleasedRabbit,
     RosterAliveExceeds6w,
     conflict_extensions,
+    has_certificate,
     kept_litter_number,
     litter_mismatch,
     litter_year,
@@ -1003,6 +1004,7 @@ class AssignPaperCertificate(PolicyCommand):
 
     certificate: str | None
     paper_number: str | None = None
+    corrected: bool = False  # from the queue, which has compared the certificate with the rabbit
     apply_rank = 20
     policy_stage = Stage.CERT_AUTH
 
@@ -1020,12 +1022,23 @@ class AssignPaperCertificate(PolicyCommand):
             return
         if looks_like_date(value):  # #607: before the lookup, which would find another date's rabbit
             raise IndividualRefused(NOT_A_CERTIFICATE)
-        if Individual.select().where(Individual.certificate == value).exists():
+        another = has_certificate(value) & (Individual.id != ctx.stored.id)
+        if Individual.select().where((Individual.certificate == value) | another).exists():
             logger.warning(
                 f"User: {ctx.user.id} trying to change {ctx.stored.id}:{ctx.stored.number} "
                 f"intyg number already exists {value}"
             )
             raise IndividualRefused("Individual certificate already exists")
+        # #870: held for the rabbit whose wrong certificate has it, and none but the corrected one goes on that rabbit
+        if holder := wrong_certificate.holder_of(value, Individual.id != ctx.stored.id):
+            why = wrong_certificate.held_by(holder, value, ctx.user)
+            if why is None:
+                raise IndividualRefused("Individual certificate already exists")
+        else:
+            why = None if self.corrected else wrong_certificate.refused_by_hand(value, ctx.stored)
+        if why:
+            envelope = {"status": "error", "message": why, "problem_status": 409, "title": "paper_waits"}
+            raise IndividualRefused(envelope=envelope)
 
     @property
     def event(self):
@@ -1394,6 +1407,7 @@ class IssueDigitalCertificate(PolicyCommand):
         number = 100000 if latest is None else latest + 1
         ind.certificate = None
         ind.digital_certificate = number
+        wrong_certificate.digital(ind)
         stamp_first_certificate(ind, before)
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
 
@@ -1418,6 +1432,7 @@ def assign_certificate_number(individual):
         nextval = max_number + 1
     individual.digital_certificate = nextval
     individual.certificate = None
+    wrong_certificate.digital(individual)
     stamp_first_certificate(individual, before)
     individual.save(
         only=[

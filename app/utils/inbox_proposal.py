@@ -37,6 +37,7 @@ from utils.individual_commands import open_mating
 from utils.individual_number_v2 import (
     DUPLICATE_LITTER_DAYS,
     certificate_quota_full,
+    has_certificate,
     number_check,
     parse_number,
     rabbits_numbered,
@@ -917,7 +918,7 @@ def _certificate(registry, raw, struck, rabbit, fields, checks):
     if "intygsnummer" in struck or len(number) > Individual.certificate.max_length:
         fields["paper_certificate"] = _field(UNSURE, read=text)
         return
-    holder = Individual.get_or_none(Individual.certificate == number)
+    holder = Individual.get_or_none(has_certificate(number))
     if holder is None or (rabbit is not None and holder.id == rabbit.id):
         fields["paper_certificate"] = _field(READ, number, read=text)
         checks.append(_check(True, "Intygsnumret är ledigt." if holder is None else "Intygsnumret är kaninens."))

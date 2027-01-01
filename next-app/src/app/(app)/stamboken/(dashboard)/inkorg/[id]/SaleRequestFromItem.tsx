@@ -30,6 +30,15 @@ const outcomeKey = (env: string, item: number, document: number) =>
   `${env}:${item}:${document}`;
 const told = (key: string) =>
   done?.key === key && Date.now() - done.at < 10_000 ? done.text : null;
+/** Has the document's OutcomeHeading take the focus, and so come into view, after an action outside this box. */
+export const announce = (
+  env: string,
+  item: number,
+  document: number,
+  text: string,
+) => {
+  done = { key: outcomeKey(env, item, document), text, at: Date.now() };
+};
 /** Focus `target` only when nothing else has it: the replaced button's focus fell away, never the handler's next. */
 export const takeFocus = (target: HTMLElement | null) => {
   const now = document.activeElement;
@@ -92,6 +101,7 @@ export function SaleRequestFromItem({
   search: searchable = true,
   blocked = null,
   waiting = false,
+  saveFirst,
   extra,
   onFound,
   onRefused,
@@ -113,6 +123,8 @@ export function SaleRequestFromItem({
   blocked?: string | null;
   /** #617: the table's answer for the values now is not in yet: nothing is sent, and no reason is given. */
   waiting?: boolean;
+  /** #870: the certificate is wrong, so it is saved on the rabbit before the sale: opens that view. */
+  saveFirst?: () => void;
   /** The request or registration was refused: the table beside it is asked again. */
   onRefused?: () => void;
   /** #617: the table's `compared` and `registry_kept`, sent with the request. */
@@ -378,6 +390,7 @@ export function SaleRequestFromItem({
         if (
           found &&
           !uncertified &&
+          !saveFirst &&
           !blocked &&
           !waiting &&
           !(asksSigned && signed === null)
@@ -420,7 +433,22 @@ export function SaleRequestFromItem({
       )}
       {where}
       {found && uncertified && noCertificate}
-      {found && !uncertified && (
+      {found && !uncertified && saveFirst && (
+        <>
+          <p className={styles.muted}>
+            Intyget är fel. Spara det på kaninen först, så väntar ärendet på ett
+            rättat intyg. Registrera sedan försäljningen här i ärendet.
+          </p>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={saveFirst}
+          >
+            Spara intyget på kaninen först
+          </button>
+        </>
+      )}
+      {found && !uncertified && !saveFirst && (
         <>
           {asksSigned && (
             <fieldset className={styles.noteAbout} disabled={pending}>

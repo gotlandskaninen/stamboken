@@ -30,7 +30,7 @@ from utils.database import (
     snapshot_read,
 )
 from utils.herd_tracking import HerdTrackingError, sold_before_certificate
-from utils.inbox import person_names
+from utils.inbox import person_names, rabbits_waiting_for_paper
 from utils.individual_commands import (
     IndividualRefused,
     Undo,
@@ -108,8 +108,10 @@ def _individual_v2(number):
     # Include updated_at for cache-busting photo URLs (stripped by as_dict for legacy compat)
     from utils.database import Individual as IndividualModel
     from utils.inbox import checked_at, paper_photo_state
+    from utils.wrong_certificate import warning
 
     individual["paper_certificate_checked"] = None
+    individual["paper_certificate_warning"] = None  # its opposite (#870)
     individual["paper_certificate_photo"] = None
     individual["inactive_reason"] = None  # why is_active is false, for a living rabbit (#676)
     individual["ad"] = None
@@ -123,6 +125,8 @@ def _individual_v2(number):
         shown = individual.get("certificate") == ind.certificate and not individual.get("digital_certificate")
         if shown and (checked := checked_at(ind)):
             individual["paper_certificate_checked"] = checked.isoformat()
+        if not individual.get("digital_certificate"):
+            individual["paper_certificate_warning"] = warning(ind)
         if shown:  # Ladda upp intyg (#532), for the one who keeps the rabbit and its breeder
             individual["paper_certificate_photo"] = paper_photo_state(current_user, ind)
         individual["inactive_reason"] = ind.inactive_reason
@@ -316,10 +320,11 @@ def _min_sale_date(individual):
     return None
 
 
-def _validate_sale(individual, form, user, buyer=None):
+def _validate_sale(individual, form, user, buyer=None, *, waiting=False):
     """
     Server-side rules for a sale/move (a PATCH carrying `selling_date`). With a `buyer`, GX1 to GX1 (MX1 to MX1)
-    is a sale too: one buyer outside the association selling to another (ADR-0016).
+    is a sale too: one buyer outside the association selling to another (ADR-0016). `waiting`: from the queue, where a
+    rabbit without a certificate is sold too while a corrected one is awaited (#870).
     Returns a Swedish error message, or None if the sale is valid.
     Kept out of data_access.update_individual so legacy behaviour is untouched (ADR-0006).
     """
@@ -349,7 +354,8 @@ def _validate_sale(individual, form, user, buyer=None):
     # An admin may correct a misregistration; update_individual then requires the body's `reason`.
     if target.genebank_id != individual.get("genebank_id") and not user.is_admin:
         return "Individen kan bara flyttas till en besättning inom samma genbank."
-    if not individual.get("is_registered") and target_code not in OUTSIDE_GENEBANK_HERDS:
+    certified = individual.get("is_registered") or (waiting and rabbits_waiting_for_paper([individual["id"]]))
+    if not certified and target_code not in OUTSIDE_GENEBANK_HERDS:
         return (
             "En individ utan intyg kan bara säljas utanför genbanken "
             f"({' eller '.join(OUTSIDE_GENEBANK_HERDS)}), inte till en annan besättning."

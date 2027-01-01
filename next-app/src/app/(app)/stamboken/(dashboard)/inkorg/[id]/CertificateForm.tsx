@@ -92,6 +92,7 @@ import {
 } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
+import { SEND_CORRECTED, copiedLine, parentsOf, whoIs } from "./letter";
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -335,6 +336,10 @@ interface CertificateFormProps {
   ) => ReactNode;
   onSaved: (document: InboxDocument) => void;
   onSkip: () => void;
+  /** #870: the rabbit the certificate is saved on, when it is saved again. */
+  savedOn?: string;
+  /** Why Spara was refused: the refresh may have put another card here, which then says it. */
+  onRefused?: (why: string) => void;
   /** Hoppa över opens another document, so what is written here goes. */
   leavesOnSkip?: boolean;
 }
@@ -414,6 +419,8 @@ function NewCertificateForm({
   askBreeder,
   onSaved,
   onSkip,
+  savedOn,
+  onRefused,
   leavesOnSkip = true,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
@@ -440,15 +447,44 @@ function NewCertificateForm({
     focusFilled.current = false;
     el.focus();
   };
+  // #870: a certificate saved as wrong is compared again from what was on it then, never from the reading, which may
+  // have Stamboken's value where the paper has another
+  const onSavedPaper = (savedOn && doc.paper_waits?.on_paper) || {};
   const [mode, setModeState] = useState<SaveMode>(() =>
-    initialSaveMode(latest),
+    savedOn ? "pappersintyg" : initialSaveMode(latest),
   );
   // What the handler typed and what was filled in; `form` below adds the readings that differ from Stamboken.
-  const [own, setForm] = useState<CertForm>(() => initialCertForm(latest));
+  const [own, setForm] = useState<CertForm>(() => ({
+    ...initialCertForm(latest),
+    ...(savedOn && {
+      paper_number: savedOn, // unless the paper has another
+      ...Object.fromEntries(
+        Object.entries(onSavedPaper).filter(
+          ([key]) => !GRANDPARENTS.has(key as RowKey),
+        ),
+      ),
+      individual: savedOn,
+    }),
+  }));
   // The boxes the handler has typed in, emptied or filled with a button: nothing is put there again.
-  const [edited, setEdited] = useState<RowKey[]>([]);
+  const [edited, setEdited] = useState<RowKey[]>(
+    savedOn
+      ? [
+          "individual",
+          "paper_number",
+          ...(Object.keys(onSavedPaper) as RowKey[]),
+        ]
+      : [],
+  );
   const [ownGrandparents, setOwnGrandparents] = useState<Partial<Grandparents>>(
-    {},
+    () =>
+      savedOn
+        ? Object.fromEntries(
+            Object.entries(onSavedPaper).filter(([key]) =>
+              GRANDPARENTS.has(key as RowKey),
+            ),
+          )
+        : {},
   );
   const fieldId = useId();
   const [rex, setRex] = useState(false);
@@ -462,6 +498,7 @@ function NewCertificateForm({
   const [choice, setChoice] = useState<boolean | null>(null);
   const buying =
     canBuy &&
+    !savedOn &&
     (choice ??
       (!touched &&
         (!doc.from_colleague || !!doc.held_elsewhere?.waiting) &&
@@ -469,14 +506,13 @@ function NewCertificateForm({
           DIGITAL_FORMATS.includes(doc.cert_format ?? ""))));
   const readOf = (key: string) =>
     latest?.fields[key]?.value ?? latest?.fields[key]?.read;
-  // The rabbit Köpt kanin shows. Its herd may be another than when the rows were compared: they are compared anew, and
-  // the letter to the seller waits for that (#813).
+  // The rabbit Köpt kanin shows. Its herd may be another than when the rows were compared: they are compared anew.
   const [bought, setBought] = useState(doc.held_elsewhere ?? null);
   // Bumped at once on every change: an answer is shown only beside the values it was asked for.
   const [edits, setVersion] = useState(0);
   // "Försök igen" after a failed comparison (#812): the `edits` it was clicked at, so a later change ends it
   const [again, setAgain] = useState<number | null>(null);
-  const [modePicked, setModePicked] = useState(false);
+  const [modePicked, setModePicked] = useState(!!savedOn);
   const setMode = (value: SaveMode) => {
     setTouched(true);
     setModePicked(true);
@@ -506,6 +542,8 @@ function NewCertificateForm({
   // The last answer to arrive, of any version, keeps the box and the question to the breeder from unmounting while
   // the next one is awaited; nothing is saved or sent on it (`waiting`).
   const last = answer?.result ?? null;
+  // #870: where the rabbit's last certificate was wrong, a number one character off is not taken for the registry's
+  const wrongBefore = `${effective === "pappersintyg" ? (last?.wrong_before ?? []).join() : ""}`;
   const letter = own.paper_number.trim().charAt(0).toUpperCase();
   const numberLetter =
     `${own.individual} ${own.paper_number}`.match(/[GM](?=\s*\d)/i)?.[0] ??
@@ -571,7 +609,14 @@ function NewCertificateForm({
   );
   const differsAsRead = (key: RowKey) => {
     if (GRANDPARENTS.has(key) || edited.includes(key)) return null;
-    if (own[key as keyof CertForm]) return null;
+    if (writes && wrongBefore.split(",").includes(key)) {
+      const near = filledWith?.fields[key];
+      if (near?.source === "härlett" && near.read)
+        return NUMBER_FIELDS.includes(key)
+          ? numberRead({ ...near, value: null }, numberLetter)
+          : takeRead(key, String(near.read), colors);
+    }
+    if (key === "paper_number" || own[key as keyof CertForm]) return null;
     const source = (senders as RowKey[]).includes(key)
       ? doc.transcription_proposal
       : filledWith; // a later one is offered, not filled in
@@ -601,9 +646,9 @@ function NewCertificateForm({
   };
   const asRead = JSON.stringify(
     Object.fromEntries(
-      DATA_ROWS.map((key) => [key, differsAsRead(key)]).filter(
-        ([, text]) => text,
-      ),
+      [...DATA_ROWS, "paper_number" as RowKey]
+        .map((key) => [key, differsAsRead(key)])
+        .filter(([, text]) => text),
     ),
   );
   const form = useMemo<CertForm>(
@@ -641,10 +686,14 @@ function NewCertificateForm({
       const all = initialGrandparents(from, comparedLetter);
       // #832: a number one character off is taken for the registry's. The paper of a new rabbit may be what is wrong,
       // so the number read is compared, and asked about.
-      if (effective === "ny_kanin")
+      const before = wrongBefore.split(",");
+      if (!buying)
         for (const key of Object.keys(all) as (keyof typeof all)[]) {
           const field = from?.fields[key];
-          if (field?.source === "härlett")
+          if (
+            field?.source === "härlett" &&
+            (effective === "ny_kanin" || before.includes(key))
+          )
             all[key] =
               numberRead({ ...field, value: null }, comparedLetter) ?? all[key];
         }
@@ -674,6 +723,7 @@ function NewCertificateForm({
     buying,
     answered,
     effective,
+    wrongBefore,
   ]);
   // An answer is for exactly what was sent: also the grandparents, which a new reading changes under a form the
   // handler has begun, the view, and the readings, which the API compares too (Codex 2026-12-29).
@@ -1012,7 +1062,6 @@ function NewCertificateForm({
         : null;
     // #832: given before the breeder was asked to correct this very paper, "the photo was misread" is asked again
     if (
-      isNew &&
       given?.answer === "misread" &&
       (given.letter ?? null) !== (doc.new_paper_asked ?? null)
     )
@@ -1171,8 +1220,24 @@ function NewCertificateForm({
           registry_kept: Object.fromEntries(keptNow.map((r) => [r.key, r.raw])),
           ...paperWrong,
         };
+  const SAYS = {
+    paper: "på intyget",
+    written: "i avskriften står",
+    read: "tolkningen av fotot läste",
+  };
   const quoted = (r: (typeof differs)[number]) =>
-    `${{ paper: "på intyget", written: "i avskriften står", read: "tolkningen av fotot läste" }[r.source]} ${r.typed}`;
+    `${SAYS[r.source]} ${r.typed}`;
+  // #880: the same rabbit in two boxes, once it is settled what the other box says
+  const copied = (r: (typeof differs)[number]) => {
+    const sameAs = last?.rows[r.key]?.advice?.same_as;
+    return sameAs &&
+      !unchosen.some((s) => labelOf(s.key).toLowerCase() === sameAs)
+      ? copiedLine(
+          { ...r, paper: r.typed, sameAs },
+          r.source === "paper" ? undefined : SAYS[r.source],
+        )
+      : null;
+  };
   // the year the number carries (#763), under the birth date
   const tipOf = (key: RowKey) => last?.rows[key]?.tip;
   const withTip = (line: string, key: RowKey) =>
@@ -1180,40 +1245,30 @@ function NewCertificateForm({
   // #869: where the paper may have another father or mother, the breeder is asked who it is, never told who fits
   const mayBeAnother = (r: (typeof differs)[number]) =>
     last?.rows[r.key]?.advice?.kind === "foralder";
-  const parentsOf = (rows: typeof differs) =>
-    (["far", "mor"] as const).filter((p) =>
-      rows.some((r) => r.key.startsWith(p)),
-    );
-  const whoIs = (rows: typeof differs) => {
-    const [parent, other] = parentsOf(rows);
-    const who = other
-      ? "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer."
-      : `Vem är ${parent} till kaninen? Svara på det här mejlet med ${parent === "far" ? "hans" : "hennes"} nummer.`;
-    // the parents may be right all the same
-    return `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`;
-  };
   const named = (rows: typeof differs) =>
     listed(rows.map((r) => THE[r.key] ?? r.label.toLowerCase()));
   const askWho = askRows.filter(mayBeAnother);
   const askWhat = askRows.filter((r) => !mayBeAnother(r));
   const draft = [
     `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
-    ...askRows.map((r) =>
-      withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
+    ...askRows.map(
+      (r) =>
+        copied(r) ??
+        withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
     ),
-    ...(askWho.length ? [whoIs(askWho)] : []),
+    ...(askWho.length ? [whoIs(askWho, askWhat.length > 0)] : []),
     ...(askWhat.length
       ? [
-          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
+          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
         ]
       : []),
   ].join("\n");
   // as the compared rabbit's herd: the breeder is the holder of the herd in its number
   const comparedHerd = (normalNumber(subject) ?? "").split("-")[0];
   const breederHerd = /^[A-Z]+\d+$/.test(comparedHerd) ? comparedHerd : null;
-  // Only to the herd the API says has the rabbit, never a guess from the number; a new one is no one's yet, and its
-  // breeder wrote the paper.
-  const tellHerd = isNew ? breederHerd : (last?.holder ?? null);
+  // Only to the herd the API says has the rabbit, never a guess from the number. A new rabbit is saved first, sold or
+  // not, and the letter is then PaperWaits' (#870).
+  const tellHerd = isNew ? null : (last?.holder ?? null);
   const wrongPaper = `Hej! Pappersintyget för ${subject} har fel uppgifter och behöver rättas`;
   const fixDraft = `${wrongPaper}:\n${wrongNow
     .map(
@@ -1221,40 +1276,18 @@ function NewCertificateForm({
       (r) => {
         const right = NUMBER_FIELDS.includes(r.key) || GRANDPARENTS.has(r.key);
         const known = right ? !!last?.rows[r.key]?.link : r.raw !== "";
-        return withTip(
-          `- ${r.label}: ${quoted(r)}${known ? `, rätt är ${r.registry}` : ""}`,
-          r.key,
+        return (
+          copied(r) ??
+          withTip(
+            `- ${r.label}: ${quoted(r)}${known ? `, rätt är ${r.registry}` : ""}`,
+            r.key,
+          )
         );
       },
     )
-    .join("\n")}`;
-  // #832: a new rabbit waits for it, so the letter says what Stamboken has also where it names no rabbit. Of the paper
-  // only the number, which is what the handler has answered for: the name beside it may be another source's by now.
+    .join("\n")}\n${SEND_CORRECTED}`; // #870: the case waits for it once saved
   const wrongWho = wrongNow.filter(mayBeAnother);
   const wrongPlain = wrongNow.filter((r) => !mayBeAnother(r));
-  const differing = (rows: typeof differs) =>
-    rows.map((r) => {
-      const number = grandparents[r.key as keyof Grandparents] ?? ""; // the drafts are written for any row
-      return `- ${r.label}: på intyget ${normalNumber(number) ?? number}, i Stamboken ${r.registry}`;
-    });
-  const newPaperDraft = [
-    ...(wrongPlain.length
-      ? [
-          `${wrongPaper} innan vi kan lägga in kaninen i Stamboken:`,
-          ...differing(wrongPlain),
-          "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
-        ]
-      : []),
-    ...(wrongWho.length
-      ? [
-          wrongPlain.length
-            ? "Intyget och Stamboken skiljer sig också åt här:"
-            : `Hej! Pappersintyget för ${subject} och Stamboken skiljer sig åt:`,
-          ...differing(wrongWho),
-          whoIs(wrongWho),
-        ]
-      : []),
-  ].join("\n");
   // The open letter follows the rows, once they are compared and the rabbit's number is known: AskBreeder writes an
   // untouched text anew, and asks before it replaces the handler's own.
   const closedLine = useRef<HTMLParagraphElement>(null);
@@ -1277,14 +1310,7 @@ function NewCertificateForm({
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
-        : [
-            wrongNow.length && tellHerd
-              ? isNew
-                ? newPaperDraft
-                : fixDraft
-              : null,
-            tellHerd,
-          ];
+        : [wrongNow.length && tellHerd ? fixDraft : null, tellHerd];
     // it opens at once, held until the advice is there, and closes at once with nothing left to ask
     if (
       (advised || text === null || !letterNow) &&
@@ -1296,8 +1322,17 @@ function NewCertificateForm({
     ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
     : null;
   const missing = missingRows(effective, { ...form, ...grandparents }, colors);
+  // #870: what was wrong on the last certificate is not saved unread
+  const compared = comparedRows({ ...form, ...grandparents });
+  const unreadWrong = DATA_ROWS.filter(
+    (key) =>
+      writes &&
+      wrongBefore.split(",").includes(key) &&
+      !String(compared[key] ?? "").trim(),
+  );
   const lacking = [
     ...missing,
+    ...unreadWrong.map(labelOf).filter((l) => !missing.includes(l)),
     ...unchosen.map((s) => labelOf(s.key)).filter((l) => !missing.includes(l)),
     ...(blockedBy ? [blockedBy] : []),
     ...(letterOwn ? [t("queueDetail.ask.unsent")] : []),
@@ -1305,11 +1340,7 @@ function NewCertificateForm({
   ];
   // With nothing left to fill in, the same recompute also runs the save and
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
-  // #832: a new rabbit is not saved from a paper that is wrong; the API refuses it too
-  const awaitsPaper = isNew && wrongNow.length > 0;
-  // also while the case waits for another answer (#758), but not for this one
-  const mayTell = canSave || !doc.new_paper_asked;
-  const complete = canSave && lacking.length === 0 && !waiting && !awaitsPaper;
+  const complete = canSave && lacking.length === 0 && !waiting;
   // A new rabbit with a grandparent that differed in the table's last answer: not saved with the answer given for that
   // one (the server would refuse, and ask for the page to be loaded anew).
   const comparing =
@@ -1347,7 +1378,13 @@ function NewCertificateForm({
         if (result && sent.payload && saving.current) dirty.current = true;
         else if (result && sent.payload && sent === typed.current) {
           try {
-            trial = await trySave(itemId, doc.id, sent.payload, env);
+            trial = await trySave(
+              itemId,
+              doc.id,
+              // #870: the comparison it is shown with, which may be the first
+              { ...sent.payload, seen_wrong_before: result.wrong_before },
+              env,
+            );
           } catch {
             trial = null;
           }
@@ -1385,6 +1422,7 @@ function NewCertificateForm({
               ...asMatched(buildSavePayload(mode, form, undefined, rex)),
               seen_undo: doc.registration_undone?.id, // #803
               seen_new_paper_asked: doc.new_paper_asked, // #832
+              seen_wrong: doc.paper_waits?.event, // #870
               ...skiljerBody({ ...form, ...grandparents }),
               ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
             }
@@ -1566,46 +1604,48 @@ function NewCertificateForm({
             : "Jämför varje rad med fotot innan du sparar. Är en rad tom var tolkningen osäker, eller så avviker pappret från registret: skriv av den från fotot."}
         </p>
       )}
-      <div
-        className={`${styles.segment}`}
-        role="group"
-        aria-label="Vad ska sparas"
-      >
-        {(
-          [
-            ["ny_kanin", "Ny kanin"],
-            ["pappersintyg", "Pappersintyg på en kanin som finns"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            aria-pressed={!buying && mode === value}
-            onClick={() => {
-              setChoice(false);
-              setMode(value);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        {canBuy && (
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            aria-pressed={buying}
-            onClick={() => setChoice(true)}
-          >
-            Köpt kanin
-          </button>
-        )}
-      </div>
+      {!savedOn && (
+        <div
+          className={`${styles.segment}`}
+          role="group"
+          aria-label="Vad ska sparas"
+        >
+          {(
+            [
+              ["ny_kanin", "Ny kanin"],
+              ["pappersintyg", "Pappersintyg på en kanin som finns"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-pressed={!buying && mode === value}
+              onClick={() => {
+                setChoice(false);
+                setMode(value);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          {canBuy && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              aria-pressed={buying}
+              onClick={() => setChoice(true)}
+            >
+              Köpt kanin
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
   const dropTrial = () => setAnswer((a) => a && { ...a, trial: undefined });
   const tell =
-    askBreeder && shown && (tellHerd || needsNumber)
+    askBreeder && shown && !isNew && !buying && (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
   const questions = differs.map((r) => ({
@@ -1738,7 +1778,14 @@ function NewCertificateForm({
       onAsk={askBreeder && (() => openLetter("ask"))}
       telling={asking === "tell"}
       onTell={tell}
-      tellTo={isNew ? "breeder" : buying ? "seller" : "holder"}
+      tellTo={
+        // its last certificate was wrong, and the API names its breeder, who may have sold it since (#870)
+        (doc.paper_waits || wrongBefore) &&
+        !!tellHerd &&
+        tellHerd === breederHerd
+          ? "breeder"
+          : "holder"
+      }
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>
@@ -1761,14 +1808,16 @@ function NewCertificateForm({
       }}
     />
   );
-  // the grandparents have a field once they differ, and keep it while the handler types
+  // the grandparents have a field once they differ, and keep it while the handler types; and where the last
+  // certificate was wrong, read or not: it is not saved with that row empty (#870)
   const typedGrandparents = [...GRANDPARENTS].filter(
     (key) =>
       !buying &&
       (key in typedIn ||
         sides.some((s) => s.key === key) ||
         differs.some((r) => r.key === key) ||
-        (unread as RowKey[]).includes(key)),
+        (unread as RowKey[]).includes(key) ||
+        (writes && wrongBefore.split(",").includes(key))),
   );
   // the question to the breeder is a form: beside the one with Spara, not in it
   const heldRabbit = last?.rows.eye_color?.rabbit;
@@ -1794,7 +1843,7 @@ function NewCertificateForm({
             : !advised && (!failed || t("queueDetail.ask.notCompared")),
           asking,
           setLetterOwn,
-          asking === "tell" && !isNew && heldRabbit != null
+          asking === "tell" && heldRabbit != null
             ? {
                 rabbit: heldRabbit,
                 onRefused: (why) => {
@@ -1803,7 +1852,7 @@ function NewCertificateForm({
                 },
               }
             : null,
-          asking === "tell" && isNew,
+          asking === "tell",
         )}
       {asking && !letterNow && failed && (
         <p role="status" className={styles.note}>
@@ -1889,6 +1938,16 @@ function NewCertificateForm({
               (letterOwn ? t("queueDetail.ask.unsent") : null)
             }
             waiting={waiting}
+            // #870: a sale carries no word that the certificate is wrong; a digital one is never saved as a paper's
+            saveFirst={
+              wrongNow.length &&
+              !DIGITAL_FORMATS.includes(doc.cert_format ?? "")
+                ? () => {
+                    setChoice(false);
+                    setMode("pappersintyg");
+                  }
+                : undefined
+            }
             onRefused={() => setVersion((v) => v + 1)}
             extra={skiljerBody({ ...form, ...grandparents })}
             onFound={(found) => {
@@ -1944,6 +2003,8 @@ function NewCertificateForm({
                 ...asMatched(payload),
                 seen_undo: doc.registration_undone?.id, // #803
                 seen_new_paper_asked: doc.new_paper_asked, // #832
+                seen_wrong: doc.paper_waits?.event, // #870
+                seen_wrong_before: last?.wrong_before,
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -1952,7 +2013,10 @@ function NewCertificateForm({
             saving.current = false;
           }
           if (res.ok) onSaved(res.data.document);
-          else setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
+          else {
+            onRefused?.(res.problem.detail);
+            setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
+          }
           return res;
         }}
         header={header}
@@ -2051,6 +2115,10 @@ function NewCertificateForm({
                 checks={shown.checks
                   .filter(
                     (c) =>
+                      // #870: answered, and the letter asks
+                      !c.about?.every((key) =>
+                        wrongNow.some((r) => r.key === key),
+                      ) &&
                       !litterTold(c, [
                         ...shown.checks,
                         ...(doc.transcription_proposal?.checks ?? []),
@@ -2113,43 +2181,16 @@ function NewCertificateForm({
         footer={
           <>
             {skipQuestion}
-            {awaitsPaper && (canSave || askBreeder) ? (
-              <div className={styles.note}>
-                <div role="status">
-                  {t("queueDetail.differs.paperFirst.why", {
-                    rows: named(wrongNow),
-                  })}{" "}
-                  {mayTell &&
-                    [
-                      wrongWho.length > 0 &&
-                        t("queueDetail.differs.paperFirst.who", {
-                          parents: listed(parentsOf(wrongWho)),
-                        }),
-                      wrongPlain.length > 0 &&
-                        t("queueDetail.differs.paperFirst.next"),
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                </div>
-                {mayTell && tell && !needsNumber && (
-                  <div className={styles.row} style={{ marginTop: 8 }}>
-                    <button
-                      type="button"
-                      className="sb-btn sb-btn-secondary"
-                      aria-expanded={asking === "tell"}
-                      onClick={tell}
-                    >
-                      {wrongPlain.length
-                        ? t("queueDetail.differs.tell.breeder")
-                        : t("queueDetail.differs.tell.who", {
-                            parents: listed(parentsOf(wrongWho)),
-                          })}
-                    </button>
-                  </div>
-                )}
+            {!canSave && lockNote}
+            {isNew && wrongNow.length > 0 && canSave && (
+              <div className={styles.note} role="status">
+                {wrongWho.length > 0 &&
+                  `${t("queueDetail.differs.registered.who", {
+                    parents: listed(parentsOf(wrongWho)),
+                  })} `}
+                {t("queueDetail.differs.registered.why")}
+                {sellTo && ` ${t("queueDetail.differs.registered.sold")}`}
               </div>
-            ) : (
-              !canSave && lockNote
             )}
             {canSave && noList && unfetched && (
               <p className={styles.error}>

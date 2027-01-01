@@ -670,7 +670,7 @@ def report_cases(herd, year):
             kits[item.id]["year"] == year and kits[item.id].get("pending_id") not in litters
             if item.id in kits
             else (item.kind == "kontroll" or sent(item) or from_recipient(item))
-            and (item.ref_data is None or _day(item).year == year)
+            and ("date" not in (item.ref_data or {}) or _day(item).year == year)
         )
     ]
     ids = [item.id for item in items]
@@ -690,7 +690,9 @@ def report_cases(herd, year):
         .where(SaleProposal.id.in_(proposals), YearlyReportRound.report_year == year)
         .tuples()
     )
-    bound = [item.ref_id for item in items if item.ref_type == "individual"]
+    # sent from the page of a rabbit whose certificate is to be corrected (#870): bound to it only when saved
+    pages = {item.id: item.ref_data[inbox.RABBIT_PAGE] for item in items if inbox.RABBIT_PAGE in (item.ref_data or {})}
+    bound = [item.ref_id for item in items if item.ref_type == "individual"] + list(pages.values())
     numbers = dict(Individual.select(Individual.id, Individual.number).where(Individual.id.in_(bound)).tuples())
     # a closed link's view closes no registered notice (#302), so its case says registered here
     bought = [item for item in items if sent(item) or item.ref_type == KIND]
@@ -701,6 +703,8 @@ def report_cases(herd, year):
             what, number = "forsaljning", sales[item.ref_id]
         elif item.ref_type == "individual":
             what, number = "foto", numbers.get(item.ref_id)
+        elif item.id in pages:
+            what, number = "foto", numbers.get(pages[item.id])
         elif item.id in kits:
             what, number = "foto", kits[item.id]["number"]
         else:

@@ -26,6 +26,7 @@ import utils.purchase_notice as purchase_notice
 import utils.report_code as report_code
 import utils.sale_proposal as sale_proposal
 import utils.settings as settings
+import utils.wrong_certificate as wrong_certificate
 from herdbook import APP, limiter
 from utils.arsrapport import Access, ArsrapportError
 from utils.report_code import CodeActor
@@ -1326,6 +1327,26 @@ class PurchaseNoticeTest(ArsrapportTest):
         self.client.get("/api/logout")
         self.open_link(self.code)
         self.assertEqual(self.view()["arenden"], rows)
+
+    def test_a_photo_from_the_page_of_a_rabbit_whose_certificate_is_wrong(self):  # #870: an upload, but no purchase
+        db.Member.update(user=self.owner).where(db.Member.id == self.code.member_id).execute()
+        db.Individual.update(certificate="620700").where(db.Individual.id == self.own.id).execute()
+        wrong = self.item(sender=self.manager)
+        document = db.InboxDocument.create(item=wrong, individual=self.own, mime="image/jpeg", sha256="0" * 64)
+        event = inbox.log_event(wrong, self.manager, "sparad", document=document.id, paper_wrong={"farfar": "G1-1"})
+        wrong_certificate.mark(document, self.own, "620801", event)
+        self.login("owner")
+        data = {"file": (io.BytesIO(encoded(photo())), "intyg.jpg"), "individual_id": self.own.id, "attested": "true"}
+        path = f"/api/v2/individual/{self.own.number}/intygsfoto"
+        sent = self.client.post(path, data=data, content_type="multipart/form-data")
+        self.assertEqual(sent.status_code, 201, sent.get_json())
+        item = db.InboxItem.get_by_id(sent.get_json()["item_id"])
+        self.assertEqual(item.ref_data, {inbox.RABBIT_PAGE: self.own.id})
+        row = {"id": item.id, "what": "foto", "number": self.own.number, "photos": 1}
+        db.InboxDocument.update(interpretation_status="av").where(db.InboxDocument.item == item.id).execute()
+        self.assertEqual(self.view()["arenden"], [{**row, "state": "vantar"}])
+        db.InboxItem.update(state="klar", closed_at=inbox.now()).where(db.InboxItem.id == item.id).execute()
+        self.assertEqual(self.view()["arenden"], [{**row, "state": "klart"}])
 
     def inskick(self):
         """An upload for the buyer herd on the member upload page (Skicka in): its item's id."""

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { FormerNumber, Individual } from "@/redux/api/apiSlice";
 import { bodyfatLabels } from "@/lib/bodyfatLabels";
 import { certificateName } from "@/lib/rabbit";
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
 import { HealthSection, latest } from "./HealthSection";
 import styles from "./rabbit.module.css";
 
@@ -62,17 +63,33 @@ export function RabbitFacts({
   rabbit,
   certificate,
   onFillIn,
+  breederHerd,
 }: {
   rabbit: Individual;
   /** The certificate's picture and actions */
   certificate: React.ReactNode;
   /** Opens the form at the first field that is missing; undefined for someone who may not edit */
   onFillIn?: (field: FormField) => void;
+  /** The herd the rabbit was born in, when it is the reader's: only they can correct the certificate (#870) */
+  breederHerd?: string;
 }) {
   const { t } = useTranslation();
   const missing = EXPECTED.filter((field) => !rabbit[field]);
   const weight = latest(rabbit.weights);
   const bodyfat = latest(rabbit.bodyfat);
+  const holder = typeof rabbit.herd === "object" ? rabbit.herd.herd : null;
+  const sold =
+    !!holder && !!rabbit.origin_herd && holder !== rabbit.origin_herd.herd;
+  // sold within the genebank although it has no certificate yet (#870); outside it needs none
+  const soldWithout =
+    !rabbit.certificate && sold && !isOutsideGenebankHerd(holder);
+  // nothing left for the breeder to do once the corrected one is in, or its photo waits for the queue
+  const toCorrect =
+    rabbit.paper_certificate_warning === "kontrolleras" ||
+    (rabbit.paper_certificate_warning === "fel" &&
+      rabbit.paper_certificate_photo === "vantar")
+      ? null
+      : breederHerd;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -97,6 +114,28 @@ export function RabbitFacts({
                   rabbit.paper_certificate_checked,
                 ).toLocaleDateString("sv-SE", { timeZone: "Europe/Stockholm" }),
               })}
+            </div>
+          )}
+          {rabbit.paper_certificate_warning && (
+            <div>
+              {t(
+                `individual.view.paperWarning.${toCorrect ? "breeder" : rabbit.paper_certificate_warning}`,
+              )}
+              {toCorrect &&
+                sold &&
+                ` ${t("individual.view.paperWarning.breederSold")}`}
+              {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
+              {toCorrect && (
+                <>
+                  <br />
+                  <NextLink
+                    className={`${styles.textButton} ${styles.paperLink}`}
+                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(toCorrect)}`}
+                  >
+                    {t("individual.view.paperWarning.upload")}
+                  </NextLink>
+                </>
+              )}
             </div>
           )}
           {certificate}
