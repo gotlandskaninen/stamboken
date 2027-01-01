@@ -814,7 +814,7 @@ table.statusTable th {
   max-width: 44ch;
 }
 .explained p {
-  margin: 2px 0 4px;
+  margin: 6px 0 4px;
 }
 .phone {
   color: var(--sb-ink);
@@ -853,7 +853,9 @@ table.statusTable th {
     border: 0;
     min-width: 0;
   }
+  /* flags with an explanation (#899) take the whole width */
   table.statusTable td:first-child,
+  table.statusTable td:has(.explained),
   table.statusTable td:last-child {
     grid-column: 1 / -1;
   }
