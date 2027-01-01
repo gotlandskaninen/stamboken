@@ -36,11 +36,11 @@ from utils.individual_commands import (
     Undo,
     canonical_breeding_id,
     execute,
+    has_paper,
     own_recent_commands,
 )
 from utils.individual_correction import CorrectionGrant
 from utils.individual_number_v2 import PAPER_NUMBER_REQUIRED, parse_number
-from utils.wrong_certificate import no_digital
 
 from .common import json_login_required, problem
 
@@ -238,7 +238,7 @@ def _with_viewer_rights(individual, user_uuid):
     ({"changes": [{label, from, to, counts}] or null when it cannot be read, "correctable"}, else null), and
     `certificate_correction`, the correction that made it while it can be undone ({corrected_at, reason_required}).
     `certificate_blocked`: why that breeder cannot issue the first certificate: "sold", the rabbit is sold, or
-    "wrong_paper", its paper certificate is wrong (#919).
+    "paper", it has a paper certificate, which is being corrected (#919).
     `sex_editor`: decides requests to change the sex (#368). `sex_by_request`: holds the rabbit but changes the sex
     only by a request (a certificate, and the rabbit has left its origin herd). `sex_request`: the open request, for
     those who may edit the rabbit; its sender's name only for a `sex_editor`.
@@ -249,13 +249,13 @@ def _with_viewer_rights(individual, user_uuid):
     individual["can_view_certificate"] = bool(user and user.can_view_certificate(model))
     individual["can_issue_certificate"] = bool(user and user.can_issue_certificate(model))
     individual["can_correct_certificate"] = bool(user and user.can_correct_certificate(model))
-    # The page says so instead of offering it (#398, #919).
+    # Not offered then; the page says so of a sale (#398), and of the paper in paper_certificate_warning.
     individual["certificate_blocked"] = None
     if individual["can_issue_certificate"] and not (model.certificate or model.digital_certificate):
-        if sold_before_certificate(model):
+        if has_paper(model):
+            individual["certificate_blocked"] = "paper"
+        elif sold_before_certificate(model):
             individual["certificate_blocked"] = "sold"
-        elif no_digital(model):
-            individual["certificate_blocked"] = "wrong_paper"
     current = (
         DigitalCertificateV2.select(DigitalCertificateV2.verification_token, DigitalCertificateV2.issued_at)
         .where((DigitalCertificateV2.individual == model) & (DigitalCertificateV2.is_current == True))  # noqa: E712

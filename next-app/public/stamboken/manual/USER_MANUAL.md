@@ -661,7 +661,7 @@ på samma sida heter valen **Ångra registreringen** och **Rätta registreringen
   vid **Kull** vilken kull det gäller. Du kan rätta antalet under **Kullar och
   parningar**, **Redigera**. När numret ändras står **Numret blir …** vid **Spara
   rättelsen**. Har kaninen ett digitalt intyg står där också **Intyget ersätts.**
-  Har kaninen ett pappersintyg och du får utfärda intyg kan du byta **Intyg** till **Digitalt**.
+  En kanin med pappersintyg kan inte få ett digitalt intyg.
   Klicka **Spara rättelsen** när uppgifterna stämmer.
 - **Ångra** när kaninen ska tas bort ur stamboken. Läs vad som händer och bekräfta
   med **Ångra**. Individnumret blir ledigt. Raden i kullistan står kvar på samma
@@ -1876,8 +1876,8 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
     kullen ett bekräftat antal levande vid sex veckor får du skriva **Levande i kullen efter
     6 veckor**, också när ett preliminärt tal redan visas. Antalet gäller hela kullen och trycks
     på intyget. Skriv det och klicka **Spara och utfärda intyget**. Är kaninen redan såld finns
-    ingen knapp, för intyget skapas före försäljningen. Är pappersintyget fel ska det rättas
-    först, och då står det i stället för knappen. Knappen finns inte i testmiljön.
+    ingen knapp, för intyget skapas före försäljningen. En kanin med pappersintyg
+    får inget digitalt, inte heller när pappersintyget ska rättas. Knappen finns inte i testmiljön.
   - **Ladda upp intyg**, för en kanin med pappersintyg som ännu inte är kontrollerat, om du har
     kaninen eller födde upp den. Se
     [Ladda upp pappersintyget för en kanin i Stamboken](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken).

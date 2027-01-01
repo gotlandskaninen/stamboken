@@ -650,7 +650,7 @@ for (const width of [375, 1280]) {
   });
 
   // #851: the corrected certificate came by post, as a case of its own
-  test(`no digital certificate is issued while the paper one is wrong, at ${width} px`, async ({
+  test(`a rabbit whose paper certificate is wrong gets no digital one, at ${width} px`, async ({
     page,
     baseURL,
   }, info) => {
@@ -677,12 +677,13 @@ for (const width of [375, 1280]) {
       page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
     ).toBeVisible();
 
-    const why =
-      "Pappersintyget är fel och ska rättas först. Därför går det inte att utfärda ett digitalt intyg nu.";
     const issue = page.getByRole("button", { name: "Utfärda digitalt intyg" });
     await as({ username: logins[0], password });
     await page.goto(`/stamboken/individ/${rabbit}`);
-    await expect(page.getByText(why)).toBeVisible();
+    await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
+    await expect(
+      page.getByRole("main").getByRole("button", { name: "Ladda upp intyg" }),
+    ).toBeVisible();
     await expect(issue).toHaveCount(0);
     await noSideScroll(page);
     await page.screenshot({
@@ -694,16 +695,9 @@ for (const width of [375, 1280]) {
       `/api/v2/certificates/issue/${rabbit}`,
       { data: {} },
     );
-    expect(asked.status()).toBe(409);
-    expect((await asked.json()).detail).toBe(why);
+    expect(asked.status()).toBe(400);
+    expect((await asked.json()).detail).toBe("Kaninen har ett pappersintyg.");
     expect((await rabbitOf(page, rabbit)).digital_certificate).toBeNull();
-
-    // the one who may not issue it is told of the paper only
-    await as(TEST_USERS.manager);
-    await page.goto(`/stamboken/individ/${rabbit}`);
-    await expect(page.getByText("Intyget behöver rättas")).toBeVisible();
-    await expect(page.getByText(why)).toHaveCount(0);
-    await expect(issue).toHaveCount(0);
   });
 
   test(`a photo is put in the case that waits for it, and back, at ${width} px`, async ({

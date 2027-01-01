@@ -1214,7 +1214,6 @@
       "issue": "Utfärda digitalt intyg",
       "issuedNow": "Intyget är utfärdat.",
       "soldBefore": "Kaninen är redan såld. Ett digitalt intyg skapas före försäljningen. Om försäljningen är fel, kontakta genbanksansvarig.",
-      "wrongPaper": "Pappersintyget är fel och ska rättas först. Därför går det inte att utfärda ett digitalt intyg nu.",
       "countHelp": "Gäller hela kullen. Antalet sparas på kullen och trycks på intyget.",
       "saveAndIssue": "Spara och utfärda intyget",
       "issuing": "Utfärdar…",

@@ -15,8 +15,8 @@ here; the rules are for the rabbit.
 A photo dismissed, or a case closed, changes nothing here. While a row is open the rabbit takes no other certificate
 number than the paper's, and that one only with a corrected photo; no other rabbit gets it; the letter goes to the
 breeder; and the rabbit's page has a warning (warning). The same paper is corrected, or a copy of it, so its number
-never changes (Jonas 2026-12-31). No digital certificate is issued instead (no_digital, #919); before that one
-ended the rows ("digitalt"). A rabbit that had one when its paper was saved as wrong keeps it.
+never changes (Jonas 2026-12-31). A rabbit with a paper certificate gets no digital one (#919); before that, one ended
+the rows ("digitalt"). A rabbit that had one when its paper was saved as wrong keeps it.
 """
 
 from datetime import datetime, timezone
@@ -30,10 +30,6 @@ PAPER_IN_QUEUE = "Intyget med det numret är fel och rättas i inkorgen. Det lä
 OTHER_NUMBER = (
     "Kaninens intyg är fel och ska rättas. Det har nummer {}, och ett annat nummer kan inte läggas in. Är numret fel "
     "läst rättar genbanksansvarig det i inkorgen."
-)
-NO_DIGITAL = "Pappersintyget är fel och ska rättas först. Därför går det inte att utfärda ett digitalt intyg nu."
-NO_DIGITAL_YET = (
-    "Det rättade pappersintyget är inte kontrollerat än. Därför går det inte att utfärda ett digitalt intyg nu."
 )
 OTHER_PAPER = (
     "Det här är ett annat papper: det felaktiga intyget hade nummer {}. Jämför numret med fotot. Är originalet borta: "
@@ -196,12 +192,6 @@ def warning(individual):
         return "kontrolleras"
     waits = any(row.document.done_at is None and row.document.item.state not in CLOSED_STATES for row in rows)
     return "vantar" if waits else "fel"
-
-
-def no_digital(individual):
-    """Why the rabbit gets no first digital certificate (#919), or None."""
-    state = warning(individual)
-    return state and (NO_DIGITAL_YET if state == "kontrolleras" else NO_DIGITAL)
 
 
 def told_what_is_right(individual):

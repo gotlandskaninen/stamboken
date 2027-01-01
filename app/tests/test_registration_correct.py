@@ -17,6 +17,7 @@ from blueprints.inbox import _as_on_paper  # noqa: E402
 from utils import cert_service_v2, inbox, individual_number_v2, registration_undo  # noqa: E402
 from utils.cert_acess import current_row as current_certificate  # noqa: E402
 from utils.certificates_v2 import SigningUnavailableError  # noqa: E402
+from utils.individual_commands import HAS_PAPER  # noqa: E402
 from utils.individual_number_v2 import row_positions  # noqa: E402
 from utils.registration_post import litter_values  # noqa: E402
 
@@ -534,16 +535,15 @@ class TestCertificates(CertV2Mixin, CorrectionTest):
         self.assertEqual((retry.status_code, retry.get_json()["title"]), (409, "registration_key_reused"))
         self.assertEqual(self._written(), before)
 
-    def test_only_the_breeder_can_change_paper_to_digital(self):
+    def test_nobody_changes_paper_to_digital(self):  # #919
         rabbit = self._register(**self._body(mother="G1-2111", father="G2-2011"))
         digital = {"certificate_type": "digital", "paper_certificate": None, "paper_number": None}
-        refused = self._correct(rabbit, client=self._client("man"), reason="Fel intyg", **digital)
-        self.assertEqual(refused.status_code, 403, refused.get_json())
-        self.assertEqual(db.Individual.get_by_id(rabbit.id).certificate, rabbit.certificate)
-        saved = self._saved(rabbit, **digital)
-        self.assertIsNone(saved.certificate)
-        self.assertIsNotNone(saved.digital_certificate)
-        self.assertEqual(current_certificate(saved).issued_by_id, self.owner.id)
+        for client in (self._client("man"), None):
+            refused = self._correct(rabbit, client=client, reason="Fel intyg", **digital)
+            self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, HAS_PAPER))
+        kept = db.Individual.get_by_id(rabbit.id)
+        self.assertEqual((kept.certificate, kept.digital_certificate), (rabbit.certificate, None))
+        self.assertIsNotNone(kept.certificate)
 
     def test_digital_to_paper_requires_undo_and_a_new_registration(self):
         rabbit = self._digital()

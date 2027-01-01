@@ -449,8 +449,8 @@ class Table(NewRabbitCase):
             with mock.patch("blueprints.certificates._cert_entity", return_value={}):
                 resp = issue(f"/api/v2/certificates/{verb}/{rabbit.number}", json={})
         self.login("man")
-        self.assertIn(resp.status_code, (200, 201, 409), resp.get_json())
-        return "utfärdat" if resp.status_code != 409 else "nekas", self.warning(self.born())
+        self.assertIn(resp.status_code, (200, 201, 400), resp.get_json())
+        return "utfärdat" if resp.status_code != 400 else "nekas", self.warning(self.born())
 
 
 SAVED = ("sparas", PAPER, "kontrolleras")

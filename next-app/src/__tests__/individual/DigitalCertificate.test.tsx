@@ -491,14 +491,10 @@ describe("Utfärda digitalt intyg (#391)", () => {
     ).toBeTruthy();
   });
 
-  it("ett felaktigt pappersintyg visar skälet i stället för knappen (#919)", () => {
-    renderFor({ ...NONE, certificate_blocked: "wrong_paper" });
+  it("ett felaktigt pappersintyg: ingen knapp och ingen text (#919)", () => {
+    const { container } = renderFor({ ...NONE, certificate_blocked: "paper" });
     expect(button()).toBeNull();
-    expect(
-      screen.getByText(
-        "Pappersintyget är fel och ska rättas först. Därför går det inte att utfärda ett digitalt intyg nu.",
-      ),
-    ).toBeTruthy();
+    expect(container.textContent).toBe("");
   });
 
   it("uppfödaren utfärdar det första intyget i sidans miljö", async () => {

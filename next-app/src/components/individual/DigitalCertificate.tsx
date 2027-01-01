@@ -79,6 +79,7 @@ export function DigitalCertificate({
     !certified &&
     !individual.certificate &&
     individual.can_issue_certificate &&
+    individual.certificate_blocked !== "paper" && // the page says elsewhere that it is wrong
     !demo;
   if (!individual.number || (!certified && !canIssueFirst)) return null;
 
@@ -106,16 +107,10 @@ export function DigitalCertificate({
       showSnackbar(t(done), "success");
     });
 
-  if (canIssueFirst && individual.certificate_blocked)
+  if (canIssueFirst && individual.certificate_blocked === "sold")
     return (
       <div className={styles.root}>
-        <p className={styles.note}>
-          {t(
-            individual.certificate_blocked === "sold"
-              ? "individual.certificate.soldBefore"
-              : "individual.certificate.wrongPaper",
-          )}
-        </p>
+        <p className={styles.note}>{t("individual.certificate.soldBefore")}</p>
       </div>
     );
 

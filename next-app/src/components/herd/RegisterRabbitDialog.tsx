@@ -2522,10 +2522,6 @@ function CorrectRegistrationDialog({
   const { t } = useTranslation();
   const router = useRouter();
   const mode = useMode();
-  const user = useUser();
-  const canIssue =
-    !!user.is_owner?.includes(correct.number.split("-")[0]) &&
-    !!user.fullname?.trim();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [{ busy, dirty }, setState] = useState({ busy: false, dirty: false });
   return (
@@ -2545,7 +2541,6 @@ function CorrectRegistrationDialog({
       <RegistrationCorrectionForm
         onState={setState}
         correct={correct}
-        canIssue={canIssue}
         onClose={onClose}
         onSave={async (body) => {
           const result = await correctRegistration(
@@ -2590,7 +2585,6 @@ export function RegistrationCorrectionForm({
   onClose,
   onState,
   optionalReason,
-  canIssue = false,
 }: {
   correct: RegistrationCorrection;
   onSave: (
@@ -2605,7 +2599,6 @@ export function RegistrationCorrectionForm({
   /** For the dialog around the form: a save on its way, and an unsaved change (#689). */
   onState?: (state: { busy: boolean; dirty: boolean }) => void;
   optionalReason?: boolean;
-  canIssue?: boolean;
 }) {
   const { t } = useTranslation();
   const mode = useMode();
@@ -3205,38 +3198,14 @@ export function RegistrationCorrectionForm({
             )}
           </>
         )}
-        {canIssue && shown.certificate_type === "paper" ? (
-          <label className="sb-label">
-            {t("addRabbit.certificate")}
-            <select
-              className="sb-input"
-              value={values.certificate_type}
-              onChange={(event) => {
-                const digital = event.target.value === "digital";
-                setValues((v) => ({
-                  ...v,
-                  certificate_type: digital ? "digital" : "paper",
-                  paper_number: digital ? null : shown.paper_number,
-                  paper_certificate: digital ? null : shown.paper_certificate,
-                }));
-              }}
-            >
-              <option value="paper">{t("addRabbit.certificatePaper")}</option>
-              <option value="digital">
-                {t("addRabbit.certificateDigital")}
-              </option>
-            </select>
-          </label>
-        ) : (
-          <div>
-            {t("addRabbit.certificate")} ·{" "}
-            {t(
-              paper
-                ? "addRabbit.certificatePaper"
-                : "addRabbit.certificateDigital",
-            )}
-          </div>
-        )}
+        <div>
+          {t("addRabbit.certificate")} ·{" "}
+          {t(
+            paper
+              ? "addRabbit.certificatePaper"
+              : "addRabbit.certificateDigital",
+          )}
+        </div>
         {paper && (
           <>
             <label className="sb-label">

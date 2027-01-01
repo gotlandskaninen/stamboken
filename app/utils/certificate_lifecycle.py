@@ -23,7 +23,7 @@ class Event(StrEnum):
     REGISTER_WITH_PAPER = "register_with_paper"  # the paper number written when the rabbit is created
     ASSIGN_PAPER = "assign_paper"  # AssignPaperCertificate; retires the digital certificate
     CLEAR_PAPER = "clear_paper"  # AssignPaperCertificate with a blank number, as the legacy form sends it
-    ISSUE_NUMBER = "issue_number"  # IssueDigitalCertificate / assign_certificate_number; clears the paper number
+    ISSUE_NUMBER = "issue_number"  # IssueDigitalCertificate / assign_certificate_number; never over a paper one (#919)
     ISSUE_PDF = "issue_pdf"  # generate_and_store: the new current row; first issue and re-issue alike
     REVOKE = "revoke"  # UndoRegistration: the current PDF row is retired, the digital number stays
     REINSTATE = "reinstate"  # undo_correction: the row a correction replaced is current again (#593)
@@ -44,7 +44,6 @@ TRANSITIONS: tuple[Transition, ...] = (
     Transition(S.PAPER, Event.CLEAR_PAPER, S.NONE),
     *[Transition(s, Event.CLEAR_PAPER, s) for s in (S.NONE, S.DIGITAL_NUMBER, S.DIGITAL)],
     Transition(S.NONE, Event.ISSUE_NUMBER, S.DIGITAL_NUMBER),
-    Transition(S.PAPER, Event.ISSUE_NUMBER, S.DIGITAL_NUMBER),
     Transition(S.DIGITAL_NUMBER, Event.ISSUE_PDF, S.DIGITAL),
     Transition(S.DIGITAL, Event.ISSUE_PDF, S.DIGITAL),
     Transition(S.DIGITAL, Event.REVOKE, S.DIGITAL_NUMBER),

@@ -1049,8 +1049,8 @@ sina egna kaniner blir du alltså avsändare.
 
      Så länge kaninen väntar har den inget intyg i Stamboken. Uppfödaren ser den som en kanin utan
      intyg, också i årsrapporten, och kan ändra dess uppgifter. Därför jämförs uppgifterna igen när det
-     rättade intyget kommer. Uppfödaren kan inte utfärda ett digitalt intyg under tiden: pappersintyget
-     rättas först.
+     rättade intyget kommer. En kanin med pappersintyg kan inte få ett digitalt intyg, inte heller medan
+     pappersintyget är fel.
 
      **En köpt kanin** med fel intyg sparas tillsammans med försäljningen. Kontrollera köparen och
      säljdatumet mot försäljningsbeviset eller intyget. Är något av dem osäkert frågar du säljaren
@@ -1085,8 +1085,7 @@ sina egna kaniner blir du alltså avsändare.
      **Kaninens sida får en varning**, "Intyget behöver rättas", som alla som ser kaninen ser. Den
      försvinner när du har lagt kopian av det rättade intyget på kaninen och kryssat i att den stämmer med
      Stamboken. Fram till dess står det "Intyget kontrolleras" när det rättade intyget är sparat. Avfärdar
-     du fotot står varningen kvar. Uppfödaren kan inte heller utfärda ett digitalt intyg medan varningen
-     finns. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
+     du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
      "Rätta det och skicka in ett nytt foto" med knappen **Ladda upp intyg**. Är kaninen såld ser uppfödaren att köparen har

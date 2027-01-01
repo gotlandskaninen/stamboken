@@ -1388,15 +1388,24 @@ def stamp_first_certificate(individual, before):
         individual.certificate_date = date.today()
 
 
-def _require_right_paper(individual):
-    """Jonas 2027-01-01: no digital number while the paper certificate is wrong (#919)."""
-    if why := wrong_certificate.no_digital(individual):
-        raise HerdTrackingConflict(why)
+HAS_PAPER = "Kaninen har ett pappersintyg."
+
+
+def has_paper(individual):
+    """Jonas 2027-01-01: such a rabbit never gets a digital certificate, whether the paper is right or wrong (#919)."""
+    return individual.digital_certificate is None and (
+        bool(individual.certificate) or wrong_certificate.is_wrong(individual)
+    )
+
+
+def _refuse_paper(individual):
+    if has_paper(individual):
+        raise HerdTrackingConflict(HAS_PAPER)
 
 
 @dataclass(frozen=True)
 class IssueDigitalCertificate(PolicyCommand):
-    """The next digital number, under the lock (IR-21), replacing the paper one (IR-20). The certificate routes only."""
+    """The next digital number, under the lock (IR-21), for a rabbit without a paper one. The certificate route only."""
 
     apply_rank = 20
 
@@ -1404,7 +1413,7 @@ class IssueDigitalCertificate(PolicyCommand):
         return frozenset({"certificate", "digital_certificate"})
 
     def check_quota(self, ctx):
-        _require_right_paper(ctx.stored)
+        _refuse_paper(ctx.stored)
         _first_certificate(ctx, True)
 
     def apply(self, ctx):
@@ -1412,7 +1421,7 @@ class IssueDigitalCertificate(PolicyCommand):
         before = ind.cert_state()
         latest = Individual.select(fn.MAX(Individual.digital_certificate)).scalar()
         number = 100000 if latest is None else latest + 1
-        ind.certificate = None
+        ind.certificate = None  # legacy stores a blank one
         ind.digital_certificate = number
         stamp_first_certificate(ind, before)
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
@@ -1425,20 +1434,20 @@ def assign_certificate_number(individual):
     has moved to another herd: can_issue_certificate() authorizes on
     origin_herd, but update_individual() requires can_edit() on the current
     herd and would reject the request. Mirrors IssueDigitalCertificate, which
-    update_individual() runs for issue_digital: the next number, and any paper certificate cleared.
+    update_individual() runs for issue_digital: the next number, for a rabbit without a paper certificate.
 
     Writes only the certificate columns: `individual` may have been read
     before the caller's lock, and a full save would restore a death, origin
     correction or renumber committed since.
     """
-    _require_right_paper(individual)
+    _refuse_paper(individual)
     before = individual.cert_state()
     nextval = 100000
     max_number = Individual.select(fn.MAX(Individual.digital_certificate)).scalar()
     if max_number is not None:
         nextval = max_number + 1
     individual.digital_certificate = nextval
-    individual.certificate = None
+    individual.certificate = None  # legacy stores a blank one
     stamp_first_certificate(individual, before)
     individual.save(
         only=[
