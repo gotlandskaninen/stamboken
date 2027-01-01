@@ -54,6 +54,8 @@ from utils.database import (
     YearlyHerdReport,
     YearlyReportRound,
     YearlyReportSubmission,
+    ht_not_voided,
+    ht_order_desc,
     not_voided,
 )
 from utils.herd_tracking import HerdTrackingError, _buyer_key
@@ -66,6 +68,7 @@ from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.mail import (
     MAIL_NO_LONGER_RELEVANT,
+    _normalize,
     enqueue_mail,
     forget_recipient,
     is_address,
@@ -403,7 +406,8 @@ def require_current_undo(item, document, seen_undo):
 
 def new_paper_asked(events, document):
     """#832: the id of the latest letter that asks the breeder to correct this certificate, or None."""
-    letters = (e.id for e in events if e.kind == "fraga" and (e.detail or {}).get("new_paper_for") == document.id)
+    details = ((e.id, e.detail or {}) for e in events if e.kind == "fraga")
+    letters = (i for i, d in details if d.get("new_paper_for") == document.id and "paper_letter" not in d)
     return max(letters, default=None)
 
 
@@ -669,11 +673,21 @@ def _asked_sex(items):
     return {item.id: {**item.ref_data, "number": numbers.get(item.ref_id)} for item in asked}
 
 
+# #879: the letters about a wrong certificate to the one who has the sold rabbit: wait with correcting it, what to
+# correct, and that it was right after all. Only the second asks for an answer.
+PAPER_LETTERS = ("vanta", "ratta", "klart")
+
+
+def asks_for_answer(detail):
+    """Whether the item waits for the answer to the letter."""
+    return detail.get("paper_letter") in (None, "ratta")
+
+
 def waited_for(item_ids):
     """
     {item id: the details of what an item in vantar_uppfodare waits for}, the first first: the question that began
     the wait and those sent since (`further`, #758), or None for a sale request, which waits for the seller. A direct
-    sale waits for no one.
+    sale waits for no one, nor does a letter that only tells (asks_for_answer).
     """
     if not item_ids:
         return {}
@@ -686,6 +700,8 @@ def waited_for(item_ids):
         if event.kind != "fraga":
             if not detail.get("direct"):
                 waits[event.item_id] = None
+        elif not asks_for_answer(detail):
+            continue
         elif detail.get("further") and waits.get(event.item_id):
             waits[event.item_id].append(event)
         else:
@@ -2871,13 +2887,37 @@ def _shown_copy(document, rabbit):
     return {"item_id": shown.item_id, "document_id": shown.id, "replaced_on_confirm": document.done_at is None}
 
 
+def mail_reaches(herd_id):
+    """Whether the herd has a holder with an address in the member register, as …/fraga-besattning asks for."""
+    holder = herd_holder(herd_id)
+    return holder is not None and _normalize(holder.email) is not None
+
+
+def _has_original(rabbit, user):
+    """
+    #879: the herd that has a sold rabbit, and so its certificate, and whether it can have a mail; None while the
+    breeder has it. Sold outside the association nobody there can: `outside`, with the herd that sold it last.
+    """
+    herd = rabbit.current_herd
+    if herd.id == rabbit.origin_herd_id:
+        return None
+    outside = herd.herd in OUTSIDE_GENEBANK_HERDS
+    if outside:
+        rows = HerdTracking.select(HerdTracking, Herd).join(Herd).where(HerdTracking.individual == rabbit.id)
+        last = rows.where(ht_not_voided(), Herd.herd.not_in(OUTSIDE_GENEBANK_HERDS)).order_by(*ht_order_desc()).first()
+        herd = last.herd if last else rabbit.origin_herd
+    if not can_handle(user, herd.genebank_id):
+        return {"herd": None, "outside": outside, "mail": False}
+    return {"herd": herd.herd, "outside": outside, "mail": not outside and mail_reaches(herd.id)}
+
+
 def _still_wrong(document, said, user):
     """
     #870: the rows a waiting certificate was saved as wrong on (`said`, from wrong_decisions) that still differ, as the
     table compares them now, and the certificate the rabbit has got some other way since (`got`: its breeder may issue
-    a digital one meanwhile). `settled`: each of them agrees now. `holder`: the herd to write to, for a new rabbit its
-    breeder's also once it is sold. Someone who does not work the case, or may not read the rabbit, is told only that it
-    waits.
+    a digital one meanwhile). `settled`: each of them agrees now. `holder`: the breeder's herd, which knows what is
+    right, and `holder_mail`, whether it can have a mail (#850). `sold`: who has the original instead (_has_original).
+    Someone who does not work the case, or may not read the rabbit, is told only that it waits.
     """
     # pylint: disable-next=import-outside-toplevel  # it imports us
     from utils.inbox_reconcile import DIFFERS, MATCH, reconcile
@@ -2923,6 +2963,8 @@ def _still_wrong(document, said, user):
         "on_paper": on_paper,
         "settled": settled,
         "holder": answer.get("holder"),
+        "holder_mail": mail_reaches(rabbit.origin_herd_id),
+        "sold": _has_original(rabbit, user),
         "got": got,
     }
 
@@ -4356,6 +4398,7 @@ def saved(
     renamed=None,
     texts_written=(),
     on_paper=None,
+    original_gone=False,
 ):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
@@ -4389,6 +4432,8 @@ def saved(
         extra["name_to"] = renamed
     if texts_written:  # #729: which, never the text
         extra["texts_written"] = list(texts_written)
+    if original_gone:  # #879: the handler said so: a corrected copy, with the same number, counts instead
+        extra["original_gone"] = True
     event = log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
     if paper_wrong:
         wrong_certificate.mark(document, individual, on_paper["paper_certificate"], event)

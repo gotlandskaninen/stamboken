@@ -203,6 +203,22 @@ def warning(individual):
     return "vantar" if waits else "fel"
 
 
+def told_what_is_right(individual):
+    """#879: the one who has the sold rabbit now has the letter that says what to correct, sent since it was wrong."""
+    told = {"paper_letter": "ratta", "herd": individual.current_herd.herd}
+    return any(
+        InboxEvent.select()
+        .where(
+            InboxEvent.item == row.document.item_id,
+            InboxEvent.id > row.event_id,
+            InboxEvent.kind == "fraga",
+            InboxEvent.detail.contains({**told, "new_paper_for": row.document_id}),
+        )
+        .exists()
+        for row in open_rows(individual.id)
+    )
+
+
 def last_marks(item_ids):
     """(item, rabbit, the last save in any case that said its certificate is wrong) of the rabbits in these cases."""
     return (

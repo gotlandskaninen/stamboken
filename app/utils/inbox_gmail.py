@@ -1045,11 +1045,15 @@ def _receipt_mail(params):
     return built
 
 
+NOT_WAITING = "Mejlet är inte skickat. Intyget väntar inte längre på att bli rättat. Ladda om sidan."
+
+
 def _require_held(rabbit_id, herd, user, to_correct=False):
     """
     The letter is to whoever has the rabbit: refused when `herd` no longer does, with where it is now when `user`
     works in that genebank. The rabbit stays locked, so a sale waits for the letter. The letter that its certificate is
-    to be corrected (`to_correct`) goes to its breeder and nobody else, whoever has it now (#870).
+    to be corrected, or what is right (`to_correct`), goes to its breeder and nobody else, whoever has it now (#870);
+    those to the one who has a sold rabbit are inbox.PAPER_LETTERS (#879).
     """
     if isinstance(rabbit_id, bool) or not isinstance(rabbit_id, int):
         raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
@@ -1071,6 +1075,15 @@ def _require_held(rabbit_id, herd, user, to_correct=False):
     raise inbox.InboxError(409, f"Mejlet är inte skickat. {where}")
 
 
+def _require_letter_due(document, herd, letter):
+    """#879: a letter to the one who has the sold rabbit: never to its breeder, nor once its news is old."""
+    rabbit = document.individual
+    if rabbit is None or herd == rabbit.origin_herd:
+        raise inbox.InboxError(409, "Mejlet är inte skickat. Brevet är till den som har köpt kaninen. Ladda om sidan.")
+    if letter != "klart" and not inbox.waits_for_paper(document):
+        raise inbox.InboxError(409, NOT_WAITING)
+
+
 def ask_breeder(
     item,
     user,
@@ -1084,6 +1097,8 @@ def ask_breeder(
     herd=None,
     held_rabbit=None,
     new_paper_for=None,
+    paper_letter=None,
+    by_hand=False,
 ):
     """
     "Fråga uppfödaren" (POST …/fraga-besattning), "Svara avsändaren" (POST …/svara) and "Fråga genbanksansvarig" (POST
@@ -1094,7 +1109,9 @@ def ask_breeder(
     answer. The answer comes back through read_message. The frame comes with the rotation
     and straighten it was drawn in, which must still be the document's: it is cut from the photo turned by them.
     `held_rabbit` is the id of the rabbit the letter is about, when it is to the herd that has it (#813).
-    `new_paper_for` is the id of the certificate the letter asks the breeder to correct and photograph anew (#832).
+    `new_paper_for` is the id of the wrong certificate the letter is about (#832): to its breeder, or with
+    `paper_letter` (inbox.PAPER_LETTERS) to the one who has the sold rabbit (#879). With `by_hand` no mail goes: the
+    handler has phoned or posted the letter to a herd without an address, and the item waits as after a mail (#850).
     """
     sex = item.ref_type == inbox.SEX_CHANGE
     if sex:  # never taken (not_a_sex_request): whoever decides it asks its sender, and it stays as it is (#682)
@@ -1112,8 +1129,15 @@ def ask_breeder(
             raise inbox.InboxError(409, "Posten väntar. Arbeta vidare med den för att skicka en fråga.")
     if not isinstance(text, str) or not text.strip() or len(text) > inbox.MAX_NOTE:
         raise inbox.InboxError(400, f"Skriv frågan, högst {inbox.MAX_NOTE} tecken.")
+    if paper_letter is not None and (new_paper_for is None or paper_letter not in inbox.PAPER_LETTERS):
+        raise inbox.InboxError(400, "Ange vilket brev om intyget det är.")
     detail = {"text": mask_tokens(text.strip()), "to": to}
-    further = not sex and item.state != "tagen" and inbox.someone_has_the_question(item)
+    if paper_letter is not None:
+        detail["paper_letter"] = paper_letter
+    if by_hand is True:
+        detail["by_hand"] = True
+    waits = inbox.asks_for_answer(detail)
+    further = waits and not sex and item.state != "tagen" and inbox.someone_has_the_question(item)
     if further:
         detail["further"] = True  # the wait is still the first question's: its recipient, its days, its reminders
     if crop is not None:
@@ -1156,12 +1180,20 @@ def ask_breeder(
             found = ((to_correct.proposal or {}).get("fields") or {}).get("individual") or {}
             if held_rabbit is None and found.get("value"):  # a new rabbit has none before it is saved
                 raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
+        if paper_letter is not None:
+            _require_letter_due(to_correct, chosen, paper_letter)
         if held_rabbit is not None:
-            _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None)
-        holder = inbox.herd_holder(chosen.id)
-        if holder is None or _normalize(holder.email) is None:
-            raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
-        recipients, herd_id = [("member", holder.id)], chosen.id
+            _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None and paper_letter is None)
+        if crop is not None and to_correct is not None and to_correct.individual_id is not None:
+            rabbit = to_correct.individual
+            if rabbit.current_herd != rabbit.origin_herd:  # the names and addresses of both may be on the photo (#879)
+                raise inbox.InboxError(400, "Kaninen är såld, så en del av fotot kan inte skickas med i brevet.")
+        recipients, herd_id = [], chosen.id
+        if not by_hand:
+            holder = inbox.herd_holder(chosen.id)
+            if holder is None or _normalize(holder.email) is None:
+                raise inbox.InboxError(409, f"Besättningen {chosen.herd} har ingen innehavare med e-post i matrikeln.")
+            recipients = [("member", holder.id)]
         if to_correct is not None:
             detail["new_paper_for"] = to_correct.id
         detail["herd"] = chosen.herd  # the history keeps whose holder was asked when the mail row is gone
@@ -1179,7 +1211,7 @@ def ask_breeder(
             genebank=item.genebank_id,
             created_by=user.id,
         )
-    if not sex:  # a waiting state is a handler's, and a sex request has none
+    if waits and not sex:  # a waiting state is a handler's, and a sex request has none
         if not further:
             inbox._set_state(item, "vantar_uppfodare")  # pylint: disable=protected-access
         item.follow_up_on = None  # they have followed it up (#743), also with one more question
@@ -1237,5 +1269,8 @@ def _question_mail(params):
         "to_sender": to_sender,
         "to_manager": to_manager,
         "sex": event.item.ref_type == inbox.SEX_CHANGE,
+        # a letter with its own greeting, that says itself what it is about (#879)
+        "letter": "new_paper_for" in detail,
+        "wants_answer": inbox.asks_for_answer(detail),
         "attachments": attachments,
     }
