@@ -1256,7 +1256,8 @@ def _missing_from_paper(body, kept=()):
         return "Ange antal födda (minst 1)."
     if "litter_size6w" not in kept and not (count("litter_size6w") or 0) >= 1:
         return "Ange antal levande vid 6 veckor (minst 1)."
-    if not kept and body["litter_size6w"] > body["litter_size"]:  # an existing litter's counts are not checked by registration
+    # an existing litter's counts are not checked by registration
+    if not kept and body["litter_size6w"] > body["litter_size"]:
         return LITTER_SIZE6W_ABOVE_BORN
     return None
 
@@ -1636,7 +1637,8 @@ def _save(item_id, document_id, body, user):
         # no one can look: a certificate is never saved as right so, and of a wrong one only the number is corrected
         if not wrong and document.original_path is None:
             raise inbox.InboxError(409, inbox.ORIGINAL_GONE)
-    if action == "pappersintyg" and "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
+    # the registry's born count stands: _confirm_counts must not hold the paper's to it
+    if action == "pappersintyg" and "litter_size" in kept:
         body = {**body, "litter_size": None}
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
