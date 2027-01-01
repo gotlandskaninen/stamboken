@@ -1818,8 +1818,24 @@ def _locked_sales(report, submitted, ops):
     )
     latest = {row.individual_id: row for row in sorted(sales, key=ht_sort_key)}
     waiting = {rabbit for rabbit, proposal in _proposals(report).items() if proposal.state == "foreslagen"}
-    others = {r for r, row in latest.items() if str(row.operation_id) not in ops or row.access_code_id is None}
+    proven = _proven_sales([row.id for row in latest.values()])
+    others = {
+        rabbit
+        for rabbit, row in latest.items()
+        if str(row.operation_id) not in ops or row.access_code_id is None or row.id in proven
+    }
     return others - waiting
+
+
+def _proven_sales(row_ids):
+    """
+    The sales among `row_ids` that a manager has linked a proof to. The manager may have added the buyer from it, on
+    the link's own row (attach_buyer), so the link may no longer change the sale.
+    """
+    found = set()
+    for place in (InboxDocument.herd_tracking_id, InboxDocument.second_herd_tracking_id):
+        found |= {row_id for (row_id,) in InboxDocument.select(place).where(place.in_(row_ids)).tuples()}
+    return found
 
 
 def _undoable(user, access, row_ids):
@@ -2863,17 +2879,25 @@ def _without_sale(effects):
 
 
 def _not_by_link(access, effects):
-    """For the link, whether one of the report's own sales among `effects` was not reported through a link (FB5)."""
+    """
+    For the link, whether one of the report's own sales among `effects` was not reported through a link, or has a
+    proof since (FB5).
+    """
     sold = [e.ref for e in effects if e.kind == "transfer"]
     if access.code is None or not sold:
         return False
-    return HerdTracking.select().where(HerdTracking.id.in_(sold), HerdTracking.access_code_id.is_null()).exists()
+    others = HerdTracking.select().where(HerdTracking.id.in_(sold), HerdTracking.access_code_id.is_null())
+    return others.exists() or bool(_proven_sales(sold))
 
 
 def _dead_at_buyers(access, individual_id, remove, ops):
     """For the link, whether a sale to take back has a death after it that the buyer's herd or a manager wrote."""
-    sold = any(e.kind == "transfer" for e in remove)
-    return access.code is not None and sold and _registered_death(individual_id, ops) is not None
+    if access.code is None or not any(e.kind == "transfer" for e in remove):
+        return False
+    undated = Individual.select().where(
+        Individual.id == individual_id, Individual.death_date.is_null(), fn.TRIM(Individual.death_note) != ""
+    )
+    return undated.exists() or _registered_death(individual_id, ops) is not None
 
 
 def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], list[Effect]]:
@@ -3195,7 +3219,7 @@ def _kept_contact(herd, round_, entry, claim, sale):
     return kopare_id if sold.exists() and not held.exists() else None
 
 
-def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False):
+def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed, paper=False, link=False):
     target, day = sale.value[0], sale.date.isoformat()
     if target not in OUTSIDE_GENEBANK_HERDS:
         return TransferIndividual(target, day, notify=True)
@@ -3228,6 +3252,7 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     address = buyer.get("postal_address")
     if (
         contact
+        and not link  # the answer would tell the link whether the stored buyer has that name and town
         and (address is None or isinstance(address, str) and not address.strip())
         and all(
             isinstance(buyer.get(key), str)
@@ -3239,7 +3264,11 @@ def _report_transfer(herd, round_, entry, current_effects, sale, claim, removed,
     # before the report's bevis year only a buyer registered the old way may be corrected so (#273)
     corrects = contact is not None and not contact.email_notice_only
     return TransferIndividual(
-        target, day, buyer=buyer, address_optional=contact is not None or paper, corrects_sale=corrects
+        target,
+        day,
+        buyer=buyer,
+        address_optional=contact is not None and not link or paper,
+        corrects_sale=corrects,
     )
 
 
@@ -3447,7 +3476,15 @@ def check(
         transfer = None
         if sale is not None:
             transfer = _report_transfer(
-                herd, round_, entry, cur, sale, claims.get(str(rabbit)), erased, access.source == "paper"
+                herd,
+                round_,
+                entry,
+                cur,
+                sale,
+                claims.get(str(rabbit)),
+                erased,
+                access.source == "paper",
+                access.code is not None,
             )
             if transfers is not None:
                 transfers[rabbit] = transfer
