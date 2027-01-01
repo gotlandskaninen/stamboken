@@ -602,7 +602,7 @@ export function WorkView({
   // #911: where the certificate and Stamboken differ from what the sender wrote
   const stored = item.purchase_holder;
   const certificateSale = purchaseUpload
-    ? docs.find((d) => d.proposal?.sale)?.proposal?.sale
+    ? doc?.proposal?.sale // the certificate on the screen
     : undefined;
   const otherBuyer =
     certificateSale?.buyer_herd?.herd !== item.herd
@@ -616,6 +616,7 @@ export function WorkView({
   const earlierSale =
     !!stored &&
     stored.herd !== item.herd &&
+    !!stored.since &&
     certificateSale?.buyer_herd?.herd === stored.herd &&
     certificateSale?.date === stored.since;
   const kit =
@@ -1927,7 +1928,8 @@ export function WorkView({
               {stored &&
                 stored.herd !== item.herd &&
                 stored.herd !== purchaseUpload.from_herd &&
-                ` I Stamboken har ${stored.herd} kaninen${stored.since ? ` sedan ${fmtDate(stored.since)}` : ""}. Det är ${stored.herd} som ska bekräfta försäljningen, inte ${purchaseUpload.from_herd}.`}
+                !isOutsideGenebankHerd(stored.herd) &&
+                ` I Stamboken har ${stored.herd} kaninen${stored.since ? ` sedan ${fmtDate(stored.since)}` : ""}.${stored.askable ? ` Det är ${stored.herd} som ska bekräfta försäljningen, inte ${purchaseUpload.from_herd}.` : ""}`}
               {earlierSale
                 ? ` Intyget visar försäljningen till ${stored.herd}, som har kaninen i dag. Försäljningen till ${item.herd} står inte där.`
                 : (otherBuyer || otherDate) &&

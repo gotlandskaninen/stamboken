@@ -585,6 +585,14 @@ class TestSaleRequestFromItem(SaleRequestCase):
             db.InboxItem.id == self.queue_item.id
         ).execute()
         self.assertTrue(self.detail()["purchase_holder"]["certificate_number"])
+        ht_row("TRANSFER", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 8, 22))
+        ht_row("ATTESTATION", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 12, 31))
+        self.assertLessEqual(self.detail()["purchase_holder"]["since"], "2025-08-22")  # not the attestation's
+        db.Individual.update(certificate="g 100 533").where(db.Individual.id == self.rabbit.id).execute()
+        db.InboxItem.update(ref_data=written | {"number": "G100533"}).where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.assertTrue(self.detail()["purchase_holder"]["certificate_number"])
         self.take()
         response = self.from_item(seller=self.detail()["documents"][0]["held_elsewhere"]["herd"])
         self.assertEqual(response.status_code, 201, response.get_json())

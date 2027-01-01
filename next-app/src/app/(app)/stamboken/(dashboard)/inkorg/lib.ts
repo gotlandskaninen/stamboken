@@ -733,6 +733,8 @@ export interface InboxDetail extends Omit<InboxItem, "documents"> {
     herd: string;
     since: string | null;
     certificate_number: boolean;
+    /** False: genbanksansvarig decides, not the holder. */
+    askable: boolean;
   } | null;
   /** #602: a bought rabbit of the item's certificates without its sale to the item's herd: the item waits for it. */
   sale_missing?: {
