@@ -976,7 +976,7 @@ export const purchaseStep = (
   if (item.report_year && item.genebank_id)
     return {
       pending: true as const,
-      href: `/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}`,
+      href: `/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}&filter=forsaljningar`,
     };
   // The number the rabbit has now, never the notice's: that one may be another rabbit's since a renumbering.
   if (!item.rabbit_number) return null;

@@ -485,7 +485,7 @@ sina egna kaniner blir du alltså avsändare.
    listan. Klicka **Börja registrera**: då tar du ärendet och kommer till registreringen.
    Har någon annan ärendet står det **Ta över från** och personens förnamn. Klickar du det
    tar du över ärendet och kommer också till registreringen. Ett anmält köp eller en
-   försäljning i årsrapporten stannar i listan, där nästa steg har en egen knapp. Tog du över
+   försäljning i årsrapporten stannar i listan, där nästa steg har egna knappar. Tog du över
    av misstag, klicka **Ångra**, som visas i 20 sekunder. I registreringen heter knapparna
    **Jag tar den** och **Ta över**.
 2. Välj ett dokument i listan till vänster, eller ovanför fotot medan du registrerar. Vrid fotot med **Vrid vänster** eller
@@ -1246,7 +1246,8 @@ läget, vem som har det, besättningen och hur länge sedan det kom in. För ett
 Stamboken står sedan vad som har hänt och vad som ska göras. Det finns en enda grön knapp, den
 för nästa steg: **Börja jämföra** (foto av intyget, du tar då ärendet; har någon annan det står det
 **Ta över från** och namnet), **Registrera försäljningen**, **Öppna statusvyn** eller **Öppna
-ärendet**. De ärendena har ingen **Börja registrera**. **Jag tar den** tar ett anmält köp eller en
+ärendet**. En försäljning i årsrapporten har i stället **Godkänn** och **Avvisa …** direkt i
+ärendet. De ärendena har ingen **Börja registrera**. **Jag tar den** tar ett anmält köp eller en
 försäljning i årsrapporten, om du behöver lämna det vidare eller lägga det som skräp eller dubblett;
 det behövs inte för att registrera eller godkänna försäljningen. Står det att
 genbanksansvarig registrerar, godkänner eller avgör finns ingen knapp; så är det för en
@@ -1317,7 +1318,8 @@ densamma som i listan, med ärendets nummer ovanför:
   **Säljare**, **Köpare** och **Datum**. Har medlemmen skrivit av intyget står det ovanför
   fotot, under **Avskriften, som medlemmen skrev den**. **Registrera försäljningen** öppnar kaninens sida
   med säljdialogen ifylld. Väntar säljarens egen försäljning står det i stället att du
-  godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn**. En genbankshjälpare
+  godkänner den i årsrapportens statusvy, med länken **Öppna statusvyn** till fliken
+  **Försäljningar att godkänna**. En genbankshjälpare
   har varken knappen eller länken.
 - **Intyget mot registreringen** – uppfödaren har registrerat en kanin från ett foto i
   årsrapporten eller i Lägg till kanin, eller en medlem har laddat upp fotot från kaninens
@@ -1326,9 +1328,12 @@ densamma som i listan, med ärendets nummer ovanför:
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
   Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
   innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
-- En försäljning från länken i inbjudan – ärendet säger "Avgörs i
-  årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
-  avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
+- En försäljning från länken i inbjudan – ärendet visar försäljningen med **Godkänn** och
+  **Avvisa …**, både i listan och i det öppna ärendet. De fungerar som i statusvyn, se
+  [Status för årsrapporten](#status-för-årsrapporten). Väntar fler försäljningar från samma
+  besättning säger ärendet det, med länken **Öppna statusvyn**. En genbankshjälpare ser att
+  genbanksansvarig godkänner eller avvisar den. Stänger du ärendet som skräp eller dubblett
+  väntar försäljningen ändå, och avgörs då i statusvyn.
 - **Ändring av kön** på en kanin som har bytt besättning – i listan står det "Vill ändra kön: G1274-2512,
   hane till hona". Ärendet säger vem som ber om det, vad som ska ändras, varför (eller **Ingen förklaring
   lämnad**) och när det skickades. Har kaninen flyttat sedan dess står det också.
@@ -1404,8 +1409,9 @@ inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyc
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills
 besättningen har rapporterat. **Mata in blankett** öppnar inkorgen
 för besättningen, och genbanksansvarig kan välja **I tid** (**Räknas**, **Ja** eller **Nej**)
-på en rad med rapport. Väntar en försäljning från länken finns
-**Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
+på en rad med rapport. Väntar försäljningar från länken finns fliken
+**Försäljningar att godkänna**, med antalet försäljningar. Den visar bara de besättningarna.
+På en sådan rad finns **Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
 klickar **Godkänn** eller **Avvisa …**. Saknas försäljningsbeviset står skälet där. Avvisar du skriver du en **Orsak** (medlemmen får
 den i ett mejl; skriv inte köparens namn) och väljer om kaninen **Finns kvar 31
 december** eller **Låt medlemmen välja igen**.

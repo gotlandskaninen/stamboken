@@ -132,6 +132,10 @@ export function StatusTable({
   const callCount = filterRows(view.rows, "att_ringa", deadline, today).length;
   const unanswered = filterRows(view.rows, "ej_svarat", deadline, today).length;
   const rows = filterRows(view.rows, filter, deadline, today);
+  const toApprove = view.rows.reduce(
+    (n, r) => n + r.flags.forsaljning_vantar,
+    0,
+  );
 
   const href = (f: StatusFilter) => {
     const q = new URLSearchParams({ genebank_id: String(genebankId) });
@@ -139,6 +143,16 @@ export function StatusTable({
     return `/stamboken/arsrapport/status/${year}?${q}`;
   };
   const tabs: [StatusFilter, string, number | null][] = [
+    // only for who can approve them
+    ...(canEdit && (toApprove > 0 || filter === "forsaljningar")
+      ? [
+          ["forsaljningar", "Försäljningar att godkänna", toApprove] as [
+            StatusFilter,
+            string,
+            number,
+          ],
+        ]
+      : []),
     ["att_ringa", "Att ringa", callCount],
     ["ej_svarat", "Ej svarat", unanswered],
     ...ROW_STATES.filter((s) => counts[s] > 0 || s === filter).map(
@@ -288,13 +302,15 @@ export function StatusTable({
       )}
       {rows.length === 0 ? (
         <p className={inkorg.muted}>
-          {filter === "alla"
-            ? "Inga besättningar i genbanken."
-            : filter === "att_ringa"
-              ? "Inga besättningar att ringa."
-              : filter === "ej_svarat"
-                ? "Alla besättningar har svarat."
-                : `Inga besättningar i ${ROW_STATE_FILTER[filter]}.`}
+          {filter === "forsaljningar"
+            ? "Inga försäljningar att godkänna."
+            : filter === "alla"
+              ? "Inga besättningar i genbanken."
+              : filter === "att_ringa"
+                ? "Inga besättningar att ringa."
+                : filter === "ej_svarat"
+                  ? "Alla besättningar har svarat."
+                  : `Inga besättningar i ${ROW_STATE_FILTER[filter]}.`}
         </p>
       ) : (
         <section className="sb-card">

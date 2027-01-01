@@ -91,7 +91,7 @@ describe("CaseTask", () => {
       { ...notice, report_year: 2025 },
       /säljarens försäljning väntar/,
       "Öppna statusvyn",
-      "/stamboken/arsrapport/status/2025?genebank_id=1",
+      "/stamboken/arsrapport/status/2025?genebank_id=1&filter=forsaljningar",
     ],
     [
       "an undone registration's photo",
@@ -99,13 +99,6 @@ describe("CaseTask", () => {
       /finns inte längre/,
       "Öppna ärendet",
       "/stamboken/inkorg/12",
-    ],
-    [
-      "a proposed sale",
-      { ref_type: "sale_proposal", report_year: 2025 },
-      /Godkänn eller avvisa den i statusvyn/,
-      "Öppna statusvyn",
-      "/stamboken/arsrapport/status/2025?genebank_id=1",
     ],
     [
       "a sale request",

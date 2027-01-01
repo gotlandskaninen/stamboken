@@ -346,7 +346,7 @@ posten väntar på sina försäljningsbegäranden och inte på ett mejl. `geneba
 `message` är `null` när texten är gallrad (se [Gallring](#gallring)). `sender_address` är avsändarens
 adress för en mejlad post och `null` för uppladdningar. Den nollas när posten är stängd och inget mejl
 till avsändaren väntar, och senast 30 dagar efter stängningen. `report_year` är årsrapportrundans år
-för en post med `ref_type` `sale_proposal`, vars statusvy avgör förslaget, och för en köpanmälan
+för en post med `ref_type` `sale_proposal`, vars förslag avgörs i ärendet eller statusvyn, och för en köpanmälan
 (`kopanmalan`) som ett väntande förslag matchar; annars `null`. `ref_data` är en köpanmälans fält
 (`number`, `from_herd`, `date`, `individual_id`, se [arsrapport.md](arsrapport.md#köpanmälan)), annars `null`.
 `sex_change` är ett byte av kön (`ref_type` `kon`), se [Byte av kön](#byte-av-kön-på-en-kanin-med-intyg),
