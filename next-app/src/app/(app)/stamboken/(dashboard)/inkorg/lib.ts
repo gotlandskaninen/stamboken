@@ -1746,6 +1746,8 @@ export type ReconciledRow = {
   existing?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
+  /** #874: a new rabbit's father or mother: who it may be by the rest of the paper, and how many more as likely. */
+  suggested?: { rabbits: { number: string; text: string }[]; more: number };
   /** #763: the birth date row, when the typed year is not the one the number carries. */
   tip?: string;
   /** #869: a grandparent that differs: what is likeliest, a slip on the paper or another father or mother. */

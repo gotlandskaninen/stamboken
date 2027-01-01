@@ -1163,6 +1163,20 @@ dl.foldWarning:empty {
   font-size: 14px;
   color: var(--sb-ink-2);
 }
+.suggested {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.suggested li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
 .reconcile h3,
 .openRow h4,
 .openRow p,

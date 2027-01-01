@@ -351,7 +351,7 @@ function RabbitField({
  * The queue's certificate form, row by row (#787): first the rows that differ, one open at a time, with what the
  * sender wrote, what the image reading read and what Stamboken has beside each other; then the rest of the
  * certificate as fields. The checks are recomputed by the caller as the handler types. A number not in the registry
- * offers those one character off, an osäker row offers to take what was read, and a row the registry has a value
+ * offers those one character off, a new rabbit's father or mother who it may be (#874), an osäker row offers to take what was read, and a row the registry has a value
  * for offers "Samma som Stamboken" (#706). A grandparent has a field only in `typedGrandparents`. A new rabbit's
  * number already in the registry offers to switch to that rabbit.
  */
@@ -452,6 +452,8 @@ export function ReconcileTable({
   const [typing, setTyping] = useState<RowKey[]>([]);
   // Rows the handler is done with, and the value then: closed also where the registry has a remark.
   const [passed, setPassed] = useState<Partial<Record<RowKey, string>>>({});
+  // #874: the suggestion clicked, which the row says as long as the field has it.
+  const [took, setTook] = useState<Partial<Record<RowKey, string>>>({});
   const [errorsAt, setErrorsAt] = useState(errors);
   const [picked, setPicked] = useState<RowKey | null>(null);
   const [reopened, setReopened] = useState<RowKey | null>(null);
@@ -617,7 +619,10 @@ export function ReconcileTable({
     return (
       !fieldless(key) && // nothing to do about it here: its own row says so
       !questionOf(key) &&
-      (status === "osaker" || status === "skiljer")
+      (status === "osaker" ||
+        status === "skiljer" ||
+        // #874: another rabbit is likelier than the one read; what the handler typed is not doubted
+        (!!seen?.rows[key]?.suggested && !edited.includes(key)))
     );
   };
   const isPassed = (key: RowKey) => passed[key] === values[key];
@@ -785,6 +790,7 @@ export function ReconcileTable({
     };
     const button = "sb-btn sb-btn-secondary sb-btn-sm";
     const near = gp ? [] : (row?.near ?? []);
+    const suggested = row?.suggested;
     const existing = mode === "ny_kanin" ? row?.existing : undefined;
     return (
       <>
@@ -819,6 +825,30 @@ export function ReconcileTable({
               </button>
             )}
           </div>
+        )}
+        {suggested && (
+          <ul
+            className={styles.suggested}
+            aria-label={`Förslag: ${labelOf(key)}`}
+            data-tyck-till="dolj"
+          >
+            {suggested.rabbits.map((r) => (
+              <li key={r.number}>
+                <span>{r.text}</span>
+                <button
+                  type="button"
+                  className={button}
+                  onClick={() => {
+                    setTook((all) => ({ ...all, [key]: r.number }));
+                    put(r.number);
+                  }}
+                >
+                  Fyll i {r.number}
+                </button>
+              </li>
+            ))}
+            {suggested.more > 0 && <li>{suggested.more} till kan passa.</li>}
+          </ul>
         )}
         {near.length > 0 && (
           <div className={styles.near} data-tyck-till="dolj">
@@ -873,6 +903,17 @@ export function ReconcileTable({
     const theirs = seen?.rows[key];
     const note = doubtful(key) ? (theirs?.note ?? WORD[theirs!.status]) : "";
     const remark = note && ` ${note[0].toUpperCase()}${note.slice(1)}.`;
+    if (value && took[key] === value && !from.length)
+      return [
+        value,
+        [
+          "Du tog förslaget.",
+          sender && `Insändaren skrev ${word(key, sender)}.`,
+          reading && `Bildtolkningen läste ${word(key, reading)}.`,
+        ]
+          .filter(Boolean)
+          .join(" ") + remark,
+      ];
     return [
       shown(key, value || null),
       from.length

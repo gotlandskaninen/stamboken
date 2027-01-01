@@ -1425,6 +1425,125 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
     expect(input("Individnummer i Stamboken")).toHaveValue("G9001-2411");
   });
 
+  describe("#874: who the father may be", () => {
+    const TEXT =
+      "Troligen G9003-2011 Fårö. Farfar, farmor och namnet stämmer. Två siffror i numret har bytt plats.";
+    const READ: Proposal = {
+      fields: {
+        paper_number: { value: null, source: "osäker", read: "G9001 2511" },
+        father: { value: null, source: "osäker", read: "G9003 2101" },
+      },
+      checks: [],
+    };
+    /** The father's row suggests `rabbits` until the field has one of them. */
+    const suggest = (
+      rabbits: { number: string; text: string }[],
+      more = 0,
+      row: ReconciledRow = { registry: null, status: "osaker" },
+    ) =>
+      vi
+        .mocked(reconcileDocument)
+        .mockImplementation(async (_item, _id, typed) => ({
+          rows: {
+            father: rabbits.some((r) => r.number === typed.father)
+              ? { registry: `${typed.father} Fårö`, status: "stammer" }
+              : { ...row, suggested: { rabbits, more } },
+          },
+          checks: [],
+        }));
+    const far = () => within(opened("Far"));
+
+    it("is offered beside what was read, filled in only by a click, and then compared", async () => {
+      suggest([{ number: "G9003-2011", text: TEXT }]);
+      show(doc({ proposal: READ }));
+      await wait(250);
+      expect(far().getByText(TEXT)).toBeVisible();
+      expect(rowOf("Far")).toHaveTextContent("BildtolkningenG9003-2101");
+      expect(far().getByLabelText("Far")).toHaveValue("");
+      fireEvent.click(far().getByRole("button", { name: "Fyll i G9003-2011" }));
+      await wait(250);
+      expect(vi.mocked(reconcileDocument).mock.lastCall![2]).toMatchObject({
+        father: "G9003-2011",
+      });
+      expect(screen.queryByText(TEXT)).toBeNull();
+      // what was read stays beside what was taken
+      expect(rowOf("Far")).toHaveTextContent(
+        "G9003-2011Du tog förslaget. Bildtolkningen läste G9003-2101.",
+      );
+      expect(input("Far")).toHaveValue("G9003-2011");
+    });
+
+    it("says what the sender wrote too", async () => {
+      suggest([{ number: "G9003-2011", text: TEXT }]);
+      const sender = {
+        fields: {
+          father: {
+            value: null,
+            source: "osäker" as const,
+            read: "G9003 2013",
+          },
+        },
+        checks: [],
+      };
+      show(
+        doc({
+          proposal: READ,
+          transcription: {
+            far: { genbanksnr: "G9003", ar_kull_individ: "2013" },
+          },
+          transcription_proposal: sender,
+        }),
+      );
+      await wait(250);
+      fireEvent.click(far().getByRole("button", { name: "Fyll i G9003-2011" }));
+      await wait(250);
+      expect(rowOf("Far")).toHaveTextContent(
+        "Du tog förslaget. Insändaren skrev G9003-2013. Bildtolkningen läste G9003-2101.",
+      );
+    });
+
+    it("lists those as likely, none chosen, and how many more", async () => {
+      suggest(
+        [
+          { number: "G9003-2011", text: "Kan vara A." },
+          { number: "G9003-2012", text: "Kan vara B." },
+        ],
+        2,
+      );
+      show(doc({ proposal: READ }));
+      await wait(250);
+      const list = far().getByRole("list", { name: "Förslag: Far" });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+      expect(list).toHaveTextContent("2 till kan passa.");
+      expect(far().getByLabelText("Far")).toHaveValue("");
+    });
+
+    it("raises a father filled in from the reading, and not one the handler typed", async () => {
+      suggest([{ number: "G9003-2011", text: TEXT }], 0, {
+        registry: "G9003-2101 Nils",
+        status: "stammer",
+      });
+      const field = {
+        value: "G9003-2101",
+        source: "läst" as const,
+        read: "G9003 2101",
+      };
+      show(doc({ proposal: { ...READ, fields: { father: field } } }));
+      await wait(250);
+      expect(
+        screen.getByRole("region", { name: "Att avgöra: Far" }),
+      ).toHaveTextContent(TEXT);
+      cleanup();
+      show(doc({ proposal: { fields: {}, checks: [] } }));
+      type("Far", "G9003-2101");
+      await wait(250);
+      expect(
+        screen.queryByRole("region", { name: "Att avgöra: Far" }),
+      ).toBeNull();
+      expect(rowOf("Far")).toHaveTextContent(TEXT); // still said
+    });
+  });
+
   it("Ta inläst fills an osäker row with what was read, as the registry writes it", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue(ANSWER);
     show(doc({ proposal: FOUND }));

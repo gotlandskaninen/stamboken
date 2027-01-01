@@ -10,7 +10,9 @@ farfar was read as Stamboken's, but with one digit of its herd wrong and a space
 With {"new": true, "copied": true} the farfar's box has the morfar's number. With {"new": true, "another": true} another
 buck of the herd ("fits") has the farfar and farmor the paper says.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
-nothing else differs.
+nothing else differs. With {"new": true, "misread": true} two digits of the father's number have changed places in the
+reading ("misread"), and no rabbit has that number; with "brothers" his name is not on the paper either, and he has a
+brother ("brother").
 
 With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo. With {"password": …} the
 herds' holders ("logins": breeder, buyer) can log in.
@@ -137,6 +139,8 @@ def main(arg):
                 born("2109", "Nils", "male", [stamfar, old[1]])
             born("2212", "Freja", "female", [stamfar, old[1]] if arg.get("copied") else old)
             shown = f"{code}-2511"
+            if arg.get("misread") == "brothers":
+                born("2210", "Gråben", "male", old)
             reading |= {"ar_kull_individ": "2511", "fodelsedatum": "250520", "namn": "Avskrift"}
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
             morfar = "1911" if arg.get("copied") else "2011"
@@ -150,6 +154,9 @@ def main(arg):
         if arg.get("fathers"):
             reading["farfar"] = box("2011")  # the registry's, so only the father is asked about
             sender = {"genbanksnr": code, "ar_kull_individ": "2511", "far": box("1911")}
+        if arg.get("misread"):
+            reading["farfar"] = box("2011")
+            reading["far"] |= {"ar_kull_individ": "2121"} | ({"namn": ""} if arg["misread"] == "brothers" else {})
         image = Image.new("RGB", (1200, 1600), (225, 238, 215))
         draw = ImageDraw.Draw(image)
         for y, line in enumerate((shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9")):
@@ -165,6 +172,7 @@ def main(arg):
         InboxDocument.update(
             doc_type="intyg",
             interpretation_status="klar",
+            interpretation=reading,
             proposal=build_proposal(reading, genebank.id, from_herd.id),
             transcription=sender or None,
             transcription_proposal=build_proposal(sender, genebank.id, from_herd.id, typed=True) if sender else None,
@@ -181,6 +189,8 @@ def main(arg):
             "father": f"{code}-2211",
             "fits": f"{code}-2109",
             "other_father": f"{code}-1911",
+            "misread": f"{code}-2121",
+            "brother": f"{code}-2210",
             "reading": reading,
             "read": f"{near}-2011",
         }
