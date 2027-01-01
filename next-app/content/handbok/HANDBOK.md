@@ -7,7 +7,7 @@
 
 Handboken fortsätter där [användarmanualen](https://gotlandskaninen.se/stamboken-online/manual)
 slutar. Är du ny i inkorgen börjar du med [Ny i inkorgen](#ny-i-inkorgen). Allt som uppfödare gör står i manualen, och som genbanksansvarig eller
-administratör gör du det också. Här står det som bara du gör. Varje del börjar med
+administratör gör du det också. Här står det som bara du gör. Delarna för genbanksansvarig och administratör börjar med
 **Så gör du** (numrerade steg med knapparnas namn som de står på skärmen) och slutar med
 **Skärmarna** (vad varje sida innehåller).
 
@@ -66,7 +66,7 @@ i den genbank där du har din roll.
 
 1. Logga in och klicka **Inkorg** i menyn. Finns inte **Inkorg** där: be administratören
    om rollen.
-2. Under **Nya att ta** ligger ärenden som ingen har. Klicka på ett. Det visas bredvid listan.
+2. Under **Nya att ta** ligger ärenden som ingen har. **Visa alla** visar fler. Klicka på ett. Det visas bredvid listan.
 3. Läs vad medlemmen har skrivit och titta på fotot. Att titta ändrar inget i Stamboken.
 4. Klicka **Börja registrera** när du vill arbeta med ärendet. Då är det ditt.
 5. Välj rutinen som passar under rubriken Rutiner i handboken och följ den.
@@ -105,15 +105,18 @@ Gissa aldrig på det här. Fråga i stället:
 
 **Gör så här:**
 
-1. Klicka **Inkorg** och sedan på ärendet i listan.
+1. Klicka **Inkorg** och sedan på ärendet i listan. Syns det inte, klicka **Visa alla**.
 2. Klicka **Börja registrera** eller **Jag tar den**. Står det **Ta över från** och ett namn
    har en kollega ärendet. Fråga kollegan innan du tar över.
-3. Vill du lämna ärendet: gå till listan, öppna det och klicka **Lägg tillbaka**.
-4. Är allt gjort: klicka **Stäng ärendet**. Under **Klart när** ser du vad som är kvar.
-   Ser du inte rutan, klicka **Visa uppgifter och åtgärder**.
+3. Vill du lämna ärendet: klicka **Till inkorgen**, klicka på ärendets nummer i listan (inte på
+   **Fortsätt**) och sedan på **Lägg tillbaka**.
+4. Är allt gjort: klicka **Stäng ärendet** under **Klart när**. Ser du inte rutan, klicka
+   **Visa uppgifter och åtgärder**.
 5. Ett meddelande utan foto stänger du med **Besvarat** när du har svarat.
-6. Reklam och tomma mejl: öppna **Fler åtgärder** och klicka **Skräp**. Samma sak två gånger:
-   klicka **Dubblett** och skriv numret på det andra ärendet.
+6. Reklam och tomma mejl: ta ärendet, klicka **Visa uppgifter och åtgärder** om knappen finns,
+   öppna **Fler åtgärder** och klicka **Skräp**, och sedan **Skräp** en gång till.
+7. Samma sak två gånger: klicka **Dubblett**, skriv numret på det andra ärendet och klicka
+   **Dubblett** igen.
 
 **Klart när:** ärendet står under **Klara**, eller ligger tillbaka under **Nya att ta**.
 
@@ -128,13 +131,17 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 **Gör så här:**
 
 1. Öppna ärendet och klicka **Börja registrera**.
-2. Vrid fotot med **Vrid vänster** eller **Vrid höger** tills det står rätt.
-3. Klicka **Ny kanin**.
-4. Finns rubriken **Att avgöra**: titta på fotot och klicka det som står där. Skriv själv om
-   inget stämmer.
-5. Under **Resten av intyget**: fyll i alla fält med stjärna och jämför varje rad med fotot.
-6. Klicka **Spara och nästa**.
-7. Dölj säljare och köpare, se [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida).
+2. Vrid fotot med **Vrid vänster** eller **Vrid höger** tills det står rätt. Klicka **Ny kanin**.
+3. Finns rubriken **Att avgöra**: titta på fotot och klicka det som står där. **Ta inläst**
+   väljer det som datorn har läst.
+4. Fyll i alla fält med stjärna under **Resten av intyget** (ibland heter det **Hela intyget**).
+   Jämför varje rad med fotot.
+5. Står det inte på pappret, till exempel färgen: gissa inte. Fråga medlemmen, se
+   [Fråga medlemmen och ta hand om svaret](#fråga-medlemmen-och-ta-hand-om-svaret).
+6. Står det **Vad gäller?** vid en rad, se
+   [Intyget och Stamboken skiljer sig](#intyget-och-stamboken-skiljer-sig).
+7. Klicka **Spara och nästa** och dölj säljare och köpare, se
+   [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida).
 8. Klicka **Stäng ärendet**.
 
 **Klart när:** under **Klart när** är allt bockat och ärendet är stängt.
@@ -152,8 +159,12 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Klicka **Pappersintyg på en kanin som finns**.
-3. Skriv kaninens nummer vid **Individnummer i Stamboken**. Är det en rad, klicka på den först.
+3. Skriv kaninens nummer vid **Individnummer i Stamboken**. Syns inget fält: klicka raden med
+   samma namn under **Att avgöra** och sedan **Ta inläst**, eller skriv numret. Hittas ingen
+   kanin, kontrollera numret. Finns den inte är det en ny kanin.
 4. Fyll i **Individnummer på pappret** och **Intygsnummer** från fotot, om de inte redan står där.
+   Står kaninen hos en annan besättning, se
+   [Köpt kanin och försäljning på intyget](#köpt-kanin-och-försäljning-på-intyget).
 5. Jämför de andra raderna med fotot. Skiljer något, se
    [Intyget och Stamboken skiljer sig](#intyget-och-stamboken-skiljer-sig).
 6. Läs rutan **När du sparar** och klicka **Spara och nästa**.
@@ -168,24 +179,28 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 ### Intyget och Stamboken skiljer sig
 
-**När:** det står **Vad gäller?** vid en rad. Du kan inte spara förrän du har svarat.
+**När:** en rad visar en annan uppgift i Stamboken än på fotot. Klicka på raden, så står det
+**Vad gäller?**. Du kan inte spara förrän du har svarat.
 
 **Gör så här:**
 
 1. Titta på fotot en gång till.
 2. Står det något annat på fotot än i rutan: klicka **Står det något annat på fotot? Skriv själv**.
-3. Står det samma sak på pappret som i Stamboken, och datorn läste fel: klicka
+3. Står det samma sak på pappret som i Stamboken: klicka **Samma som Stamboken** eller
    **Stamboken stämmer: fotot lästes fel, på intyget står samma sak**.
 4. Har pappret fel: klicka **Stamboken stämmer: intyget är fel** och följ
    [Intyget är fel](#intyget-är-fel).
-5. Har pappret rätt: klicka **Intyget stämmer: ändra i Stamboken**. Valet finns bara för namn
-   och färguppgifter, och bara för dig som får ändra kaninen (inte genbankshjälpare).
-6. Vet du inte: klicka **Vet inte: fråga uppfödaren** och skicka frågan.
+5. Har pappret rätt och Stamboken fel: lämna över. Genbanksansvarig kan klicka
+   **Intyget stämmer: ändra i Stamboken** för namn och färguppgifter.
+6. Vet du inte: klicka **Vet inte: fråga uppfödaren** och sedan **Skriv frågan till uppfödaren**.
+7. Står det **Vem vill du fråga?**, välj uppfödaren och kontrollera besättningen. Klicka
+   **Skicka mejlet**. Går det inte, lämna ärendet till genbanksansvarig.
+8. **Spara och nästa** är grå tills du har svaret. Byt då svar på raden och klicka **Spara och nästa**.
 
-**Klart när:** alla rader är avgjorda och du har klickat **Spara och nästa**.
+**Klart när:** du har klickat **Spara och nästa**, eller frågan är skickad och ärendet väntar.
 
-**Lämna över när:** pappret har rätt men du får inte ändra i Stamboken. Det gäller nummer,
-födelsedatum, kön och föräldrar.
+**Lämna över när:** pappret har rätt men Stamboken har fel. En genbankshjälpare ändrar aldrig
+uppgifter som redan står i Stamboken, inte heller namnet.
 
 Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
@@ -221,16 +236,19 @@ kanin fyller du i försäljningen under maskningen i stället.
 
 **Gör så här:**
 
-1. Klicka **Köpt kanin**. Hittas inte kaninen: skriv numret och klicka **Sök**.
-2. Titta på fotot. Har säljaren skrivit under försäljningen till just den här köparen?
-3. Ja, och datumet står på pappret: klicka **Ja, registrera försäljningen nu**, fyll i
-   **Säljdatum** och klicka **Registrera försäljningen**.
-4. Nej, osäkert eller inget datum: klicka **Nej eller osäkert, fråga säljaren först**.
-5. Säljaren ska skriva säljdatumet. Står det inget datum: kryssa **Datumet är okänt**.
-6. Klicka **Skicka försäljningsbegäran**.
-7. Ärendet väntar på svar. Stäng det inte.
+1. Klicka **Köpt kanin** och gå längst ned. Hittas inte kaninen: skriv numret och klicka **Sök**.
+2. Titta på fotot. Har säljaren skrivit under försäljningen till just den här köparen, och står
+   det ett datum?
+3. Ja på båda: klicka **Ja, registrera försäljningen nu**, fyll i **Säljdatum** från pappret och
+   klicka **Registrera försäljningen**.
+4. Maskera sedan bilden och klicka **Stäng ärendet**. Då är du klar.
+5. Nej eller osäkert: klicka **Nej eller osäkert, fråga säljaren först**.
+6. Säljaren ska skriva säljdatumet. Står det på pappret: fyll i **Säljdatum**. Annars kryssar du
+   **Datumet är okänt**, och säljaren skriver datumet när hen godkänner.
+7. Klicka **Skicka försäljningsbegäran**. Ärendet väntar på svar. Stäng det inte.
 
-**Klart när:** försäljningen är registrerad och bilden ligger på kaninens sida.
+**Klart när:** försäljningen är registrerad och bilden ligger på kaninens sida, eller begäran är
+skickad och ärendet väntar.
 
 **Lämna över när:** säljaren säger nej, eller du inte vet vem som har köpt. Säger säljaren
 nej går begäran till genbanksansvarig av sig själv.
@@ -267,12 +285,15 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **Gör så här:**
 
-1. Klicka på fotot för att förstora. Prova **Förstärk blyerts**.
-2. Står fotot snett: klicka **Hitta pappret** eller dra **Räta upp**, och klicka **Spara vinkeln**.
-3. Klicka **Tolka igen** om knappen finns.
+1. Öppna ärendet och klicka **Börja registrera**.
+2. Klicka på fotot för att förstora. Prova **Förstärk blyerts**, och klicka ur rutan om fotot blir
+   sämre.
+3. Står fotot snett: dra **Räta upp** eller klicka **Hitta pappret**. Klicka **Spara vinkeln** om
+   knappen visas.
 4. Lästes något fel: rätta fältet. Fotot gäller, inte det som fylldes i.
-5. Går det inte att läsa: öppna **Fler åtgärder** och klicka **Väntar på komplettering**.
-6. Skriv vad som behövs, till exempel ett skarpare foto av hela intyget.
+5. Går det inte att läsa: klicka **Visa uppgifter och åtgärder** och öppna **Fler åtgärder**.
+6. Klicka **Väntar på komplettering** och skriv vad som behövs, till exempel ett skarpare foto av
+   hela intyget.
 7. Klicka **Väntar på komplettering** igen. Medlemmen får ett mejl, om adressen är känd.
 
 **Klart när:** du har läst alla uppgifter, eller medlemmen är ombedd att skicka ett nytt foto.
