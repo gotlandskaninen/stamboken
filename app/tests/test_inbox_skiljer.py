@@ -485,7 +485,9 @@ class TestAParentReadAsAnother(NewRabbitCase):
         self.login("admin")  # an admin works every genebank
         for genebank in (None, self.genebanks[1].id):
             with self.subTest(genebank):
-                db.InboxItem.update(genebank=genebank, assigned_to=self.admin).where(db.InboxItem.id == self.queue_item.id).execute()
+                db.InboxItem.update(genebank=genebank, assigned_to=self.admin).where(
+                    db.InboxItem.id == self.queue_item.id
+                ).execute()
                 (asked,) = self.asks()
                 trial = self.save("wrong", asked["number"], verb="provspara").get_json()
                 self.assertFalse(trial["refused"], trial)
