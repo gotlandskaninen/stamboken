@@ -9,6 +9,7 @@ import { releaseItem, takeItem } from "./actions";
 import { focusCaseHeading, QueueUndoStatus, useQueueUndo } from "./QueueUndo";
 import {
   caseSort,
+  handlerSent,
   itemActions,
   lacksRole,
   shownAssignment,
@@ -33,7 +34,7 @@ export function ItemControls({
     | "state"
     | "state_changed_at"
   > &
-    Partial<Pick<InboxItem, "ref_type" | "rabbit_number">>;
+    Partial<Pick<InboxItem, "ref_type" | "rabbit_number" | "sender">>;
   user: QueueUser;
   myGenebanks: number[] | null;
   /** The filled button is another's. */
@@ -137,6 +138,7 @@ export function ItemControls({
           <button
             type="button"
             className={style}
+            data-tyck-till={handlerSent(item) ? "dolj" : undefined}
             disabled={pending}
             onClick={() => change("over")}
           >

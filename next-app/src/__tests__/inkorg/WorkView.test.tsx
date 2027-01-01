@@ -51,6 +51,7 @@ vi.mock(
         straightenLocked,
         onFindPaper,
         mask,
+        mark,
         onReady,
         note,
       }: {
@@ -61,6 +62,7 @@ vi.mock(
         straightenLocked: boolean;
         onFindPaper?: () => void;
         mask?: MaskLayer;
+        mark?: { field: string; corners?: unknown } | null;
         onReady?: (photo: { width: number; height: number } | null) => void;
         note?: React.ReactNode;
       }) => {
@@ -73,6 +75,7 @@ vi.mock(
           <div>
             {note}
             <span data-testid="rotation">{rotation}</span>
+            <span data-testid="mark">{mark?.corners ? mark.field : ""}</span>
             <span data-testid="straighten">{straighten}</span>
             <button onClick={() => onRotate(1)}>Vrid</button>
             <button disabled={straightenLocked} onClick={() => onStraighten(4)}>
@@ -279,6 +282,83 @@ beforeEach(() => {
   actions.confirmMask.mockResolvedValue(ok(doc({ status: "klar" })));
 });
 afterEach(cleanup);
+
+describe("WorkView: who has the case, in a Tyck till picture", () => {
+  it.each([
+    ["hidden", "the sender", other, "dolj"],
+    ["shown", "another", null, undefined],
+  ])("is %s when the handler is %s", (_, __, sender, mark) => {
+    render(
+      view(
+        item({
+          assigned_to: other,
+          sender,
+          documents: [doc({ status: "ny", individual: null })],
+        }),
+      ),
+    );
+    const { lockNote } = certificateForm.mock.lastCall![0] as {
+      lockNote: React.ReactNode;
+    };
+    render(<div data-testid="lock">{lockNote}</div>);
+    expect(
+      within(screen.getByTestId("lock")).getByText(/^Konto 9 har ärendet/)
+        .dataset.tyckTill,
+    ).toBe(mark);
+  });
+});
+
+describe("WorkView: the frame round the row's field (#834)", () => {
+  const corners = [
+    [0.1, 0.1],
+    [0.5, 0.1],
+    [0.5, 0.2],
+    [0.1, 0.2],
+  ] as [number, number][];
+  const framed = (changes: Partial<InboxDocument> = {}) =>
+    item({
+      documents: [
+        doc({
+          status: "ny",
+          individual: null,
+          field_frames: { name: corners, color: corners },
+          ...changes,
+        }),
+      ],
+    });
+  const mark = () => screen.getByTestId("mark").textContent;
+  const work = (row: string | null) =>
+    act(() =>
+      (
+        certificateForm.mock.lastCall![0] as {
+          onRow(row: string | null): void;
+        }
+      ).onRow(row),
+    );
+
+  it("is where the row is on the paper, and nowhere for a row the paper lacks", () => {
+    render(view(framed()));
+    expect(mark()).toBe("");
+    work("name");
+    expect(mark()).toBe("name");
+    work("color_note"); // the same box as the colour
+    expect(mark()).toBe("color_note");
+    work("claw_color");
+    expect(mark()).toBe("");
+  });
+
+  it.each([
+    ["turned", "Vrid", { rotation: 90 }],
+    ["straightened", "Räta", { straighten: 4 }],
+  ])("waits for the boxes of the photo as it is %s", (_, button, now) => {
+    const { rerender } = render(view(framed()));
+    work("name");
+    fireEvent.click(screen.getByText(button));
+    expect(mark()).toBe("");
+    rerender(view(framed(now)));
+    expect(mark()).toBe("name");
+  });
+});
 
 describe("WorkView: folded while a certificate is worked on (#787)", () => {
   const written = {

@@ -799,6 +799,8 @@ table.statusTable th {
   font-size: var(--sb-fs-xs);
 }
 .condition {
+  /* inline-block: the row breaks between conditions, never inside one (#899) */
+  display: inline-block;
   margin-right: 8px;
   white-space: nowrap;
 }
@@ -806,6 +808,13 @@ table.statusTable th {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.explained {
+  flex-basis: 100%;
+  max-width: 44ch;
+}
+.explained p {
+  margin: 6px 0 4px;
 }
 .phone {
   color: var(--sb-ink);
@@ -844,7 +853,9 @@ table.statusTable th {
     border: 0;
     min-width: 0;
   }
+  /* flags with an explanation (#899) take the whole width */
   table.statusTable td:first-child,
+  table.statusTable td:has(.explained),
   table.statusTable td:last-child {
     grid-column: 1 / -1;
   }
