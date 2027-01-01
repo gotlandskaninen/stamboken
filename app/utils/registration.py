@@ -1248,6 +1248,7 @@ def register_rabbit(
                         resolution,
                         row_position=row_position,
                         wanted=chosen,
+                        typed_certificate=paper_certificate,
                     )
                 except RosterActionError as exc:
                     if (refusal := scope.unnumbered(exc)) is exc:

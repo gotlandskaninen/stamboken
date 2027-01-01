@@ -388,6 +388,7 @@ function NewRegistrationDialog({
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
   const [numberCheck, setNumberCheck] = useState<NumberCheck | null>(null);
+  const [numberRefusal, setNumberRefusal] = useState<string | null>(null);
   // Row mode: the number the dialog shows and sends; a number_changed refusal brings the row's current one
   const [rowNumber, setRowNumber] = useState(bunny?.provisional_number ?? null);
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
@@ -646,14 +647,22 @@ function NewRegistrationDialog({
       {
         ...litter,
         paper_number: paperNumber.trim(),
+        paper_certificate: paperCertificate.trim() || undefined,
         ...(bunny ? { bunny_id: bunny.id } : {}),
       },
       mode,
     ).catch(() => null); // dropped connection: as a failed check
-    if (req === checkReq.current)
-      setNumberCheck(result?.success ? result.data : null);
+    if (req !== checkReq.current) return;
+    setNumberCheck(result?.success ? result.data : null);
+    // the certificate number typed as the individual number (#927)
+    setNumberRefusal(
+      result && !result.success && result.error.startsWith("Det här är intygs")
+        ? result.error
+        : null,
+    );
   }, [
     paper,
+    paperCertificate,
     paperNumber,
     paperNumberReady,
     breedingId,
@@ -2104,8 +2113,16 @@ function NewRegistrationDialog({
                 onChange={(e) => {
                   setPaperNumber(e.target.value);
                   setNumberCheck(null); // the check of the previous text
+                  setNumberRefusal(null);
                 }}
-                helperText={t("numberConflict.paperNumberHelp")}
+                error={!!numberRefusal}
+                helperText={
+                  numberRefusal ??
+                  (paperNumber.trim() &&
+                  paperNumber.trim() === paperCertificate.trim()
+                    ? t("numberConflict.isCertificateNumber")
+                    : t("numberConflict.paperNumberHelp"))
+                }
                 placeholder={numberForm(herdId)}
                 size="small"
                 fullWidth

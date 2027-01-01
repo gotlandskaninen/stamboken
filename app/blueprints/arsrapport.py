@@ -1052,8 +1052,6 @@ def number_control(herd, year):
     if not isinstance(body, dict):
         raise ArsrapportError(400, "Skicka numret som JSON.")
     actor = _actor(access)
-    # no lookup by certificate number for the report (it reaches every genebank): registration answers instead
-    body = {key: value for key, value in body.items() if key != "paper_certificate"}
     return paper_number_check(body, actor, may_register_in(actor, herd), herd.genebank_id)
 
 

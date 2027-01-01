@@ -88,3 +88,24 @@ class TestPaperNumber927(NumberCheckMixin, DatabaseTest):
 
         for detail in (CERTIFICATE_AS_NUMBER, PAPER_NUMBER_REQUIRED):
             self.assertEqual(_field_of("Bad Request", detail), "paper_number", detail)
+
+    def test_another_conflict_keeps_its_dialog_when_the_numbers_agree(self):
+        litter = self._litter(date(2025, 4, 3), 1, **self._parents())
+        self._rabbit("G1-2512", litter)  # a sibling without a certificate
+        self._login()
+        data = self._check(breeding_id=litter.id, paper_number="G1-2511", paper_certificate="2511")
+        self.assertEqual(data.get_json().get("status"), "conflict", data.get_json())
+
+    def test_an_unnumbered_litter_says_it_too_on_save(self):
+        litter = self._litter(date(2025, 4, 3), None, **self._parents())
+        self._login()
+        body = {"breeding_id": litter.id, "sex": "female", "color": "bleighe", "litter_size6w": 4}
+        body.update(certificate_type="paper", paper_certificate="26440", paper_number="G1-26440")
+        response = self.client.post(CREATE, json=body)
+        self.assertEqual((response.status_code, response.get_json()["detail"]), (400, CERTIFICATE_AS_NUMBER))
+
+    def test_the_inbox_comparison_reads_pairs(self):
+        from utils.inbox_reconcile import _number  # pylint: disable=import-outside-toplevel
+
+        for typed in ("G1-260101", "g1-26 01 01", "G1 26 01 01"):
+            self.assertEqual(_number(typed), "G1-2611", typed)

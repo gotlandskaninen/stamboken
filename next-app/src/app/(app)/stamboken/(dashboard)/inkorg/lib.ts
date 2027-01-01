@@ -1833,11 +1833,6 @@ export function normalNumber(text: string): string | null {
   const m = text
     .trim()
     .toUpperCase()
-    // year, litter and kit in pairs, as the server reads them: 26 01 01 is 2611
-    .replace(
-      /([-–\s])(\d{2}) ?(\d{2}) ?0(\d)$/,
-      (_, dash, year, litter, kit) => `${dash}${year}${Number(litter)}${kit}`,
-    )
     .match(/^([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})$/);
   return m ? `${m[1]}${m[2]}-${m[3]}` : null;
 }
