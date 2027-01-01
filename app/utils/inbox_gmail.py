@@ -1152,7 +1152,10 @@ def ask_breeder(
             if type(new_paper_for) is not int:  # pylint: disable=unidiomatic-typecheck  # True is an int too
                 raise inbox.InboxError(400, "Ange dokumentet som ska rättas.")
             to_correct = inbox.document_of(item, new_paper_for)
-            held_rabbit = to_correct.individual_id or held_rabbit  # a new rabbit has none before it is saved
+            held_rabbit = to_correct.individual_id or (item.ref_data or {}).get(inbox.RABBIT_PAGE) or held_rabbit
+            found = ((to_correct.proposal or {}).get("fields") or {}).get("individual") or {}
+            if held_rabbit is None and found.get("value"):  # a new rabbit has none before it is saved
+                raise inbox.InboxError(400, "Ange kaninen som mejlet gäller.")
         if held_rabbit is not None:
             _require_held(held_rabbit, chosen, user, to_correct=to_correct is not None)
         holder = inbox.herd_holder(chosen.id)

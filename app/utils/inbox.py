@@ -2315,7 +2315,7 @@ def waits_for_paper(document, wrong=None):
     return not document.individual.voided  # undone, with its original erased: nothing waits (release_undone_…)
 
 
-ORIGINAL_GONE = "Originalet är gallrat, så intyget kan inte sparas som rättat härifrån. Be om ett nytt foto av intyget."
+ORIGINAL_GONE = "Originalet är gallrat, så intyget kan inte sparas som rätt härifrån. Be om ett nytt foto av intyget."
 SAVED_AS_WRONG = "Intyget är sparat som fel sedan sidan laddades. Ladda om sidan och jämför det igen."
 
 
@@ -4358,13 +4358,18 @@ def saved(
     rabbit's, and can never be ticked as matching). The
     paper is the breeder's: its seller is the holder of the rabbit's herd of origin, and its buyer the holder of the
     herd it is in now when that is another of the association's, so an erasure of either finds the photo. A sale
-    through the document records the sale's own seller and buyer instead, and they stay.
+    through the document records the sale's own seller and buyer instead, and they stay. So do those recorded when the
+    photo was sent from this rabbit's page (queue_photo); from another rabbit's, they are not this one's.
     """
     document.individual = individual
     shown = re.sub(r"\s", "", paper_number).upper() if isinstance(paper_number, str) else None
     document.saved_certificate, document.saved_number = individual.certificate, shown
     if document.herd_tracking_id is None:
-        _name_parties(document, individual)
+        page = (item.ref_data or {}).get(RABBIT_PAGE)
+        if page not in (None, individual.id):
+            document.seller_member = document.buyer_member = None
+        if page != individual.id or not (document.seller_member_id or document.buyer_member_id):
+            _name_parties(document, individual)
     document.save()
     extra = {"attested": True} if attested else {}  # the dialog's tick: the data matches the paper
     if registry_kept:  # #617: the handler let the registry stand for these rows of the table
