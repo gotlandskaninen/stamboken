@@ -555,8 +555,11 @@ def _proposal_contacts(addresses):
     }
 
 
-def lock_sale_buyers(buyers, *, proposal):
-    """Lock the addresses after the rabbits. Return the rabbits whose proposed buyer was erased while waiting."""
+def lock_sale_buyers(buyers, *, proposal, link=False):
+    """
+    Lock the addresses after the rabbits. For a proposal or a link's sale, return the rabbits whose buyer was erased
+    while waiting.
+    """
     keys = {
         rabbit: (_buyer_name_key(buyer["name"]), buyer["email"].strip().lower())
         for rabbit, buyer in buyers.items()
@@ -565,7 +568,7 @@ def lock_sale_buyers(buyers, *, proposal):
     if not keys:
         return set()
     addresses = sorted({email for _, email in keys.values()})
-    before = _proposal_contacts(addresses) if proposal else {}
+    before = _proposal_contacts(addresses) if proposal or link else {}
     previous = DB_PROXY.execute_sql("SHOW lock_timeout").fetchone()[0]
     DB_PROXY.execute_sql("SELECT set_config('lock_timeout', %s, true)", (SALE_LOCK_TIMEOUT,))
     try:
@@ -1801,19 +1804,22 @@ def month_only(op_ids):
 
 def _locked_sales(report, submitted, ops):
     """
-    The rabbits whose sale in the report the link may not change (FB5): neither reported through a link nor a proposal
-    that still waits.
+    The rabbits whose sale in the report the link may not change (FB5): the register's latest sale from the herd was
+    not reported through a link, and no proposal waits. One undone since is the link's to report again.
     """
     sold = {int(key) for key, entry in (submitted.get("rabbits") or {}).items() if (entry or {}).get("val") == "sald"}
-    own = HerdTracking.select(HerdTracking.individual).where(
+    if not sold:
+        return set()
+    sales = HerdTracking.select().where(
         HerdTracking.individual.in_(sold),
-        HerdTracking.kind == "TRANSFER",
+        HerdTracking.kind.in_(("TRANSFER", "CORRECTION")),
+        HerdTracking.from_herd == report.herd_id,
         ht_not_voided(),
-        HerdTracking.operation_id.in_(sorted(ops)),
-        HerdTracking.access_code_id.is_null(False),
     )
+    latest = {row.individual_id: row for row in sorted(sales, key=ht_sort_key)}
     waiting = {rabbit for rabbit, proposal in _proposals(report).items() if proposal.state == "foreslagen"}
-    return sold - {rabbit for (rabbit,) in own.tuples()} - waiting
+    others = {r for r, row in latest.items() if str(row.operation_id) not in ops or row.access_code_id is None}
+    return others - waiting
 
 
 def _undoable(user, access, row_ids):
@@ -2864,6 +2870,12 @@ def _not_by_link(access, effects):
     return HerdTracking.select().where(HerdTracking.id.in_(sold), HerdTracking.access_code_id.is_null()).exists()
 
 
+def _dead_at_buyers(access, individual_id, remove, ops):
+    """For the link, whether a sale to take back has a death after it that the buyer's herd or a manager wrote."""
+    sold = any(e.kind == "transfer" for e in remove)
+    return access.code is not None and sold and _registered_death(individual_id, ops) is not None
+
+
 def diff(cur, want, last, prev_entry=None, entry=None) -> tuple[list[Effect], list[Effect]]:
     """
     (remove, add): what a change voids, undoes or deletes, and what it writes, given the rabbit's entry in the
@@ -3414,6 +3426,9 @@ def check(
         remove, add = diff(cur, want, last, before, entry)
         if _not_by_link(access, remove):  # FB5: the link changes only a sale reported through the link (#897)
             refusals.append(_refusal(rabbit, "salj_via_lank"))
+            continue
+        if _dead_at_buyers(access, rabbit, remove, ops):
+            refusals.append(_refusal(rabbit, "senare_handelse"))
             continue
         sale = next((e for e in add if e.kind == "transfer"), None)
         # the link sells only what this herd holds on the sale date, the report's own rows set aside: a move meanwhile
@@ -4443,10 +4458,10 @@ LINK_RESALES_DETAIL = (
 )
 
 
-def _limit_link_mails(herd, buyers):
+def _limit_link_sales(herd, rabbits):
     """
-    Each new address on a sale is mailed (kopare.information), and the link needs no account: a rabbit's first sale
-    through the herd's links is free, and at most LINK_RESALES later ones with an address go in a day.
+    A sale mails its buyer or the buyer herd's main member, and the link needs no account. In a day each rabbit may be
+    sold twice through the herd's links, so a whole report can be withdrawn and sent again, and LINK_RESALES more.
     """
     rows = (
         HerdTracking.select(HerdTracking.individual)
@@ -4457,9 +4472,9 @@ def _limit_link_mails(herd, buyers):
             HerdTracking.created_at > now() - timedelta(days=1),
         )
     )
-    sold = [rabbit for (rabbit,) in rows.tuples()]
-    again = [rabbit for rabbit, buyer in buyers.items() if buyer.get("email") and rabbit in sold]
-    if again and len(sold) - len(set(sold)) + len(again) > LINK_RESALES:
+    sold = Counter([rabbit for (rabbit,) in rows.tuples()])
+    sold.update(list(rabbits))  # a mapping would add its values
+    if any(sold[rabbit] > 2 for rabbit in rabbits) and sum(max(0, n - 2) for n in sold.values()) > LINK_RESALES:
         raise ArsrapportError(429, LINK_RESALES_DETAIL)
 
 
@@ -4532,9 +4547,13 @@ def submit(herd, round_, access, user, sub, *, now=None, completion=False) -> di
         if refusals:
             raise _cannot(refusals)
         buyers = {rabbit: t.buyer for rabbit, t in transfers.items() if t.buyer}
-        if access.code is not None:
-            _limit_link_mails(herd, buyers)
-        lock_sale_buyers(buyers, proposal=False)
+        link = access.code is not None
+        if link:
+            _limit_link_sales(herd, transfers)
+            for rabbit, transfer in transfers.items():  # the mails then name no day the link did not give
+                transfers[rabbit] = replace(transfer, month_only=sub.rabbits[rabbit].sald["dag"] is None)
+        for rabbit in lock_sale_buyers(buyers, proposal=False, link=link):
+            transfers[rabbit] = replace(transfers[rabbit], buyer=None, buyer_removed=True)
         grant = ReportGrant(
             inbox.InboxGrant(item, user, pages[0]) if paper else None, code=access.code, report=report, herd=herd
         )
@@ -4919,6 +4938,9 @@ def withdraw(herd, round_, access, user, *, revision, reason=None, now=None) -> 
             if _not_by_link(access, remove):  # FB5: a sale the owner registered stays, as an approved proposal does
                 keep.add(rabbit)
                 remove = _without_sale(remove)
+            if _dead_at_buyers(access, rabbit, remove, ops):
+                refusals.append(_refusal(rabbit, "senare_handelse"))
+                continue
             sold += [e.ref for e in remove if e.kind == "transfer"]
             refusals += _register_refusals(rabbit, remove, [], ops, access.role == "admin")
         if refusals:

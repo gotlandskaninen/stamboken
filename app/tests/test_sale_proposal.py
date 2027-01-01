@@ -244,6 +244,7 @@ class ProposalTest(ArsrapportTest):
             self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
             summary = {"salda": 1, "vantar": 0, "kvar": 0, "doda": 0, "ej_angivna": 0}  # registered, as a login's sale
             self.assertEqual(response.get_json()["summary"], summary)
+            self.assertFalse(db.BuyerContact.select().where(db.BuyerContact.email == buyer["email"]).exists())
 
     def test_report_waits_for_a_direct_sale_and_keeps_the_proposed_buyer(self):
         self.old_link_sales()
