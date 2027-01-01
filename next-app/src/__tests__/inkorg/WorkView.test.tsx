@@ -3369,9 +3369,7 @@ describe("WorkView: a bought rabbit's sent photos (S7)", () => {
     });
     render(view(sent, boss, false, [2026]));
     expect(
-      screen.getByText(
-        /G9001 köpte kaninen G9002-2511 av G9002 den 14 maj 2025/,
-      ),
+      screen.getByText(/G9001 köpte G9002-2511 av G9002 den 14 maj 2025/),
     ).toBeTruthy();
     expect(screen.queryByText(/Ärendet gäller/)).toBeNull();
     expect(screen.queryByText(/Anmält köp/)).toBeNull();
@@ -4339,49 +4337,102 @@ describe("WorkView: what the sender wrote of a purchase (#911)", () => {
       ...extra,
     });
 
-  it("says whose words they are, and where Stamboken and the paper differ", () => {
-    render(
-      view(
-        upload({
-          purchase_holder: {
-            number: "G9002-2511",
-            herd: "G9003",
-            since: "2025-08-22",
-            certificate_number: true,
-            askable: true,
-          },
-        }),
-      ),
-    );
-    const box = screen.getByText("Insändaren skrev:").parentElement!;
-    for (const text of [
-      "G9001 köpte kaninen 100533 av G9002 den",
-      "Numret är intygsnumret. Kaninen är G9002-2511.",
-      "I Stamboken har G9003 kaninen sedan",
-      "Det är G9003 som ska bekräfta försäljningen, inte G9002.",
-      "Bildtolkningen läste på intyget: köpare G9004, datum",
-    ])
-      expect(box.textContent).toContain(text);
+  const rows = () =>
+    Array.from(
+      screen.getByText("Insändaren skrev:").parentElement!.parentElement!
+        .children,
+    ).map((row) => row.textContent);
+  const holder = (extra = {}) => ({
+    number: "G9002-2511",
+    herd: "G9003",
+    since: "2025-08-22",
+    certificate_number: true,
+    askable: true,
+    ...extra,
   });
 
-  it("says when the paper shows the sale to today's holder, not the new one", () => {
+  it("puts each source on its own line", () => {
+    render(view(upload({ purchase_holder: holder() })));
+    expect(rows()).toEqual([
+      "Insändaren skrev: G9001 köpte 100533 av G9002 den 14 maj 2026.",
+      "Stamboken: G9003 har kaninen sedan 22 augusti 2025. Numret är intygsnumret. Kaninen är G9002-2511.",
+      "Intyget: bildtolkningen läste köpare G9004, datum 1 juni 2026. Jämför med fotot.",
+      "Nästa steg: G9003 ska bekräfta försäljningen, inte G9002.",
+    ]);
+  });
+
+  it("says when the paper shows the sale to today's holder, and who decides", () => {
     render(
       view(
         upload({
-          purchase_holder: {
-            number: "G9002-2511",
+          purchase_holder: holder({
             herd: "G9004",
             since: "2026-06-01",
             certificate_number: false,
-            askable: true,
-          },
+            askable: false,
+          }),
         }),
       ),
     );
-    const box = screen.getByText("Insändaren skrev:").parentElement!;
-    expect(box.textContent).toContain(
-      "Intyget visar försäljningen till G9004, som har kaninen i dag. Försäljningen till G9001 står inte där.",
-    );
-    expect(box.textContent).not.toContain("Bildtolkningen");
+    expect(rows().slice(1)).toEqual([
+      "Stamboken: G9004 har kaninen sedan 1 juni 2026.",
+      "Intyget: visar försäljningen till G9004, inte den till G9001.",
+      "Nästa steg: genbanksansvarig avgör försäljningen.",
+    ]);
   });
+
+  it("shows only the sender's line when all agrees", () => {
+    render(view(upload({ purchase_holder: null, documents: [doc()] })));
+    expect(rows()).toHaveLength(1);
+  });
+
+  it.each([
+    [false, "Försäljningen till G9001 väntar på svar från G9002."],
+    [true, "Försäljningen till G9001 väntar på svar från genbanksansvarig."],
+  ])(
+    "does not ask for a sale that waits for its answer (escalated: %s)",
+    (escalated, said) => {
+      render(
+        view(
+          item({
+            herd: "G9001",
+            state: "vantar_uppfodare",
+            documents: [
+              doc({
+                id: 31,
+                status: "klar",
+                individual: "G9002-2501",
+                held_elsewhere: {
+                  id: 1,
+                  number: "G9002-2501",
+                  name: null,
+                  herd: "G9002",
+                  decides: false,
+                  waiting: {
+                    id: 5,
+                    herd: "G9002",
+                    escalated,
+                    from_item: true,
+                    undated: false,
+                    request: null,
+                    item: null,
+                  },
+                },
+              }),
+            ],
+            sale_missing: {
+              document: 31,
+              number: "G9002-2501",
+              herd: "G9002",
+              rabbits: [{ document: 31, number: "G9002-2501", herd: "G9002" }],
+            },
+          }),
+        ),
+      );
+      expect(document.body.textContent).toContain(said);
+      expect(document.body.textContent).not.toContain(
+        "Registrera försäljningen till G9001 innan",
+      );
+    },
+  );
 });

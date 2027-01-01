@@ -441,6 +441,9 @@ export function WorkView({
   const missing = (item.sale_missing?.rabbits ?? []).find(
     (r) => !excused.includes(r.number),
   );
+  // asked and not answered: nothing for the handler to register
+  const missingRequest = docs.find((d) => d.id === missing?.document)
+    ?.held_elsewhere?.waiting;
   const rabbits = [
     ...new Set(
       item.documents.flatMap((d) => {
@@ -612,6 +615,12 @@ export function WorkView({
   const otherDate =
     certificateSale?.date !== purchaseUpload?.date
       ? certificateSale?.date
+      : undefined;
+  const otherHolder =
+    stored &&
+    stored.herd !== item.herd &&
+    stored.herd !== purchaseUpload?.from_herd
+      ? stored
       : undefined;
   // the paper shows the sale before this one: its buyer and date are Stamboken's holder's
   const earlierSale =
@@ -1460,9 +1469,11 @@ export function WorkView({
               // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
               <dd className={styles.saleMissing}>
                 {missing.number} står i {missing.herd}.{" "}
-                {item.state === "klar"
-                  ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
-                  : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
+                {missingRequest
+                  ? `Försäljningen till ${item.herd} väntar på svar från ${missingRequest.escalated ? "genbanksansvarig" : missingRequest.herd}.`
+                  : item.state === "klar"
+                    ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
+                    : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
                 {missing.document !== selectedId && (
                   <button
                     type="button"
@@ -1976,25 +1987,42 @@ export function WorkView({
           )}
           {purchaseUpload && (
             // a bought rabbit Stamboken lacks (S7): register it in its birth herd, then transfer it to the buyer
-            <p className={styles.note}>
-              <strong>Insändaren skrev:</strong> {item.herd} köpte kaninen{" "}
-              {purchaseUpload.number} av{" "}
-              {isOutsideGenebankHerd(purchaseUpload.from_herd)
-                ? "en säljare utanför genbanken"
-                : purchaseUpload.from_herd}{" "}
-              den {fmtDate(purchaseUpload.date)}.
-              {stored?.certificate_number &&
-                ` Numret är intygsnumret. Kaninen är ${stored.number}.`}
-              {stored &&
-                stored.herd !== item.herd &&
-                stored.herd !== purchaseUpload.from_herd &&
-                !isOutsideGenebankHerd(stored.herd) &&
-                ` I Stamboken har ${stored.herd} kaninen${stored.since ? ` sedan ${fmtDate(stored.since)}` : ""}.${stored.askable ? ` Det är ${stored.herd} som ska bekräfta försäljningen, inte ${purchaseUpload.from_herd}.` : ""}`}
-              {earlierSale
-                ? ` Intyget visar försäljningen till ${stored.herd}, som har kaninen i dag. Försäljningen till ${item.herd} står inte där.`
-                : (otherBuyer || otherDate) &&
-                  ` Bildtolkningen läste på intyget: ${[otherBuyer && `köpare ${otherBuyer}`, otherDate && `datum ${fmtDate(otherDate)}`].filter(Boolean).join(", ")}. Jämför med fotot.`}
-            </p>
+            <div className={styles.note}>
+              <div>
+                <strong>Insändaren skrev:</strong> {item.herd} köpte{" "}
+                {purchaseUpload.number} av{" "}
+                {isOutsideGenebankHerd(purchaseUpload.from_herd)
+                  ? "en säljare utanför genbanken"
+                  : purchaseUpload.from_herd}{" "}
+                den {fmtDate(purchaseUpload.date)}.
+              </div>
+              {(otherHolder || stored?.certificate_number) && (
+                <div>
+                  <strong>Stamboken:</strong>
+                  {otherHolder &&
+                    !isOutsideGenebankHerd(otherHolder.herd) &&
+                    ` ${otherHolder.herd} har kaninen${otherHolder.since ? ` sedan ${fmtDate(otherHolder.since)}` : ""}.`}
+                  {stored?.certificate_number &&
+                    ` Numret är intygsnumret. Kaninen är ${stored.number}.`}
+                </div>
+              )}
+              {(earlierSale || otherBuyer || otherDate) && (
+                <div>
+                  <strong>Intyget:</strong>{" "}
+                  {earlierSale
+                    ? `visar försäljningen till ${stored?.herd}, inte den till ${item.herd}.`
+                    : `bildtolkningen läste ${[otherBuyer && `köpare ${otherBuyer}`, otherDate && `datum ${fmtDate(otherDate)}`].filter(Boolean).join(", ")}. Jämför med fotot.`}
+                </div>
+              )}
+              {otherHolder && (
+                <div>
+                  <strong>Nästa steg:</strong>{" "}
+                  {otherHolder.askable
+                    ? `${otherHolder.herd} ska bekräfta försäljningen, inte ${purchaseUpload.from_herd}.`
+                    : "genbanksansvarig avgör försäljningen."}
+                </div>
+              )}
+            </div>
           )}
           {lockNote()}
 
