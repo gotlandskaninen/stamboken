@@ -281,12 +281,29 @@ def _littermate_doubt(rabbit, name, sex):
     return f"{rabbit.number} har ett kullsyskon, och namnet på intyget skiljer dem inte åt"
 
 
-def name_against(rabbit, name, sex):
-    """The name read off a certificate speaks against its being `rabbit`'s (#842). No name read: nothing does."""
-    if not name:
+def name_against(rabbit, name):
+    """
+    The name read off a certificate speaks against its being `rabbit`'s (#842): it is not the rabbit's name, or it
+    names a littermate and not the rabbit. Weaker than _littermate_doubt, which asks whether the name confirms it.
+    No name read, or its own name as registered: nothing speaks against it.
+    """
+    words, own = _words(name or ""), _words(rabbit.name or "")
+    if not words or words == own:
         return False
-    differs = bool(rabbit.name) and not _same_name(name, rabbit.name)
-    return differs or _littermate_doubt(rabbit, name, sex) is not None
+    if own and not _same_name(name, rabbit.name):
+        return True
+    if rabbit.breeding_id is None:
+        return False
+    given = set(_given(name))
+
+    def named(other):
+        theirs = set(_given(other or ""))
+        return bool(given and theirs) and (given <= theirs or theirs <= given)
+
+    mates = Individual.select().where(
+        (Individual.breeding == rabbit.breeding_id) & (Individual.id != rabbit.id) & not_voided()
+    )
+    return any(_words(m.name or "") == words or (named(m.name) and not named(rabbit.name)) for m in mates)
 
 
 def _genebank_of_letter(raw):

@@ -4113,7 +4113,11 @@ describe("WorkView: the rabbit shows another copy (#859)", () => {
   });
 
   it("claims nothing about the rabbit on the way to removing the copy", async () => {
-    actions.removeCopy.mockResolvedValue(ok(doc({ status: "avfardad" })));
+    const answer = ok(doc({ status: "avfardad" }));
+    actions.removeCopy.mockResolvedValue({
+      ...answer,
+      data: { ...answer.data, now_shown: otherCase },
+    });
     open([done(otherCase)]);
     redo();
     fireEvent.change(screen.getByLabelText("Format"), {

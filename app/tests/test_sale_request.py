@@ -6,6 +6,7 @@ from unittest import mock
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_proposal as inbox_proposal
 import utils.inbox_purge as inbox_purge
 import utils.mail as mail
 import utils.sale_request as sale_request
@@ -542,6 +543,35 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 self.assertEqual(held is not None, found)
                 missing = sale_request.sales_missing(self.reload(self.queue_item))
                 self.assertEqual(len(missing), int(found))
+
+    def test_a_refused_number_is_not_replaced_by_the_certificate_numbers_rabbit_842(self):
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        first = db.Individual.get(db.Individual.number == "G1-2112")
+        self.read(
+            individual={"value": None, "read": first.number},
+            paper_certificate={"value": "100533", "source": "läst"},
+            name={"value": None, "read": "Pepparkorn"},
+        )
+        self.assertIsNone(self.detail()["documents"][0]["held_elsewhere"])
+
+    def test_only_a_name_pointing_away_speaks_against_a_rabbit_with_a_littermate_842(self):
+        litter = db.Breeding.create(
+            breeding_herd_id=self.seller_herd.id, mother=self.rabbit.id, birth_date=date(2026, 4, 1)
+        )
+        where = db.Individual.id == self.rabbit.id
+        mate = db.Individual.get(db.Individual.number == "G1-2112")
+        for own, other, read, against in (
+            ("Vega", "Vera", "Vega", False),
+            ("Kristina", "Christina", "Christina", True),
+            ("Ekuddens Max", "Ekuddens Stella", "Max", False),
+            (None, "Mats", "Max", False),
+            (None, "Max", "Max", True),
+            ("Kanel", "Stella", "Kannel", False),
+        ):
+            with self.subTest(own=own, other=other, read=read):
+                db.Individual.update(name=own, breeding=litter.id).where(where).execute()
+                db.Individual.update(name=other, breeding=litter.id).where(db.Individual.id == mate.id).execute()
+                self.assertEqual(inbox_proposal.name_against(db.Individual.get(where), read), against)
 
     def test_the_handler_finds_a_rabbit_by_number_or_certificate(self):
         db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()

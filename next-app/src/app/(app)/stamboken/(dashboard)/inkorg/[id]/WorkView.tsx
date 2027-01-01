@@ -2423,7 +2423,9 @@ export function WorkView({
                                       setRemoving(false);
                                       setRedo(false);
                                       setNotice(
-                                        other ? (
+                                        other &&
+                                          now_shown?.document_id ===
+                                            other.document_id ? (
                                           "Kopian är borttagen."
                                         ) : (
                                           <CopyRemoved

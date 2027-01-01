@@ -1483,12 +1483,10 @@ def _read_rabbit(item, document):
     looked up now: the stored reading may be old. None also when the name read speaks against it (#842): the handler
     then searches.
     """
-    fields = (document.proposal or {}).get("fields") if isinstance(document.proposal, dict) else None
-    sex = ((fields or {}).get("sex") or {}).get("value")
     for key in ("individual", "paper_certificate"):
         rabbit = _rabbit_by(_read(document, key), item.genebank_id)
-        if rabbit is not None and not inbox_proposal.name_against(rabbit, _read(document, "name"), sex):
-            return rabbit
+        if rabbit is not None:  # a number refused by the name is not replaced by another rabbit
+            return None if inbox_proposal.name_against(rabbit, _read(document, "name")) else rabbit
     return None
 
 
