@@ -345,6 +345,11 @@ describe("StatusTable", () => {
     expect(
       screen.queryByText("Nytt bankkonto för stödet, medlemmen ska bekräfta"),
     ).toBeNull();
+    for (const text of [
+      /^Stödet går till det gamla bankkontot\./,
+      /^Medlemmen kan nu logga in i Stamboken\./,
+    ])
+      expect(screen.getByText(text)).toBeTruthy();
     expect(screen.queryByText("Koppla bort inloggningen")).toBeNull(); // a helper sees, but does not undo
     unmount();
     render(<StatusTable {...props} view={view([flagged])} canEdit />);
@@ -356,6 +361,24 @@ describe("StatusTable", () => {
       expect(undoAccountLink).toHaveBeenCalledWith("G9002", 2026, 41, "demo"),
     );
   });
+  it("explains a bank account that waits for the member (#899)", () => {
+    const waiting = {
+      ...sent,
+      flags: { ...sent.flags, kontobyte_vantar: true },
+    };
+    render(
+      <StatusTable
+        view={view([waiting])}
+        year={2026}
+        genebankId={1}
+        filter="alla"
+        env="demo"
+        canEdit
+      />,
+    );
+    expect(screen.getByText(/via länken i sitt kvittomejl/)).toBeTruthy();
+  });
+
   it("offers Ny länk only to a manager", () => {
     show(false);
     expect(screen.queryByText("Ny länk")).toBeNull();
