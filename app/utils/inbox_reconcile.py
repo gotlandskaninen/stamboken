@@ -74,6 +74,7 @@ from utils.inbox_proposal import (
     _sex,
     _swapped,
     _text,
+    _words,
     add_litter_facts,
     as_registered,
     litter_facts,
@@ -506,9 +507,11 @@ def reconcile(item, document, body, user):
     else:
         breeder = paper and Herd.get_or_none((Herd.herd == paper.split("-")[0]) & (Herd.genebank == genebank))
     if not existing:
-        readings = [_as_read(registry, raw) for raw in (document.interpretation, document.transcription)]
+        photo = document.interpretation if document.interpretation_status == "klar" else None
+        readings = [_as_read(registry, raw) for raw in (photo, document.transcription)]
         for role in ("father", "mother"):
-            if suggested := _suggest(registry, view, role, _said(role, typed, numbers, readings), born, breeder):
+            said = _said(role, typed, numbers, readings, elsewhere)
+            if suggested := _suggest(registry, view, role, said, born, breeder):
                 rows[role]["suggested"] = suggested
                 rows[role].pop("near", None)  # by the number alone
     for role in ("father", "mother"):
@@ -755,6 +758,7 @@ class _Parent:
     def __init__(self, role, birth, breeder):
         self.role, self.birth, self.breeder = role, birth, breeder
         self.keys = [gp for gp, (r, _) in GRANDPARENTS.items() if r == role]
+        self._own = {}
 
     def could_be(self, other):
         """Whether it could be; None when Stamboken knows too little to tell."""
@@ -784,6 +788,11 @@ class _Parent:
         """Whether it stood in the breeder's herd some day from the earliest mating to the birth; None: not known."""
         if not self.breeder:
             return False
+        if other.id not in self._own:
+            self._own[other.id] = self._stood(other)
+        return self._own[other.id]
+
+    def _stood(self, other):
         mating = self.birth - timedelta(days=MAX_GESTATION_DAYS)
         first = current_holder_row(other.id, as_of=mating)
         since = HerdTracking.select(HerdTracking.herd).where(
@@ -848,34 +857,37 @@ class _Others(_Parent):
 def _as_read(registry, raw):
     """
     A certificate as read (the interpreter's answer or the sender's transcription, untrusted): {box: number} with the
-    form's keys, and {"father_name", "mother_name"}. Without what is struck through, is no number, or has the other
-    genebank's letter.
+    form's keys, and {"father_name", "mother_name"}. Without what is struck through or says nothing, and a box whose
+    number has the other genebank's letter.
     """
     raw = raw if isinstance(raw, dict) else {}
     struck = raw.get("overstruket") if isinstance(raw.get("overstruket"), list) else []
     found = {}
     for key, box in (("far", "father"), ("mor", "mother"), *((gp, gp) for gp in GRANDPARENTS)):
         entry = _entry(raw, key)
-        if key in struck:
+        if key in struck or _elsewhere(_number_text(entry), registry.letter):
             continue
-        found[f"{box}_name"] = _text(entry.get("namn"))
-        parsed = registry.parse(entry)
-        if parsed and not _elsewhere(_number_text(entry), registry.letter):
+        name = _text(entry.get("namn"))
+        if set(_words(name)) - {"OKAND", "OKANT", "SAKNAS"}:
+            found[f"{box}_name"] = name
+        if parsed := registry.parse(entry):
             found[box] = f"{registry.letter}{parsed[0]}-{parsed[1]}"
-    return {key: text for key, text in found.items() if text}
+    return found
 
 
-def _said(role, typed, numbers, readings):
+def _said(role, typed, numbers, readings, elsewhere=()):
     """
     What the paper says of the `role`, for _suggest: {"names", role: numbers, and each grandparent: numbers}. The
-    sender and the image reading both count, until the handler has typed what neither of them says. A grandparent with
-    the father's or the mother's own number is a misread box, which would find the rabbit's siblings.
+    sender and the image reading both count, each box until the form has a number in it. A grandparent with the
+    father's or the mother's own number is a misread box, which would find the rabbit's siblings. Nothing of a number
+    in `elsewhere`, the other genebank's, nor of the name beside it.
     """
-    said = {"names": [r[f"{role}_name"] for r in readings if f"{role}_name" in r]}
+    said = {"names": [r[f"{role}_name"] for r in readings if f"{role}_name" in r and role not in elsewhere]}
 
     def of(key):
-        read = {r[key] for r in readings if key in r}
-        return {numbers[key]} - {None} if typed[key] and numbers[key] not in read else read
+        if typed[key]:
+            return {numbers[key]} - {None} if key not in elsewhere else set()
+        return {r[key] for r in readings if key in r}
 
     parents = of("father") | of("mother")
     return {**said, role: of(role), **{gp: of(gp) - parents for gp, (r, _) in GRANDPARENTS.items() if r == role}}
@@ -886,9 +898,10 @@ def _suggest(registry, view, role, said, birth, breeder):
     #874: who the father or mother on the paper may be, {"rabbits": [{"number", "text"}], "more"}, or None: of those
     that could be it (_Parent), the ones most of the paper agrees on. Its two parents or its name must agree, the name
     only with a number close to the one on the paper: a number alone picks the brother or another buck of the herd.
-    One that the paper's name or a grandparent speaks against is left out. None when the best is the number already
-    there. `more` counts those as likely that are not named: past MAX_ADVISED, not for the user to see, or not known
-    enough of.
+    One that the paper's name or a grandparent speaks against is left out. Where the sender and the photo differ,
+    neither is taken as right. None when the number there may be right: a rabbit no grandparent speaks against has it,
+    unless only the other has the name. `more` counts those as likely that are not named: past MAX_ADVISED, not for the
+    user to see, or not known enough of.
     """
     who = _Parent(role, birth, breeder)
     if birth is None or (role == "mother" and not breeder):
@@ -896,23 +909,30 @@ def _suggest(registry, view, role, said, birth, breeder):
     known = {gp: [r.id for r in registry._rabbits(Individual.number.in_(said[gp])) if view.sees(r)] for gp in who.keys}
     both = Breeding.father.in_(known[who.keys[0]]) & Breeding.mother.in_(known[who.keys[1]])
     found = list(registry._rabbits(Individual.breeding.in_(Breeding.select(Breeding.id).where(both))))
+    there = {r.id: r for r in registry._rabbits(Individual.number.in_(said[role]))}
     if said["names"]:
         found += [r for number in said[role] for r in registry.close(number)]
-    scored = {}
-    for rabbit in {r.id: r for r in found}.values():
+    scored, standing = {}, []
+    for rabbit in ({r.id: r for r in found} | there).values():
+        names = [_name_agrees(name, rabbit.name or "") for name in said["names"]]
+        named = bool(names) and all(names)
+        if False in names and rabbit.id not in there:
+            continue
         parents = _parents(view.litter(rabbit.breeding))
         theirs = {gp: view.rabbit(parents[GRANDPARENTS[gp][1]]) for gp in who.keys}
-        agree = [gp for gp in who.keys if theirs[gp] and theirs[gp].number in said[gp]]
-        named = bool(rabbit.name) and any(_name_agrees(name, rabbit.name) for name in said["names"])
-        against = [gp for gp in who.keys if said[gp] and theirs[gp] and not _close(theirs[gp].number, said[gp])]
-        if against or (said["names"] and rabbit.name and not named) or not (len(agree) == 2 or named):
+        agree = [gp for gp in who.keys if theirs[gp] and said[gp] == {theirs[gp].number}]
+        against = any(theirs[gp] and not _close(theirs[gp].number, {number}) for gp in who.keys for number in said[gp])
+        if against or (fits := who.could_be(rabbit)) is False:
             continue
-        if (fits := who.could_be(rabbit)) is not False:
+        # with two boxes to misread before his own, his number is the likelier one to be wrong
+        if rabbit.id in there and not (agree == [] and all(theirs[gp] and said[gp] for gp in who.keys)):
+            standing.append(named)
+        if False not in names and (len(agree) == 2 or named):
             scored[rabbit] = (len(agree) == 2) + named, agree, named, fits and _seen(view, rabbit)
     best = max((score for score, *_ in scored.values()), default=0)
     likely = [r for r in scored if scored[r][0] == best]
     top = [r for r in likely if scored[r][3]]
-    if not top or any(r.number in said[role] for r in likely):
+    if not top or any(r.id in there for r in likely) or any(standing) or (standing and not scored[top[0]][2]):
         return None
     top.sort(key=lambda r: (not _close(r.number, said[role]), not who.own(r), r.number))
     rabbits = []

@@ -1478,12 +1478,16 @@ bildtolkningen läste och det insändaren skrev.
 - Sökningen är den i #869 (kön, ålder, levde, besättning), bland barnen till far- och morföräldrarna på pappret. Är
   ett namn läst söks också kaniner vars nummer är ett tecken från det lästa eller har två tecken som bytt plats.
 - Båda far- eller morföräldrarna, eller namnet, måste stämma. Numret ensamt räcker aldrig. Säger namnet
-  eller en far- eller morförälder emot är kaninen ute. I namnet får en bokstav skilja i ord på minst fem bokstäver.
+  eller en far- eller morförälder emot är kaninen ute. Namnet stämmer när tilltalsnamnet är detsamma och alla ord i det
+  kortare namnet finns i det längre. Är det bara ett uppfödarnamn, eller skiljer en bokstav, säger det varken för eller emot.
+- Skiljer bildtolkningen och insändaren sig åt gäller ingen av dem som säker: allt som någon av dem läste ska stämma. Står
+  något i rutan gäller det i stället. En ruta med den andra genbankens bokstav räknas inte, inte heller en läsning som görs om.
 - Bara de som passar bäst visas, högst tre. `more` är hur många till som passar lika bra, också de som anroparen
   inte får se eller som har för få uppgifter i Stamboken för att jämföras; de nämns inte.
 - Texten börjar med "Troligen" när bara en passar och namnet stämmer, annars med "Kan vara". Syskon i samma kull skiljs
   bara åt av namnet.
-- Passar den vars nummer redan står i rutan lika bra kommer inget förslag.
+- Har en kanin numret som redan står där, och säger ingen far- eller morförälder emot den, kommer inget förslag. Undantag:
+  bara den andra har namnet.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får
