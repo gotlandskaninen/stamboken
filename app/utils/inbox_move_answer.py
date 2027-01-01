@@ -39,14 +39,23 @@ def maybe_about(item):
     return about.duplicate_of if about is not None and inbox.answer_elsewhere(about) else about
 
 
-def _numbers(item):
-    """The rabbits' numbers read off the item's photos, by the interpreter or the sender."""
+def _number_on(item):
+    """
+    The rabbit's number that the interpreter or the sender read off every certificate in the item, or None: also when
+    one shows another or none, for all the photos move together, and when there is a proof, which shows a sale.
+    """
     found = set()
     for document in item.documents:
+        if document.doc_type != "intyg":
+            return None
+        numbers = set()
         for proposal in (document.proposal, document.transcription_proposal):
             fields = (proposal or {}).get("fields", {})
-            found |= {(fields.get(key) or {}).get("value") for key in ("individual", "paper_number")}
-    return {number for number in found if isinstance(number, str)}
+            read = [fields.get(key) or {} for key in ("individual", "paper_number")]
+            numbers.add(next((n for field in read if (n := field.get("value") or field.get("number"))), None))
+        found.add(frozenset(numbers - {None}))
+    numbers = set().union(*found)
+    return numbers.pop() if len(numbers) == 1 and frozenset() not in found else None
 
 
 def waiting_case(item):
@@ -56,14 +65,16 @@ def waiting_case(item):
     sent_from = (item.ref_data or {}).get(inbox.RABBIT_PAGE)
     if sent_from is not None:
         return inbox.paper_case(item, Individual.id == sent_from)
-    numbers = _numbers(item)
-    return inbox.paper_case(item, Individual.number.in_(numbers)) if numbers else None
+    number = _number_on(item)
+    return inbox.paper_case(item, Individual.number == number) if number else None
 
 
 def _target(item):
     """(the item this one may be moved into, the rabbit whose corrected certificate it brings or None), or None."""
     about = maybe_about(item)
-    return (about, None) if about is not None else waiting_case(item)
+    if about is not None and about.state not in inbox.CLOSED_STATES:
+        return about, None
+    return waiting_case(item) or (about and (about, None))
 
 
 def _touched(document_ids):
@@ -152,15 +163,18 @@ def _lock_both(item_id, target_id):
     return locked[item_id], locked[target_id]
 
 
-def _question(target, arrived, item):
+def _question(target, arrived, item, rabbit):
     """
     The question of the target the mail answers: the one it was a reply to (`maybe_question`), or else the only one
-    the target waits for, asked before the mail came.
+    the target waits for, asked before the mail came. A corrected certificate of `rabbit` answers the letter about it.
     """
     known = arrived.get("maybe_question")
     if known and target.events.where(InboxEvent.id == known, InboxEvent.kind == "fraga").exists():
         return known
     asked = inbox.waited_for([target.id]).get(target.id) or [] if target.state == "vantar_uppfodare" else []
+    if rabbit is not None:
+        about, others = inbox.letters_about(asked, rabbit.id)
+        asked = about if about or others else asked
     asked = [event.id for event in asked if event.at <= item.received_at]
     return asked[0] if len(asked) == 1 else None
 
@@ -173,6 +187,15 @@ def _sender_marks(item, arrived):
         if item.member is not None and not inbox.own_address(item.member):
             marks["shared_address"] = True
     return marks
+
+
+def _sender(item):
+    """Who sent it: a person, the account that uploaded it, or an address nobody knows."""
+    if item.member_id:
+        return {"sender_member": item.member_id}
+    if item.kind == "upload" and item.sender_user_id:
+        return {"sender_user": item.sender_user_id}
+    return {"unknown_sender": True}
 
 
 def move(item_id, target_id, user):
@@ -193,7 +216,7 @@ def move(item_id, target_id, user):
         "documents": documents,
         **{key: arrived[key] for key in TEXT_KEYS if key in arrived},
         **_sender_marks(item, arrived),
-        "question": _question(target, arrived, item),
+        "question": _question(target, arrived, item, rabbit),
         "received_at": inbox._iso(item.received_at),  # pylint: disable=protected-access
         "moved_from": item.id,
         **({"moved_by": user.id} if user else {}),
@@ -201,7 +224,7 @@ def move(item_id, target_id, user):
         **({inbox.RABBIT_PAGE: item.ref_data[inbox.RABBIT_PAGE]} if item.ref_data else {}),
         # Never `uploader`: it is not the other item's sender who wrote it, as far as anyone has checked, so
         # Mina inskick does not show it to them. By the member an erasure finds it.
-        **({"sender_member": item.member_id} if item.member_id else {"unknown_sender": True}),
+        **_sender(item),
         **({"unverified": True} if item.sender_authenticated is False else {}),
         "before": {
             "item": [item.state, inbox._iso(item.state_changed_at)],  # pylint: disable=protected-access

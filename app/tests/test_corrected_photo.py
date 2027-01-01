@@ -4,12 +4,15 @@ page, by the handler's click when only the number on the photo says which rabbit
 """
 
 import io
+from datetime import timedelta
 from unittest.mock import patch
 
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_purge as inbox_purge
+import utils.sale_request as sale_request
 from peewee import OperationalError
+from tests.ht_helpers import ht_row
 from tests.inbox_fixtures import encoded, photo
 from tests.test_wrong_certificate import Table
 
@@ -81,6 +84,8 @@ class TestCorrectedPhoto(Table):
         self.assertEqual(self.case().state, "tagen")
         answer = self.case().events.where(db.InboxEvent.kind == "svar").get().detail
         self.assertEqual((answer["corrects"], answer["moved_from"]), (rabbit.id, item.id))
+        self.assertEqual(answer["sender_user"], item.sender_user_id)
+        self.assertNotIn("unknown_sender", answer)
         notices = db.Notice.select().where(db.Notice.item.in_([item.id, self.queue_item.id]))
         self.assertEqual({n.kind for n in notices if n.kind in ("ny_post", "svar") and n.item_id == item.id}, set())
         self.assertIn("svar", {n.kind for n in notices})
@@ -182,3 +187,117 @@ class TestCorrectedPhoto(Table):
         came_from = db.InboxEvent.detail.contains({"sender_member": people["G1"].id})
         _, documents = inbox_purge.moved_answers(came_from, [])
         self.assertEqual(documents, [document.id])
+
+    # The reviews of 2027-01-01
+
+    def test_the_buyer_it_was_sent_for_is_found_also_when_the_rabbit_is_sold_on(self):
+        rabbit = self.arrange("sald")
+        people = self.holders(G9001="Uppfödare", G1="Köpare", G9004="Ny")
+        _, document = self.sent(rabbit)  # by the breeder
+        self.assertEqual(document.buyer_member_id, people["G1"].id)
+        moved = {"herd": self.h["G9004"], "from_herd": rabbit.current_herd, "herd_tracking_date": inbox.now().date()}
+        ht_row("TRANSFER", signature=self.manager, individual=rabbit, **moved)
+        self.ok(self.post(f"/{self.queue_item.id}/dokument/{document.id}/spara", **self.right(rabbit)))
+        saved = db.InboxDocument.get_by_id(document.id)
+        self.assertEqual((saved.individual_id, saved.buyer_member_id), (rabbit.id, people["G1"].id))
+
+    def test_only_certificates_that_all_say_the_same_rabbit_are_offered(self):
+        rabbit = self.arrange("vantar")
+        item, document, _ = self.other_case()
+        self.reads(document, rabbit.number)
+        second, _ = self.new_photo(item)
+        self.assertIsNone(self.offered(item))  # all the photos would move, and this one is not read
+        self.reads(second, "G9001-2212")
+        self.assertIsNone(self.offered(item))
+        self.assertEqual(self.moves(item).status_code, 409)
+        self.reads(second, rabbit.number)
+        self.assertEqual(self.offered(item)["corrects"], rabbit.number)
+        db.InboxDocument.update(doc_type="bevis").where(db.InboxDocument.id == second.id).execute()
+        self.assertIsNone(self.offered(item))
+        db.InboxDocument.delete().where(db.InboxDocument.id == second.id).execute()
+        theirs = {"fields": {"paper_number": {"value": "G9001-2212", "source": "läst"}}, "checks": []}
+        db.InboxDocument.update(transcription_proposal=theirs).where(db.InboxDocument.id == document.id).execute()
+        self.assertIsNone(self.offered(item))  # the sender says another
+
+    def test_a_number_read_but_not_confirmed_is_enough_for_the_offer(self):
+        rabbit = self.arrange("vantar")
+        item, document, _ = self.other_case()
+        read = {"value": None, "read": rabbit.number, "number": rabbit.number, "source": "osäker"}
+        proposal = {"fields": {"individual": {"value": None}, "paper_number": read}, "checks": []}
+        db.InboxDocument.update(proposal=proposal).where(db.InboxDocument.id == document.id).execute()
+        self.assertEqual(self.offered(item)["corrects"], rabbit.number)
+
+    def test_a_letter_about_another_rabbits_certificate_still_waits(self):
+        rabbit = self.arrange("vantar")
+        self.holders(G9001="Uppfödare")
+        self.asks()
+        (letter,) = inbox.waited_for([self.queue_item.id])[self.queue_item.id]
+        other, _ = self.new_photo(self.case())
+        db.InboxDocument.update(individual=self.other_rabbit()).where(db.InboxDocument.id == other.id).execute()
+        letter.detail = {**letter.detail, "new_paper_for": other.id}
+        letter.save()
+        self.sent(rabbit)
+        self.assertEqual(self.case().state, "vantar_uppfodare")
+        answer = self.case().events.where(db.InboxEvent.kind == "svar").get().detail
+        self.assertIsNone(answer["question"])
+
+    def test_no_photo_is_offered_once_the_rabbit_has_a_certificate(self):
+        rabbit = self.arrange("vantar")
+        item, document, _ = self.other_case()
+        self.reads(document, rabbit.number)
+        self.assertIsNotNone(self.offered(item))
+        self.digitalt(rabbit)
+        self.assertIsNotNone(self.shown()["paper_waits"]["got"])
+        self.assertIsNone(self.offered(item))
+
+    def test_an_old_case_that_is_closed_does_not_hide_the_one_that_waits(self):
+        rabbit = self.arrange("vantar")
+        old, _, _ = self.other_case()
+        db.InboxItem.update(state="skrap").where(db.InboxItem.id == old.id).execute()
+        item, document, _ = self.other_case()
+        self.reads(document, rabbit.number)
+        arrival = item.events.where(db.InboxEvent.kind == "inkommen").first() or inbox.log_event(item, None, "inkommen")
+        arrival.detail = {**(arrival.detail or {}), "maybe_item": old.id}
+        arrival.save()
+        self.assertEqual(self.offered(item)["id"], self.queue_item.id)
+
+    def test_the_sender_is_told_when_the_photo_is_done_there(self):
+        rabbit = self.arrange("sald")
+        item, document = self.sent(rabbit, "kopare")
+        told = db.Notice.select().where(db.Notice.user == self.buyer.id, db.Notice.kind == "klar")
+        path = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{document.id}"
+        self.ok(self.client.patch(path, json={"dismissed": True}))
+        self.assertEqual((inbox.my_uploads(self.buyer)[0]["status"], told.count()), ("under_arbete", 0))
+        self.dismiss()  # the last one: the case closes
+        self.assertEqual(self.case().state, "klar")
+        (mine,) = inbox.my_uploads(self.buyer)
+        self.assertEqual((mine["status"], len(mine["dismissed"])), ("avfardat", 1))
+        self.assertEqual([notice.item_id for notice in told], [item.id])
+        self.assertEqual(inbox.dismissed_lines([db.InboxItem.get_by_id(item.id)]), {item.id: ["Intyg 1: Avfärdat."]})
+
+    def test_what_was_asked_in_the_emptied_case_is_purged(self):
+        rabbit = self.arrange("vantar")
+        item, document, _ = self.other_case()
+        inbox.log_event(item, self.manager, "fraga", text="En fråga", to="avsandaren")
+        self.reads(document, rabbit.number)
+        self.ok(self.moves(item))
+        closed = db.InboxItem.get_by_id(item.id).closed_at
+        late = closed + inbox.months(inbox_purge.MESSAGE_MONTHS) + timedelta(days=1)
+        inbox_purge.purge_messages(late)
+        self.assertTrue(db.InboxItem.select().where(db.InboxItem.id == item.id).exists())  # its photo lies there
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.item == self.queue_item.id).execute()
+        inbox_purge.purge_messages(late)
+        self.assertFalse(db.InboxItem.select().where(db.InboxItem.id == item.id).exists())
+
+    def test_the_corrected_certificate_of_a_colleagues_photo_is_as_the_one_it_replaces(self):
+        rabbit = self.arrange("vantar")
+        _, document = self.sent(rabbit)
+        with patch("utils.sale_request.sender_works_queue", return_value=True):
+            self.assertIn(document.id, sale_request.from_colleague(self.case()))
+
+    def test_the_letter_about_the_photo_goes_to_the_breeder_there_too(self):
+        rabbit = self.arrange("sald")
+        self.holders(G9001="Säljare", G1="Köpare")
+        _, document = self.sent(rabbit, "kopare")
+        asked = {"herd": "G1", "text": "Rätta farfar.", "new_paper_for": document.id}
+        self.assertEqual(self.post(f"/{self.queue_item.id}/fraga-besattning", **asked).status_code, 409)

@@ -235,7 +235,8 @@ fotot.
 4. Läs mejlet och klicka **Skicka mejlet**. Det är ifyllt och ber om ett foto av det rättade intyget.
 5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna. Kommer
    fotot som ett eget ärende, till exempel med posten: kontrollera numret och klicka
-   **Lägg fotot i ärende** med numret på ärendet som väntar.
+   **Lägg fotot i ärende** med numret på ärendet som väntar. Syns inte knappen: jämför och spara
+   fotot där det är, och klicka sedan **Avfärda fotot** i det gamla ärendet.
 6. Kontrollera att intygsnumret är samma som förut. Visar fotot en rättad kopia för att originalet är
    borta: kryssa i **Originalet är borta. Fotot visar en rättad kopia med samma nummer.**
    Klicka **Spara och nästa**.
@@ -1095,6 +1096,9 @@ sina egna kaniner blir du alltså avsändare.
      läst kaninens nummer på fotot står det överst bland meddelandena vilket ärende som väntar på intyget. Jämför
      numret med fotot och klicka **Lägg fotot i ärende** med numret. Blev det fel klickar du **Ångra flytten**
      under fotots meddelande i det andra ärendet.
+
+     Knappen finns bara när alla foton i ärendet är intyg med samma nummer och ett enda ärende väntar på det.
+     Saknas den jämför och sparar du fotot där det är. Avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
 

@@ -20,7 +20,7 @@ from operator import or_
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
-from peewee import JOIN, SQL, Case, Value, fn
+from peewee import JOIN, SQL, Case, Expression, Value, fn
 from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
 import utils.inbox_interpreter as interpreter
@@ -1885,6 +1885,9 @@ def tell_closed(item):
         ):
             notify(item.sender_user_id, "klar", item, mailed=True)
         mail_sender(item, "inlasning.klar", {"item_id": item.id})
+    # #878: a photo put in this one by itself is its own sender's upload, and is done with it
+    for upload in InboxItem.select().where(InboxItem.id.in_(came_as([item.id])), InboxItem.kind == "upload"):
+        tell_closed(upload)
 
 
 def retention_start(item):
@@ -2388,20 +2391,39 @@ def paper_case(item, *where):
     #878, #851: (the one other open case that waits for a corrected certificate of these rabbits, the rabbit), or None:
     also when several cases wait, for then nobody has said which.
     """
-    waiting = [document for document, _ in _waiting(InboxItem.id != item.id, *where)]
+    waiting = [
+        document
+        for document, said in _waiting(InboxItem.id != item.id, *where)
+        if _certificate_since(document.individual, said) is None  # else its photo is no longer needed
+    ]
     if len({document.item_id for document in waiting}) != 1 or len({d.individual_id for d in waiting}) != 1:
         return None
     return waiting[0].item, waiting[0].individual
 
 
-def _brings_certificate(item, detail):
-    """The answer is a photo for the certificate that a letter of this wait is about (#878), whoever sent it."""
-    if detail.get("corrects") is None:
-        return False
-    about = {(question.detail or {}).get("new_paper_for") for question in waited_for([item.id]).get(item.id) or ()}
-    return item.documents.where(
-        InboxDocument.individual == detail["corrects"], InboxDocument.id.in_(about - {None})
-    ).exists()
+def _certificate_since(rabbit, said):
+    """The certificate the rabbit has got some other way since a paper was saved as wrong (`said`), or None."""
+    had = (said.get("on_paper") or {}).get("digital_certificate")
+    # one it had already when the paper was saved is no reason to stop waiting
+    if rabbit.digital_certificate is not None and str(rabbit.digital_certificate) != had:
+        return {"number": str(rabbit.digital_certificate), "digital": True}
+    if rabbit.certificate and said["corrected"]:
+        return {"number": rabbit.certificate, "digital": False}
+    return None
+
+
+def letters_about(questions, rabbit_id):
+    """
+    (those of the questions that are letters about this rabbit's wrong certificate, whether any is about another's).
+    """
+    papers = {question.id: (question.detail or {}).get("new_paper_for") for question in questions}
+    of = dict(
+        InboxDocument.select(InboxDocument.id, InboxDocument.individual)
+        .where(InboxDocument.id.in_([paper for paper in papers.values() if paper] or [0]))
+        .tuples()
+    )
+    about = [question for question in questions if of.get(papers[question.id]) == rabbit_id]
+    return about, any(paper and of.get(paper) != rabbit_id for paper in papers.values())
 
 
 def rabbits_waiting_for_paper(ids):
@@ -2686,12 +2708,15 @@ def photo_waiting(individual_id):
     its page and not saved (queue_photo), also when it was put in the case that waits for it (#878). Not the wrong one
     that is to be corrected.
     """
-    put_in = InboxEvent.select(InboxEvent.detail).where(
-        InboxEvent.kind == "svar", InboxEvent.detail.contains({RABBIT_PAGE: individual_id})
+    # in one statement with the photos: a move committed between two would hide the photo from both
+    put_in = InboxEvent.select(SQL("1")).where(
+        InboxEvent.item == InboxDocument.item,
+        InboxEvent.kind == "svar",
+        InboxEvent.detail.contains({RABBIT_PAGE: individual_id}),
+        Expression(fn.jsonb_extract_path(InboxEvent.detail, "documents"), "@>", fn.to_jsonb(InboxDocument.id)),
     )
-    moved = [document for event in put_in for document in event.detail.get("documents", [])]
     sent = InboxDocument.individual.is_null() & (
-        InboxItem.ref_data.contains({RABBIT_PAGE: individual_id}) | InboxDocument.id.in_(moved)
+        InboxItem.ref_data.contains({RABBIT_PAGE: individual_id}) | fn.EXISTS(put_in)
     )
     photos = list(
         InboxDocument.select()
@@ -3051,13 +3076,6 @@ def _still_wrong(document, said, user):
         rows["paper_number"] = {"status": DIFFERS, "registry": rabbit.number}
         wrong, settled = {**wrong, "paper_number": printed}, False
         on_paper["paper_number"] = printed
-    # one it had already when the paper was saved is no reason to stop waiting
-    if rabbit.digital_certificate is not None and str(rabbit.digital_certificate) != typed.get("digital_certificate"):
-        got = {"number": str(rabbit.digital_certificate), "digital": True}
-    elif rabbit.certificate and said["corrected"]:
-        got = {"number": rabbit.certificate, "digital": False}
-    else:
-        got = None
     return {
         **waits,
         "rows": rows,
@@ -3067,7 +3085,7 @@ def _still_wrong(document, said, user):
         "holder": answer.get("holder"),
         "holder_mail": mail_reaches(rabbit.origin_herd_id),
         "sold": _has_original(rabbit, user),
-        "got": got,
+        "got": _certificate_since(rabbit, said),
     }
 
 
@@ -3591,37 +3609,41 @@ def my_uploads(user):
         .order_by(InboxItem.received_at.desc())
     )
     listed = {row["id"]: row for row in items_json(items)}
-    rabbits, not_theirs = {}, Counter()
+    rabbits, not_theirs, moved = {}, Counter(), moved_documents(items)
     if items:
         others = _others_documents(items)
+        own = {document: item_id for item_id, (_, documents) in moved.items() for document in documents}
         added = InboxDocument.select(InboxDocument.item).where(InboxDocument.id.in_(others or [0]))
         not_theirs = Counter(item_id for (item_id,) in added.tuples())
         query = (
-            InboxDocument.select(InboxDocument.item, Individual.number)
+            InboxDocument.select(InboxDocument.id, InboxDocument.item, Individual.number)
             .join(Individual)
-            .where(InboxDocument.item.in_(list(listed)), InboxDocument.id.not_in(others or [0]), not_voided())
+            .where(
+                (InboxDocument.item.in_(list(listed)) & InboxDocument.id.not_in(others or [0]))
+                | InboxDocument.id.in_(list(own) or [0]),
+                not_voided(),
+            )
             .order_by(InboxDocument.id)
         )
-        for item_id, number in query.tuples():
-            rabbits.setdefault(item_id, []).append(number)
+        for document_id, item_id, number in query.tuples():
+            rabbits.setdefault(own.get(document_id, item_id), []).append(number)
     asked = {item.id: sex_change(item) for item in items if item.ref_type == SEX_CHANGE}
     exchange = _sender_exchange(items)
     waiting = _waiting_for_sender(items)
     unanswered = _unanswered_sex(items)
     shown = _sender_documents(items)
-    went_on = _went_on(items)
     return [
         {
             "id": item.id,
-            "status": went_on[item.id][0]
-            if item.id in went_on
+            "status": _moved_state(moved[item.id][0], *shown.get(item.id, ([], 0)))
+            if item.id in moved
             else "fragat"
             if item.id in unanswered
             else _plain_state(item, *shown.get(item.id, ([], 0))),
             "received_at": listed[item.id]["received_at"],
             "herd": listed[item.id]["herd"],
-            "documents": went_on[item.id][1]
-            if item.id in went_on
+            "documents": len(moved[item.id][1])
+            if item.id in moved
             else listed[item.id]["documents"] - not_theirs[item.id],
             "individuals": [asked[item.id]["number"]] if item.id in asked else rabbits.get(item.id, []),
             "sex_change": asked.get(item.id),
@@ -3635,10 +3657,10 @@ def my_uploads(user):
     ]
 
 
-def _went_on(items):
+def moved_documents(items):
     """
-    {item id: (status, how many photos)} of the items whose photos were put in another case (#412, #878): to their
-    sender it goes on there, never "Avslutat" at once. Nothing else of that case is theirs to see.
+    {item id: (the case, the documents' ids)} of the items whose photos were put in another case (#412, #878): to
+    their sender they go on there, never "Avslutat" at once. Nothing else of that case is theirs to see.
     """
     moved = [item.id for item in items if item.state == "dubblett" and item.duplicate_of_id]
     came_from = fn.jsonb_extract_path_text(InboxEvent.detail, "moved_from")
@@ -3647,13 +3669,12 @@ def _went_on(items):
         .join(InboxItem)
         .where(InboxEvent.kind == "svar", came_from.in_([str(i) for i in moved] or [""]))
     )
-    return {
-        event.detail["moved_from"]: (
-            "under_arbete" if event.item.state in OPEN_STATES else PLAIN_STATES[event.item.state],
-            len(event.detail.get("documents", [])),
-        )
-        for event in answers
-    }
+    return {event.detail["moved_from"]: (event.item, event.detail.get("documents", [])) for event in answers}
+
+
+def _moved_state(case, dismissed, documents):
+    """_plain_state of photos that lie in another case: never that somebody was asked something there."""
+    return "under_arbete" if case.state in OPEN_STATES else _plain_state(case, dismissed, documents)
 
 
 def _others_documents(items):
@@ -3703,18 +3724,24 @@ def _sender_documents(items):
     shown = [item.id for item in items]
     if not shown:
         return {}
-    ids = dismissed_documents(shown)
+    moved = moved_documents(items)
+    own = {document: item_id for item_id, (_, documents) in moved.items() for document in documents}
+    ids = dismissed_documents([*shown, *(case.id for case, _ in moved.values())])
     others = _others_documents(items)
     lines = {}
-    documents = InboxDocument.select().where(InboxDocument.item.in_(shown), InboxDocument.id.not_in(others or [0]))
+    documents = InboxDocument.select().where(
+        (InboxDocument.item.in_(shown) & InboxDocument.id.not_in(others or [0]))
+        | InboxDocument.id.in_(list(own) or [0])
+    )
     for document in documents.order_by(InboxDocument.id):
-        rows, count = lines.get(document.item_id, ([], 0))
+        item_id = own.get(document.id, document.item_id)
+        rows, count = lines.get(item_id, ([], 0))
         count += 1
         if document.id in ids and document.done_at and not document.public_path:
             digital = document.cert_format in DIGITAL_FORMATS
             row = {"n": count, "doc_type": document.doc_type, "digital": digital}
             rows = [*rows, {**row, "text": _dismissed_text(row)}]
-        lines[document.item_id] = (rows, count)
+        lines[item_id] = (rows, count)
     return lines
 
 
@@ -3953,18 +3980,17 @@ def ends_wait(item, detail):
     """
     Whether the answer is what the item waits for. The sender's own text answers only a question to the sender; one to
     someone else keeps waiting for them, unless it replies to that very mail: the sender is then also the holder asked
-    (#832). A follow-up from the worker who forwarded the mail (#601) answers nothing.
+    (#832). A follow-up from the worker who forwarded the mail (#601) answers nothing. A corrected certificate
+    (`corrects`, #878) answers the letter about it, whoever was asked, and never one about another rabbit's.
     """
-    return (
-        item.state in ("vantar_uppfodare", "ofullstandig")
-        and not detail.get("forwarder")
-        and (
-            _brings_certificate(item, detail)
-            or (
-                not _late(item, detail)
-                and (not detail.get("uploader") or detail.get("question") or item.id in _waiting_for_sender([item]))
-            )
-        )
+    if item.state not in ("vantar_uppfodare", "ofullstandig") or detail.get("forwarder"):
+        return False
+    if detail.get("corrects") is not None:
+        about, others = letters_about(waited_for([item.id]).get(item.id) or [], detail["corrects"])
+        if about or others:
+            return bool(about)
+    return not _late(item, detail) and bool(
+        not detail.get("uploader") or detail.get("question") or item.id in _waiting_for_sender([item])
     )
 
 
@@ -4521,6 +4547,16 @@ def _name_parties(document, individual):
         document.buyer_member = herd_holder(now_in.id) or document.buyer_member
 
 
+def sent_from(item, document):
+    """The rabbit from whose page the photo was sent (queue_photo), also when it was put in this item since (#878)."""
+    page = (item.ref_data or {}).get(RABBIT_PAGE)
+    if page is None:
+        put_in = InboxEvent.detail.contains({"documents": [document.id]})
+        answer = item.events.where(InboxEvent.kind == "svar", put_in).first()
+        page = answer.detail.get(RABBIT_PAGE) if answer else None
+    return page
+
+
 def saved(
     item,
     document,
@@ -4549,7 +4585,7 @@ def saved(
     shown = re.sub(r"\s", "", paper_number).upper() if isinstance(paper_number, str) else None
     document.saved_certificate, document.saved_number = individual.certificate, shown
     if document.herd_tracking_id is None:
-        page = (item.ref_data or {}).get(RABBIT_PAGE)
+        page = sent_from(item, document)
         if page not in (None, individual.id):
             document.seller_member = document.buyer_member = None
         if page != individual.id or not (document.seller_member_id or document.buyer_member_id):

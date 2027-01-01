@@ -456,14 +456,17 @@ function NewCertificateForm({
   // #870: a certificate saved as wrong is compared again from what was on it then, never from the reading, which may
   // have Stamboken's value where the paper has another
   const onSavedPaper = (savedOn && doc.paper_waits?.on_paper) || {};
-  const unnumbered = (p: Proposal | null) =>
-    !p?.fields.individual?.value && !p?.fields.paper_number?.read;
+  // only while neither the reading nor the sender says which rabbit it is
+  const unnumbered = ![doc.proposal, doc.transcription_proposal].some(
+    (p) => p?.fields.individual?.value || p?.fields.paper_number?.read,
+  );
+  const assumed = unnumbered ? corrects : undefined;
   const valuesOf = (p: Proposal | null): CertForm => ({
     ...initialCertForm(p),
-    ...(corrects && unnumbered(p) && { individual: corrects }),
+    ...(assumed && { individual: assumed }),
   });
   const modeOf = (p: Proposal | null): SaveMode =>
-    corrects && unnumbered(p) ? "pappersintyg" : initialSaveMode(p);
+    assumed ? "pappersintyg" : initialSaveMode(p);
   const [mode, setModeState] = useState<SaveMode>(() =>
     savedOn ? "pappersintyg" : modeOf(latest),
   );

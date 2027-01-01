@@ -314,9 +314,10 @@ genbanken, men inte ett svar som har flyttats in i posten; `unverified` när Gma
 `answer_to` (#412) är posten som ett mejl kanske är ett svar på (`maybe_item`), i listform med `refusal`: skälet till att
 svaret inte kan flyttas dit, eller `null`, och `asked`: `{"text", "address"}`, frågan som posten väntar på svar på och
 adressen den gick till när det var postens avsändare, annars `null`. `null` i stället för posten när det inte finns någon, när mejlets post är stängd
-och för den som inte arbetar i båda posternas genbank. Har posten ingen `maybe_item` är `answer_to` det enda öppna ärendet som
+och för den som inte arbetar i båda posternas genbank. Har posten ingen öppen `maybe_item` är `answer_to` det enda öppna ärendet som
 väntar på ett rättat intyg för postens kanin (#851), och har då `corrects`, kaninens nummer. Kaninen är den vars sida fotot
-skickades från, annars den vars nummer har lästs på fotot eller skrivits av insändaren.
+skickades från, annars den vars nummer har lästs på fotot eller skrivits av insändaren. Alla foton i posten ska då vara
+intyg med samma nummer, eftersom alla flyttas. Ett ärende vars kanin har fått ett intyg sedan dess (`paper_waits.got`) väntar inte.
 
 `other_cases` (#404, "Fler ärenden") är samma avsändares och besättnings andra poster, eller `null`
 när det inte finns några: `{"open": [rad], "open_total": 12, "closed": [rad], "closed_total": 1, "herd_open": 1}` med
@@ -2646,8 +2647,8 @@ Mejlets text och foton flyttas till posten 12 som en händelse `svar`, och mejle
 Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet visar vem som skrev bredvid vem posten väntar på.
 
 - Ett foto av ett rättat intyg kan flyttas på samma sätt till ärendet som väntar på det (`answer_to.corrects`), också när det
-  kom som en `upload`. `detail` har då `corrects`, kaninens id. Det avslutar väntan när ärendet väntar på svar om den
-  kaninens intyg, vem som än skickade fotot. Från kaninens sida sker flytten av sig själv, utan `moved_by`.
+  kom som en `upload`. `detail` har då `corrects`, kaninens id. Det avslutar väntan på svar på brevet om den kaninens
+  intyg, vem som än skickade fotot, men aldrig väntan på svar på ett brev om en annan kanins intyg. Från kaninens sida sker flytten av sig själv, utan `moved_by`.
 - Annars bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
 - 409 när ett foto i mejlet är sparat eller avfärdat eller väntar på en försäljning, när mejlets post har fått egna svar
   eller själv väntar på något (bara `ny` och `tagen` går att flytta), och när posten 12 är en könsändring eller en
@@ -2656,10 +2657,11 @@ Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet vis
 - Svaret räknas som vilket svar som helst: det avslutar väntan, och handläggaren får notisen `svar`. Ett mejl som kom
   före frågorna eller begäran som posten väntar på avslutar inte väntan, och inte heller ett svar på en äldre fråga.
 - `detail` har utöver det vanliga `moved_from`, `moved_by`, `received_at` (när mejlet kom), `before` (lägena före flytten),
-  `unknown_sender` när adressen inte finns i matrikeln och `unverified` när Gmail inte godkände den. Adressen står aldrig
+  `unknown_sender` när avsändaren är okänd (en uppladdning har `sender_user`) och `unverified` när Gmail inte godkände den. Adressen står aldrig
   där. `colleague`, `shared_address` och `forwarded` följer med från mejlets `inkommen`; med `shared_address` visas inget
   namn.
-  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare.
+  `uploader` sätts aldrig, så svaret visas inte i Mina inskick för den andra postens avsändare. Den som laddade upp ett
+  flyttat foto ser sitt eget inskick, och får `klar` när ärendet som fotot ligger i är klart.
 - Texten, ämnet och namnen på det som inte sparades flyttas, de kopieras inte: de gallras med posten de ligger i. När
   avsändaren raderas försvinner texten och fotona också där, även om avsändaren blev känd först efter flytten. Raderas
   köparen i en försäljning från ett flyttat foto försvinner adressen också från mejlets post. En flytt väntar på en
@@ -2721,7 +2723,7 @@ ska kunna kvittera någons notiser.
 | `klart` | Klart | `klar`, inget dokument avfärdat |
 | `delvis_avfardat` | Delvis avfärdat | `klar`, något men inte alla dokument avfärdade |
 | `avfardat` | Avfärdat | `klar`, alla dokument avfärdade |
-| `avslutat` | Avslutat | `dubblett`, `skrap` |
+| `avslutat` | Avslutat | `dubblett`, `skrap`; en post vars foton flyttades till en annan post (`…/flytta-svar`) är `under_arbete` tills den är stängd och får sedan dess läge |
 
 `individuals` är numren på kaninerna som sparats från uppladdarens egna dokument i inskicket (inte från
 någon annans svar på posten, Jonas 2026-12-09), eller kaninen ett byte av kön gäller;
@@ -3153,7 +3155,7 @@ text på en gammal post) och när posten senast markerades `ofullstandig`.
 | Händelsen `anteckning`, och `varfor` ("Varför?") i en `lage` | 12 månader efter att den skrevs (`purge_notes`). Övrig textgallring efter ålder rör dem inte |
 | Händelsen `oppnad` | 13 månader efter händelsen |
 | Förklaringen (`message`) i ett avgjort byte av kön, och texten i dess frågor, svar och avslag | 12 månader efter stängningen (`purge_sex_reasons`) |
-| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
+| En stängd post av typen `meddelande` eller `mail` utan dokument, även när mejlet bara hade en länkad bild eller avvisade bilagor, ett avgjort byte av kön (med allt som hör till) och en avslutad försäljningsbegäran hos genbanksansvarig, samt en uppladdning vars foton har flyttats till en annan post (#878) | 13 månader efter stängningen; en post vars mejl har flyttats till en annan post (#412) tidigast när den posten inte har något original kvar |
 | En post i läget `skrap` | 30 dagar efter stängningen |
 | Ett foto från årsrapporten som hålls för ett köp eller en kanin (`ref_data` `syfte`) och inte har skickats, blivit en anmälans eller bundits till en kanin | ett dygn efter att det kom in, med sin fil, om inget har sparats från det i kön |
 | En post i läget `ofullstandig` | 12 månader efter postens gallringsstart; mejl när den markeras och efter 11 månader (se [Mejl](#mejl)) |

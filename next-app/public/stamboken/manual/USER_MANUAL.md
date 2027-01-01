@@ -923,7 +923,8 @@ köparens uppgifter hamnar kopian på kaninen. Stämmer intyget får kaninen mä
 inget intygsnummer, finns ingen knapp.
 
 Står det **Intyget behöver rättas** på raden skickar du det rättade intyget på samma sätt, också
-när kaninen inte har något intygsnummer i Stamboken än. Genbanksansvarig jämför hela det nya
+när kaninen inte har något intygsnummer i Stamboken än. Sedan står "Ett rättat intyg har kommit
+in. Vi kontrollerar det." där. Genbanksansvarig jämför hela det nya
 fotot med Stamboken innan det räknas som rättat.
 
 ### Ladda upp intyg

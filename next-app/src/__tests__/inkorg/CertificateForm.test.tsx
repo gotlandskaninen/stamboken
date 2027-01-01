@@ -1785,12 +1785,15 @@ describe("CertificateForm's mandatory rows", () => {
         .map((o) => o.textContent);
 
     it("is about the rabbit whose corrected certificate the case waits for, unless the photo says another (#878)", () => {
-      const inBox = (proposal: Proposal | null) => {
+      const inBox = (
+        proposal: Proposal | null,
+        sender: Proposal | null = null,
+      ) => {
         cleanup();
         render(
           <CertificateForm
             itemId={12}
-            doc={doc({ proposal })}
+            doc={doc({ proposal, transcription_proposal: sender })}
             colors={[]}
             canSave
             corrects="G9001-2411"
@@ -1807,6 +1810,10 @@ describe("CertificateForm's mandatory rows", () => {
       expect(
         inBox({ fields: { paper_number: read }, checks: [] } as never),
       ).toBeUndefined(); // a new rabbit
+      const blank = { fields: {}, checks: [] } as never;
+      expect(inBox(blank)).toBe("G9001-2411");
+      const sender = { fields: { paper_number: read }, checks: [] } as never;
+      expect(inBox(blank, sender)).not.toBe("G9001-2411");
     });
 
     it("takes the colours of the genebank the paper's number names, and saves", async () => {

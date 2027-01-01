@@ -52,6 +52,7 @@ import {
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
+  correctedRabbit,
   docStatusLabel,
   DOC_TYPE_LABEL,
   handoverLabel,
@@ -1219,12 +1220,6 @@ export function WorkView({
       Tolka igen
     </button>
   );
-
-  // #878: whose corrected certificate the case waits for, when it is one rabbit's
-  const waitedFor = new Set(
-    docs.flatMap((d) => (d.paper_waits && d.individual) || []),
-  );
-  const corrects = waitedFor.size === 1 ? [...waitedFor][0] : undefined;
 
   // #787: while a certificate or a proof is worked on, the messages and what is known of the item are one line each, so
   // that the photo and the row to settle are in view together. What must be read first is never folded.
@@ -2597,7 +2592,7 @@ export function WorkView({
               onRow={setRow}
               onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
-              corrects={corrects}
+              corrects={correctedRabbit(item, doc)}
               itemId={item.id}
               doc={doc}
               colors={colors}

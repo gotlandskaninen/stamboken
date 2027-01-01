@@ -419,7 +419,8 @@ def purge_held(now):
 def purge_messages(now):
     """
     A closed mail, message, purchase notice (#543), sex request (#368) or sale request (#374) without documents
-    13 months after it closed. One whose mail was moved into another item (#412) stays while that one has a photo's
+    13 months after it closed, and so an upload whose photos were put in another item (#878), for its questions'
+    text. One whose mail was moved into another item (#412) stays while that one has a photo's
     original: by it an erasure finds whose the photo is, once the answer has lost its sender with its text.
     """
     no_documents = InboxItem.id.not_in(InboxDocument.select(InboxDocument.item))
@@ -427,6 +428,7 @@ def purge_messages(now):
     kinds = InboxItem.kind.in_(("meddelande", "mail")) | InboxItem.ref_type.in_(
         (*inbox.DECIDED_ELSEWHERE, "kopanmalan")  # a notice's receipt invites a text answer (#543)
     )
+    kinds |= InboxItem.id.in_(InboxEvent.select(InboxEvent.item).where(InboxEvent.kind == "svar_flyttat"))
     photos = InboxDocument.select(InboxDocument.item).where(InboxDocument.original_path.is_null(False))
     return _delete_items(kinds & closed & no_documents & InboxItem.id.not_in(inbox.came_as(photos)))
 

@@ -1611,8 +1611,14 @@ def from_colleague(item):
         detail = event.detail or {}
         if event.kind == "fraga":
             asked[event.id] = detail.get("new_paper_for")
-        elif detail.get("colleague") is False and asked.get(detail.get("question")) in {None, *replied}:
-            replied.update(detail.get("documents", []))
+        elif detail.get("colleague") is False:
+            replaced = {asked.get(detail.get("question"))}
+            if rabbit := detail.get(
+                "corrects"
+            ):  # #878: put in without a letter, it replaces the wrong one all the same
+                replaced = {d.id for d in item.documents if d.individual_id == rabbit} - {*detail["documents"]}
+            if replaced <= {None, *replied}:
+                replied.update(detail.get("documents", []))
     return {document.id for document in item.documents} - replied
 
 
