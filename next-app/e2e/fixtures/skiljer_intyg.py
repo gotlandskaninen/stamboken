@@ -98,7 +98,9 @@ def main(arg):
             code = next(c for c in iter(lambda: f"G{random.randint(20000, 99999)}", None) if c not in taken)
             herd = Herd.create(genebank=genebank, herd=code, is_active=True, membership=membership.id)
             name = f"{who}-{run}"
-            owner = User.create(uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True)
+            owner = User.create(
+                uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True, v2_prod_access=True
+            )
             owner.add_role("owner", herd.id)
             if arg.get("password"):
                 Authenticators.create(user=owner, auth="password", auth_data=generate_password_hash(arg["password"]))

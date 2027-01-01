@@ -67,7 +67,12 @@ const drawnPhoto = async (page: Page) => ({
       const canvas = document.createElement("canvas");
       canvas.width = 800;
       canvas.height = 600;
-      canvas.getContext("2d")!.fillText("Rättat intyg", 40, 80);
+      const g = canvas.getContext("2d")!;
+      g.fillStyle = "#f4f1e6";
+      g.fillRect(0, 0, 800, 600);
+      g.fillStyle = "#1b1b24";
+      g.font = "32px sans-serif";
+      g.fillText("Rättat intyg (prov)", 40, 80);
       return canvas.toDataURL("image/png").split(",")[1];
     }),
     "base64",
@@ -552,7 +557,8 @@ for (const width of [375, 1280]) {
       fullPage: true,
     });
     await page.goto("/stamboken/inskick");
-    await expect(page.getByText("Under arbete")).toBeVisible();
+    // the first photo and the corrected one, which is not "Avslutat" though its own case is closed
+    await expect(page.getByText("Under arbete")).toHaveCount(2);
     await noSideScroll(page);
     await page.screenshot({
       path: info.outputPath("kopare-inskick.png"),
@@ -639,6 +645,7 @@ for (const width of [375, 1280]) {
     }).toPass();
     const undo = page.getByRole("button", { name: "Ångra flytten" });
     await expect(undo).toBeVisible();
+    await expect(page.getByText("Okänd adress")).toHaveCount(0); // uploaded by an account, so its sender is known
     await expect(page.getByRole("button", { name: /^2\b/ })).toBeVisible();
     await noSideScroll(page);
     await page.screenshot({
