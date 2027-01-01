@@ -5,6 +5,12 @@ import { TEST_USERS } from "../e2e-shared/auth";
 
 // #896: a sale reported in the annual report is approved in its case, in the preview and in the open case,
 // and the status view has a tab for the herds with a sale to approve.
+// For a local run, name the test API in E2E_API_CONTAINER.
+const container = process.env.E2E_API_CONTAINER ?? "test-api";
+test.skip(
+  process.env.GITHUB_ACTIONS !== "true" && !process.env.E2E_API_CONTAINER,
+  "needs the API's container",
+);
 
 function fixture(): {
   herd: string;
@@ -12,8 +18,6 @@ function fixture(): {
   numbers: string[];
   genebank: number;
 } {
-  const container = process.env.E2E_API_CONTAINER;
-  if (!container) throw new Error("E2E_API_CONTAINER is not set");
   const result = execFileSync(
     "docker",
     ["exec", "-i", "-e", "PYTHONPATH=/app", container, "python3", "-"],
