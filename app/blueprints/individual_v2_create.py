@@ -40,6 +40,7 @@ from utils.individual_number_v2 import (
     row_positions,
     suggest_individual_number,
 )
+from utils.inbox_move_answer import bring_to_waiting_case
 from utils.matrikel import resolve_own_membership
 from utils.registration import (
     NO_LITTER_NUMBER_REPORT,
@@ -200,6 +201,7 @@ def upload_rabbit_certificate_photo(number):
         return refused.response
     except RosterActionError as exc:
         return _problem(exc)
+    bring_to_waiting_case(item.id)  # not under the rabbit's lock: a save locks the item first
     return jsonify({"item_id": item.id, "document_id": documents[0].id}), 201
 
 

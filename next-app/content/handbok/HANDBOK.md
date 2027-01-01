@@ -69,7 +69,8 @@ i den genbank där du har din roll.
 2. Under **Nya att ta** ligger ärenden som ingen har. **Visa alla** visar fler. Klicka på ett. Det visas bredvid listan.
 3. Läs vad medlemmen har skrivit och titta på fotot. Du kan titta utan att ta ärendet.
 4. Klicka **Börja registrera** (eller **Börja jämföra**) när du vill arbeta med ärendet. Då är det ditt.
-5. Välj rutinen som passar under rubriken Rutiner i handboken och följ den.
+5. Klicka **Så här gör du** i ärendet. Rutinen som passar öppnas i en ny flik. Alla rutiner
+   finns också bakom **Rutiner och hjälp** ovanför listan.
 6. Hinner du inte, eller fastnar du: gå till listan, öppna ärendet och klicka **Lägg tillbaka**.
 
 Gör ett ärende i taget. Be gärna en kollega sitta med första gången.
@@ -233,10 +234,10 @@ fotot.
    **Skriv till uppfödaren om ett rättat intyg**. Gäller felet far eller mor heter knappen
    **Fråga uppfödaren vem som är far** (eller mor). Är kaninen såld skriver du två brev, se nedan.
 4. Läs mejlet och klicka **Skicka mejlet**. Det är ifyllt och ber om ett foto av det rättade intyget.
-5. När svaret kommer: välj det nya fotot under **Dokument**. Fyll i **Individnummer i
-   Stamboken** igen, och jämför sedan raderna. Kommer
-   fotot som ett eget ärende: kontrollera nummer och intygsnummer, spara det, och klicka sedan
-   **Avfärda fotot** i det gamla (**Arbeta vidare** först om det väntar).
+5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna. Kommer
+   fotot som ett eget ärende, till exempel med posten: kontrollera numret och klicka
+   **Lägg fotot i ärende** med numret på ärendet som väntar. Syns inte knappen: jämför och spara
+   fotot där det är, och klicka sedan **Avfärda fotot** i det gamla ärendet.
 6. Kontrollera att intygsnumret är samma som förut. Visar fotot en rättad kopia för att originalet är
    borta: kryssa i **Originalet är borta. Fotot visar en rättad kopia med samma nummer.**
    Klicka **Spara och nästa**.
@@ -1120,10 +1121,17 @@ sina egna kaniner blir du alltså avsändare.
      du fotot står varningen kvar. Under tiden går det inte att skriva in ett annat intygsnummer på kaninen
      för hand, och ingen annan kanin får det felaktiga intygets nummer. Är numret upptaget säger
      Stamboken vilken kanin som har det. Uppfödaren ser i stället
-     "Rätta det och skicka in ett nytt foto" med en länk. Är kaninen såld ser uppfödaren att köparen har
-     originalet och att ni frågar om vad som är rätt. Den som har kaninen ser att de ska vänta, och får länken när du har skrivit vad som ska rättas.
-     Ett foto därifrån blir ett eget ärende som börjar med "Från kaninens sida" och numret: spara
-     det först, och avfärda sedan det gamla fotot i ärendet som väntar.
+     "Rätta det och skicka in ett nytt foto" med knappen **Ladda upp intyg**. Är kaninen såld ser uppfödaren att köparen har
+     originalet och att ni frågar om vad som är rätt. Den som har kaninen ser att de ska vänta, och får knappen när du har skrivit vad som ska rättas.
+     Ett foto därifrån läggs i ärendet som väntar, precis som ett svar på mejlet.
+
+     **Kommer det rättade intyget på annat sätt**, till exempel med post, blir det ett eget ärende. Har Stamboken
+     läst kaninens nummer på fotot står det under avsändarens meddelande vilket ärende som väntar på intyget. Jämför
+     numret med fotot och klicka **Lägg fotot i ärende** med numret. Blev det fel klickar du **Ångra flytten**
+     under fotots meddelande i det andra ärendet.
+
+     Knappen finns bara när alla foton i ärendet är intyg med samma nummer och ett enda ärende väntar på det.
+     Saknas den jämför och sparar du fotot där det är. Avfärda sedan det gamla fotot i ärendet som väntar.
 
      **När uppfödaren skickar ett rättat intyg:**
      1. Svaret och fotot läggs i samma ärende. Ärendet blir ditt och taget igen, och du får en notis.
@@ -1225,7 +1233,7 @@ sina egna kaniner blir du alltså avsändare.
    varje rad med fotot innan du sparar; inget sparas förrän du klickar **Spara och nästa**. Har du
    vridit eller rätat upp fotot efter att det tolkades står det **Fotot är vridet efter tolkningen**
    vid fotot, med **Tolka igen** bredvid. Klickar du där tas den förra tolkningen bort och fotot läses
-   igen några minuter senare. Det du har skrivit, valt eller tömt ändras inte av den nya läsningen,
+   igen några minuter senare. Under tiden går en ny kanin inte att spara. Det du har skrivit, valt eller tömt ändras inte av den nya läsningen,
    och svaret **intyget är fel** gäller värdet du svarade om. Resten fylls i på nytt. Laddar du om
    sidan försvinner det du har fyllt i men inte sparat. Inget tolkas om förrän du klickar.
    Ett foto som är för litet (under 1000 bildpunkter på kortsidan) tolkas inte av sig självt:
@@ -1362,6 +1370,9 @@ andra ärendet väntar på: frågan och vem den gick till. Hör de ihop klickar 
 ärende**, och med **Okänd adress** om adressen inte finns i matrikeln. Blev det fel klickar du **Ångra flytten**
 under svaret. Det går så länge inget foto i svaret är sparat, avfärdat eller väntar på en
 försäljning. Bara ett ärende som är nytt eller taget går att flytta.
+
+I ett uppladdat köp säger den gula rutan vad insändaren skrev, och var Stamboken eller fotot säger
+något annat.
 
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
@@ -1618,7 +1629,7 @@ bara för administratör.
 <!-- route: /stamboken/inkorg -->
 
 Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
-i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
+i menyn. **Rutiner och hjälp** öppnar handboken i en ny flik. På telefon står siffran på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster, med raden du klickade på kvar på samma ställe. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
@@ -1720,7 +1731,8 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 När du registrerar ett intyg eller ett bevis som är ditt är sidhuvudet grönt, och fotot får platsen. Meddelandena och
 ärendets uppgifter är då en rad var. **Visa meddelandena** och **Visa uppgifter och åtgärder** öppnar dem. Varningar, till
-exempel att avsändaren inte är bekräftad, syns ändå. Fotot står till
+exempel att avsändaren inte är bekräftad, syns ändå. **Så här gör du** öppnar i en ny flik rutinen som
+passar det du gör. Fotot står till
 vänster och raderna du avgör bredvid. På en bred skärm står resten av intyget med **Spara och nästa** i en egen
 kolumn till höger, annars under raderna. På en telefon står allt under varandra.
 

@@ -581,6 +581,9 @@
     },
     "move": {
       "label": "Kanske ett svar i ett annat ärende",
+      "photoLabel": "Rättat intyg i ett annat ärende",
+      "waitsForPaper": "väntar på ett rättat intyg för {{number}}.",
+      "photoButton": "Lägg fotot i ärende {{id}}",
       "maybe": "Det här kan vara ett svar i",
       "case": "ärende {{id}}",
       "from": "Svaret kom från",
@@ -590,6 +593,7 @@
       "undo": "Ångra flytten",
       "unsure": "Anslutningen bröts. Ladda om sidan och se om svaret är flyttat.",
       "moved": "Svaret är flyttat till",
+      "photoMoved": "Fotot är flyttat till",
       "askedAddress": "Frågan gick till",
       "question": "Frågan var",
       "movedFrom": "Flyttat från",
@@ -1321,8 +1325,7 @@
         "breeder": "Pappersintyget är fel. Rätta det och skicka in ett nytt foto.",
         "breederSold": "Något på pappersintyget är fel. Köparen har originalet. Svara när vi frågar dig vad som är rätt.",
         "wait": "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta tills vi hör av oss.",
-        "correct": "Rätta originalet så som vi har skrivit till dig. Ladda sedan upp ett foto av det.",
-        "upload": "Ladda upp intyg"
+        "correct": "Rätta originalet så som vi har skrivit till dig. Ladda sedan upp ett foto av det."
       },
       "noCertificate": "Inget intyg",
       "weight": "Vikt",

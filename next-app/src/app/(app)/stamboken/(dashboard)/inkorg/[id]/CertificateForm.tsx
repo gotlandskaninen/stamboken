@@ -98,6 +98,7 @@ import {
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
 import { SEND_CORRECTED, copiedLine, parentsOf, whoIs } from "./letter";
+import { FormRoutine, type Routine } from "../HandbookLink";
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -343,12 +344,16 @@ interface CertificateFormProps {
   onSkip: () => void;
   /** #870: the rabbit the certificate is saved on, when it is saved again. */
   savedOn?: string;
+  /** #878: the rabbit whose corrected certificate the case waits for: filled in when no number is read off this one. */
+  corrects?: string;
   /** Why Spara was refused: the refresh may have put another card here, which then says it. */
   onRefused?: (why: string) => void;
   /** Hoppa över opens another document, so what is written here goes. */
   leavesOnSkip?: boolean;
   /** #834: the row being worked on. */
   onRow?: (key: RowKey | null) => void;
+  /** #916: which routine in the handbook the form is about. */
+  onRoutine?: (routine: Routine | null) => void;
 }
 
 export function CertificateForm(props: CertificateFormProps) {
@@ -427,9 +432,11 @@ function NewCertificateForm({
   onSaved,
   onSkip,
   savedOn,
+  corrects,
   onRefused,
   leavesOnSkip = true,
   onRow,
+  onRoutine,
 }: CertificateFormProps) {
   // The reading may finish while the form is open. What the handler has typed
   // is never replaced: an untouched form takes the reading, a touched one is
@@ -458,12 +465,23 @@ function NewCertificateForm({
   // #870: a certificate saved as wrong is compared again from what was on it then, never from the reading, which may
   // have Stamboken's value where the paper has another
   const onSavedPaper = (savedOn && doc.paper_waits?.on_paper) || {};
+  // only while neither the reading nor the sender says which rabbit it is
+  const unnumbered = ![doc.proposal, doc.transcription_proposal].some(
+    (p) => p?.fields.individual?.value || p?.fields.paper_number?.read,
+  );
+  const assumed = unnumbered ? corrects : undefined;
+  const valuesOf = (p: Proposal | null): CertForm => ({
+    ...initialCertForm(p),
+    ...(assumed && { individual: assumed }),
+  });
+  const modeOf = (p: Proposal | null): SaveMode =>
+    assumed ? "pappersintyg" : initialSaveMode(p);
   const [mode, setModeState] = useState<SaveMode>(() =>
-    savedOn ? "pappersintyg" : initialSaveMode(latest),
+    savedOn ? "pappersintyg" : modeOf(latest),
   );
   // What the handler typed and what was filled in; `form` below adds the readings that differ from Stamboken.
   const [own, setForm] = useState<CertForm>(() => ({
-    ...initialCertForm(latest),
+    ...valuesOf(latest),
     ...(savedOn && {
       paper_number: savedOn, // unless the paper has another
       ...Object.fromEntries(
@@ -956,7 +974,7 @@ function NewCertificateForm({
         : next;
     });
     if (from && !modePicked && !rabbitPicked && !numbered)
-      setModeState(initialSaveMode(from));
+      setModeState(modeOf(from));
   };
   /** What the sender filled in, also empty where the register could not confirm it. */
   const sendersValues = (): Partial<CertForm> => {
@@ -969,7 +987,7 @@ function NewCertificateForm({
   /** The reading never has the free texts (#729): what is there stays. */
   const readingsValues = (p: Proposal): Partial<CertForm> =>
     Object.fromEntries(
-      Object.entries(initialCertForm(p)).filter(
+      Object.entries(valuesOf(p)).filter(
         ([key]) => !(PAPER_TEXTS as readonly string[]).includes(key),
       ),
     );
@@ -1086,18 +1104,14 @@ function NewCertificateForm({
       const taken = row?.suggested?.rabbits.find((r) => r.number === value);
       // read again since, and nothing else is read now: what the handler saw on the paper stands
       const given = answers.find((a) => a.key === key && a.asks);
-      // and while it is read again, and if that fails, the last reading still counts
-      const field = latest ? undefined : reading?.fields[key];
-      const before = wasRead(field) && numberRead(field, numberLetter);
       const asks =
         row?.asks ??
         taken?.asks ??
-        (given && given.answer !== "misread" ? given.asks : undefined) ??
-        (before ? [{ number: before, from: "photo" as const }] : undefined);
+        (given && given.answer !== "misread" ? given.asks : undefined);
       const base = { key, label: labelOf(key), registry: value, raw: value };
-      // the letter aside, as the API
+      // the letter aside, as the API: one only, for GX1 is not G1
       const digits = (text: string) =>
-        (normalNumber(text) ?? text).replace(/^[A-Z]+/, "");
+        (normalNumber(text) ?? text).replace(/^[A-Z]/, "");
       if (asks?.length && value && digits(value) !== digits(asks[0].number)) {
         const id = parentId(key, asks, value);
         const paper = answers.find((a) => a.id === id)?.paper;
@@ -1158,6 +1172,8 @@ function NewCertificateForm({
         chosen.includes(side.id) &&
         // that photo, as read then, and not since a corrected certificate was asked for
         side.takeRead === r.asks[0].number &&
+        // nor once the handler has answered: a click says less than an answer
+        !answers.some((a) => a.key === r.key && a.asks) &&
         !doc.new_paper_asked
         ? "misread"
         : null;
@@ -1289,10 +1305,7 @@ function NewCertificateForm({
     ...keptKin.map((r) => [r.key, r.raw]),
   ]);
   const parentsRead = Object.fromEntries(
-    readRows
-      // misread, and nothing that is read now says so: nothing for the API to have an answer about
-      .filter((r) => answerOf(r) === "wrong" || last?.rows[r.key]?.asks)
-      .map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
+    readRows.map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
   );
   // The rabbit first compared for this number: the free texts are filled in on that one only, also after a refusal
   // asks again and the number has passed to another (#729).
@@ -1348,9 +1361,7 @@ function NewCertificateForm({
           compared: comparedRows(values),
           registry_kept: Object.fromEntries(keptKin.map((r) => [r.key, r.raw])),
           ...paperWrong,
-          ...(Object.keys(parentsRead).length
-            ? { parents_read: parentsRead }
-            : {}),
+          ...(readRows.length ? { parents_read: parentsRead } : {}),
         };
   const SAYS = {
     paper: "på intyget",
@@ -1717,6 +1728,12 @@ function NewCertificateForm({
   const header = (
     <div className={styles.formHead}>
       <h2 className={styles.cardTitle}>Det intyget visar</h2>
+      {onRoutine && (
+        <FormRoutine
+          routine={savedOn ? "fel" : buying ? "kopt" : mode}
+          onChange={onRoutine}
+        />
+      )}
       {doc.interpretation_status === "vantar" && (
         <p className={styles.muted}>
           Fotot tolkas. Det inlästa kommer om några minuter; ladda om sidan då.

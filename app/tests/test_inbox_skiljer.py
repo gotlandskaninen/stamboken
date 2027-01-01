@@ -11,8 +11,10 @@ from uuid import uuid4
 import utils.database as db
 import utils.inbox as inbox
 import utils.inbox_gmail as inbox_gmail
+import utils.inbox_interpreter as interpreter
 import utils.inbox_reconcile as inbox_reconcile
 import utils.sale_request as sale_request
+import utils.settings as settings
 import utils.wrong_certificate as wrong_certificate
 from utils.inbox_proposal import build_proposal
 from utils.individual_number_v2 import RosterActionError, number_check
@@ -507,6 +509,31 @@ class TestAParentReadAsAnother(NewRabbitCase):
         self.read(photo="GX1-1811")
         self.refused(self.post(f"{self.path}/spara", **self.body), "GX1-1811")  # an older page
 
+    def test_the_last_reading_counts_until_there_is_a_new_one(self):  # Codex 2027-01-01
+        """Tolka igen: no save while the photo is read, and one that fails leaves the question."""
+        self.read(photo="G9003-2331")
+        asks = [{"number": "G9003-2331", "from": "photo"}]
+        with mock.patch.object(settings.interpretation, "interpreter", "gemma"):
+            self.assertEqual(self.post(f"{self.path}/tolka-igen").status_code, 200)
+            self.assertEqual(self.asks(), asks)
+            self.refused(self.save("misread", "G9003-2331"), "tolkas om")
+            cut = mock.Mock(side_effect=interpreter.AnswerCut)
+            with (
+                mock.patch.object(interpreter, "prepare_image"),
+                mock.patch.dict(interpreter.INTERPRETERS, {"gemma": cut}),
+            ):
+                self.assertEqual(interpreter.interpret_next(), self.document.id)
+            cut.assert_called_once()
+        self.assertEqual(db.InboxDocument.get_by_id(self.document.id).interpretation_status, "misslyckad")
+        self.assertEqual(self.asks(), asks)
+        self.refused(self.save(), "G9003-2331")
+        self.assertEqual(self.save("misread", "G9003-2331").status_code, 201)
+
+    def test_a_first_reading_is_not_waited_for(self):
+        db.InboxDocument.update(interpretation_status="vantar").where(db.InboxDocument.id == self.document.id).execute()
+        with mock.patch.object(settings.interpretation, "interpreter", "gemma"):
+            self.assertEqual(self.save().status_code, 201)
+
     def test_an_answer_of_another_shape(self):
         self.read(photo="G9003-2331")
         for said in (5, [], {"father": "wrong"}, {"father": {"answer": "nja", "read": "G9003-2331"}}, {"farfar": {}}):
@@ -945,11 +972,13 @@ class TestNewRabbit(NewRabbitCase):
         self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "klar")
         self.assertEqual((self.born().certificate, self.born().digital_certificate), ("620999", 4711))
 
-    def test_a_photo_from_the_rabbits_page_does_not_pass_a_waiting_one(self):  # #870, #532
+    def test_the_rabbits_page_takes_the_corrected_certificate(self):  # #878; one at a time: test_corrected_photo
         rabbit, _ = self.register_without()
-        self.assertEqual(inbox.paper_photo_refusal(rabbit), inbox.NO_PAPER_CERTIFICATE)
+        self.assertIsNone(inbox.paper_photo_refusal(rabbit))
         rabbit.certificate = "620999"  # one that had a certificate all along
-        self.assertEqual(inbox.paper_photo_refusal(rabbit), inbox.PHOTO_WAITING)
+        self.assertIsNone(inbox.paper_photo_refusal(rabbit))
+        rabbit.digital_certificate = 4711
+        self.assertEqual(inbox.paper_photo_refusal(rabbit), inbox.NO_PAPER_CERTIFICATE)
 
     def test_a_bought_rabbit_is_sold_with_a_warning_until_the_paper_is_right(self):  # Jonas 2026-12-31
         body = {**self.body, **self.answers(), **self.SALE}

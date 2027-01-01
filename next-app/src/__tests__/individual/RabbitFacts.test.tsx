@@ -13,6 +13,10 @@ const rows = () =>
     [...row.children].map((cell) => cell.textContent).join(": "),
   );
 
+/** Stands for the dialog's button (PaperCertificatePhoto), which the API decides on. */
+const PHOTO = <button type="button">Ladda upp intyg</button>;
+const photo = () => screen.queryByRole("button", { name: "Ladda upp intyg" });
+
 describe("RabbitFacts", () => {
   it("säger att intyget är fel, och att en försäljning utan intyg inte är verifierad (#870)", () => {
     const facts = (over: Partial<Individual>) => {
@@ -71,19 +75,24 @@ describe("RabbitFacts", () => {
       origin_herd: { herd: "G2" },
     } as Individual;
     const wrong = { ...own, paper_certificate_warning: "vantar" } as const;
-    render(<RabbitFacts rabbit={wrong} certificate={null} />);
+    render(
+      <RabbitFacts rabbit={wrong} certificate={null} paperPhoto={PHOTO} />,
+    );
     expect(screen.queryByText(/Rätta det/)).toBeNull();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(photo()).toBeNull();
     cleanup();
-    render(<RabbitFacts rabbit={wrong} certificate={null} myHerds={["G2"]} />);
+    render(
+      <RabbitFacts
+        rabbit={wrong}
+        certificate={null}
+        paperPhoto={PHOTO}
+        myHerds={["G2"]}
+      />,
+    );
     screen.getByText(
       /^Pappersintyget är fel\. Rätta det och skicka in ett nytt foto\.$/,
     );
-    expect(
-      screen
-        .getByRole("link", { name: "Ladda upp intyg" })
-        .getAttribute("href"),
-    ).toBe("/stamboken/inskick/ny?herd=G2");
+    expect(photo()).not.toBeNull();
     cleanup();
     // sold: the paper went with it, so only the breeder is told to agree with the buyer
     const sold = {
@@ -91,7 +100,14 @@ describe("RabbitFacts", () => {
       herd: { herd: "G3" },
       origin_herd: { herd: "G2" },
     } as Individual;
-    render(<RabbitFacts rabbit={sold} certificate={null} myHerds={["G2"]} />);
+    render(
+      <RabbitFacts
+        rabbit={sold}
+        certificate={null}
+        paperPhoto={PHOTO}
+        myHerds={["G2"]}
+      />,
+    );
     screen.getByText(
       /^Något på pappersintyget är fel\. Köparen har originalet\. Svara när vi frågar dig vad som är rätt\. Försäljningen är registrerad, men inte verifierad förrän intyget är rättat\.$/,
     );
@@ -101,40 +117,62 @@ describe("RabbitFacts", () => {
       <RabbitFacts
         rabbit={{ ...sold, paper_certificate_told: true }}
         certificate={null}
+        paperPhoto={PHOTO}
         myHerds={["G2"]}
       />,
     );
     screen.getByText(
       /^Pappersintyget är fel\. Vi väntar på ett rättat intyg\./,
     );
-    expect(screen.queryByRole("link")).toBeNull(); // #879: the breeder has no paper to send in
+    expect(photo()).toBeNull(); // #879: the breeder has no paper to send in
     cleanup();
-    render(<RabbitFacts rabbit={sold} certificate={null} />);
+    render(<RabbitFacts rabbit={sold} certificate={null} paperPhoto={PHOTO} />);
     expect(screen.queryByText(/Köparen har originalet/)).toBeNull();
     cleanup();
-    const sent = { ...own, paper_certificate_warning: "kontrolleras" };
+    const sent = {
+      ...own,
+      paper_certificate_warning: "kontrolleras",
+      paper_certificate_photo: "vantar",
+    };
     render(
       <RabbitFacts
         rabbit={sent as Individual}
         certificate={null}
+        paperPhoto={PHOTO}
         myHerds={["G2"]}
       />,
     );
     screen.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det.");
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(photo()).toBeNull();
     cleanup();
     // sent from this page, and not compared yet: nothing more to send
-    const waits = {
-      ...own,
-      paper_certificate_warning: "fel",
-      paper_certificate_photo: "vantar",
-    } as Individual;
-    render(<RabbitFacts rabbit={waits} certificate={null} myHerds={["G2"]} />);
-    screen.getByText("Pappersintyget var fel och är inte rättat.");
-    expect(screen.queryByRole("link")).toBeNull();
-    cleanup();
-    render(<RabbitFacts rabbit={own} certificate={null} myHerds={["G2"]} />);
-    expect(screen.queryByRole("link")).toBeNull();
+    for (const warning of ["fel", "vantar"] as const) {
+      const waits = {
+        ...own,
+        paper_certificate_warning: warning,
+        paper_certificate_photo: "vantar",
+      } as Individual;
+      render(
+        <RabbitFacts
+          rabbit={waits}
+          certificate={null}
+          paperPhoto={PHOTO}
+          myHerds={["G2"]}
+        />,
+      );
+      screen.getByText("Ett rättat intyg har kommit in. Vi kontrollerar det.");
+      expect(photo()).toBeNull();
+      cleanup();
+    }
+    render(
+      <RabbitFacts
+        rabbit={own}
+        certificate={null}
+        paperPhoto={PHOTO}
+        myHerds={["G2"]}
+      />,
+    );
+    expect(photo()).not.toBeNull();
   });
 
   it("säger åt den som har köpt kaninen att vänta, och sedan att rätta originalet (#879)", () => {
@@ -147,13 +185,20 @@ describe("RabbitFacts", () => {
         origin_herd: { herd: "G2" },
         ...over,
       } as Individual;
-      render(<RabbitFacts rabbit={sold} certificate={null} myHerds={["G3"]} />);
+      render(
+        <RabbitFacts
+          rabbit={sold}
+          certificate={null}
+          paperPhoto={PHOTO}
+          myHerds={["G3"]}
+        />,
+      );
       return rows()[0];
     };
     expect(facts({ paper_certificate_warning: "vantar" })).toContain(
       "Något på pappersintyget är fel. Vi frågar uppfödaren vad som är rätt. Vänta med att rätta tills vi hör av oss.",
     );
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(photo()).toBeNull();
     // the case is closed: nobody asks the breeder any more
     expect(facts({ paper_certificate_warning: "fel" })).toContain(
       "Pappersintyget var fel och är inte rättat.",
@@ -167,11 +212,7 @@ describe("RabbitFacts", () => {
       ).toContain(
         "Rätta originalet så som vi har skrivit till dig. Ladda sedan upp ett foto av det.",
       );
-      expect(
-        screen
-          .getByRole("link", { name: "Ladda upp intyg" })
-          .getAttribute("href"),
-      ).toBe("/stamboken/inskick/ny?herd=G3");
+      expect(photo()).not.toBeNull();
     }
     expect(
       facts({

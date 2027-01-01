@@ -43,6 +43,7 @@ import styles from "./inkorg.module.css";
 import { CaseView } from "./caseView";
 import { SexCase } from "./SexCase";
 import { CaseTask } from "./CaseTask";
+import { HandbookLink } from "./HandbookLink";
 import { WriteNote } from "./WriteNote";
 import { MoveAnswer } from "./MoveAnswer";
 
@@ -248,6 +249,9 @@ export function CasePane({
           <Step href={nextHref} label={t("queueDetail.next")} />
           <Step href={freeHref} label={t("queueDetail.nextFree")} />
         </div>
+        <HandbookLink
+          routine={item.documents.some((d) => d.paper_waits) ? "fel" : "arende"}
+        />
       </div>
       {/* maybe an answer to another case (#412): what it says and where it belongs come before its photos */}
       {item.answer_to && thread}

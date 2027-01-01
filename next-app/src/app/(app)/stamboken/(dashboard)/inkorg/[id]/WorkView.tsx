@@ -1,5 +1,7 @@
 "use client";
 
+import { isOutsideGenebankHerd } from "@/utils/saleRules";
+
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
@@ -52,6 +54,7 @@ import {
   UNMASKED_FORMATS,
   checksPass,
   CLOSED_STATES,
+  correctedRabbit,
   docStatusLabel,
   DOC_TYPE_LABEL,
   handoverLabel,
@@ -105,6 +108,7 @@ import {
   type RegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
 import { CertificateForm, WrittenList } from "./CertificateForm";
+import { HandbookLink, type Routine } from "../HandbookLink";
 import {
   ItemMails,
   MailFacts,
@@ -439,6 +443,9 @@ export function WorkView({
   const missing = (item.sale_missing?.rabbits ?? []).find(
     (r) => !excused.includes(r.number),
   );
+  // asked and not answered: nothing for the handler to register
+  const missingRequest = docs.find((d) => d.id === missing?.document)
+    ?.held_elsewhere?.waiting;
   const rabbits = [
     ...new Set(
       item.documents.flatMap((d) => {
@@ -534,6 +541,7 @@ export function WorkView({
   const [comparing, setComparing] = useState<string | null>(null);
   /** The document whose Spara was refused; the refresh may show that it waits instead. */
   const [refusedSave, setRefusedSave] = useState<number | null>(null);
+  const [formRoutine, setFormRoutine] = useState<Routine | null>(null);
   const waitsSince = doc?.paper_waits && `${doc.id}-${doc.paper_waits.event}`;
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
@@ -598,6 +606,32 @@ export function WorkView({
     item.ref_data && "from_herd" in item.ref_data ? item.ref_data : null;
   const herdLink = herds.find((h) => h.herd === item.herd)?.herd;
   const purchaseUpload = item.kind === "upload" ? purchaseData : null;
+  // #911: where the certificate and Stamboken differ from what the sender wrote
+  const stored = item.purchase_holder;
+  const certificateSale = purchaseUpload
+    ? doc?.proposal?.sale // the certificate on the screen
+    : undefined;
+  const otherBuyer =
+    certificateSale?.buyer_herd?.herd !== item.herd
+      ? certificateSale?.buyer_herd?.herd
+      : undefined;
+  const otherDate =
+    certificateSale?.date !== purchaseUpload?.date
+      ? certificateSale?.date
+      : undefined;
+  const otherHolder =
+    stored &&
+    stored.herd !== item.herd &&
+    stored.herd !== purchaseUpload?.from_herd
+      ? stored
+      : undefined;
+  // the paper shows the sale before this one: its buyer and date are Stamboken's holder's
+  const earlierSale =
+    !!stored &&
+    stored.herd !== item.herd &&
+    !!stored.since &&
+    certificateSale?.buyer_herd?.herd === stored.herd &&
+    certificateSale?.date === stored.since;
   const kit =
     item.ref_data && "vantande_unge" in item.ref_data
       ? item.ref_data.vantande_unge
@@ -1295,6 +1329,24 @@ export function WorkView({
         </p>
       )}
       <JustOpened item={item} className={styles.opened} />
+      <HandbookLink
+        routine={
+          formRoutine ??
+          // the same order as the cards below: a comparison or an undone save is not a masking
+          (maskStep &&
+          !purchase &&
+          doc &&
+          !undoneKept(doc) &&
+          correction?.docId !== doc.id
+            ? "maskera"
+            : doc?.paper_waits
+              ? "fel"
+              : boughtCard &&
+                  (!doc?.from_colleague || doc.held_elsewhere?.waiting)
+                ? "kopt"
+                : "arende")
+        }
+      />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div
@@ -1438,9 +1490,11 @@ export function WorkView({
               // #602: the item waits for the bought rabbit's sale, where the handler looks for Klar
               <dd className={styles.saleMissing}>
                 {missing.number} står i {missing.herd}.{" "}
-                {item.state === "klar"
-                  ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
-                  : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
+                {missingRequest
+                  ? `Försäljningen till ${item.herd} väntar på svar från ${missingRequest.escalated ? "genbanksansvarig" : missingRequest.herd}.`
+                  : item.state === "klar"
+                    ? `Försäljningen till ${item.herd} är inte registrerad. Öppna ärendet igen och registrera den.`
+                    : `Registrera försäljningen till ${item.herd} innan ärendet blir klart.`}{" "}
                 {missing.document !== selectedId && (
                   <button
                     type="button"
@@ -1954,10 +2008,43 @@ export function WorkView({
           )}
           {purchaseUpload && (
             // a bought rabbit Stamboken lacks (S7): register it in its birth herd, then transfer it to the buyer
-            <p className={styles.note}>
-              Köpt av {item.herd}: {purchaseUpload.number} från{" "}
-              {purchaseUpload.from_herd}, {fmtDate(purchaseUpload.date)}.
-            </p>
+            <div className={styles.note}>
+              <div>
+                <strong>Insändaren skrev:</strong> {item.herd} köpte{" "}
+                {purchaseUpload.number} av{" "}
+                {isOutsideGenebankHerd(purchaseUpload.from_herd)
+                  ? "en säljare utanför genbanken"
+                  : purchaseUpload.from_herd}{" "}
+                den {fmtDate(purchaseUpload.date)}.
+              </div>
+              {(otherHolder || stored?.certificate_number) && (
+                <div>
+                  <strong>Stamboken:</strong>
+                  {otherHolder &&
+                    (isOutsideGenebankHerd(otherHolder.herd)
+                      ? ` kaninen är såld utanför genbanken${otherHolder.since ? ` sedan ${fmtDate(otherHolder.since)}` : ""}.`
+                      : ` ${otherHolder.herd} har kaninen${otherHolder.since ? ` sedan ${fmtDate(otherHolder.since)}` : ""}.`)}
+                  {stored?.certificate_number &&
+                    ` Numret är intygsnumret. Kaninen är ${stored.number}.`}
+                </div>
+              )}
+              {(earlierSale || otherBuyer || otherDate) && (
+                <div>
+                  <strong>Intyget:</strong>{" "}
+                  {earlierSale
+                    ? `visar försäljningen till ${stored?.herd}, inte den till ${item.herd}.`
+                    : `bildtolkningen läste ${[otherBuyer && `köpare ${otherBuyer}`, otherDate && `datum ${fmtDate(otherDate)}`].filter(Boolean).join(", ")}. Jämför med fotot.`}
+                </div>
+              )}
+              {otherHolder && (
+                <div>
+                  <strong>Nästa steg:</strong>{" "}
+                  {otherHolder.askable
+                    ? `${otherHolder.herd} ska bekräfta försäljningen, inte ${purchaseUpload.from_herd}.`
+                    : "genbanksansvarig avgör försäljningen."}
+                </div>
+              )}
+            </div>
           )}
           {lockNote()}
 
@@ -2645,8 +2732,10 @@ export function WorkView({
               genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={waitsSince ?? doc.id}
               onRow={setRow}
+              onRoutine={setFormRoutine}
               onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
+              corrects={correctedRabbit(item, doc)}
               itemId={item.id}
               doc={doc}
               colors={colors}

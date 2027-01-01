@@ -246,7 +246,13 @@ class TestReinterpret(InterpretationTest):
         inbox.take(item, self.helper, over=False)
         self.login("hjalp")
         self.client.patch(f"/api/v2/inkorg/{item.id}/dokument/{document.id}", json={"rotation": 90})
+        read = self.doc(document).interpretation
+        db.InboxDocument.update(interpretation={**read, interpreter.SALE_READING: {"kopare": "N N"}}).where(
+            db.InboxDocument.id == document.id
+        ).execute()
         resp = self.reinterpret(item, document)
+        # #874: what it said of the rabbit is kept until there is a new one, never the seller and buyer
+        self.assertEqual(self.doc(document).interpretation, read)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         body = resp.get_json()["document"]
         self.assertEqual((body["interpretation_status"], body["proposal"]), ("vantar", None))
@@ -598,7 +604,7 @@ class TestSaleReading(InterpretationTest):
         self.login("hjalp")
         resp = self.client.post(f"/api/v2/inkorg/{item.id}/dokument/{document.id}/tolka-igen")
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        self.assertIsNone(self.doc(document).interpretation)
+        self.assertNotIn(interpreter.SALE_READING, self.doc(document).interpretation)
         self.sale = {**SALE, "kopare_namn": "Andra Testsson"}
         interpreter.interpret_next()
         self.assertEqual((len(self.calls), len(self.sale_calls)), (2, 2))

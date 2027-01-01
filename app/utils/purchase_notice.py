@@ -648,9 +648,13 @@ def report_cases(herd, year):
         InboxItem.select().where(
             InboxItem.herd == herd.id,
             kontroll | (InboxItem.kind == "upload"),
-            InboxItem.closed_at.is_null() | (InboxItem.closed_at >= since),
+            InboxItem.closed_at.is_null() | (InboxItem.closed_at >= since) | InboxItem.duplicate_of.is_null(False),
         )
     )
+    # a photo put in another case (#878) is not done until that case is
+    moved = inbox.moved_documents(items)
+    where = {item.id: moved[item.id][0] if item.id in moved else item for item in items}
+    items = [item for item in items if where[item.id].closed_at is None or where[item.id].closed_at >= since]
     recipient = invitation_recipient(herd)  # the member the herd's report goes to now
 
     def from_recipient(item):
@@ -680,6 +684,7 @@ def report_cases(herd, year):
         photos[item_id] += 1
         if status == "vantar" and done is None:
             waiting.add(item_id)
+    photos.update({item_id: len(those) for item_id, (_, those) in moved.items()})
     proposals = [item.ref_id for item in items if item.ref_type == "sale_proposal"]
     sales = dict(
         SaleProposal.select(SaleProposal.id, Individual.number)
@@ -710,7 +715,7 @@ def report_cases(herd, year):
         else:
             what = "kopanmalan" if item.ref_type == KIND else "kop_saknas" if sent(item) else "inskick"
             number = item.ref_data["number"] if item.ref_data else None
-        state = _case_state(item, waiting, done)
+        state = _case_state(where[item.id], waiting, done)
         return {"id": item.id, "what": what, "number": number, "photos": photos[item.id], "state": state}
 
     rows = [row(item) for item in items if item.ref_type != "sale_proposal" or item.ref_id in sales]

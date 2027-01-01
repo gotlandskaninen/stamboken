@@ -1785,30 +1785,6 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect(spara()).toBeEnabled();
     });
 
-    it("still asks while the photo is read again, and if that fails", async () => {
-      suggest([]);
-      const view = render(form(doc({ proposal: READ })));
-      await wait(250);
-      fillRest();
-      type("Far", "G9003-2011");
-      await wait(250);
-      expect(spara()).toBeDisabled();
-      vi.mocked(reconcileDocument).mockResolvedValue({
-        rows: { father: { registry: "G9003-2011 Fårö", status: "stammer" } },
-        checks: [],
-      });
-      view.rerender(form(doc({ proposal: null })));
-      type("Namn", "Runa");
-      await wait(250);
-      expect(answer(WRONG)).toBeVisible();
-      expect(spara()).toBeDisabled();
-      // the API has nothing read to be answered about
-      fireEvent.click(answer(MISREAD));
-      await wait(250);
-      expect(tried()).not.toHaveProperty("parents_read");
-      expect(spara()).toBeEnabled();
-    });
-
     it("asks again when a number comes back after the paper was said to be wrong", async () => {
       const reads = (number: string): Proposal => ({
         ...READ,
@@ -1846,6 +1822,59 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       await wait(250);
       expect(answer(MISREAD)).toHaveAttribute("aria-pressed", "false");
       expect(spara()).toBeDisabled();
+    });
+
+    it("does not go back to the click on the sender's once the paper was said to be wrong", async () => {
+      suggest([]);
+      show(doc({ proposal: READ, ...SENDER }));
+      await wait(250);
+      fillRest();
+      fireEvent.click(
+        far().getByRole("button", { name: "Insändaren G9003-2013" }),
+      );
+      await wait(250);
+      await wait(250);
+      expect(tried()).toMatchObject({
+        parents_read: { father: { answer: "misread" } },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Ändra Far" }));
+      fireEvent.click(answer("Intyget är fel: rätt är G9003-2013"));
+      await wait(250);
+      await wait(250);
+      expect(tried()).toMatchObject({
+        parents_read: { father: { answer: "wrong" } },
+      });
+      type("Individnummer på pappret", "G9001-2512");
+      await wait(250);
+      expect(
+        answer("Fotot lästes fel: på intyget står G9003-2013"),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(spara()).toBeDisabled();
+    });
+
+    it("asks when GX1 was read and the father is of G1, as the API", async () => {
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: {
+          father: {
+            registry: "G1-1911 Fårö",
+            status: "stammer",
+            asks: [{ number: "GX1-1911", from: "photo" }],
+          },
+        },
+        checks: [],
+      });
+      show(doc({ proposal: READ }));
+      await wait(250);
+      fillRest();
+      type("Far", "G1-1911");
+      await wait(250);
+      expect(spara()).toBeDisabled();
+      fireEvent.click(answer("Fotot lästes fel: på intyget står G1-1911"));
+      await wait(250);
+      expect(tried()).toMatchObject({
+        parents_read: { father: { read: "GX1-1911", answer: "misread" } },
+      });
+      expect(spara()).toBeEnabled();
     });
 
     it("does not take a click on the sender's for an answer about a later reading", async () => {
@@ -2223,6 +2252,38 @@ describe("CertificateForm's mandatory rows", () => {
       within(screen.getByLabelText("Färg"))
         .queryAllByRole("option")
         .map((o) => o.textContent);
+
+    it("is about the rabbit whose corrected certificate the case waits for, unless the photo says another (#878)", () => {
+      const inBox = (
+        proposal: Proposal | null,
+        sender: Proposal | null = null,
+      ) => {
+        cleanup();
+        render(
+          <CertificateForm
+            itemId={12}
+            doc={doc({ proposal, transcription_proposal: sender })}
+            colors={[]}
+            canSave
+            corrects="G9001-2411"
+            onSaved={() => undefined}
+            onSkip={() => undefined}
+          />,
+        );
+        return screen.queryByLabelText<HTMLInputElement>(
+          "Individnummer i Stamboken",
+        )?.value;
+      };
+      expect(inBox(null)).toBe("G9001-2411");
+      const read = { value: "G9001-2599", read: "2599", source: "läst" };
+      expect(
+        inBox({ fields: { paper_number: read }, checks: [] } as never),
+      ).toBeUndefined(); // a new rabbit
+      const blank = { fields: {}, checks: [] } as never;
+      expect(inBox(blank)).toBe("G9001-2411");
+      const sender = { fields: { paper_number: read }, checks: [] } as never;
+      expect(inBox(blank, sender)).not.toBe("G9001-2411");
+    });
 
     it("takes the colours of the genebank the paper's number names, and saves", async () => {
       vi.mocked(saveCertificate).mockResolvedValue({
