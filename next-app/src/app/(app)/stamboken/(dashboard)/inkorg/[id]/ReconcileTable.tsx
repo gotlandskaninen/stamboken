@@ -715,6 +715,12 @@ export function ReconcileTable({
     setReopened(null);
     setGo({ from: key });
   };
+  /** The row's value is chosen, and what applies is still to be answered here. */
+  const stay = (key: RowKey) => {
+    setTyping((keys) => keys.filter((k) => k !== key));
+    setPicked(key);
+    setTarget({ id: rowId(key) });
+  };
   /** Klar, or Enter in its field: what the field has is the handler's word, also when it was not changed. */
   const finish = (key: RowKey) => {
     const both = sidesOf(key);
@@ -724,11 +730,8 @@ export function ReconcileTable({
     const q = questionOf(key);
     if (q?.askWho && !lacks(mode, key, values, colors))
       onSuggested?.(key === "mother" ? "mother" : "father", null);
-    if (q && !q.answer) {
-      // the source is chosen, and what applies is still to be answered here
-      setTyping((keys) => keys.filter((k) => k !== key));
-      setTarget({ id: rowId(key) });
-    } else done(key);
+    if (q && !q.answer) stay(key);
+    else done(key);
   };
   const show = (key: RowKey) => {
     setPicked(key);
@@ -923,7 +926,11 @@ export function ReconcileTable({
                   <button
                     type="button"
                     className={button}
-                    onClick={() => put(r.number)}
+                    onClick={() => {
+                      change(key, r.number);
+                      if (r.asks?.length) stay(key);
+                      else after();
+                    }}
                   >
                     Fyll i {r.number}
                   </button>
