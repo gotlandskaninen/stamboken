@@ -59,6 +59,7 @@ export function PaperWaits({
       registry: r.registry,
       mayBeAnother: rows[r.key]?.advice?.kind === "foralder",
       advice: rows[r.key]?.advice?.text,
+      sameAs: rows[r.key]?.advice?.same_as,
     })),
     // Stamboken's number was chosen over the paper's: the corrected one has to have it
     ...(says.paper_number

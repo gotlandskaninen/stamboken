@@ -9,6 +9,8 @@ export interface WrongRow {
   registry: string;
   /** #869: the paper may have another father or mother, so the breeder is asked who it is, never told who fits. */
   mayBeAnother: boolean;
+  /** #880: the box with the same rabbit, "morfar", which this one was likely copied from. */
+  sameAs?: string;
 }
 
 /** "far" and "mor": whose parents the rows are. */
@@ -23,19 +25,20 @@ export function whoIs(rows: { key: string }[]): string {
     ? "Vem är far och vem är mor till kaninen? Svara på det här mejlet med deras nummer."
     : `Vem är ${parent} till kaninen? Svara på det här mejlet med ${parent === "far" ? "hans" : "hennes"} nummer.`;
   // the parents may be right all the same
-  return `${who} Är något fel på intyget: rätta det och skicka med ett nytt foto.`;
+  return `${who} Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.`;
 }
 
 export const SEND_CORRECTED =
-  "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.";
+  "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.";
 
 export function wrongPaperLetter(subject: string, rows: WrongRow[]): string {
   const plain = rows.filter((r) => !r.mayBeAnother);
   const who = rows.filter((r) => r.mayBeAnother);
   const lines = (some: WrongRow[]) =>
-    some.map(
-      (r) =>
-        `- ${r.label}: på intyget ${r.paper}, i Stamboken ${r.registry || "inget"}`,
+    some.map((r) =>
+      r.sameAs
+        ? `- ${r.label}: på intyget står ${r.paper}, samma kanin som ${r.sameAs}. I Stamboken är ${r.label.toLowerCase()} ${r.registry}. Numret är troligen avskrivet från fel ruta.`
+        : `- ${r.label}: på intyget ${r.paper}, i Stamboken ${r.registry || "inget"}`,
     );
   return [
     ...(plain.length

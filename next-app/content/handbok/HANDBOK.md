@@ -639,7 +639,8 @@ sina egna kaniner blir du alltså avsändare.
 
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
      - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
-       fadern eller modern. Ibland står numret också i en annan ruta på intyget. Då säger raden det.
+       fadern eller modern. Ibland står samma kanin i två rutor på intyget. Då säger raden vilka, och
+       vilken som troligen är avskriven från fel ruta.
      - **Kan vara fel far** (eller **mor**): en annan kanin har just de föräldrar som står på
        intyget. Raden nämner högst tre, och de i uppfödarens besättning står först.
      - **Det går inte att avgöra**: något saknas, till exempel kaninens födelsedatum. Raden säger vad.
@@ -654,7 +655,8 @@ sina egna kaniner blir du alltså avsändare.
      Efter Spara står **Väntar på ett rättat intyg** på dokumentet:
 
      1. Klicka **Skriv till uppfödaren om ett rättat intyg**. Mejlet är ifyllt: det säger vad som står
-        på intyget, vad Stamboken har, och ber om ett rättat intyg och ett nytt foto. Kan det vara fel
+        på intyget, vad Stamboken har, och ber uppfödaren kontrollera hela intyget, rätta samma papper och
+        skicka ett nytt foto. Står samma kanin i två rutor säger mejlet det också. Kan det vara fel
         far eller mor heter knappen **Fråga uppfödaren vem som är far**. Mejlet föreslår ingen, så att
         svaret blir uppfödarens eget.
      2. Klicka **Skicka mejlet**. Ärendet väntar på uppfödaren.

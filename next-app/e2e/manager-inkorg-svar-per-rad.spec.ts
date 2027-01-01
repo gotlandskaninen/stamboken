@@ -277,7 +277,7 @@ for (const width of [375, 1280]) {
     ).toHaveValue(
       `Hej! Pappersintyget för ${rabbit} har fel uppgifter och behöver rättas:\n` +
         `- Farfar: på intyget ${herd}-1911, i Stamboken ${herd}-2011 Gustav\n` +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     );
     await page.getByRole("button", { name: "Skicka mejlet" }).click();
     await expect(
@@ -447,10 +447,10 @@ for (const width of [375, 1280]) {
       why: "a number from another box is a slip",
       variant: { copied: true },
       says: (made: Made) =>
-        `Troligen avskriven från fel ruta: ${made.herd}-1911 står också som morfar.`,
+        "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta.",
       warns: false,
       button: "Skriv till uppfödaren om ett rättat intyg",
-      asks: "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+      asks: "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     },
     {
       why: "another buck has the parents on the paper",
@@ -459,7 +459,7 @@ for (const width of [375, 1280]) {
         `Kan vara fel far. ${made.fits} Nils (uppfödarens besättning) har föräldrarna som står på intyget.`,
       warns: true,
       button: "Fråga uppfödaren vem som är far",
-      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
+      asks: "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.",
     },
   ])
     test(`${why}, at ${width} px`, async ({ page, baseURL }, info) => {

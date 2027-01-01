@@ -1449,7 +1449,7 @@ besättningar, för bara de lånas.
 
 | `kind` | När | Text |
 |---|---|---|
-| `skrivfel` | ingen passar | "Troligen avskriven från fel ruta: G2-1911 står också som morfar." när numret står i en annan ruta som stämmer, annars "Troligen ett skrivfel." med skälet |
+| `skrivfel` | ingen passar | "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta." när numret står i en annan ruta som stämmer (#880, med `same_as`: "morfar", som mejlet också säger), annars "Troligen ett skrivfel." med skälet |
 | `foralder` | någon passar | "Kan vara fel far." och högst tre med nummer och namn, uppfödarens besättning först, sedan de vars nummer är ett tecken från förälderns, och hur många fler |
 | `oklart` | något saknas | "Det går inte att avgöra om det är ett skrivfel eller fel far." och vad som saknas: födelsedatum, ett nummer, en förälder i Stamboken, eller uppgifter om en kanin som kanske passar (kön, födelsedatum, dödsdatum, när den kastrerades, var den stod). Också när Stambokens far- eller morförälder är makulerad, och när den andra rutan har moderns eller faderns nummer |
 

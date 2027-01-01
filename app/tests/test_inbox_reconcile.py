@@ -1479,9 +1479,9 @@ class TestTypoOrAnotherParent(ReconcileTest):
         self.assertEqual(self.advice(), ("skrivfel", self.NO_BUCK))
 
     def test_a_number_copied_from_another_box(self):
-        text = "Troligen avskriven från fel ruta: G9004-2011 står också som morfar."
+        text = "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta."
         self.assertEqual(self.advice(farfar="G9004-2011"), ("skrivfel", text))
-        text = "Troligen avskriven från fel ruta: G9003-2311 står också som far."
+        text = "Samma kanin står som farfar och far. Farfar är troligen avskriven från fel ruta."
         self.assertEqual(self.advice(farfar="G9003-2311"), ("skrivfel", text))
         # a buck of morfar's and farmor's: the same number twice may well be right
         self.litter("G9002", "G9003-2112", "G9004-2011", date(2024, 5, 1), [("G9002-2411", "male", "Bo")])
@@ -1491,7 +1491,7 @@ class TestTypoOrAnotherParent(ReconcileTest):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 5, 1), [("G9001-2411", "male", "Bror")])
         shifted = {"farfar": "G9003-2311", "farmor": "G9001-2211"}
         self.assertEqual(self.advice(**shifted)[0], "skrivfel")
-        text = "Troligen avskriven från fel ruta: G9001-2211 står också som mor."
+        text = "Samma kanin står som farmor och mor. Farmor är troligen avskriven från fel ruta."
         self.assertEqual(self.advice("farmor", **shifted), ("skrivfel", text))
 
     def test_a_parents_number_in_a_grandparents_box_is_never_searched_with(self):
@@ -1500,7 +1500,7 @@ class TestTypoOrAnotherParent(ReconcileTest):
         typed = {"farfar": "G9004-1905", "farmor": "G9001-2211"}
         answer = self.answer(**typed)
         self.assertNotIn("G9001-2411", str(answer))
-        text = "Troligen avskriven från fel ruta: G9001-2211 står också som mor."
+        text = "Samma kanin står som farmor och mor. Farmor är troligen avskriven från fel ruta."
         self.assertEqual(self.advice("farmor", **typed), ("skrivfel", text))
         self.assertEqual(self.advice(**typed), ("oklart", self.CANNOT + "Farmor har samma nummer som mor."))
 

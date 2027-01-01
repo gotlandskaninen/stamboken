@@ -813,6 +813,7 @@ def _advise(view, others, typed, numbers, found, grand, rows):
     """
     #869: `advice` on each grandparent's row that differs, {"kind", "text"}: "skrivfel" when no other rabbit could be
     the parent, "foralder" when one could, "oklart" when Stamboken cannot tell. Advice only: nothing is chosen by it.
+    `same_as` (#880): the box the slip was copied from, "morfar", which the letter to the breeder says too.
     """
     label = "far" if others.role == "father" else "mor"
     for gp in others.keys:
@@ -830,10 +831,10 @@ def _advise(view, others, typed, numbers, found, grand, rows):
             also = f" {number} står också som {_LABELS[same[0]].lower()}." if same else ""
             kind, text = "oklart", f"Det går inte att avgöra om det är ett skrivfel eller fel {label}. {why}{also}"
         elif copied:
-            kind, text = (
-                "skrivfel",
-                f"Troligen avskriven från fel ruta: {number} står också som {_LABELS[copied].lower()}.",
-            )
+            box, other = _LABELS[gp], _LABELS[copied].lower()
+            text = f"Samma kanin står som {box.lower()} och {other}. {box} är troligen avskriven från fel ruta."
+            rows[gp]["advice"] = {"kind": "skrivfel", "text": text, "same_as": other}
+            continue
         elif slip:
             kind, text = "skrivfel", ONE_OFF
         else:

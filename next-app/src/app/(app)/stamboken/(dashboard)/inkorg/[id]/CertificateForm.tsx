@@ -1220,8 +1220,10 @@ function NewCertificateForm({
           registry_kept: Object.fromEntries(keptNow.map((r) => [r.key, r.raw])),
           ...paperWrong,
         };
-  const quoted = (r: (typeof differs)[number]) =>
-    `${{ paper: "på intyget", written: "i avskriften står", read: "tolkningen av fotot läste" }[r.source]} ${r.typed}`;
+  const quoted = (r: (typeof differs)[number]) => {
+    const sameAs = last?.rows[r.key]?.advice?.same_as; // #880
+    return `${{ paper: "på intyget", written: "i avskriften står", read: "tolkningen av fotot läste" }[r.source]} ${r.typed}${sameAs ? `, samma kanin som ${sameAs}` : ""}`;
+  };
   // the year the number carries (#763), under the birth date
   const tipOf = (key: RowKey) => last?.rows[key]?.tip;
   const withTip = (line: string, key: RowKey) =>
@@ -1241,7 +1243,7 @@ function NewCertificateForm({
     ...(askWho.length ? [whoIs(askWho)] : []),
     ...(askWhat.length
       ? [
-          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
+          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
         ]
       : []),
   ].join("\n");

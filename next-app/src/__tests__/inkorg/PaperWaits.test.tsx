@@ -66,12 +66,26 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     expect(letter().value).toBe(
       "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas:\n" +
         LINE +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.",
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
     );
     click("Jämför intyget igen");
     expect(onCompare).toHaveBeenCalledOnce();
     click("Avfärda fotot");
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it("says that the same rabbit stands in two boxes, and which was likely copied (#880)", () => {
+    const text =
+      "Samma kanin står som farfar och morfar. Farfar är troligen avskriven från fel ruta.";
+    const advice = { kind: "skrivfel" as const, text, same_as: "morfar" };
+    show({ ...WRONG, rows: { farfar: { ...farfar(), advice } } });
+    expect(screen.getByRole("listitem")).toHaveTextContent(text);
+    click("Skriv till uppfödaren om ett rättat intyg");
+    expect(letter().value).toBe(
+      "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas:\n" +
+        "- Farfar: på intyget står G9004-2011, samma kanin som morfar. I Stamboken är farfar G9003-2011 Gustav. Numret är troligen avskrivet från fel ruta.\n" +
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.",
+    );
   });
 
   it("asks who the father is when he may be another", () => {
@@ -80,7 +94,7 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     expect(letter().value).toBe(
       "Hej! Pappersintyget för G9001-2511 och Stamboken skiljer sig åt:\n" +
         LINE +
-        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
+        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.",
     );
   });
 
@@ -105,10 +119,10 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     expect(letter().value).toBe(
       "Hej! Pappersintyget för G9001-2511 har fel uppgifter och behöver rättas:\n" +
         MORFAR +
-        "Rätta intyget och svara på det här mejlet med ett nytt foto av det rättade intyget.\n" +
+        "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.\n" +
         "Intyget och Stamboken skiljer sig också åt här:\n" +
         LINE +
-        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta det och skicka med ett nytt foto.",
+        "Vem är far till kaninen? Svara på det här mejlet med hans nummer. Är något fel på intyget: rätta samma papper och skicka med ett nytt foto.",
     );
   });
 
