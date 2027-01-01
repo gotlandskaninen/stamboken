@@ -298,7 +298,9 @@ describe("SalesDialog", () => {
     open();
     const second = await screen.findByRole("region", { name: "G9001-2402" });
     fireEvent.click(within(second).getByText("Avvisa …"));
-    fireEvent.click(within(second).getByLabelText("Finns kvar 31 december"));
+    fireEvent.click(
+      within(second).getByLabelText(/^Finns kvar 31 december \d{4}$/),
+    );
     fireEvent.change(within(second).getByLabelText(/Orsak/), {
       target: { value: "Zelda ångrade sig" },
     });

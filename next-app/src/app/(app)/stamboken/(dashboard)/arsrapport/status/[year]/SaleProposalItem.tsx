@@ -27,7 +27,7 @@ export function useSaleProposals(
   herd: string,
   year: number,
   env: Mode,
-  onDecided: (said: string) => void,
+  onDecided: (said: string | null) => void, // null: refused
 ) {
   const [items, setItems] = useState<SaleProposalRow[] | null>(null);
   const [version, setVersion] = useState(0); // a decision reloads the list
@@ -66,6 +66,7 @@ export function useSaleProposals(
         setError(res.problem.detail || res.problem.title);
         // refused: it may have been decided or taken back meanwhile
         setVersion((v) => v + 1);
+        onDecided(null);
         return;
       }
       setRejecting(null);
@@ -85,6 +86,7 @@ export function useSaleProposals(
   };
 
   return {
+    year,
     env,
     items,
     busy,
@@ -109,6 +111,7 @@ export function SaleProposalItem({
 }) {
   const { t } = useTranslation();
   const {
+    year,
     env,
     busy,
     rejecting,
@@ -222,7 +225,7 @@ export function SaleProposalItem({
               <FormControlLabel
                 value="kvar"
                 control={<Radio />}
-                label="Finns kvar 31 december"
+                label={`Finns kvar 31 december ${year}`}
               />
               <FormControlLabel
                 value="valj_igen"

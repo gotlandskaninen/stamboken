@@ -33,7 +33,7 @@ export function SalesDialog({
     <BackDialog
       open
       busy={busy}
-      dirty={rejecting !== null && reason.trim() !== ""}
+      dirty={!!items?.some((p) => p.id === rejecting) && reason.trim() !== ""}
       onClose={onClose}
       fullWidth
       maxWidth="sm"

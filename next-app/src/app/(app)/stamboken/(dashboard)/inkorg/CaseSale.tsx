@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
@@ -14,11 +14,7 @@ import styles from "./inkorg.module.css";
 
 type Item = Pick<
   InboxDetail,
-  | "ref_type"
-  | "ref_id"
-  | "report_year"
-  | "genebank_id"
-  | "herd"
+  "ref_type" | "ref_id" | "report_year" | "genebank_id" | "herd"
 >;
 
 /** A proposed sale that this user decides in the case. */
@@ -29,29 +25,43 @@ export const decidesSale = (item: Item, user: QueueUser) =>
   manages(user, item.genebank_id);
 
 /** #896: the sale of a `sale_proposal` case with Godkänn and Avvisa, as the status view's dialog has them. */
-export function CaseSale({ item }: { item: Item }) {
+export function CaseSale({
+  item,
+  closed,
+  fallback = null,
+}: {
+  item: Item;
+  closed: boolean;
+  fallback?: ReactNode; // for a closed case: nothing is decided from it
+}) {
   const { t } = useTranslation();
   const env = useMode();
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [done, setDone] = useState<string | null>(null);
   const sales = useSaleProposals(item.herd!, item.report_year!, env, (said) => {
-    setDone(said);
+    if (said) setDone(said);
     startTransition(() => router.refresh());
   });
   const { items, error } = sales;
   const mine = items?.find((p) => p.id === item.ref_id);
   const others = items?.filter((p) => p.id !== item.ref_id).length ?? 0;
 
+  // decided here, a case closes and still says what became of the sale
+  if (closed && !done) return fallback;
+
   return (
     <div className={styles.caseTask}>
-      {error && (
+      {error && !done && (
         <p role="alert" className={styles.error}>
           {error}
         </p>
       )}
       {done ? (
-        <p role="status">{done}</p>
+        // the button that had the focus is gone
+        <p role="status" tabIndex={-1} ref={(el) => el?.focus()}>
+          {done}
+        </p>
       ) : items === null ? (
         !error && <p className={styles.muted}>Hämtar …</p>
       ) : mine ? (
@@ -62,9 +72,10 @@ export function CaseSale({ item }: { item: Item }) {
       ) : (
         <p>{t("queue.tasks.sale_proposalGone")}</p>
       )}
-      {others > 0 && (
+      {(others > 0 || (items === null && error)) && (
         <p>
-          {t("queue.tasks.sale_proposalMore", { count: others })}{" "}
+          {others > 0 &&
+            `${t("queue.tasks.sale_proposalMore", { count: others })} `}
           <Link
             href={`/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}&filter=forsaljningar`}
             prefetch={false}

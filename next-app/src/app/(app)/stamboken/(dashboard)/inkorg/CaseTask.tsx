@@ -25,7 +25,8 @@ export function CaseTask(props: Props) {
   const { item, user, myGenebanks } = props;
   const sort = caseSort(item);
   if (!sort || lacksRole(user, item.genebank_id, myGenebanks)) return null;
-  if (decidesSale(item, user)) return <CaseSale key={item.id} item={item} />;
+  if (decidesSale(item, user))
+    return <CaseSale key={item.id} item={item} closed={!!item.closed_at} />;
   if (item.closed_at) return null;
   return <Task {...props} sort={sort} />;
 }

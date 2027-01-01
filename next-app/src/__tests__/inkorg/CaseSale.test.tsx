@@ -51,10 +51,10 @@ const list = (...forslag: ReturnType<typeof sale>[]) => ({
   ok: true,
   data: { forslag },
 });
-const view = () =>
+const view = (closed = false) =>
   render(
     <ModeProvider mode="prod">
-      <CaseSale item={item} />
+      <CaseSale item={item} closed={closed} />
     </ModeProvider>,
   );
 
@@ -77,6 +77,14 @@ describe("CaseSale (#896)", () => {
     expect(screen.queryByRole("button", { name: "Godkänn" })).toBeNull();
   });
 
+  // closed as junk or duplicate with the sale still waiting
+  it("offers no decision in a closed case", async () => {
+    saleProposals.mockResolvedValue(list(sale(7, "G9001-2401")));
+    const { container } = view(true);
+    await waitFor(() => expect(saleProposals).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("says so when it was decided meanwhile", async () => {
     saleProposals
       .mockResolvedValueOnce(list(sale(7, "G9001-2401")))
@@ -89,6 +97,7 @@ describe("CaseSale (#896)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Godkänn" }));
     expect(await screen.findByText(/väntar inte längre/)).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("redan avgjort");
+    expect(refresh).toHaveBeenCalled();
     await waitFor(() => expect(saleProposals).toHaveBeenCalledTimes(2));
   });
 });

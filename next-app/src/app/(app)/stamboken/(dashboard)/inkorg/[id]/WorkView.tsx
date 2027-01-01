@@ -1780,10 +1780,17 @@ export function WorkView({
         >
           {saleProposal &&
             (!noRole && decidesSale(item, user) ? (
-              <CaseSale key={item.id} item={item} />
+              <CaseSale
+                key={item.id}
+                item={item}
+                closed={CLOSED_STATES.includes(item.state)}
+                fallback={<p className={styles.note}>Ärendet är stängt.</p>}
+              />
             ) : (
               <p className={styles.note}>
-                {t("queue.tasks.sale_proposalOther")}
+                {CLOSED_STATES.includes(item.state)
+                  ? "Ärendet är stängt."
+                  : t("queue.tasks.sale_proposalOther")}
               </p>
             ))}
           {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
