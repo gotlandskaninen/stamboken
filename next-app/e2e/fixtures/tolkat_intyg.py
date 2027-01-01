@@ -3,6 +3,8 @@ been read (no model runs in CI), held by {user}; or takes it away again ({item})
 block where the seller and the buyer stand and is saved on a rabbit, so that it waits for its masking ({rects} or
 {frame}: has a copy made with them), tilted {tilt} degrees; {size} is the photo's, {red} its red block and {angle}
 the angle it is straightened by, when they are not the usual, and {skip} saves it on another rabbit than the first.
+With {boxes: {field: [left, top, right, bottom]}} the photo has those fields, each a coloured block, and the father could
+not be read for certain.
 {copy: item} says how much red is left in the copy, its size, its angle and the box round what is black in it."""
 
 import json
@@ -47,6 +49,9 @@ def main(arg):
             draw.rectangle([100, y, 1100 - (y % 400), y + 20], fill=(20, 20, 30))
         if arg.get("seller"):
             draw.rectangle(arg.get("red", [150, 1100, 1050, 1350]), fill=(220, 0, 0))
+        boxes = arg.get("boxes", {})
+        for (left, top, right, bottom), fill in zip(boxes.values(), ((220, 0, 0), (0, 0, 220)), strict=False):
+            draw.rectangle([left, top, right, bottom], fill=fill)
         if arg.get("tilt"):
             image = image.rotate(-arg["tilt"], resample=Image.Resampling.BICUBIC, fillcolor=(235, 240, 225))
         image.save(inbox.private_path(relative), "JPEG")
@@ -68,7 +73,17 @@ def main(arg):
             doc_type="intyg",
             interpretation_status="klar",
             interpretation={READ_TURN: [0, 0]},
-            proposal={"fields": {}, "checks": []},
+            proposal={
+                "fields": {"father": {"value": None, "source": "osäker", "read": "G1274 2X11"}} if boxes else {},
+                "checks": [],
+            },
+            field_frames=boxes
+            and {
+                "form": "handskrivet",
+                "size": image.size,
+                "boxes": {f: [[x, y], [r, y], [r, b], [x, b]] for f, (x, y, r, b) in boxes.items()},
+            }
+            or None,
             interpreter="gemma",
             interpreted_at=now,
         )

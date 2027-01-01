@@ -30,6 +30,7 @@ function fixture(
         size?: number[];
         red?: number[];
         angle?: number;
+        boxes?: Record<string, number[]>;
       }
     | { item: number }
     | { copy: number },
@@ -218,6 +219,118 @@ for (const [width, height] of [
         await expect(photo(helper)).toBeInViewport({ ratio: 1 });
       }
       expect(errors).toEqual([]);
+    } finally {
+      fixture({ item });
+    }
+  });
+}
+
+/** How far the frame round `field` is from the block of its colour on the photo, in px; null without a frame. */
+const offBy = (page: Page, field: "father" | "name") =>
+  page.evaluate((field) => {
+    const frame = document.querySelector(`svg[data-field="${field}"] polygon`);
+    const canvas = document.querySelector<HTMLCanvasElement>(
+      'canvas[aria-label="Originalet"]',
+    );
+    if (!frame || !canvas) return null;
+    const { data, width, height } = canvas
+      .getContext("2d")!
+      .getImageData(0, 0, canvas.width, canvas.height);
+    const own = field === "father" ? 0 : 2; // red or blue
+    const at = { l: width, t: height, r: 0, b: 0 };
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + own] < 150 || data[i + 2 - own] > 90 || data[i + 1] > 90)
+        continue;
+      const x = (i / 4) % width;
+      const y = Math.floor(i / 4 / width);
+      at.l = Math.min(at.l, x);
+      at.r = Math.max(at.r, x + 1);
+      at.t = Math.min(at.t, y);
+      at.b = Math.max(at.b, y + 1);
+    }
+    const photo = canvas.getBoundingClientRect();
+    const scale = photo.width / width;
+    const box = frame.getBoundingClientRect();
+    return Math.max(
+      Math.abs(box.left - photo.left - at.l * scale),
+      Math.abs(box.right - photo.left - at.r * scale),
+      Math.abs(box.top - photo.top - at.t * scale),
+      Math.abs(box.bottom - photo.top - at.b * scale),
+    );
+  }, field);
+
+for (const width of [375, 1280]) {
+  test(`#834: a frame on the photo round the field of the row, at ${width} px`, async ({
+    browser,
+    baseURL,
+  }, info) => {
+    const { item } = fixture({
+      user: TEST_USERS.helper.username,
+      boxes: { father: [150, 700, 500, 800], name: [700, 300, 1100, 380] },
+    });
+    try {
+      const helper = await signedIn(browser, baseURL!, "helper", width, 900);
+      await helper.goto(`/stamboken/inkorg/${item}`);
+      await helper.waitForLoadState("networkidle");
+      await expect(drawn(helper)).toBeVisible();
+      const marks = helper.locator("svg[data-field]");
+
+      // the open row's, without a click
+      await expect(
+        helper.getByRole("region", { name: "Att avgöra: Far", exact: true }),
+      ).toBeVisible();
+      await expect.poll(() => offBy(helper, "father")).toBeLessThan(3);
+      await info.attach(`ram-${width}`, {
+        body: await helper.screenshot(),
+        contentType: "image/png",
+      });
+
+      // the row in the rest of the form, also once the photo is clicked and enlarged
+      await helper.getByLabel("Namn", { exact: true }).focus();
+      await expect.poll(() => offBy(helper, "name")).toBeLessThan(3);
+      await expect(marks).toHaveCount(1);
+      await photo(helper).scrollIntoViewIfNeeded();
+      const image = (await drawn(helper).boundingBox())!;
+      await helper.mouse.click(
+        image.x + image.width * 0.1,
+        image.y + image.height * 0.9,
+      );
+      await expect(helper.getByText("200 %", { exact: true })).toBeVisible();
+      await expect.poll(() => offBy(helper, "name")).toBeLessThan(3);
+
+      // the enlarged photo moves to the next row's field
+      const inside = async (field: string) => {
+        const box = (await photo(helper).boundingBox())!;
+        const mark = (await helper
+          .locator(`svg[data-field="${field}"] polygon`)
+          .first()
+          .boundingBox())!;
+        return mark.y >= box.y && mark.y + mark.height <= box.y + box.height;
+      };
+      expect(await inside("name")).toBe(false);
+      await helper
+        .getByRole("region", { name: "Att avgöra: Far", exact: true })
+        .focus();
+      await expect.poll(() => inside("father")).toBe(true);
+      await helper.getByRole("button", { name: "Visa hela fotot" }).click();
+
+      // not while the turn is on its way, then where the field is on the turned photo
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      await helper.route("**/stamboken/inkorg/**", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.continue();
+      });
+      await helper.getByRole("button", { name: "Vrid höger" }).click();
+      await expect(marks).toHaveCount(0);
+      answer();
+      await expect.poll(() => offBy(helper, "father")).toBeLessThan(3);
+
+      // nor at an angle that is not saved
+      await helper.getByRole("slider", { name: "Räta upp" }).fill("4");
+      await expect(marks).toHaveCount(0);
+      await helper.getByRole("button", { name: "Spara vinkeln" }).click();
+      await expect.poll(() => offBy(helper, "father")).toBeLessThan(3);
     } finally {
       fixture({ item });
     }
