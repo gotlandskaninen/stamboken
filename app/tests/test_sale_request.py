@@ -529,6 +529,20 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 self.read(**fields)
                 self.assertEqual(self.detail()["documents"][0]["held_elsewhere"]["number"], self.rabbit.number)
 
+    def test_a_name_against_the_number_preselects_no_rabbit_842(self):
+        number = {"value": None, "source": "osäker", "read": self.rabbit.number}
+        for name, said, found in (
+            ("another name", "Pepparkorn", False),
+            ("its own name", "Kanel", True),
+            ("no name read", None, True),
+        ):
+            with self.subTest(name):
+                self.read(individual=number, **({"name": {"value": None, "read": said}} if said else {}))
+                held = self.detail()["documents"][0]["held_elsewhere"]
+                self.assertEqual(held is not None, found)
+                missing = sale_request.sales_missing(self.reload(self.queue_item))
+                self.assertEqual(len(missing), int(found))
+
     def test_the_handler_finds_a_rabbit_by_number_or_certificate(self):
         db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
         self.assertEqual(self.find(self.rabbit.number).status_code, 409)  # take the item first

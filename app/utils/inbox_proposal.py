@@ -281,6 +281,14 @@ def _littermate_doubt(rabbit, name, sex):
     return f"{rabbit.number} har ett kullsyskon, och namnet på intyget skiljer dem inte åt"
 
 
+def name_against(rabbit, name, sex):
+    """The name read off a certificate speaks against its being `rabbit`'s (#842). No name read: nothing does."""
+    if not name:
+        return False
+    differs = bool(rabbit.name) and not _same_name(name, rabbit.name)
+    return differs or _littermate_doubt(rabbit, name, sex) is not None
+
+
 def _genebank_of_letter(raw):
     """
     The genebank whose herds begin with the letter read before the rabbit's herd number, or None. To search for an

@@ -966,6 +966,49 @@ describe("WorkView: masking", () => {
     );
   });
 
+  it.each([
+    [null, "Ingen kopia visas nu på kaninens sida.", null],
+    [
+      { item_id: 7, document_id: 70 },
+      "visar nu en äldre kopia.",
+      "Öppna ärende 7",
+    ],
+  ])(
+    "says what the rabbit's page shows after a copy is taken off: %o (drift#250)",
+    async (now_shown, said, link) => {
+      const answer = ok(doc({ status: "avfardad" }));
+      actions.removeCopy.mockResolvedValue({
+        ...answer,
+        data: { ...answer.data, now_shown },
+      });
+      const done = doc({ status: "klar", has_copy: true, mask_rects: [] });
+      render(
+        view(
+          item({ state: "klar", assigned_to: other, documents: [done] }),
+          boss,
+        ),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Gör om maskningen" }),
+      );
+      fireEvent.change(screen.getByLabelText("Format"), {
+        target: { value: "v1_pdf" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Ta bort kopian" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Ja, ta bort kopian" }),
+      );
+      expect(
+        await screen.findByText(new RegExp(said.replace(".", "\\."))),
+      ).toBeInTheDocument();
+      if (link)
+        expect(screen.getByRole("link", { name: link })).toHaveAttribute(
+          "href",
+          "/stamboken/inkorg/7",
+        );
+    },
+  );
+
   it("lets a manager take a copy made before off, asked on the page, and tells a helper whom to ask", async () => {
     actions.removeCopy.mockResolvedValue(ok(doc({ status: "avfardad" })));
     const done = doc({ status: "klar", has_copy: true, mask_rects: [] });

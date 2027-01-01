@@ -30,6 +30,7 @@ from peewee import JOIN, IntegrityError, fn
 
 import utils.arsrapport as arsrapport
 import utils.inbox as inbox
+import utils.inbox_proposal as inbox_proposal
 import utils.inbox_reconcile as inbox_reconcile
 import utils.purchase_notice as purchase_notice
 from utils import wrong_certificate
@@ -1476,11 +1477,25 @@ def _read(document, key):
     return (field.get("value") or field.get("read")) if isinstance(field, dict) else None
 
 
+def _read_rabbit(item, document):
+    """
+    The rabbit of the item's genebank that `document`'s reading names, by number or else by certificate number,
+    looked up now: the stored reading may be old. None also when the name read speaks against it (#842): the handler
+    then searches.
+    """
+    fields = (document.proposal or {}).get("fields") if isinstance(document.proposal, dict) else None
+    sex = ((fields or {}).get("sex") or {}).get("value")
+    for key in ("individual", "paper_certificate"):
+        rabbit = _rabbit_by(_read(document, key), item.genebank_id)
+        if rabbit is not None and not inbox_proposal.name_against(rabbit, _read(document, "name"), sex):
+            return rabbit
+    return None
+
+
 def _held(item, document):
     """
     (the rabbit `document`'s certificate is of, the herd holding it) when that is not the item's herd; None otherwise,
-    and when _askable says no. The rabbit is the document's own, or the one its reading names, by number or else by
-    certificate number, looked up now in the item's genebank: the stored reading may be old.
+    and when _askable says no. The rabbit is the document's own, or else _read_rabbit's.
     """
     if not _askable(item, document):
         return None
@@ -1488,9 +1503,7 @@ def _held(item, document):
         number = Individual.select(Individual.number).where(Individual.id == document.individual_id).scalar()
         rabbit = _in_genebank(number, item.genebank_id)
     else:
-        rabbit = _rabbit_by(_read(document, "individual"), item.genebank_id) or _rabbit_by(
-            _read(document, "paper_certificate"), item.genebank_id
-        )
+        rabbit = _read_rabbit(item, document)
     holder = rabbit.current_herd if rabbit is not None else None
     if holder is None or holder.id == item.herd_id:
         return None
@@ -1649,9 +1662,7 @@ def sales_missing(item):
             number = Individual.select(Individual.number).where(Individual.id == bound).scalar()
             rabbit = _in_genebank(number, item.genebank_id)
         else:
-            rabbit = _rabbit_by(_read(document, "individual"), item.genebank_id) or _rabbit_by(
-                _read(document, "paper_certificate"), item.genebank_id
-            )
+            rabbit = _read_rabbit(item, document)
         holder = rabbit.current_herd if rabbit is not None else None
         # its breeder's (origin_herd, held from birth also without a row, as current_herd reads it) is no purchase
         if holder is None or item.herd_id in (holder.id, rabbit.origin_herd_id):
