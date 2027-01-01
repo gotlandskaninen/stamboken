@@ -17,6 +17,12 @@ const BLANKETTER: Array<{
   href?: string;
 }> = [
   {
+    namn: "arsblankett",
+    rubrik: "Blanketten för årsrapporten",
+    text: "För dig som rapporterar på papper. Skriv ut alla sidor, fyll i dem och skicka dem med posten till genbanksansvarig för rasen. Adressen står på sida 1. Rapportera på papper eller i Stamboken, inte båda.",
+    href: "/api/v2/arsrapport/blankett.pdf",
+  },
+  {
     namn: "datormall",
     rubrik: "Datormallen för genbanksintyg",
     text: "För dig som skriver pappersintyg på datorn. Fyll i fälten och skriv ut sida 1 på föreningens numrerade intygspapper i verklig storlek (100 %). Sida 2 är försäljningsbeviset och skrivs ut på vanligt papper.",

@@ -39,27 +39,33 @@ describe("Blanketter", () => {
     expect(
       screen.getAllByRole("link").map((a) => a.getAttribute("href")),
     ).toEqual([
+      "/api/v2/arsrapport/blankett.pdf",
       "/api/v2/blanketter/datormall.pdf",
       "/api/v2/blanketter/publik/forsaljningsbevis.pdf",
     ]);
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: "HEAD" });
-    expect(fetchMock.mock.calls[1][0]).toMatch(
+    expect(
+      screen.getByRole("link", {
+        name: "Ladda ner blanketten för årsrapporten (PDF)",
+      }),
+    ).toHaveAttribute("href", "/api/v2/arsrapport/blankett.pdf");
+    expect(fetchMock.mock.calls[2][0]).toMatch(
       /\/api\/v2\/blanketter\/publik\/forsaljningsbevis\.pdf$/,
     );
   });
 
-  it("says so for a file that is missing, and links the other", async () => {
+  it("says so for a file that is missing, and links the others", async () => {
     fetchMock.mockResolvedValueOnce({ status: 404 });
     await show();
     expect(screen.getByText(/finns inte att ladda ner än/)).toBeVisible();
-    expect(screen.getAllByRole("link")).toHaveLength(1);
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
   it.each([429, 500])("links nothing on a %i", async (status) => {
     fetchMock.mockResolvedValue({ status });
     await show();
     expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getAllByText(/går inte att hämta just nu/)).toHaveLength(2);
+    expect(screen.getAllByText(/går inte att hämta just nu/)).toHaveLength(3);
   });
 
   it("does not blame the herd when the user cannot be read", async () => {

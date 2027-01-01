@@ -2020,8 +2020,8 @@ att välja **Rex** vid **Päls**.
 <!-- route: /stamboken/blanketter -->
 
 Du hittar sidan under **Resurser** i menyn, om du har en besättning, eller är
-genbanksansvarig eller administratör. Där laddar du ner **Datormallen för
-genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning av datormallen
+genbanksansvarig eller administratör. Där laddar du ner **Blanketten för årsrapporten**,
+**Datormallen för genbanksintyg** och **Tomt försäljningsbevis** som PDF. Varje nedladdning av datormallen
 antecknas i Stambokens aktivitetslogg: vem, vilken blankett och när. I testmiljön på dess egen
 adress går blanketterna inte att hämta.
 
@@ -2099,8 +2099,9 @@ rundan stänger den 30 mars. Datumen står i inbjudan. Ändras sista dagen för 
 efter det gäller den som står i rapporten. När rundan
 öppnar mejlas en personlig länk till huvudmedlemmen, om det finns en e-postadress för
 inloggning. Länken fungerar utan inloggning. Du kan också logga
-in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten som kom med Koharen och
-skicka den med posten till genbanksansvarig. Rapportera på ett av sätten, inte båda.
+in och öppna **Årsrapport** i menyn, eller fylla i pappersblanketten och skicka den med posten
+till genbanksansvarig. Blanketten kommer med Koharen. Du kan också hämta den med
+**Blanketten på papper** i rapporten, eller under **Resurser** > **Blanketter** när du är inloggad. Rapportera på ett av sätten, inte båda.
 
 Rapporten för ett avelsår. Dina kaniner står redan i listan; för varje kanin väljer du
 **Finns kvar** (med vikt, eller **Ej vägd** och en orsak, till exempel **Har ingen våg**, och om du

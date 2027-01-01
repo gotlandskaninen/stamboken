@@ -11,11 +11,17 @@ test.describe("Blanketter", () => {
     const lankar = page.getByRole("main").getByRole("link", {
       name: /^Ladda ner/,
     });
-    await expect(lankar).toHaveCount(2);
+    await expect(lankar).toHaveCount(3);
+
+    const [arsblankett] = await Promise.all([
+      page.waitForEvent("download"),
+      lankar.first().click(),
+    ]);
+    expect(arsblankett.suggestedFilename()).toBe("arsblankett.pdf");
 
     const [nedladdning] = await Promise.all([
       page.waitForEvent("download"),
-      lankar.first().click(),
+      lankar.nth(1).click(),
     ]);
     expect(nedladdning.suggestedFilename()).toBe("genbanksintyg-datormall.pdf");
 
@@ -28,10 +34,11 @@ test.describe("Blanketter", () => {
       baseURL,
       storageState: { cookies: [], origins: [] },
     });
-    expect((await anonym.get(url)).status()).toBe(401);
+    for (const sluten of [url, "/api/v2/arsrapport/blankett.pdf"])
+      expect((await anonym.get(sluten)).status()).toBe(401);
 
     // The bevis link on the page is the public address: no session, still the PDF.
-    const publik = await lankar.nth(1).getAttribute("href");
+    const publik = await lankar.nth(2).getAttribute("href");
     expect(publik).toBe("/api/v2/blanketter/publik/forsaljningsbevis.pdf");
     const oppen = await anonym.get(publik!);
     expect(oppen.status()).toBe(200);
