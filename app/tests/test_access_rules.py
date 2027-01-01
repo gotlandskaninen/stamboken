@@ -410,6 +410,7 @@ class TestLegacyList(unittest.TestCase):
                 ("marknad.link_extend", "POST"),
                 ("marknad.link_end", "POST"),
                 ("blanketter.blankett_pdf", "GET"),
+                ("arsrapport.blank_form", "GET"),
                 ("blanketter.forsaljningsbevis_blank_pdf", "GET"),
                 ("health_check", "GET"),
                 ("main", "GET"),

@@ -18,6 +18,7 @@ som PDF. Reglerna finns i `app/utils/arsrapport.py` och endpointsen i
 | `POST /api/v2/arsrapport/besattning/<besättning>/<år>/paminnelse` | admin och genbanksansvarig i besättningens genbank. Hjälpare, ägare, kassör och länken får 401 eller 403. |
 | `POST /api/v2/arsrapport/besattning/<besättning>/<år>/komplettera` och `…/komplettera/torrkorning` | den som får rapportera för besättningen, inloggad eller via länken, men aldrig från blankett (`?post=` ger 400). |
 | `GET /api/v2/arsrapport/blankett.pdf` | alla som är inloggade |
+| `GET /api/v2/arsrapport/besattning/<besättning>/<år>/blankett.pdf` | den som når besättningens rapport, inloggad eller med den personliga länken |
 
 ## Statusvyn
 

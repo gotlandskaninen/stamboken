@@ -288,13 +288,16 @@ class CodeApiTest(ArsrapportTest):
 
     def test_the_link_fetches_the_blank_form_for_its_own_herd(self):
         url = "/api/v2/arsrapport/besattning/{}/2025/blankett.pdf"
+        self.assertEqual(self.client.get(url.format("G9001")).status_code, 401)
+        self.open_link()
         path = inbox.private_path(arsrapport.BLANK_FORM)
+        missing = self.client.get(url.format("G9001"))
+        self.assertEqual((missing.status_code, missing.headers["Cache-Control"]), (404, "no-store"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as out:
             out.write(b"%PDF-1.4 test")
-        self.assertEqual(self.client.get(url.format("G9001")).status_code, 401)
-        self.open_link()
         response = self.client.get(url.format("G9001"))
+        self.assertIn("attachment", response.headers["Content-Disposition"])
         self.assertEqual((response.status_code, response.mimetype), (200, "application/pdf"))
         self.assertEqual((response.get_data(), response.headers["Cache-Control"]), (b"%PDF-1.4 test", "no-store"))
         self.assertEqual(self.client.get(url.format("G9002")).status_code, 404)

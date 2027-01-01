@@ -24,7 +24,7 @@ import utils.purchase_notice as purchase_notice
 import utils.sale_proposal as sale_proposal
 import utils.sale_request as sale_request
 from extensions import limiter
-from flask import Blueprint, current_app, g, jsonify, request, send_file, session
+from flask import Blueprint, current_app, g, jsonify, make_response, request, send_file, session
 from flask_login import current_user
 from limits import parse as parse_limit
 from utils.arsrapport import ArsrapportError
@@ -729,16 +729,16 @@ def blank_form():
 @report_actor_required
 def report_blank_form(herd, year):
     _report_target(herd, year)
-    response = _blank_form()
+    response = make_response(_blank_form(as_attachment=True))  # the report stays open: it may hold unsaved answers
     response.headers["Cache-Control"] = "no-store"
     return response
 
 
-def _blank_form():
+def _blank_form(as_attachment=False):
     path = inbox.private_path(arsrapport.BLANK_FORM)
     if not os.path.isfile(path):
         return problem(404, "Hittades inte", "Blanketten finns inte på servern än.")
-    return send_file(path, mimetype="application/pdf", max_age=0)
+    return send_file(path, mimetype="application/pdf", max_age=0, as_attachment=as_attachment)
 
 
 def _genebank_round(year, genebank_id):

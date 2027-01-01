@@ -19,7 +19,7 @@ const BLANKETTER: Array<{
   {
     namn: "arsblankett",
     rubrik: "Blanketten för årsrapporten",
-    text: "För dig som rapporterar på papper. Skriv ut alla sidor, fyll i dem och skicka dem med posten till genbanksansvarig för rasen. Adressen står på sida 1. Rapportera på papper eller i Stamboken, inte båda.",
+    text: "För dig som rapporterar på papper. Skriv ut alla sidor, fyll i sida 2–4 och skicka hela blanketten med posten till genbanksansvarig för rasen. Adressen står på sida 1, så skriv av den på kuvertet först. Rapportera på papper eller i Stamboken, inte båda.",
     href: "/api/v2/arsrapport/blankett.pdf",
   },
   {
