@@ -383,8 +383,8 @@ describe("StatusTable", () => {
         />,
       );
       expect(
-        screen.getByText(/via länken i sitt kvittomejl/),
-      ).toHaveTextContent(end);
+        screen.getByText(/via länken i sitt kvittomejl/).textContent,
+      ).toMatch(end);
     },
   );
 
@@ -403,7 +403,7 @@ describe("StatusTable", () => {
         canEdit={canEdit}
       />,
     );
-    expect(screen.getByText(/^Medlemmen kan nu logga in/)).toHaveTextContent(
+    expect(screen.getByText(/^Medlemmen kan nu logga in/).textContent).toMatch(
       end,
     );
   });
