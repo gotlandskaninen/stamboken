@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { writePaperNumber } from "../e2e-shared/paperNumber";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -420,7 +421,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
     .getByRole("dialog")
     .getByRole("button", { name: "Fortsätt" })
     .click();
-  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2521");
+  await expect(field(/^Unge/)).toHaveValue(""); // nothing prefilled (#927)
   await sendPhoto();
   await field(/^Intygsnummer/).fill("E2E-2521");
   await field(/^Namn/).fill("Ungen");
@@ -432,6 +433,7 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await page.getByRole("option", { name: /M9202-2412/ }).click();
   await field(/^Antal födda/).fill("4");
   await field(/^Levande i kullen/).fill("3");
+  await writePaperNumber(dialog, "M9202-2521");
   await mother.fill("M9202-2421");
   await expect(dialog.getByText("Finns inte i Stamboken.")).toBeVisible();
   await dialog
@@ -439,12 +441,13 @@ test("9. A kit and its mother from their certificates, then the report", async (
     .click();
 
   // the mother, from her own certificate
-  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2421");
+  await expect(field(/^Unge/)).toHaveValue(""); // nothing prefilled (#927)
   await sendPhoto();
   await field(/^Intygsnummer/).fill("E2E-2421");
   await dialog.getByRole("combobox", { name: /^Färg/ }).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2024-12-01");
+  await writePaperNumber(dialog, "M9202-2421");
   await mother.fill("M9202-2411");
   await page.getByRole("option", { name: /M9202-2411/ }).click();
   await father.fill("M9202-2412");

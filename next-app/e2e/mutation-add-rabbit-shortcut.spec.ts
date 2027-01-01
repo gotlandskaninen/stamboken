@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "../e2e-shared/test";
+import { writePaperNumber } from "../e2e-shared/paperNumber";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Manualens "Lägga till en kanin utan registrerad kull" (next-app/public/stamboken/manual/USER_MANUAL.md, del 1)
@@ -86,14 +87,14 @@ test("Lägga till en kanin utan registrerad kull", async ({ page }) => {
     await color.fill("Viltgrå");
     await page.getByRole("option", { name: /^\d+ Viltgrå(\s|$)/ }).click();
   });
-  await test.step('5. Välj Intyg "Papper", skriv Intygsnummer och Individnummer på pappret', async () => {
+  await test.step('5. Välj Intyg "Papper", skriv Intygsnummer och Kull och Unge', async () => {
     await dialog.getByRole("combobox").filter({ hasText: "Digitalt" }).click();
     await page.getByRole("option", { name: "Papper" }).click();
     await dialog
       .getByRole("textbox", { name: /^Intygsnummer/ })
       .fill(`E2E-${Date.now() % 1e10}`);
     // A paper that agrees with Stamboken: no number conflict
-    await dialog.getByLabel(/Individnummer på pappret/).fill(suggested);
+    await writePaperNumber(dialog, suggested);
     await attachCertificatePhoto(page, dialog);
   });
   await test.step('6. Klicka "Registrera"', async () => {
