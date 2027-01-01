@@ -1234,6 +1234,10 @@ describe("CertificateForm saves as before the move", () => {
       name: "Pappret rättas",
     });
     await waitFor(() => expect(corrected).toBeEnabled()); // the first save has finished
+    // #787: the certificate waits for a corrected one
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Kaninen registreras som G9001-2511. Intyget och fotot läggs inte in förrän ett rättat intyg har kommit.",
+    );
     fireEvent.click(corrected);
     await waitFor(() => expect(saveCertificate).toHaveBeenCalledTimes(2));
     expect(vi.mocked(saveCertificate).mock.calls[1][2]).toMatchObject({
@@ -1781,6 +1785,69 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect(spara()).toBeEnabled();
     });
 
+    it("still asks while the photo is read again, and if that fails", async () => {
+      suggest([]);
+      const view = render(form(doc({ proposal: READ })));
+      await wait(250);
+      fillRest();
+      type("Far", "G9003-2011");
+      await wait(250);
+      expect(spara()).toBeDisabled();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { father: { registry: "G9003-2011 Fårö", status: "stammer" } },
+        checks: [],
+      });
+      view.rerender(form(doc({ proposal: null })));
+      type("Namn", "Runa");
+      await wait(250);
+      expect(answer(WRONG)).toBeVisible();
+      expect(spara()).toBeDisabled();
+      // the API has nothing read to be answered about
+      fireEvent.click(answer(MISREAD));
+      await wait(250);
+      expect(tried()).not.toHaveProperty("parents_read");
+      expect(spara()).toBeEnabled();
+    });
+
+    it("asks again when a number comes back after the paper was said to be wrong", async () => {
+      const reads = (number: string): Proposal => ({
+        ...READ,
+        fields: {
+          ...READ.fields,
+          father: { value: null, source: "osäker", read: number },
+        },
+      });
+      const says = (number: string) =>
+        vi.mocked(reconcileDocument).mockResolvedValue({
+          rows: {
+            father: {
+              registry: "G9003-2011 Fårö",
+              status: "stammer",
+              asks: [{ number, from: "photo" }],
+            },
+          },
+          checks: [],
+        });
+      says("G9003-2101");
+      const view = render(form(doc({ proposal: reads("G9003 2101") })));
+      await wait(250);
+      fillRest();
+      type("Far", "G9003-2011");
+      await wait(250);
+      fireEvent.click(answer(MISREAD));
+      await wait(250);
+      says("G9003-2113");
+      view.rerender(form(doc({ proposal: reads("G9003 2113") })));
+      await wait(250);
+      fireEvent.click(answer(WRONG));
+      await wait(250);
+      says("G9003-2101");
+      view.rerender(form(doc({ proposal: reads("G9003 2101") })));
+      await wait(250);
+      expect(answer(MISREAD)).toHaveAttribute("aria-pressed", "false");
+      expect(spara()).toBeDisabled();
+    });
+
     it("does not take a click on the sender's for an answer about a later reading", async () => {
       suggest([]);
       show(doc({ proposal: READ, ...SENDER }));
@@ -1827,6 +1894,12 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       await wait(250);
       fireEvent.click(answer(ASK));
       await wait(250);
+      expect(spara()).toBeDisabled();
+      // no one fits any more, once a grandparent is answered about: the question stands
+      suggest([]);
+      type("Namn", "Runa");
+      await wait(250);
+      expect(rowOf("Far")).toHaveTextContent("Vet inte: fråga uppfödaren");
       expect(spara()).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: "Ändra Far" }));
       type("Far", "G9003-2101");

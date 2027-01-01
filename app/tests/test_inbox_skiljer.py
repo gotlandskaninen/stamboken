@@ -428,6 +428,7 @@ class TestAParentReadAsAnother(NewRabbitCase):
             "only the sender has another": {"photo": number, "sender": "G9003-2331"},
             "without the genebank's letter": {"photo": "9003-2311"},
             "a space for the hyphen": {"photo": "G 9003-23 11"},
+            "a word before it": {"photo": "Nr 9003-2311"},
         }.items():
             with self.subTest(case):
                 self.read(**read)
@@ -461,6 +462,11 @@ class TestAParentReadAsAnother(NewRabbitCase):
             with self.subTest(now=now, said=said):
                 self.read(photo=now)
                 self.refused(self.save(said, "G9003-2331"), "Ladda om sidan")
+
+    def test_misread_is_about_the_photo(self):  # Codex 2027-01-01
+        """Read again since to a third number, while the sender still has the one answered about."""
+        self.read(photo="G9003-2113", sender="G9003-2331")
+        self.refused(self.save("misread", "G9003-2331"), "Ladda om sidan")
 
     def test_a_wrong_paper_stays_wrong_when_the_photo_is_read_again(self):  # Codex 2027-01-01
         """The reading failed, or now says what is registered: the handler has seen what the paper says."""
@@ -790,7 +796,7 @@ class TestNewRabbit(NewRabbitCase):
         waits = resp.get_json()["document"]["paper_waits"]
         self.assertEqual(waits["says"], {"farfar": "G9004-2011", "paper_number": "G9001-2521"})
         self.assertEqual(waits["rows"]["paper_number"]["registry"], "G9001-2511")
-        # the same paper compared again starts with its own numbers, and is still another rabbit's
+        # the same paper compared again starts with its own numbers, and waits for its number still (#787)
         printed = {"paper_number": "G9001-2521", "paper_certificate": self.body["paper_certificate"]}
         self.assertLessEqual(printed.items(), waits["on_paper"].items())
         rabbit = self.born()
@@ -799,7 +805,8 @@ class TestNewRabbit(NewRabbitCase):
         self.assertFalse(self.shown()["paper_waits"]["settled"])
         again = {**self.paper_of(rabbit), "compared": {"farfar": "G9004-2011"}, **printed}
         resp = self.post(f"{self.path}/spara", **again, seen_wrong=waits["event"])
-        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["paper_waits"]["says"], {"paper_number": "G9001-2521"})
         self.assertIsNone(self.born().certificate)
 
     def test_a_new_photo_is_held_to_what_was_wrong_on_the_last(self):  # #870, Codex 2026-12-31

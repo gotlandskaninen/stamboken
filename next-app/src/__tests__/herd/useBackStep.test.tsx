@@ -30,10 +30,36 @@ function Dialog({ onBack }: { onBack: () => boolean }) {
   );
 }
 
-const landed = () =>
-  act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+// Every step in the history has landed (#888), also the one the hook takes when act() lets React close the dialog:
+// that is after the wait inside act(), so it is asked for again outside it.
+let onTheWay = 0;
+for (const step of ["back", "forward"] as const) {
+  const take = window.history[step].bind(window.history);
+  window.history[step] = () => {
+    onTheWay++;
+    take();
+  };
+}
+// in the capture phase and before the hook's listener, which stops the event
+window.addEventListener(
+  "popstate",
+  () => {
+    onTheWay = Math.max(0, onTheWay - 1);
+  },
+  true,
+);
 
-afterEach(cleanup);
+const landed = async () => {
+  const giveUp = Date.now() + 2000; // a step that is never taken has no popstate: the test's own check fails
+  do await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  while (onTheWay > 0 && Date.now() < giveUp);
+  onTheWay = 0;
+};
+
+afterEach(async () => {
+  cleanup();
+  await landed(); // the next test's dialog takes no entry while this one's step is on its way
+});
 
 describe("useBackStep", () => {
   it.each([false, true])(
@@ -282,7 +308,7 @@ describe("BackDialog (#689)", () => {
     await start();
     await click("En till");
     await browserBack();
-    expect(screen.queryByText("Inre rutan")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Inre rutan")).toBeNull());
     expect(screen.getByRole("dialog")).toBeTruthy();
     await browserBack();
     expect(screen.queryByRole("dialog")).toBeNull();
