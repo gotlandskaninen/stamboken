@@ -60,6 +60,14 @@ describe("PaperNumberBoxes", () => {
     expect(screen.getByRole("alert").textContent).toContain("kitRange");
   });
 
+  it("gives no number for a certificate number typed as the litter", () => {
+    render(<Form prefix="G1274-26" />);
+    type("kit", "1");
+    type("litter", "23999");
+    expect(given).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("alert").textContent).toContain("litterRange");
+  });
+
   it("opens a stored long spelling without changing it", () => {
     given.mockClear();
     render(<Form prefix="G1274-26" start="G1274-26011" />);

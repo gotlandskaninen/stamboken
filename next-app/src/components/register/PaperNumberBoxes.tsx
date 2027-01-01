@@ -38,7 +38,12 @@ function boxesOf(text: string, prefix: string): Boxes | null {
 }
 
 const build = (prefix: string | null, { litter, kit }: Boxes) =>
-  prefix && Number(litter) > 0 && Number(kit) > 0 && Number(kit) <= 9
+  prefix &&
+  litter.length <= 2 &&
+  kit.length <= 2 &&
+  Number(litter) > 0 &&
+  Number(kit) > 0 &&
+  Number(kit) <= 9
     ? `${prefix}${Number(litter)}${Number(kit)}`
     : "";
 
@@ -141,14 +146,14 @@ export function PaperNumberBoxes({
       onChange(text);
     } else setRefused(true);
   };
-  const box = (key: keyof Boxes, label: string, length: number) => (
+  const box = (key: keyof Boxes, label: string) => (
     <TextField
       label={label}
       value={boxes[key]}
       onChange={(e) =>
         give({
           ...boxes,
-          [key]: e.target.value.replace(/\D/g, "").slice(0, length),
+          [key]: e.target.value.replace(/\D/g, "").slice(0, 6),
         })
       }
       onPaste={paste}
@@ -173,11 +178,14 @@ export function PaperNumberBoxes({
     error ??
     (refused
       ? t("numberConflict.pasteRefused")
-      : boxes.kit !== "0" &&
-          boxes.kit !== "" &&
-          (Number(boxes.kit) < 1 || Number(boxes.kit) > 9)
-        ? t("numberConflict.kitRange")
-        : null);
+      : boxes.litter.length > 2
+        ? t("numberConflict.litterRange")
+        : boxes.kit.length > 2 ||
+            (boxes.kit !== "0" &&
+              boxes.kit !== "" &&
+              (Number(boxes.kit) < 1 || Number(boxes.kit) > 9))
+          ? t("numberConflict.kitRange")
+          : null);
   return (
     <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <legend style={{ fontWeight: 600, padding: 0, marginBottom: 10 }}>
@@ -187,8 +195,8 @@ export function PaperNumberBoxes({
         <strong style={{ fontSize: "1.25rem", whiteSpace: "nowrap" }}>
           {prefix ? prefix.replace("-", " - ") : "–"}
         </strong>
-        {box("litter", t("numberConflict.litterBox"), 2)}
-        {box("kit", t("numberConflict.kitBox"), 2)}
+        {box("litter", t("numberConflict.litterBox"))}
+        {box("kit", t("numberConflict.kitBox"))}
       </div>
       {said && (
         <p

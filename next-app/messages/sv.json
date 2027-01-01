@@ -1845,6 +1845,7 @@
     "number": "Individnummer",
     "litterBox": "Kull",
     "kitBox": "Unge",
+    "litterRange": "Kull är 1–99.",
     "kitRange": "Unge är 1–9.",
     "boxesHelp": "Står det {{year}} 01 01 på intyget? Det är kull 1, unge 1. I {{year}}11 är {{year}} året, sedan kommer kullen (1) och sist ungen (1).",
     "boxesWait": "Välj kull eller fyll i födelsedatum först.",
