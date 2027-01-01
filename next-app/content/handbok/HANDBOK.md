@@ -69,7 +69,8 @@ i den genbank där du har din roll.
 2. Under **Nya att ta** ligger ärenden som ingen har. **Visa alla** visar fler. Klicka på ett. Det visas bredvid listan.
 3. Läs vad medlemmen har skrivit och titta på fotot. Du kan titta utan att ta ärendet.
 4. Klicka **Börja registrera** (eller **Börja jämföra**) när du vill arbeta med ärendet. Då är det ditt.
-5. Välj rutinen som passar under rubriken Rutiner i handboken och följ den.
+5. Klicka **Så här gör du** i ärendet. Rutinen som passar öppnas i en ny flik. Alla rutiner
+   finns också bakom **Rutiner och hjälp** ovanför listan.
 6. Hinner du inte, eller fastnar du: gå till listan, öppna ärendet och klicka **Lägg tillbaka**.
 
 Gör ett ärende i taget. Be gärna en kollega sitta med första gången.
@@ -1596,7 +1597,7 @@ bara för administratör.
 <!-- route: /stamboken/inkorg -->
 
 Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
-i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
+i menyn. **Rutiner och hjälp** öppnar handboken i en ny flik. På telefon står siffran på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster, med raden du klickade på kvar på samma ställe. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
@@ -1698,7 +1699,8 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 När du registrerar ett intyg eller ett bevis som är ditt är sidhuvudet grönt, och fotot får platsen. Meddelandena och
 ärendets uppgifter är då en rad var. **Visa meddelandena** och **Visa uppgifter och åtgärder** öppnar dem. Varningar, till
-exempel att avsändaren inte är bekräftad, syns ändå. Fotot står till
+exempel att avsändaren inte är bekräftad, syns ändå. **Så här gör du** öppnar i en ny flik rutinen som
+passar det du gör. Fotot står till
 vänster och raderna du avgör bredvid. På en bred skärm står resten av intyget med **Spara och nästa** i en egen
 kolumn till höger, annars under raderna. På en telefon står allt under varandra.
 

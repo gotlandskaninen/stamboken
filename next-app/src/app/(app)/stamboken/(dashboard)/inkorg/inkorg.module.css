@@ -2604,3 +2604,11 @@ h3.sexTitle {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* #916: the way to the handbook */
+.guide {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  min-height: 44px;
+}

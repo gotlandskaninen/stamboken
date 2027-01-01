@@ -108,6 +108,7 @@ import {
   type RegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
 import { CertificateForm, WrittenList } from "./CertificateForm";
+import { HandbookLink, type Routine } from "../HandbookLink";
 import {
   ItemMails,
   MailFacts,
@@ -540,6 +541,7 @@ export function WorkView({
   const [comparing, setComparing] = useState<string | null>(null);
   /** The document whose Spara was refused; the refresh may show that it waits instead. */
   const [refusedSave, setRefusedSave] = useState<number | null>(null);
+  const [formRoutine, setFormRoutine] = useState<Routine | null>(null);
   const waitsSince = doc?.paper_waits && `${doc.id}-${doc.paper_waits.event}`;
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
@@ -1327,6 +1329,24 @@ export function WorkView({
         </p>
       )}
       <JustOpened item={item} className={styles.opened} />
+      <HandbookLink
+        routine={
+          formRoutine ??
+          // the same order as the cards below: a comparison or an undone save is not a masking
+          (maskStep &&
+          !purchase &&
+          doc &&
+          !undoneKept(doc) &&
+          correction?.docId !== doc.id
+            ? "maskera"
+            : doc?.paper_waits
+              ? "fel"
+              : boughtCard &&
+                  (!doc?.from_colleague || doc.held_elsewhere?.waiting)
+                ? "kopt"
+                : "arende")
+        }
+      />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
       <div
@@ -2712,6 +2732,7 @@ export function WorkView({
               genebankLetter={item.genebank?.[0]?.toUpperCase()}
               key={waitsSince ?? doc.id}
               onRow={setRow}
+              onRoutine={setFormRoutine}
               onRefused={() => setRefusedSave(doc.id)}
               savedOn={(doc.paper_waits && doc.individual) || undefined}
               corrects={correctedRabbit(item, doc)}
