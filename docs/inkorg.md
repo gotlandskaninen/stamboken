@@ -1358,6 +1358,8 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
   Passar numret inte kullen, och går Stambokens nummer att ta utan någon annan fråga, har raden `conflict`: samma svar
   som `POST /v2/individual/number-check` ger. Då svarar handläggaren på raden i stället för i rutan efter Spara (#787).
+  `typed` är numret som det stod i rutan. Sparandet skickar med konflikternas `kind` som `resolution.kinds`: har det
+  tillkommit en annan sedan raden besvarades blir det 409 `number_conflict`, och rutan frågar.
   Saknas det (fel år eller besättning, eller ett syskon utan intyg som kan vara samma kanin) frågar rutan.
 - `"hör till en annan genbank"`: ett inskrivet nummer, till exempel en förälder, vars bokstav är den andra genbankens.
   Det söks inte där, och raden säger aldrig `"finns inte"` (#600).
@@ -1602,9 +1604,9 @@ annan i `registry_kept` och en tredje också i `paper_wrong`. Formuläret fråga
 
 | Svar | Fält |
 |---|---|
+| Fotot lästes fel: på intyget står … (Stambokens uppgift) | `registry_kept` |
+| Intyget är fel: rätt är … (Stambokens uppgift) | `registry_kept` och `paper_wrong` |
 | Intyget stämmer: ändra i Stamboken | `registry_changed` (namnet och fritexterna, när raden har `may_change`) |
-| Stamboken stämmer: intyget är fel | `registry_kept` och `paper_wrong` |
-| Stamboken stämmer: fotot lästes fel, på intyget står samma sak | `registry_kept` |
 | Vet inte: fråga uppfödaren | inget. Spara är låst, och raden kommer med i frågan |
 
 `compared` och `paper_wrong` har alltid det som står i radens ruta. För en kanin som finns fyller formuläret

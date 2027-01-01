@@ -541,8 +541,11 @@
       "mayNot": "You may not change this in Stamboken. If the certificate is right, leave the case to the gene bank manager.",
       "answer": {
         "change": "The certificate is right: change Stamboken",
-        "wrong": "Stamboken is right: the certificate is wrong",
-        "misread": "Stamboken is right: the photo was misread, the certificate says the same",
+        "wrong": "The certificate is wrong",
+        "misread": {
+          "photo": "The photo was misread: the certificate says the same as Stamboken",
+          "sender": "The sender wrote it wrong: the certificate says the same as Stamboken"
+        },
         "ask": "I do not know: ask the breeder",
         "unsure": "I do not know"
       },
@@ -558,6 +561,7 @@
           "mother": "The certificate is wrong: ask the breeder who the mother is"
         }
       },
+      "numberFirst": "Answer about the individual number first, so that the mail has the right number.",
       "numberRight": "The certificate is right: show what to change in Stamboken",
       "countRight": "Is Stamboken wrong? Correct the litter first, then open the case again.",
       "askBreeder": "Write the question to the breeder",

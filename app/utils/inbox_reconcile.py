@@ -815,7 +815,8 @@ def _new_number(registry, view, typed, paper, fit, litter, birth, empty, checks,
         return {"registry": theirs, "status": DIFFERS, "note": "numret är redan använt"}
     if field["source"] == DEVIATES:
         row = {"registry": given and f"Stamboken ger {given}", "status": DIFFERS, "note": MISFITS}
-        return {**row, "conflict": offered} if offered else row  # #787: answered on its row
+        # #787: answered on its row; `typed`, for the check writes G1-25021 as G1-2521
+        return {**row, "conflict": offered, "typed": typed["paper_number"]} if offered else row
     if field["source"] == READ:  # the litter gives the paper's number: one in Stamboken they may see, or a new one
         return {"registry": f"Stamboken ger {own}", "status": MATCH, "note": FITS if litter else FITS_NEW}
     return {"registry": None, "status": NOTHING}  # the litter gives no number to compare with

@@ -83,6 +83,20 @@ class TestWrongNumberOrCount(NewRabbitCase):
         db.Individual.create(number="G9001-2515", name="Syskon", **sibling)
         self.assertNotIn("conflict", self.number_row())  # the dialog also asks whether it is this rabbit
 
+    def test_the_row_says_which_spelling_the_conflict_is_about(self):
+        row = self.number_row(paper_number="G9001-25021")
+        self.assertEqual((row["typed"], row["conflict"]["paper_number"]), ("G9001-25021", PAPERS))
+
+    def test_a_conflict_not_shown_on_the_row_is_asked_about(self):
+        sibling = {"origin_herd": self.kull.breeding_herd_id, "breeding": self.kull, "sex": "female"}
+        shown = {**CHOSEN["resolution"], "kinds": [c["kind"] for c in self.number_row()["conflict"]["conflicts"]]}
+        db.Individual.create(number="G9001-2515", name="Syskon", **sibling)  # since the row was answered
+        asked = self.save(paper_number=PAPERS, resolution=shown)
+        self.assertEqual((asked.status_code, asked.get_json()["title"]), (409, "number_conflict"), asked.get_json())
+        self.assertIn("duplicate_rabbit", [c["kind"] for c in asked.get_json()["conflicts"]])
+        self.assertIsNone(self.born())
+        self.assert_waits(self.save(paper_number=PAPERS, **CHOSEN), {"paper_number": PAPERS})  # answered in the dialog
+
     def test_the_number_is_right_when_the_rabbit_gets_the_papers(self):
         sibling = {"origin_herd": self.kull.breeding_herd_id, "breeding": self.kull, "sex": "female"}
         db.Individual.create(number="G9001-2515", name="Syskon", **sibling)  # may be this rabbit: the dialog asks

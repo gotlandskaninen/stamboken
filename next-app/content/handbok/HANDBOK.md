@@ -199,8 +199,8 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 1. Titta på fotot en gång till.
 2. Står det något annat på fotot än i rutan: klicka **Står det något annat på fotot? Skriv själv**.
 3. Står det samma sak på pappret som i Stamboken: klicka **Samma som Stamboken** eller
-   **Stamboken stämmer: fotot lästes fel, på intyget står samma sak**.
-4. Har pappret fel: klicka **Stamboken stämmer: intyget är fel** och följ
+   **Fotot lästes fel: på intyget står** och det som står i Stamboken.
+4. Har pappret fel: klicka **Intyget är fel: rätt är** och det som står i Stamboken. Följ sedan
    [Intyget är fel](#intyget-är-fel).
 5. Har pappret rätt och Stamboken fel: lämna över. Genbanksansvarig kan klicka
    **Intyget stämmer: ändra i Stamboken** för namn och färguppgifter.
@@ -226,7 +226,7 @@ fotot.
 1. Fyll i ärendet som vanligt, se
    [Lägga ett pappersintyg på en kanin som finns](#lägga-ett-pappersintyg-på-en-kanin-som-finns) eller
    [Registrera en ny kanin](#registrera-en-ny-kanin-från-ett-pappersintyg). Klicka sedan på varje rad
-   som är fel och **Stamboken stämmer: intyget är fel**. Finns inte det valet vid raden, spara
+   som är fel och **Intyget är fel**. Finns inte det valet vid raden, spara
    inte: fråga uppfödaren eller lämna över.
 2. Står det att du ska kontrollera vem som är far eller mor, gör det först. Klicka sedan
    **Spara och nästa**. Kaninen sparas utan intyget.
@@ -973,18 +973,18 @@ sina egna kaniner blir du alltså avsändare.
      tolkningen inte kunde läsa numret: skriv då av det från fotot. Är rutan tom kan du inte svara att
      intyget är fel, för då vet Stamboken inte vad som står där.
 
-     Svaren är:
+     Svaren heter likadant på alla rader och står i samma ordning. Har Stamboken 5 födda är de:
+     - **Fotot lästes fel: på intyget står 5.** Tolkningen hade fel. Stamboken ändras inte. Var det
+       insändarens avskrift som var fel står det **Insändaren skrev fel**.
+     - **Intyget är fel: rätt är 5.** Pappret har verkligen fel uppgift, till exempel ett
+       födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
+       vilken uppgift som är fel och vad det står på pappret. Kaninen sparas, men intyget läggs inte
+       in förrän det är rättat, se nedan.
      - **Intyget stämmer: ändra i Stamboken.** Stambokens uppgift byts mot intygets när du sparar,
        i samma steg som intyget. Svaret finns för namnet, färganteckningen, ögonfärgen, klofärgen
        och färgen på buken. Samma personer får ändra här som på kaninens sida. Får du inte, står
        det vid raden: stämmer intyget lämnar du ärendet till genbanksansvarig. Ändringen syns i kaninens
        ändringshistorik och i ärendets historik.
-     - **Stamboken stämmer: intyget är fel.** Pappret har verkligen fel uppgift, till exempel ett
-       födelseår som inte kan stämma med numret. Stamboken ändras inte, och ärendets historik säger
-       vilken uppgift som är fel och vad det står på pappret. Kaninen sparas, men intyget läggs inte
-       in förrän det är rättat, se nedan.
-     - **Stamboken stämmer: fotot lästes fel, på intyget står samma sak.** Tolkningen eller din
-       avskrift hade fel. Stamboken ändras inte.
      - **Antal födda** och **Levande efter 6 veckor** ändras aldrig härifrån. Är det Stamboken som är fel
        rättar du kullen först och öppnar sedan ärendet igen.
      - **Vet inte: fråga uppfödaren.** Spara är låst tills du har bytt till ett annat svar. Klicka

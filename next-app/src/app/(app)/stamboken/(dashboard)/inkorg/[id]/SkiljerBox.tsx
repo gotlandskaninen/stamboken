@@ -58,6 +58,7 @@ export function SkiljerBox({
   tellTo,
   sold = false,
   numbers,
+  numberOpen = false,
   onNumber,
   newName,
   naming,
@@ -82,6 +83,8 @@ export function SkiljerBox({
    * neither is a number. Null when the number is known.
    */
   numbers: { from: "photo" | "sender"; number: string }[] | null;
+  /** #787: the question about the number has no answer yet, and a letter would name it. */
+  numberOpen?: boolean;
   onNumber: (number: string) => void;
   /** The paper's name, for a rabbit Stamboken has none of. */
   newName: string | null;
@@ -131,7 +134,8 @@ export function SkiljerBox({
       )}
       {has("ask") && (
         <div className={styles.differsNext}>
-          {onAsk && !numbers && (
+          {onAsk && numberOpen && <p>{t("queueDetail.differs.numberFirst")}</p>}
+          {onAsk && !numbers && !numberOpen && (
             <button
               type="button"
               className="sb-btn sb-btn-secondary"

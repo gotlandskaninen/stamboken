@@ -47,9 +47,9 @@ function fixture(user: string, variant = {}): Made {
 }
 
 const CHANGE = "Intyget stämmer: ändra i Stamboken";
-const WRONG = "Stamboken stämmer: intyget är fel";
-const MISREAD =
-  "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
+// each ends with what Stamboken has: "Intyget är fel: rätt är 5"
+const WRONG = /^Intyget är fel: rätt är/;
+const MISREAD = /^(Fotot lästes|Insändaren skrev) fel: på intyget står/;
 const UNSURE = "Vet inte: fråga uppfödaren";
 const REGISTERED = /Kaninen registreras\. Intyget läggs in när det är rättat\./;
 const field = (page: Page, label: string) =>
@@ -204,7 +204,7 @@ for (const width of [375, 1280]) {
     );
     await expect(letter).not.toHaveValue(/Namn/);
 
-    await answer(page, "Namn", /^Stamboken stämmer: fotot/);
+    await answer(page, "Namn", MISREAD);
     await expect(plan(page)).toContainText("där står 2021-01-01");
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();

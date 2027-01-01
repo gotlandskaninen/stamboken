@@ -2056,7 +2056,8 @@ def _free_position(herd, birth_date, litter_number, wanted, released=NO_RELEASE)
 
 def number_to_register(check, resolution):
     """The number a paper registration gets after number_check (recomputed under the lock): the match, or
-    Stamboken's when the breeder chose it while seeing that same number. Otherwise a 409 number_conflict with
+    Stamboken's when the breeder chose it while seeing that same number (and, with `kinds`, no other conflict than
+    those: #787). Otherwise a 409 number_conflict with
     the dry-run fields, raised so nothing in the transaction commits ("pappret stämmer" writes nothing either).
     A litter without a slot to give keeps its error (ValueError with generate_individual_number's key).
     """
@@ -2065,10 +2066,12 @@ def number_to_register(check, resolution):
     if "reason" in check:
         raise ValueError(check["reason"])
     chosen = resolution or {}
+    kinds = chosen.get("kinds")
     if (
         chosen.get("choice") == "use_stamboken_number"
         and "use_stamboken_number" in check["choices"]
         and chosen.get("expected_number") == check["stamboken_number"]
+        and not (isinstance(kinds, list) and any(c["kind"] not in kinds for c in check["conflicts"]))
     ):
         return check["stamboken_number"]
     raise RosterActionError(409, "number_conflict", NUMBER_CONFLICT, **conflict_extensions(check))

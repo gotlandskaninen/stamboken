@@ -93,17 +93,12 @@ for (const [role, width] of [
   });
 }
 
-const MISREAD =
-  "Stamboken stämmer: fotot lästes fel, på intyget står samma sak";
+const MISREAD = /^Fotot lästes fel: på intyget står/;
 
 // one save each: a right paper goes on to the masking, a wrong one waits
 for (const [end, date, slug] of [
   ["the masking", MISREAD, "maskera-och"],
-  [
-    "a corrected paper",
-    "Stamboken stämmer: intyget är fel",
-    "intyget-(%C3%A4|ä)r-fel",
-  ],
+  ["a corrected paper", /^Intyget är fel: rätt är/, "intyget-(%C3%A4|ä)r-fel"],
 ] as const) {
   test(`the link follows the case to ${end}`, async ({ page, baseURL }) => {
     const made = fixture(TEST_USERS.helper.username);

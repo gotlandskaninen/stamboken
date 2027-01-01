@@ -177,16 +177,27 @@ function lacks(
   }
 }
 
-/** The values with Stamboken's counts for the `rows` where the handler has let them stand: they hold, not the paper's. */
+/**
+ * The values with Stamboken's counts where the handler has let them stand: they hold, not the paper's. A paper with the
+ * wrong count born says nothing of how many were alive either: that count is not used, so it need not fit.
+ */
 export const withKept = (
   values: CertForm & Grandparents,
-  rows: Pick<Question, "key" | "raw">[],
-) => ({
-  ...values,
-  ...Object.fromEntries(
-    rows.filter((r) => COUNTS.includes(r.key)).map((r) => [r.key, r.raw]),
-  ),
-});
+  questions: Question[],
+) => {
+  const kept = questions.filter(
+    (q) =>
+      COUNTS.includes(q.key) &&
+      (q.answer === "misread" || q.answer === "wrong"),
+  );
+  const born = kept.find((q) => q.key === "litter_size");
+  return {
+    ...values,
+    ...(born?.answer === "wrong" &&
+      values.litter_size6w.trim() && { litter_size6w: born.raw }),
+    ...Object.fromEntries(kept.map((q) => [q.key, q.raw])),
+  };
+};
 
 /** The labels of the mandatory rows still to fill in, in the table's order: Spara waits for none. */
 export const missingRows = (
@@ -478,10 +489,7 @@ export function ReconcileTable({
   const { t } = useTranslation();
   const ownId = useId();
   const id = idPrefix ?? ownId;
-  const kept = withKept(
-    values,
-    questions.filter((q) => q.answer === "misread" || q.answer === "wrong"),
-  );
+  const kept = withKept(values, questions);
 
   // The first part's rows, in the order they were raised to it.
   const [raised, setRaised] = useState<RowKey[]>([]);
@@ -1007,6 +1015,44 @@ export function ReconcileTable({
     );
   };
 
+  /** Who had it wrong when the paper says what Stamboken says. */
+  const misreadBy = (q: Question) => {
+    if (q.source !== "paper")
+      return q.source === "written" ? "sender" : "photo";
+    const value = values[q.key].trim();
+    const has = (who: "sender" | "reading") => {
+      const text = says(q.key)[who];
+      return !!text && takes(who, q.key, text) === value;
+    };
+    return has("sender") && !has("reading") ? "sender" : "photo";
+  };
+  /** The answers to a question in their order, the same for every row: what was misread, what is wrong, or not known. */
+  const answersOf = (q: Question): [Answer | "right", string][] => {
+    // a rabbit that is voided or not there is no number to say is right
+    const known =
+      !GRANDPARENTS.has(q.key) || !!(answer ?? seen)?.rows[q.key]?.link;
+    const from = `queueDetail.differs.${known ? "parent" : "answer"}`;
+    const number = q.registry;
+    return [
+      ["misread", t(`${from}.misread.${misreadBy(q)}`, { number })],
+      ...(q.empty
+        ? []
+        : [["wrong", t(`${from}.wrong`, { number })] as ["wrong", string]]),
+      ...(q.conflict
+        ? [["right", t("queueDetail.differs.numberRight")] as ["right", string]]
+        : []),
+      ...(q.mayChange
+        ? [
+            ["change", t("queueDetail.differs.answer.change")] as [
+              "change",
+              string,
+            ],
+          ]
+        : []),
+      ["ask", t(`queueDetail.differs.answer.${canAsk ? "ask" : "unsure"}`)],
+    ];
+  };
+
   /** A settled row's line: the result, and where it is from. */
   const result = (key: RowKey): [string, string] => {
     const q = questionOf(key);
@@ -1023,7 +1069,10 @@ export function ReconcileTable({
     if (q?.answer === "wrong")
       return [q.registry, `Intyget är fel: där står ${q.typed}.`];
     if (q?.answer === "misread")
-      return [q.registry, `Fotot lästes fel: ${q.typed}.`];
+      return [
+        q.registry,
+        `${misreadBy(q) === "sender" ? "Insändaren skrev" : "Fotot lästes"} fel: ${q.typed}.`,
+      ];
     if (q?.answer === "change")
       return [q.typed, `Ändras i Stamboken, som har ${q.registry}.`];
     if (q?.answer === "ask")
@@ -1375,79 +1424,31 @@ export function ReconcileTable({
             )}
           </div>
         )}
-        {q?.conflict && !both?.pending && (
-          <div className={styles.answers}>
-            {(
-              [
-                [
-                  "misread",
-                  // what the field has was taken from the sender, and not from the photo
-                  sender &&
-                  takes("sender", key, sender) === values[key].trim() &&
-                  (!reading ||
-                    takes("reading", key, reading) !== values[key].trim())
-                    ? "parent.misread.sender"
-                    : "parent.misread.photo",
-                ],
-                ["wrong", "parent.wrong"],
-                ["right", "numberRight"],
-                ["ask", canAsk ? "answer.ask" : "answer.unsure"],
-              ] as const
-            ).map(([a, text]) => (
-              <button
-                key={a}
-                type="button"
-                className="sb-btn sb-btn-secondary"
-                aria-pressed={a === "right" ? undefined : q.answer === a}
-                aria-haspopup={a === "right" ? "dialog" : undefined}
-                onClick={() => {
-                  if (a === "right") return onPaperRight?.(q);
-                  if (a === "misread") {
-                    // the paper has Stamboken's number: nothing differs, and the certificate is saved as usual
-                    change(key, q.registry);
-                    setPassed((all) => ({ ...all, [key]: q.registry }));
-                  } else onAnswer(q, a);
-                  done(key);
-                }}
-              >
-                {t(`queueDetail.differs.${text}`, { number: q.registry })}
-              </button>
-            ))}
-          </div>
-        )}
-        {q && !q.asks && !q.askWho && !q.conflict && !both?.pending && (
+        {q && !q.asks && !q.askWho && !both?.pending && (
           <>
             {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
             <div className={styles.answers}>
-              {(
-                [
-                  q.mayChange && "change",
-                  !q.empty && "wrong",
-                  "misread",
-                  "ask",
-                ] as const
-              ).map(
-                (a) =>
-                  a && (
-                    <button
-                      key={a}
-                      type="button"
-                      className="sb-btn sb-btn-secondary"
-                      aria-pressed={q.answer === a}
-                      disabled={!!locked}
-                      onClick={() => {
-                        onAnswer(q, a);
-                        done(key);
-                      }}
-                    >
-                      {t(
-                        a === "ask" && !canAsk
-                          ? "queueDetail.differs.answer.unsure"
-                          : `queueDetail.differs.answer.${a}`,
-                      )}
-                    </button>
-                  ),
-              )}
+              {answersOf(q).map(([a, text]) => (
+                <button
+                  key={a}
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  aria-pressed={a === "right" ? undefined : q.answer === a}
+                  aria-haspopup={a === "right" ? "dialog" : undefined}
+                  disabled={!!locked}
+                  onClick={() => {
+                    if (a === "right") return onPaperRight?.(q);
+                    if (a === "misread" && q.conflict) {
+                      // the paper has Stamboken's number: nothing differs, and the certificate is saved as usual
+                      change(key, q.registry);
+                      setPassed((all) => ({ ...all, [key]: q.registry }));
+                    } else onAnswer(q, a);
+                    done(key);
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
             </div>
             {COUNTS.includes(key) && (
               <p>{t("queueDetail.differs.countRight")}</p>

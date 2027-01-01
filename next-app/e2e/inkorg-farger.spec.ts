@@ -174,7 +174,7 @@ for (const width of [375, 1280]) {
       await secondCertificate(TEST_USERS.helper);
       const eye = await opened(page, "Ögonfärg");
       await expect(
-        eye.getByRole("button", { name: /^Stamboken stämmer: fotot/ }),
+        eye.getByRole("button", { name: /^Fotot lästes fel: på intyget står/ }),
       ).toBeVisible();
       await expect(
         page.getByText("Du får inte ändra det här i Stamboken."),
