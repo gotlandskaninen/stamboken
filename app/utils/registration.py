@@ -51,7 +51,7 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     NO_LITTER_NUMBER,
     NO_RELEASE,
-    PAPER_NUMBER_REQUIRED,
+    paper_number_problem,
     RosterActionError,
     RosterAliveExceeds6w,
     _create_individual_record,
@@ -67,6 +67,7 @@ from utils.individual_number_v2 import (
     number_to_register,
     number_unnumbered_litter,
     parse_number,
+    refuse_certificate_number,
     record_number_choice,
     row_positions,
     validate_first_certificate,
@@ -222,7 +223,8 @@ def certificate_choice_problem(certificate_type, paper_certificate, paper_number
     if certificate_type == "paper" and not paper_certificate:
         raise RosterActionError(400, "Bad Request", "Intygsnummer krävs för pappersintyg.", field="paper_certificate")
     if certificate_type == "paper" and parse_number(paper_number) is None:
-        raise RosterActionError(400, "Bad Request", PAPER_NUMBER_REQUIRED, field="paper_number")
+        detail = paper_number_problem(paper_number, paper_certificate)
+        raise RosterActionError(400, "Bad Request", detail, field="paper_number")
     if resolution is not None and not (isinstance(resolution, dict) and resolution.get("choice") in CHOICES):
         raise RosterActionError(400, "Bad Request", "resolution must be {expected_number, choice}")
 
@@ -1087,6 +1089,7 @@ def register_rabbit(
                     check = number_check(
                         actor, paper_number, paper_certificate=scope.certificate_to_check(paper_certificate), **parts
                     )
+                    refuse_certificate_number(check, paper_number, paper_certificate)
                     registered = parse_number(number_to_register(check, resolution))
                     position = registered[3]
                     plan = {**plan, "wanted": registered[2]}
@@ -1254,6 +1257,7 @@ def register_rabbit(
                         resolution,
                         row_position=row_position,
                         wanted=chosen,
+                        typed_certificate=paper_certificate,
                     )
                 except RosterActionError as exc:
                     if (refusal := scope.unnumbered(exc)) is exc:
@@ -1282,6 +1286,7 @@ def register_rabbit(
                     position=row_position,
                     released=released,
                 )
+                refuse_certificate_number(check, paper_number, paper_certificate)
                 position = parse_number(number_to_register(check, resolution))[3]
             if row is None:  # no row named: the row that holds the number takes the rabbit
                 if position is None:

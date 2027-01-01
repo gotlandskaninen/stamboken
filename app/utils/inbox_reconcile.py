@@ -235,7 +235,9 @@ def check_length(key, value):
 
 def _number(text):
     """A typed individual number as the registry writes it (G1-2311), its letter as typed; None for another shape."""
-    match = re.fullmatch(r"([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})", text.upper())
+    # year, litter and kit in pairs, as parse_number reads them (#927)
+    paired = re.sub(r"(?<=[-–\s])(\d{2}) ?(\d{2}) ?0(\d)$", lambda m: f"{m[1]}{int(m[2])}{m[3]}", text.upper())
+    match = re.fullmatch(r"([A-Z]+)\s*(\d{1,5})\s*[-–\s]\s*(\d{4,5})", paired)
     return f"{match[1]}{match[2]}-{match[3]}" if match else None
 
 

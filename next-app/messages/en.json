@@ -1709,7 +1709,8 @@
     "copy": "Copy the message",
     "copied": "Copied",
     "paperNumber": "Individual number on the paper",
-    "paperNumberHelp": "Write the number as it is on the paper certificate."
+    "paperNumberHelp": "The individual number starts with the herd, for example G1274-2611. The certificate number goes in the field Certificate number.",
+    "isCertificateNumber": "This is the certificate number. Write the individual number here, for example G1274-2611."
   },
   "tour": {
     "start": "Show me around",

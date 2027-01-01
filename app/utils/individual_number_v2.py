@@ -1332,8 +1332,14 @@ def litter_number_range(breeding):
 # ---------------------------------------------------------------------------
 
 # Herd, two year digits, the litter number, one position digit: G1274-2512, G1274-25102.
+# shortcut: litter 100's 261001 reads as litter 10, kit 1; a herd has nowhere near 100 litters a year
 NUMBER_PATTERN = re.compile(r"([A-Za-z]+\d+)-(\d{2})(\d+)(\d)")
-PAPER_NUMBER_REQUIRED = "Skriv individnumret som det står på pappersintyget, till exempel G1274-2512."
+# As a certificate may write it, year, litter and kit in pairs (#927): 260101 or 26 01 01 is 2611.
+PAIRED_DIGITS = re.compile(r"(?:(?<=-)|^)(\d{2}) ?(\d{2}) ?0(\d)$")
+PAPER_NUMBER_REQUIRED = (
+    "Individnumret börjar med besättningen, till exempel G1274-2611. Intygsnumret skriver du i fältet Intygsnummer."
+)
+CERTIFICATE_AS_NUMBER = "Det här är intygsnumret. Skriv individnumret här, till exempel G1274-2611."
 # A litter of the same mother this close is the same litter registered twice: closer than data_access's
 # MIN_DAYS_BETWEEN_LITTERS (26 days, a doe mated the day she kindles), which imports this module.
 DUPLICATE_LITTER_DAYS = 25
@@ -1369,11 +1375,36 @@ def has_certificate(number, column=Individual.certificate):
     return plain[0] == plain[1]
 
 
+def unpaired(text):
+    """`text` with the digits of a number written in pairs as registration writes them."""
+    return PAIRED_DIGITS.sub(lambda m: f"{m[1]}{int(m[2])}{m[3]}", text)
+
+
+def is_certificate_number(paper_number, paper_certificate):
+    """The individual number field holds the certificate number: by itself or after a herd."""
+    if not isinstance(paper_number, str) or not paper_certificate:
+        return False
+    typed = plain_certificate(paper_number)
+    return plain_certificate(paper_certificate) in (typed, typed.partition("-")[2])
+
+
+def paper_number_problem(paper_number, paper_certificate):
+    """The refusal of a paper number parse_number cannot read."""
+    return CERTIFICATE_AS_NUMBER if is_certificate_number(paper_number, paper_certificate) else PAPER_NUMBER_REQUIRED
+
+
+def refuse_certificate_number(check, paper_number, paper_certificate):
+    """In place of "the numbers differ" (number_check) when what differs is the certificate number typed there."""
+    differs = check["stamboken_number"] != check["paper_number"]  # another conflict keeps its own dialog
+    if check["status"] != "match" and differs and is_certificate_number(paper_number, paper_certificate):
+        raise RosterActionError(400, "Bad Request", CERTIFICATE_AS_NUMBER, field="paper_number")
+
+
 def parse_number(number):
     """(herd, year digits, litter number, position) of an individual number, or None when it has another form."""
     if not isinstance(number, str) or len(number.strip()) > Individual.number.max_length:
         return None
-    match = NUMBER_PATTERN.fullmatch(number.strip())
+    match = NUMBER_PATTERN.fullmatch(unpaired(number.strip()))
     return (match[1].upper(), match[2], int(match[3]), int(match[4])) if match else None
 
 
@@ -1584,15 +1615,18 @@ def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
 def number_from_certificate(breeding, paper_number):
     """
     The litter number an unnumbered litter takes from its first paper certificate (spec 5.8, L4): the paper's own
-    when it is free and keeps the year in birth order, else the lowest that does (new_litter_number), which the
-    number check then shows against the paper. Returns (number, None), or (None, the numbered litter born next
-    after it) when no number fits: a renumber, so nothing is written. A number below 1 (G1-2501) is no litter
+    when it is of the litter's herd and year and is free and keeps the year in birth order, else the lowest that
+    does (new_litter_number), which the number check then
+    shows against the paper. Returns (number, None), or (None, the numbered litter born next after it) when no
+    number fits: a renumber, so nothing is written. A number below 1 (G1-2501) is no litter
     number: (None, None). Call under the herd/year lock (lock_litter) when writing.
     """
-    wanted = parse_number(paper_number)[2]
-    if wanted < 1:
-        return None, None
     herd, birth_date = breeding.breeding_herd_id, breeding.birth_date
+    paper = parse_number(paper_number)
+    same_year = paper[:2] == (herd.herd.upper(), f"{birth_date:%y}")  # another's says nothing of this litter
+    wanted = paper[2] if same_year else None
+    if wanted is not None and wanted < 1:
+        return None, None
     number = new_litter_number(herd, birth_date, lock=False, exclude=breeding.id, wanted=wanted)
     if number is not None:
         return number, None
@@ -1632,7 +1666,15 @@ EXISTING_LITTER_BEFORE_NUMBERED = (
 
 
 def number_unnumbered_litter(
-    user, breeding, certificate_type, paper_number, paper_certificate, resolution, row_position=None, wanted=None
+    user,
+    breeding,
+    certificate_type,
+    paper_number,
+    paper_certificate,
+    resolution,
+    row_position=None,
+    wanted=None,
+    typed_certificate=None,
 ):
     """
     The first certificate of a litter added without one numbers it (spec 5.8, L4), under lock_litter and in the
@@ -1649,6 +1691,7 @@ def number_unnumbered_litter(
         check = number_check(
             user, paper_number, breeding=breeding, paper_certificate=paper_certificate, position=row_position
         )
+        refuse_certificate_number(check, paper_number, typed_certificate or paper_certificate)
         _, number, position = parse_number(number_to_register(check, resolution))[1:]
     else:
         # the litter's own row, ordered among same-day litters by id as check_litter_order
