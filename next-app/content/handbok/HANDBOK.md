@@ -1033,7 +1033,8 @@ sina egna kaniner blir du alltså avsändare.
      pekar på en annan kanin.
 
      **Skriver du ett annat nummer för fadern eller modern än det som lästes** väljer du mellan samma två svar,
-     också när du klickar på ett nummer efter "Menar du:". Läste bildtolkningen inget gäller frågan det som
+     också när du klickar på ett nummer efter "Menar du:". Föreslår raden en annan kanin än den
+     du skrev klickar du **Fyll i** vid den och svarar sedan. Läste bildtolkningen inget gäller frågan det som
      insändaren skrev. Klickar du på insändarens nummer under "Klicka på det som står på fotot" räknas det som
      att fotot lästes fel. Raden säger sedan vad du svarade: "Fotot lästes fel: G1398-2101." eller "Intyget är
      fel: där står G1398-2101."

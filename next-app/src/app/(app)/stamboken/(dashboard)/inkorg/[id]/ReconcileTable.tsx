@@ -902,7 +902,8 @@ export function ReconcileTable({
             {suggested.rabbits.map((r) => (
               <li key={r.number}>
                 <span>{r.text}</span>
-                {r.asks?.length ? (
+                {/* the row has its two answers, about the number typed: here one button, and the same two after it */}
+                {r.asks?.length && !row?.asks?.length ? (
                   answerButtons(
                     r.number,
                     r.asks,

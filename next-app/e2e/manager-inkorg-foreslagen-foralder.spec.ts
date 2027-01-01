@@ -197,50 +197,63 @@ for (const width of [375, 1280])
     await shot(page, letter, info.outputPath("fraga.png"));
   });
 
-test("another father typed than the one read needs an answer, on the page and by the API", async ({
-  page,
-  baseURL,
-}, info) => {
-  const made = fixture("manager", true);
-  await open(page, baseURL!, "manager", 1280, made);
-  await opened(page, "Far");
-  await page.getByLabel("Far", { exact: true }).fill(made.other_father);
-  await page.getByLabel("Färg", { exact: true }).selectOption({ index: 1 });
-  await opened(page, "Far");
-  await expect(misread(page, made.other_father)).toBeVisible();
-  await expect(wrong(page, made.other_father)).toBeVisible();
-  await expect(save(page)).toBeDisabled();
-  await page.screenshot({ path: info.outputPath("skrivet.png") });
+for (const width of [375, 1280]) {
+  test(`another father typed than the one read needs an answer, on the page and by the API, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const made = fixture("manager", true);
+    await open(page, baseURL!, "manager", width, made);
+    await opened(page, "Far");
+    await page.getByLabel("Far", { exact: true }).fill(made.other_father);
+    await page.getByLabel("Färg", { exact: true }).selectOption({ index: 1 });
+    await opened(page, "Far");
+    await expect(misread(page, made.other_father)).toBeVisible();
+    await expect(wrong(page, made.other_father)).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await shot(
+      page,
+      wrong(page, made.other_father),
+      info.outputPath("skrivet.png"),
+    );
 
-  const url = `/api/v2/inkorg/${made.item}`;
-  const item = await (await page.request.get(url)).json();
-  const reply = await page.request.post(
-    `${url}/dokument/${item.documents[0].id}/spara`,
-    {
-      data: {
-        action: "ny_kanin",
-        paper_number: made.rabbit,
-        paper_certificate: made.certificate,
-        name: "Avskrift",
-        sex: "female",
-        birth_date: "2025-05-20",
-        color: "viltgrå",
-        litter_size: 9,
-        litter_size6w: 9,
-        mother: `${made.herd}-2212`,
-        father: made.other_father,
+    const url = `/api/v2/inkorg/${made.item}`;
+    const item = await (await page.request.get(url)).json();
+    const reply = await page.request.post(
+      `${url}/dokument/${item.documents[0].id}/spara`,
+      {
+        data: {
+          action: "ny_kanin",
+          paper_number: made.rabbit,
+          paper_certificate: made.certificate,
+          name: "Avskrift",
+          sex: "female",
+          birth_date: "2025-05-20",
+          color: "viltgrå",
+          litter_size: 9,
+          litter_size6w: 9,
+          mother: `${made.herd}-2212`,
+          father: made.other_father,
+        },
       },
-    },
-  );
-  expect(reply.status()).toBe(409);
-  expect((await reply.json()).detail).toBe(
-    `Bildtolkningen läste far som ${made.misread}. Välj om det är fel läst eller om intyget är fel.`,
-  );
-  await misread(page, made.other_father).click();
-  await expect(page.locator('[data-row="Far"]')).toContainText(
-    `Fotot lästes fel: ${made.misread}.`,
-  );
-});
+    );
+    expect(reply.status()).toBe(409);
+    expect((await reply.json()).detail).toBe(
+      `Bildtolkningen läste far som ${made.misread}. Välj om det är fel läst eller om intyget är fel.`,
+    );
+    // one pair of answers at a time: the likelier rabbit is filled in first
+    await expect(misread(page, made.father)).toHaveCount(0);
+    await button(page, `Fyll i ${made.father}`).click();
+    await expect(misread(page, made.father)).toBeVisible();
+    await expect(wrong(page, made.father)).toBeVisible();
+    await expect(misread(page, made.other_father)).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await misread(page, made.father).click();
+    await expect(page.locator('[data-row="Far"]')).toContainText(
+      `Fotot lästes fel: ${made.misread}.`,
+    );
+  });
+}
 
 test("a member gets no suggestions", async ({ page, baseURL }) => {
   const made = fixture("manager", true);
