@@ -676,12 +676,13 @@ def paper_wrong(compared, wrong, kept, body_kept):
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
 
 
-def parents_wrong(document, registered, said, genebank_id):
+def parents_wrong(item, document, registered, said, number):
     """
     #874: {"father" and "mother": the number on the paper} where the handler says the paper is wrong. A new rabbit
-    `registered` with another father or mother than the number read needs an answer in `said` (parents_read), {role:
-    {"read": the number it is about, "answer": "misread" or "wrong"}}: taken for granted neither when it is left out
-    (409) nor when something else has been read since.
+    (`number`) `registered` with another father or mother than the number read needs an answer in `said`
+    (parents_read), {role: {"read": the number it is about, "answer": "misread" or "wrong"}}: taken for granted neither
+    when it is left out (409) nor when something else has been read since. "wrong" stands when the photo was read
+    again and now says nothing else: the handler has seen the paper.
     """
     said = {} if said is None else said
     if not isinstance(said, dict) or not all(
@@ -689,15 +690,25 @@ def parents_wrong(document, registered, said, genebank_id):
         for role, a in said.items()
     ):
         raise InboxError(400, 'parents_read är {"father": {"read": numret, "answer": "misread" eller "wrong"}}.')
-    registry, wrong = _Registry(genebank_id), {}
+    # the genebank …/avstamning compared in, or a number read without its letter is not the one answered about
+    letter = {"genbanksnr": _number(number) or "" if isinstance(number, str) else ""}
+    registry, wrong = _Registry(_genebank_of_letter(letter) or item.genebank_id), {}
     for role in ("father", "mother"):
         asks = _read_as_another(registry, document, role, registered.get(role))
         if role in said:
-            if said[role].get("read") not in [a["number"] for a in asks]:
+            read = said[role].get("read")
+            stands = (
+                not asks
+                and said[role]["answer"] == "wrong"
+                and isinstance(read, str)
+                and _number(read)
+                and _another(registry, read, registered.get(role))
+            )
+            if not stands and read not in [a["number"] for a in asks]:
                 text = f"Det som lästes som {LABELS[role].lower()} har ändrats sedan du valde. Ladda om sidan."
                 raise InboxError(409, text)
             if said[role]["answer"] == "wrong":
-                wrong[role] = said[role]["read"]
+                wrong[role] = read
         elif asks:
             by = {"photo": "Bildtolkningen läste", "sender": "Insändaren skrev"}[asks[0]["from"]]
             text = (
@@ -912,6 +923,12 @@ def _as_read(registry, raw):
     return found
 
 
+def _another(registry, read, number):
+    """`read` is not `number`, the letter aside: one misread as the other genebank's has the same digits."""
+    registered = as_registered(str(number or "").strip().upper())
+    return number_key(read, registry.genebank_id)[1:] != number_key(registered, registry.genebank_id)[1:]
+
+
 def _read_as_another(registry, document, role, number):
     """
     #874: [{"number", "from"}] of those read as the `role`'s that are not `number`, as it is written anywhere: the
@@ -921,13 +938,16 @@ def _read_as_another(registry, document, role, number):
     for source, raw in (("photo", document.interpretation), ("sender", document.transcription)):
         raw = raw if isinstance(raw, dict) else {}
         entry, struck = _entry(raw, key), raw.get("overstruket")
-        if (parsed := registry.parse(entry)) and not (isinstance(struck, list) and key in struck):
+        if isinstance(struck, list) and key in struck:
+            continue
+        if parsed := registry.parse(entry):
             letter = re.match(r"\s*([A-Za-z]?)", _number_text(entry))[1].upper() or registry.letter
             found.append({"number": as_registered(f"{letter}{parsed[0]}-{parsed[1]}"), "from": source})
-    registered = number_key(as_registered(str(number or "").strip().upper()), registry.genebank_id)
+        elif outside := _number(_number_text(entry)):  # GX1-1811, outside the genebank: a herd the parser does not read
+            found.append({"number": outside, "from": source})
 
-    def another(read):  # the letter aside: one misread as the other genebank's has the same digits
-        return number_key(read["number"], registry.genebank_id)[1:] != registered[1:]
+    def another(read):
+        return _another(registry, read["number"], number)
 
     if not found or not another(found[0]):
         return []

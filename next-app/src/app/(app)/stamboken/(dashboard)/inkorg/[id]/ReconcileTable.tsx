@@ -421,10 +421,13 @@ export function ReconcileTable({
   questions: Question[];
   /** `paper`: the number read that the answer is about (#874). */
   onAnswer: (row: Question, answer: Answer, paper?: string) => void;
-  /** #874: a suggested father or mother is taken with its answer, or with "ask" the breeder is asked who it is. */
+  /**
+   * #874: a suggested father or mother is taken with its answer, or with "ask" the breeder is asked who it is; null when
+   * the handler knows after all.
+   */
   onSuggested?: (
     key: "father" | "mother",
-    answer: "misread" | "wrong" | "ask",
+    answer: "misread" | "wrong" | "ask" | null,
     number?: string,
     paper?: string,
   ) => void;
@@ -719,6 +722,8 @@ export function ReconcileTable({
       onChoose?.(both, values[key]);
     setPassed((all) => ({ ...all, [key]: values[key] }));
     const q = questionOf(key);
+    if (q?.askWho && !lacks(mode, key, values, colors))
+      onSuggested?.(key === "mother" ? "mother" : "father", null);
     if (q && !q.answer) {
       // the source is chosen, and what applies is still to be answered here
       setTyping((keys) => keys.filter((k) => k !== key));
@@ -926,21 +931,26 @@ export function ReconcileTable({
               </li>
             ))}
             {suggested.more > 0 && <li>{suggested.more} till kan passa.</li>}
-            {several && canAsk && !!suggested.rabbits[0]?.asks?.length && (
-              <li>
-                <button
-                  type="button"
-                  className="sb-btn sb-btn-secondary"
-                  aria-pressed={questionOf(key)?.answer === "ask"}
-                  onClick={() => {
-                    onSuggested?.(parent, "ask");
-                    after();
-                  }}
-                >
-                  {t(`queueDetail.differs.parent.ask.${parent}`)}
-                </button>
-              </li>
-            )}
+            {/* what the letter says is on the paper is settled first */}
+            {several &&
+              canAsk &&
+              !!suggested.rabbits[0]?.asks?.length &&
+              !row?.asks?.length &&
+              !sidesOf(key)?.pending && (
+                <li>
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary"
+                    aria-pressed={questionOf(key)?.answer === "ask"}
+                    onClick={() => {
+                      onSuggested?.(parent, "ask");
+                      after();
+                    }}
+                  >
+                    {t(`queueDetail.differs.parent.ask.${parent}`)}
+                  </button>
+                </li>
+              )}
           </ul>
         )}
         {near.length > 0 && (

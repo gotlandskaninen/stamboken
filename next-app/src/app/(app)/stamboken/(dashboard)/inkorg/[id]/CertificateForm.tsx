@@ -578,6 +578,8 @@ function NewCertificateForm({
       letter?: number | null;
       /** #874: the number read that it is about, of a new rabbit's father or mother. */
       paper?: string;
+      /** #874: and all the numbers read then. */
+      asks?: ReadAs[];
     }[]
   >([]);
   // Köpt kanin fills in nothing the reading is unsure of, but an answer given in another view says what the paper has:
@@ -1064,7 +1066,12 @@ function NewCertificateForm({
       const row = last?.rows[key];
       const value = form[key].trim();
       const taken = row?.suggested?.rabbits.find((r) => r.number === value);
-      const asks = row?.asks ?? taken?.asks;
+      // read again since, and nothing else is read now: what the handler saw on the paper stands
+      const given = answers.findLast((a) => a.key === key && a.asks);
+      const asks =
+        row?.asks ??
+        taken?.asks ??
+        (given?.answer === "wrong" ? given.asks : undefined);
       const base = { key, label: labelOf(key), registry: value, raw: value };
       if (asks?.length && value && normalNumber(value) !== asks[0].number) {
         const id = parentId(key, asks, value);
@@ -1102,7 +1109,11 @@ function NewCertificateForm({
     // "Klicka på det som står på fotot" and the sender's was clicked: the photo was misread
     if (!given && r.asks) {
       const side = sides.find((s) => s.key === r.key);
-      return side?.takeWritten === r.registry && chosen.includes(side.id)
+      return side?.takeWritten === r.registry &&
+        chosen.includes(side.id) &&
+        // that photo, as read then, and not since a corrected certificate was asked for
+        side.takeRead === r.asks[0].number &&
+        !doc.new_paper_asked
         ? "misread"
         : null;
     }
@@ -1775,10 +1786,18 @@ function NewCertificateForm({
     questions,
     onSuggested: (
       key: "father" | "mother",
-      given: "misread" | "wrong" | "ask",
+      given: "misread" | "wrong" | "ask" | null,
       number = "",
       paper?: string,
     ) => {
+      dropTrial();
+      if (!given) {
+        // the handler knows who it is after all
+        setAnswers((all) =>
+          all.filter((a) => a.key !== key || a.answer !== "ask"),
+        );
+        return;
+      }
       const rabbits = last?.rows[key]?.suggested?.rabbits ?? [];
       const asks =
         (rabbits.find((r) => r.number === number) ?? rabbits[0])?.asks ?? [];
@@ -1786,9 +1805,16 @@ function NewCertificateForm({
       if (number) type(key, number);
       setAnswers((all) => [
         ...all.filter((a) => a.id !== id),
-        { id, key, value: number, answer: given, paper },
+        {
+          id,
+          key,
+          value: number,
+          answer: given,
+          letter: doc.new_paper_asked,
+          paper,
+          asks,
+        },
       ]);
-      dropTrial();
     },
     onAnswer: (r: Question, given: Answer, paper?: string) => {
       setAnswers((all) => [
@@ -1801,6 +1827,7 @@ function NewCertificateForm({
           rabbit: last?.rows[r.key]?.rabbit,
           letter: doc.new_paper_asked,
           paper,
+          asks: r.asks,
         },
       ]);
       setLetterGone(false);

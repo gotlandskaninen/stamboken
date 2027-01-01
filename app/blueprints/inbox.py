@@ -1617,7 +1617,7 @@ def _save(item_id, document_id, body, user):
         )
         wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
         if action == "ny_kanin":  # #874: kept apart, for `compared` has the parents it is registered with
-            parents = inbox_reconcile.parents_wrong(document, registered, body.get("parents_read"), item.genebank_id)
+            parents = inbox_reconcile.parents_wrong(item, document, registered, body.get("parents_read"), number)
             wrong |= parents
         # no one can look: a certificate is never saved as right so, and of a wrong one only the number is corrected
         if not wrong and document.original_path is None:

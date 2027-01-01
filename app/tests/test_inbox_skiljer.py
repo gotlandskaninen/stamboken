@@ -451,12 +451,53 @@ class TestAParentReadAsAnother(NewRabbitCase):
         self.refused(self.save(), "M9005-2311")
 
     def test_an_answer_about_another_reading_is_refused(self):
-        """Read again since: the handler has not seen it, and "the paper is wrong" is never dropped unheard."""
-        for now in ("G9003-2113", TYPED["father"], "-"):
-            for said in ("misread", "wrong"):
-                with self.subTest(now=now, said=said):
-                    self.read(photo=now)
-                    self.refused(self.save(said, "G9003-2331"), "Ladda om sidan")
+        """Read again since: the handler has not seen it."""
+        for now, said in (
+            ("G9003-2113", "misread"),
+            ("G9003-2113", "wrong"),
+            (TYPED["father"], "misread"),
+            ("-", "misread"),
+        ):
+            with self.subTest(now=now, said=said):
+                self.read(photo=now)
+                self.refused(self.save(said, "G9003-2331"), "Ladda om sidan")
+
+    def test_a_wrong_paper_stays_wrong_when_the_photo_is_read_again(self):  # Codex 2027-01-01
+        """The reading failed, or now says what is registered: the handler has seen what the paper says."""
+        for now in ("-", TYPED["father"]):
+            with self.subTest(now):
+                self.read(photo=now)
+                trial = self.save("wrong", "G9003-2331", verb="provspara").get_json()
+                self.assertIn("Intyget läggs in när det är rättat.", trial["plan"][0])
+                # not about the one registered, nor about what is no number
+                for read in (TYPED["father"], "2331", "x" * 300, 5, None):
+                    self.refused(self.save("wrong", read), "Ladda om sidan")
+        db.InboxDocument.update(interpretation_status="vantar", interpretation=None).where(
+            db.InboxDocument.id == self.document.id
+        ).execute()
+        resp = self.save("wrong", "G9003-2331")
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertIsNone(self.born().certificate)
+
+    def test_a_number_without_its_letter_in_another_genebanks_item(self):  # Codex 2027-01-01
+        """Compared and saved in the genebank of the rabbit's number, not the item's."""
+        self.read(photo="9003-2331")
+        self.login("admin")  # an admin works every genebank
+        for genebank in (None, self.genebanks[1].id):
+            with self.subTest(genebank):
+                db.InboxItem.update(genebank=genebank, assigned_to=self.admin).where(db.InboxItem.id == self.queue_item.id).execute()
+                (asked,) = self.asks()
+                trial = self.save("wrong", asked["number"], verb="provspara").get_json()
+                self.assertFalse(trial["refused"], trial)
+
+    def test_a_number_outside_the_genebank_is_another(self):  # Codex 2027-01-01
+        for by in ("photo", "sender"):
+            with self.subTest(by):
+                self.read(**{"photo": "-", by: "GX1-1811"})
+                self.assertEqual(self.asks(), [{"number": "GX1-1811", "from": by}])
+                self.refused(self.save(), "GX1-1811")
+        self.read(photo="GX1-1811")
+        self.refused(self.post(f"{self.path}/spara", **self.body), "GX1-1811")  # an older page
 
     def test_an_answer_of_another_shape(self):
         self.read(photo="G9003-2331")

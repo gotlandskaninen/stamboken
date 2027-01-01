@@ -1513,6 +1513,9 @@ registreras med, också när de kommer från `breeding_id` och när `compared` s
 - `misread`: fotot (eller insändaren) hade fel. Intyget sparas som vanligt.
 - `wrong`: intyget är fel. `read` går in i `paper_wrong`, och kaninen registreras utan intygsnummer och foto (#870).
 - Inget svar: 409 med vad som lästes. Ett svar om ett nummer som inte längre är läst: 409, ladda om. Annan form: 400.
+- `wrong` står kvar när fotot har tolkats om och inget annat nummer läses (tolkningen misslyckades, eller läste det som
+  registreras): handläggaren har sett pappret. Läses ett tredje nummer frågas det igen.
+- Ett nummer utan bokstav räknas till genbanken i kaninens nummer, som i `…/avstamning`, inte till postens.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får

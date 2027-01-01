@@ -1748,6 +1748,95 @@ describe("CertificateForm's table for a rabbit in Stamboken", () => {
       expect(rowOf("Far")).toHaveTextContent("Fotot lästes fel: G9003-2101.");
     });
 
+    it("keeps a wrong paper wrong when the photo is read again and nothing else is read", async () => {
+      suggest([{ number: "G9003-2011", text: TEXT, asks: PHOTO }]);
+      const view = render(form(doc({ proposal: READ })));
+      await wait(250);
+      fillRest();
+      await wait(250);
+      fireEvent.click(far().getByRole("button", { name: WRONG }));
+      await wait(250);
+      // as the API while it is read again, and when that found no father
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: { father: { registry: "G9003-2011 Fårö", status: "stammer" } },
+        checks: [],
+      });
+      for (const proposal of [null, { fields: {}, checks: [] }]) {
+        view.rerender(form(doc({ proposal })));
+        type("Namn", proposal ? "Runa" : "Rut");
+        await wait(250);
+        expect(rowOf("Far")).toHaveTextContent(
+          "Intyget är fel: där står G9003-2101.",
+        );
+        expect(tried()).toMatchObject({
+          name: proposal ? "Runa" : "Rut",
+          parents_read: { father: { read: "G9003-2101", answer: "wrong" } },
+        });
+      }
+      // the paper looked at again: nothing read says another, so nothing is sent
+      fireEvent.click(screen.getByRole("button", { name: "Ändra Far" }));
+      fireEvent.click(answer(MISREAD));
+      await wait(250);
+      expect(tried()).not.toHaveProperty("parents_read");
+      expect(spara()).toBeEnabled();
+    });
+
+    it("does not take a click on the sender's for an answer about a later reading", async () => {
+      suggest([]);
+      show(doc({ proposal: READ, ...SENDER }));
+      await wait(250);
+      fillRest();
+      vi.mocked(reconcileDocument).mockResolvedValue({
+        rows: {
+          father: {
+            registry: "G9003-2013 Fårö",
+            status: "stammer",
+            asks: [{ number: "G9003-2102", from: "photo" }],
+          },
+        },
+        checks: [],
+      });
+      fireEvent.click(
+        far().getByRole("button", { name: "Insändaren G9003-2013" }),
+      );
+      await wait(250);
+      expect(
+        answer("Fotot lästes fel: på intyget står G9003-2013"),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(spara()).toBeDisabled();
+    });
+
+    it("asks the breeder only once it is settled what the paper says, and not when the number read is right", async () => {
+      const ASK = "Intyget är fel: fråga uppfödaren vem som är far";
+      const both = ["G9003-2011", "G9003-2012"].map((number) => ({
+        number,
+        text: `Kan vara ${number}.`,
+        asks: PHOTO,
+      }));
+      suggest(both);
+      const withAsk = (d: InboxDocument) =>
+        cloneElement(form(d), { askBreeder: vi.fn(letterStub) });
+      // the sender's or the photo's
+      const view = render(withAsk(doc({ proposal: READ, ...SENDER })));
+      await wait(250);
+      expect(screen.queryByRole("button", { name: ASK })).toBeNull();
+      view.unmount();
+      render(withAsk(doc({ proposal: READ })));
+      await wait(250);
+      fillRest();
+      await wait(250);
+      fireEvent.click(answer(ASK));
+      await wait(250);
+      expect(spara()).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Ändra Far" }));
+      type("Far", "G9003-2101");
+      await wait(250);
+      fireEvent.click(far().getByRole("button", { name: /^Klar/ }));
+      await wait(250);
+      expect(rowOf("Far")).not.toHaveTextContent("Vet inte");
+      expect(spara()).toBeEnabled();
+    });
+
     it("raises a father filled in from the reading, and not one the handler typed", async () => {
       suggest([{ number: "G9003-2011", text: TEXT }], 0, {
         registry: "G9003-2101 Nils",
