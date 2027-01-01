@@ -150,3 +150,31 @@ describe("NumberConflictDialog through the report's personal link", () => {
     },
   );
 });
+
+describe("NumberConflictDialog's texts through the personal link", () => {
+  afterEach(cleanup);
+  const TEXT = "Numrera om under Kullar och parningar.";
+
+  it.each([false, true])(
+    "send to the dashboard only with a login (%s)",
+    (linked) => {
+      render(
+        <NumberConflictDialog
+          check={
+            {
+              ...check("birth_year", null),
+              actions: [{ text: TEXT, manager_message: "Hej" }],
+            } as unknown as NumberCheck
+          }
+          linked={linked}
+          onUseStambokenNumber={() => {}}
+          onClose={() => {}}
+          isSaving={false}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Pappret stämmer" }));
+      expect(screen.queryByText(TEXT) === null).toBe(linked);
+      expect(screen.getByDisplayValue("Hej")).toBeTruthy();
+    },
+  );
+});

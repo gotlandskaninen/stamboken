@@ -19,6 +19,7 @@ import {
 import {
   NumberConflictDialog,
   PAPER_NUMBER,
+  needsLogin,
   numberForm,
 } from "@/components/herd/NumberConflictDialog";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
@@ -367,6 +368,10 @@ export function RegisterFromCertificate({
           : Object.keys(form).filter((k) => k !== "individual");
       if (field && shown.includes(field))
         setErrors({ [field]: problemText(problem) });
+      else if (linked && needsLogin(problemText(problem)))
+        setFormError(
+          "Kullarnas nummer behöver rättas först. Kontakta genbanksansvarig.",
+        );
       else setFormError(problemText(problem));
     });
   };
