@@ -237,7 +237,7 @@ for (const width of [375, 1280]) {
       await expect(number).toContainText(papers);
       await field(page, "Färg").selectOption({ index: 1 });
       await expect(save(page)).toBeDisabled();
-      await opened(page, "Individnummer på pappret");
+      await number.scrollIntoViewIfNeeded();
       await noSideScroll(page);
       await page.screenshot({ path: info.outputPath("nummer.png") });
 
@@ -249,7 +249,10 @@ for (const width of [375, 1280]) {
         dialog.getByRole("button", { name: "Pappret rättas" }),
       ).toHaveCount(0);
       await noSideScroll(page);
-      await page.screenshot({ path: info.outputPath("nummer-stammer.png") });
+      await page.screenshot({
+        path: info.outputPath("nummer-stammer.png"),
+        animations: "disabled",
+      });
       await dialog.getByRole("button", { name: "Stäng" }).click();
 
       await answer(
@@ -324,6 +327,7 @@ for (const width of [375, 1280]) {
     const born = await opened(page, "Antal födda");
     await expect(born).toContainText("Är det Stamboken som är fel?");
     await expect(born.getByRole("button", { name: CHANGE })).toHaveCount(0);
+    await born.scrollIntoViewIfNeeded();
     await noSideScroll(page);
     await page.screenshot({ path: info.outputPath("antal.png") });
     await answer(page, "Antal födda", MISREAD);
@@ -482,6 +486,61 @@ for (const width of [375, 1280]) {
     });
     // the wrong photo is done by itself
     await expect(page.getByText("Väntar på rättat intyg")).toHaveCount(0);
+  });
+
+  test(`a bought rabbit's wrong number is asked about in both letters, at ${width} px`, async ({
+    page,
+    baseURL,
+  }, info) => {
+    const { item, rabbit, herd, buyer } = fixture(TEST_USERS.manager.username, {
+      new: true,
+      second: true,
+      bought: true,
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await loginInline(page, page.context(), TEST_USERS.manager);
+    await page
+      .context()
+      .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
+    await page.goto(`/stamboken/inkorg/${item}`);
+    await answer(
+      page,
+      "Individnummer på pappret",
+      `Intyget är fel: rätt är ${rabbit}`,
+    );
+    await field(page, "Färg").selectOption({ index: 1 });
+    const sold = page.getByRole("group", { name: "Säljdatum" }).last();
+    await sold.getByRole("spinbutton").first().click();
+    await page.keyboard.type("20250801");
+    await page
+      .getByRole("button", { name: "Spara kaninen och försäljningen" })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+    ).toBeVisible();
+    const letterTo = (code: string) =>
+      page.getByRole("textbox", {
+        name: `Det här blir ett mejl till innehavaren av ${code}`,
+      });
+    const wrong = `- Individnummer: på intyget står ${herd}-2521. I Stamboken står ${rabbit}.`;
+    await page
+      .getByRole("button", { name: "Fråga uppfödaren vad som är rätt" })
+      .click();
+    await expect(letterTo(herd)).toHaveValue(
+      new RegExp(`${wrong}\\n\\nVad är rätt\\?`),
+    );
+    await noSideScroll(page);
+    await page.screenshot({
+      path: info.outputPath("nummer-brev.png"),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Skicka mejlet" }).click();
+    await page
+      .getByRole("button", { name: "Skriv att intyget är fel" })
+      .click();
+    await expect(letterTo(buyer)).toHaveValue(
+      new RegExp(`${wrong}\\n\\nVi frågar uppfödaren vad som är rätt`),
+    );
   });
 
   test(`a bought rabbit is saved with its sale from a wrong paper, and its page warns, at ${width} px`, async ({
