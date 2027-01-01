@@ -9,8 +9,8 @@ than the reading's, and the farfar was read with a space in its number. With {"n
 farfar was read as Stamboken's, but with one digit of its herd wrong and a space in the number ("read" in the answer).
 With {"new": true, "copied": true} the farfar's box has the morfar's number. With {"new": true, "another": true} another
 buck of the herd ("fits") has the farfar and farmor the paper says. With {"new": true, "second": true} the herd has a
-later litter with number 2, and the paper says that the rabbit is of that one. With {"new": true, "counts": true} the
-rabbit's litter is in Stamboken, with 5 born and alive.
+later litter with number 2, and the paper says that the rabbit is of that one; nothing else differs. With {"new": true, "counts": true} the
+rabbit's litter is in Stamboken, with 5 born and alive, and the farfar differs, so the number read is unsure.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
 nothing else differs. With {"new": true, "misread": true} two digits of the father's number have changed places in the
 reading ("misread"), and no rabbit has that number; with "paper" the certificate itself says so, and with "brothers" it
@@ -179,6 +179,8 @@ def main(arg):
         if arg.get("fathers"):
             reading["farfar"] = box("2011")  # the registry's, so only the father is asked about
             sender = {"genbanksnr": code, "ar_kull_individ": "2511", "far": box("1911")}
+        if arg.get("second") and not arg.get("counts"):
+            reading["farfar"] = box("2011")
         if arg.get("misread"):
             reading["farfar"] = box("2011")
             reading["far"] |= {"ar_kull_individ": "2121"} | ({"namn": ""} if arg["misread"] == "brothers" else {})

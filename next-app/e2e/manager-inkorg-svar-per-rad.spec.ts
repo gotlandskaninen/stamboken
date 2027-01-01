@@ -215,7 +215,6 @@ for (const width of [375, 1280]) {
       const number = await opened(page, "Individnummer på pappret");
       await expect(number).toContainText(papers);
       await field(page, "Färg").selectOption({ index: 1 });
-      await answer(page, "Farfar", MISREAD); // only the number is wrong
       await expect(save(page)).toBeDisabled();
       await opened(page, "Individnummer på pappret");
       await noSideScroll(page);
@@ -238,7 +237,9 @@ for (const width of [375, 1280]) {
         `Intyget är fel: rätt är ${rabbit}`,
       );
       await expect(page.getByText(REGISTERED)).toBeVisible();
-      await expect(plan(page)).toContainText(`Stamboken ger ${rabbit}.`);
+      await expect(plan(page)).toContainText(
+        `Individnummer markeras som fel på intyget: där står ${papers}.`,
+      );
       await expect(save(page)).toBeEnabled();
       await noSideScroll(page);
       await page.screenshot({
@@ -287,6 +288,8 @@ for (const width of [375, 1280]) {
       .context()
       .addCookies([{ name: "sb_mode", value: "prod", url: baseURL }]);
     await page.goto(`/stamboken/inkorg/${item}`);
+    // unsure while the farfar differs: taken with a click, and then asked about
+    await answer(page, "Individnummer på pappret", /^Ta inläst/);
     await answer(
       page,
       "Individnummer på pappret",
