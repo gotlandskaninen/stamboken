@@ -1825,7 +1825,8 @@ medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring 
 bankkonto för stödet, medlemmen ska bekräfta**, **Nytt bankkonto för stödet bekräftades inte**, **Det var inte
 jag** och **Medlemmen har skapat en inloggning**. Under de två om bankkontot och den om inloggningen står vad
 som har hänt och om du behöver göra något. **Medlemmen har skapat en inloggning** betyder att huvudmedlemmen har
-skapat en inloggning med kod sedan rundan öppnade. Är det fel person kopplas inloggningen bort i matrikeln.
+skapat en inloggning med kod sedan rundan öppnade. Är det fel person kopplar administratören eller matrikeladministratören bort
+inloggningen i matrikeln.
 Under läget står
 inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyckades** eller
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills
