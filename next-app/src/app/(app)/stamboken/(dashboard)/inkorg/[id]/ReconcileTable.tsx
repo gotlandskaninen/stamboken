@@ -753,7 +753,10 @@ export function ReconcileTable({
 
   const says = (key: RowKey) => ({
     sender: senderSays?.(key) ?? "",
-    reading: readSays?.(key) ?? "",
+    // #874: while the photo is read again the page has no reading, and the API asks about the last one
+    reading:
+      readSays?.(key) ||
+      (questionOf(key)?.asks?.find((a) => a.from === "photo")?.number ?? ""),
   });
   const word = (key: RowKey, text: string) =>
     key === "sex"
