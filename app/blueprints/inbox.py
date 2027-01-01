@@ -2394,6 +2394,9 @@ def remove_copy(item_id, document_id):
             # The rabbit's manager may not work the item's genebank.
             shown = inbox.documents_json([document], user=current_user)[0]
             answer = {"item": inbox.items_json([item])[0], "document": shown}
+            # the copy the rabbit's page shows now: an older one from another document, or None
+            left = document.individual_id and inbox.paper_certificate(document.individual)
+            answer["now_shown"] = {"item_id": left.item_id, "document_id": left.id} if left else None
     except inbox.InboxError as exc:
         return problem(exc.status, exc.title, exc.detail)
     inbox.remove_files([path])

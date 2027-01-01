@@ -1207,7 +1207,9 @@ sina egna kaniner blir du alltså avsändare.
    **Bekräfta kopian och nästa**. Syns något annat än intyget på fotot, till exempel ett kuvert,
    täcker du det med en svart ruta. Ett foto av ett digitalt intyg blir ingen kopia: klicka
    **Avfärda**. Ligger det redan en kopia på kaninen tar genbanksansvarig eller administratör bort
-   den med **Ta bort kopian**. Alla andra intyg, och ett utan angivet format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
+   den med **Ta bort kopian**. Efter
+   borttagningen säger inkorgen om kaninens sida nu visar en äldre kopia, med en länk till det
+   ärendet, eller om ingen kopia visas. Alla andra intyg, och ett utan angivet format, maskas så här. Kopian på kaninen är det som syns innanför ramen; fotot
    utanför är dämpat. Ramen finns redan och behåller intygets övre två tredjedelar, ned till
    säljaren och köparen. Dra ramens kant eller hörn så att säljarens och köparens uppgifter
    hamnar utanför, eller välj den och använd piltangenterna (Skift ändrar storleken, Delete
@@ -1332,7 +1334,8 @@ försäljning. Bara ett ärende som är nytt eller taget går att flytta.
 bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är redan gjort när
 Stamboken har hittat kaninen hos en annan besättning, eller när fotot är ett digitalt intyg. Där
 står till exempel "G9002-2512 Kanel står i besättning G9002." Har Stamboken inte hittat kaninen,
-skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Har du redan sparat
+skriver du individnumret eller intygsnumret från fotot och klickar **Sök**. Detsamma gäller när namnet
+på intyget talar emot numret, till exempel pekar på ett kullsyskon. Har du redan sparat
 intyget visas samma ruta, **Köpt kanin**, under maskningen. När ärendet är ditt och
 taget visas samma rader som för **Pappersintyg på en kanin som finns**. Skiljer en rad från
 Stamboken gäller samma fråga, **Vad gäller?**, och knappen väntar tills du har valt. När begäran är

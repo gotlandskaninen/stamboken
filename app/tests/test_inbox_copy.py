@@ -509,6 +509,9 @@ class TestShownCopy(CopyTest):
         resp = self.client.delete(f"/api/v2/inkorg/{newer[0].id}/dokument/{newer[1].id}/kopia", json={})
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertIsNone(self.shown(*older))
+        self.assertEqual(resp.get_json()["now_shown"], {"item_id": older[0].id, "document_id": older[1].id})
+        resp = self.client.delete(f"/api/v2/inkorg/{older[0].id}/dokument/{older[1].id}/kopia", json={})
+        self.assertIsNone(resp.get_json()["now_shown"])
 
     def test_the_rabbit_page_serves_the_newer_copy_after_a_redo_of_the_older_859(self):
         older, newer = self.two_cases()

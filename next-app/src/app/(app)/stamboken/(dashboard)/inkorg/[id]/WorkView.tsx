@@ -322,6 +322,49 @@ const MORE_ACTIONS: ItemAction[] = [
   "skrap",
 ];
 
+/** After "Ta bort kopian": what the rabbit's page shows now. An older copy may be as wrong as the one removed. */
+function CopyRemoved({
+  rabbit,
+  shown,
+  itemId,
+  onShow,
+}: {
+  rabbit: string | null | undefined;
+  shown: { item_id: number; document_id: number } | null | undefined;
+  itemId: number;
+  onShow: (documentId: number) => void;
+}) {
+  return (
+    <>
+      Kopian är borttagen från {rabbit}.
+      {shown === null && " Ingen kopia visas nu på kaninens sida."}
+      {shown && (
+        <>
+          {" Kaninens sida visar nu en äldre kopia. "}
+          {shown.item_id === itemId ? (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => onShow(shown.document_id)}
+            >
+              Visa dokumentet med den kopian
+            </button>
+          ) : (
+            <Link
+              prefetch={false}
+              href={`/stamboken/inkorg/${shown.item_id}`}
+              target="_blank"
+              rel="noopener"
+            >
+              Öppna ärende {shown.item_id}
+            </Link>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export function WorkView({
   item,
   user,
@@ -407,7 +450,7 @@ export function WorkView({
   const actions = allActions.filter((a) => a !== "tilldela");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<React.ReactNode>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
   // Read before anything is saved, so the messages are open: an answer moved in, which can be moved back only until then
   // (#412), and the letter that asked for a new paper (#832). Folded by the reader they open again when there is more.
@@ -2437,13 +2480,26 @@ export function WorkView({
                                         mode,
                                         doc.cert_format,
                                       ),
-                                    () => {
+                                    ({ now_shown }) => {
                                       setRemoving(false);
                                       setRedo(false);
                                       setNotice(
-                                        other
-                                          ? "Kopian är borttagen."
-                                          : `Kopian är borttagen från ${doc.individual}.`,
+                                        other &&
+                                          now_shown?.document_id ===
+                                            other.document_id ? (
+                                          "Kopian är borttagen."
+                                        ) : (
+                                          <CopyRemoved
+                                            rabbit={doc.individual}
+                                            shown={
+                                              doc.doc_type === "intyg"
+                                                ? now_shown
+                                                : undefined
+                                            }
+                                            itemId={item.id}
+                                            onShow={setSelectedId}
+                                          />
+                                        ),
                                       );
                                     },
                                   )
