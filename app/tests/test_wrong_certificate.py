@@ -283,6 +283,30 @@ class Table(NewRabbitCase):
         db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
         return self.saves(path, rabbit), self.born().certificate, self.warning(rabbit)
 
+    def digitalt_och_gallrat_foto(self, rabbit):
+        """14 and then 1: a digital certificate is issued, and the original erased, while the next photo is compared."""
+        _, document, path = self.other_case()
+        self.assertEqual(self.digitalt(rabbit), ("utfärdat", None))
+        db.InboxDocument.update(original_path=None).where(db.InboxDocument.id == document.id).execute()
+        return self.saves(path, rabbit), self.born().certificate, self.born().digital_certificate is not None
+
+    def tva_fellasta(self, rabbit):
+        """
+        3, with the number misread on two photos, in a case each: the other is dismissed, and waits again once the first
+        is saved as right. It then has the right number, and the one misread is nobody's.
+        """
+        item, document, path = self.other_case()
+        saved = self.ok(self.post(f"{path}/spara", **self.paper_of(rabbit), **self.wrong()))
+        latest = f"/api/v2/inkorg{path}"
+        seen = {"seen_wrong": saved["document"]["paper_waits"]["event"]}
+        self.ok(self.client.patch(latest, json={"dismissed": True, **seen}))
+        self.omsparat_som_ratt(rabbit)
+        self.ok(self.client.patch(latest, json={"dismissed": False}))
+        [shown] = [
+            d for d in self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"] if d["id"] == document.id
+        ]
+        return shown["paper_waits"]["on_paper"]["paper_certificate"], wrong_certificate.holder_of(PAPER)
+
     def omsparat_som_ratt_och_nytt_avfardat(self, rabbit):
         """3 and then 1 and 13: the first photo stays corrected, with its new number, when the next is dismissed."""
         self.reopen()
@@ -468,6 +492,8 @@ CELLS = {
         **cells(("vantar", "sald"), ("nekas", None, "vantar")),
         "hade_avfardat": ("nekas", OWN, "fel"),
     },
+    "digitalt_och_gallrat_foto": cells(("vantar", "avfardat"), ("nekas", None, True)),
+    "tva_fellasta": cells(("vantar", "avfardat"), (OTHER, None)),
     "omsparat_som_ratt_och_nytt_avfardat": cells(
         ("vantar", "avfardat", "sald"), ((409, OTHER, "kontrolleras"), (True, None))
     ),
@@ -581,17 +607,70 @@ class TestTable(Table):
         # its number before the first fault is still its own
         self.assertEqual(self.by_hand(self.born(), OWN), ("sparas", OWN))
 
-    def test_a_photo_from_the_rabbits_page_is_found_by_an_erasure_before_it_is_saved(self):
-        """It shows its breeder and its buyer: the one who did not send it is found too."""
-        rabbit = self.arrange("hade_avfardat")
+    def holders(self, **herds):
         people = {}
-        for herd, name in (("G9001", "Säljare"), ("G1", "Köpare")):
+        for herd, name in herds.items():
             membership = db.Membership.create(member_number=900 + len(people))
             db.Herd.update(membership=membership).where(db.Herd.herd == herd).execute()
             person = {"email": f"{herd.lower()}@example.com", "role": "huvudmedlem", "membership": membership}
             people[herd] = db.Member.create(first_name=name, last_name="Test", **person)
-        moved = {"herd": db.Herd.get(db.Herd.herd == "G1"), "herd_tracking_date": inbox.now()}
+        return people
+
+    def sold_to(self, rabbit, herd):
+        moved = {"herd": db.Herd.get(db.Herd.herd == herd), "herd_tracking_date": inbox.now()}
         ht_row("TRANSFER", signature=self.manager, individual=rabbit, **moved)
+
+    def from_the_page(self, rabbit):
+        """A photo from the page of the rabbit, taken by the manager: its document and its path."""
+        self.assertEqual(self.kaninens_sida(rabbit), "sparas")
+        document = db.InboxDocument.select().order_by(db.InboxDocument.id.desc()).get()
+        inbox.take(document.item, self.manager, over=False)
+        return document, f"/{document.item_id}/dokument/{document.id}"
+
+    def parties(self, document):
+        document = db.InboxDocument.get_by_id(document.id)
+        return document.seller_member_id, document.buyer_member_id
+
+    def test_a_photo_from_the_rabbits_page_keeps_its_buyer_when_the_rabbit_is_sold_on(self):
+        rabbit = self.arrange("hade_avfardat")
+        people = self.holders(G9001="Säljare", G1="Köpare", G9004="Ny")
+        self.sold_to(rabbit, "G1")
+        document, path = self.from_the_page(rabbit)
+        self.sold_to(rabbit, "G9004")
+        self.assertEqual(self.saves(path, rabbit), "sparas")
+        self.assertEqual(self.parties(document), (people["G9001"].id, people["G1"].id))
+
+    def test_a_photo_from_the_page_of_another_rabbit_does_not_show_its_buyer(self):
+        rabbit = self.arrange("hade_avfardat")
+        people = self.holders(G9001="Säljare", G1="Köpare")
+        self.sold_to(rabbit, "G1")
+        document, path = self.from_the_page(rabbit)
+        sibling = self.other_rabbit()
+        db.Individual.update(certificate=None).where(db.Individual.id == sibling.id).execute()
+        paper = {"individual": sibling.number, "paper_number": sibling.number, "compared_rabbit": sibling.id}
+        self.ok(self.post(f"{path}/spara", action="pappersintyg", paper_certificate="620950", **paper))
+        self.assertEqual(self.parties(document), (people["G9001"].id, None))
+
+    def test_the_letter_about_a_photo_from_the_rabbits_page_goes_to_its_breeder(self):
+        """Also when the call says nothing of which rabbit it is; and then it must, of another one in Stamboken."""
+        rabbit = self.arrange("hade_avfardat")
+        self.holders(G9001="Säljare", G1="Köpare")
+        document, _ = self.from_the_page(rabbit)
+        item, other, _ = self.other_case()
+        db.InboxDocument.update(proposal={"fields": {"individual": {"value": rabbit.number}}}).where(
+            db.InboxDocument.id == other.id
+        ).execute()
+        for case, photo_id, status in ((document.item_id, document.id, 409), (item.id, other.id, 400)):
+            asked = {"herd": "G1", "text": "Rätta farfar.", "new_paper_for": photo_id}
+            with self.subTest(status), mock.patch.object(inbox_gmail, "enqueue_mail") as mailed:
+                self.assertEqual(self.post(f"/{case}/fraga-besattning", **asked).status_code, status)
+                mailed.assert_not_called()
+
+    def test_a_photo_from_the_rabbits_page_is_found_by_an_erasure_before_it_is_saved(self):
+        """It shows its breeder and its buyer: the one who did not send it is found too."""
+        rabbit = self.arrange("hade_avfardat")
+        people = self.holders(G9001="Säljare", G1="Köpare")
+        self.sold_to(rabbit, "G1")
         self.assertEqual(self.kaninens_sida(rabbit), "sparas")
         document = db.InboxDocument.select().order_by(db.InboxDocument.id.desc()).get()
         self.assertEqual(

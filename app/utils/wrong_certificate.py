@@ -69,8 +69,17 @@ def corrected_photo(row):
 # What happens
 
 
+def _renumber(document, individual, number):
+    """`document` is saved with this number: one misread the same way on another photo of the rabbit is that too."""
+    own = WrongCertificate.get_or_none(WrongCertificate.document == document.id)
+    for row in open_rows(individual.id) if own else ():
+        if plain_certificate(row.number) == plain_certificate(own.number):
+            WrongCertificate.update(number=number).where(WrongCertificate.id == row.id).execute()
+
+
 def mark(document, individual, number, event):
     """`document` is saved on the rabbit as wrong, by `event`: its paper has the certificate number `number`."""
+    _renumber(document, individual, number)
     first = next(iter(open_rows(individual.id)), None)
     WrongCertificate.update(corrected_by=None).where(_rows(individual.id)).execute()
     row = WrongCertificate.get_or_none(WrongCertificate.document == document.id)
@@ -85,6 +94,7 @@ def mark(document, individual, number, event):
 def corrected(document, individual):
     """`document` is saved on the rabbit as its certificate: the corrected one, or the same once Stamboken was."""
     # the same photo's number may have been misread: the one it was saved with now is the paper's
+    _renumber(document, individual, individual.certificate)
     own = WrongCertificate.update(number=individual.certificate, self_corrected=True)
     own.where(WrongCertificate.document == document.id).execute()
     WrongCertificate.update(corrected_by=document.id).where(
@@ -221,6 +231,11 @@ def decisions(where):
         .where(where, ~WrongCertificate.self_corrected)
     )
     return {
-        row.document_id: {"event": row.event_id, "corrected": corrected_photo(row) is not None, **row.event.detail}
+        row.document_id: {
+            "event": row.event_id,
+            "corrected": corrected_photo(row) is not None,
+            **row.event.detail,
+            "on_paper": {**(row.event.detail.get("on_paper") or {}), "paper_certificate": row.number},
+        }
         for row in rows
     }

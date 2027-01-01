@@ -729,7 +729,7 @@ posten skapas. Annars som `…/intygsfoto` ovan: 413, 415, 422 och 429.
 Är kaninens intyg fel och ska rättas (`paper_certificate_warning`) kopplas fotot inte till kaninen. Posten blir en
 vanlig `upload` med `ref_data` `{"kaninens_sida": kaninens id}`, numret och anteckningen i `message`, och fotot jämförs och
 sparas som alla andra intyg i kön (#870). Säljare och köpare står på dokumentet direkt, så att en radering av någon av dem
-hittar fotot. I årsrapporten är det ett inskickat foto av kaninens intyg. Medan det väntar är `paper_certificate_photo` `vantar`.
+hittar fotot, och de står kvar när det sparas på samma kanin. I årsrapporten är det ett inskickat foto av kaninens intyg. Medan det väntar är `paper_certificate_photo` `vantar`.
 
 Dokumentet sparas med kaninens intygsnummer och individnummer som de stod i Stamboken. Rättar handläggaren kaninen
 efter fotot och väljer **Rättat**, sparas kaninens nya nummer på dokumentet, så att märkningen kan ges. Ändras numren
@@ -1635,7 +1635,8 @@ intyg när det felaktiga sparades godtas också det numret.
 Var det numret på det felaktiga intyget som var fel läst sparas det dokumentet en gång till med rätt nummer. Är det
 avfärdat klickar handläggaren Ångra avfärda först, också när kaninen är såld, och är ärendet stängt öppnar
 genbanksansvarig det. Är originalet gallrat går det bara att spara som fel igen: som rättat ger det 409, eftersom ingen
-kan se fotot. Detsamma gäller ett nytt foto vars original försvann innan det sparades. Ett foto som har sparats som rättat
+kan se fotot. Det gäller varje intyg, också vid första sparningen. Har ett annat foto av
+kaninen samma felläsning rättas numret där också. Ett foto som har sparats som rättat
 är det även om ett senare foto avfärdas.
 
 Så länge raden är öppen, också efter Avfärda och stängt ärende:
@@ -1647,7 +1648,8 @@ Så länge raden är öppen, också efter Avfärda och stängt ärende:
   går att skriva in, och numret på det rättade fotot när ett sådant är sparat.
 - **Rätta registreringen** svarar 409 för en kanin utan intyg, eftersom rättelsen skriver intygsnumret.
 - **Mejlet om rättelse** (`new_paper_for`) går till besättningen kaninen föddes i, och ingen annan: en annan `herd`
-  ger 409. Är dokumentet sparat på en kanin är det den som gäller, annars `held_rabbit`.
+  ger 409. Är dokumentet sparat på en kanin är det den som gäller, annars kaninen vars sida
+  fotot kom från, annars `held_rabbit`, som krävs (400) när tolkningen har hittat kaninen i Stamboken.
 - **Märkningen** "Stämmer med Stamboken" kräver en jämförelse gjord efter att intyget senast sparades som fel, i vilket
   ärende som helst: `seen_correction` är då den sparningen, och ett äldre värde ger 409.
 - **Kullistans ångra** (`…/unpromote`) svarar 409 `certificate_issued`. Ångra registreringen från ärendet.

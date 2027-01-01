@@ -602,7 +602,7 @@ class TestNewRabbit(NewRabbitCase):
         self.assertEqual(resp.status_code, 409, resp.get_json())
         self.assertIsNone(self.born().certificate)
 
-    def test_each_number_held_back_stays_held_also_with_another_certificate(self):  # #870, Codex and Opus 2026-12-31
+    def test_the_number_held_back_stays_held_also_with_another_certificate(self):  # #870, Codex and Opus 2026-12-31
         rabbit, _ = self.register_without()
         _, path = self.new_photo()
         second = {**self.paper_of(rabbit), **self.answers()}
@@ -611,15 +611,15 @@ class TestNewRabbit(NewRabbitCase):
         second["seen_wrong"] = saved.get_json()["document"]["paper_waits"]["event"]
         resp = self.post(f"{path}/spara", **second | {"paper_certificate": "620802"})  # it was misread
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        first = self.body["paper_certificate"]
-        typed = {"paper_number": rabbit.number}
+        # the same paper, so it was misread on the first photo too: that number is nobody's
+        self.assertIsNone(wrong_certificate.holder_of(self.body["paper_certificate"]))
+        self.assertEqual(wrong_certificate.holder_of("620802"), rabbit)
+        typed = {"paper_number": rabbit.number, "certificate": "620802"}
         for own in (None, "620999"):
             db.Individual.update(certificate=own).where(db.Individual.id == rabbit.id).execute()
-            for number in (first, "620802"):
-                with self.subTest(own=own, number=number):
-                    self.assertEqual(wrong_certificate.holder_of(number), rabbit)
-                    resp = self.client.patch(f"/api/individual/{rabbit.number}", json={"certificate": number, **typed})
-                    self.assertEqual((resp.status_code, self.born().certificate), (409, own), resp.data)
+            with self.subTest(own=own):
+                resp = self.client.patch(f"/api/individual/{rabbit.number}", json=typed)
+                self.assertEqual((resp.status_code, self.born().certificate), (409, own), resp.data)
 
     def test_a_wrong_paper_with_another_rabbits_number_is_not_saved(self):  # #870, Opus 2026-12-31
         rabbit, _ = self.register_without()
