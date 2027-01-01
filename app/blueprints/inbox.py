@@ -1295,6 +1295,9 @@ def _require_not_this_rabbit(form):
             raise _Refused(problem(409, "Conflict", text, field="paper_number"))
 
 
+NUMBER_CHANGED = "Stamboken har ändrats för Individnummer sedan du valde. Ladda om sidan."
+
+
 def _register_new(body, user, grant, item, wrong):
     """
     A new rabbit from the certificate, as POST /v2/individual registers it, with a paper certificate; without it when
@@ -1321,6 +1324,8 @@ def _register_new(body, user, grant, item, wrong):
     except RosterActionError as exc:
         raise _Refused(problem(exc.status, exc.title, exc.detail, **exc.extra)) from exc
     individual = registered.individual
+    if "paper_number" in wrong and individual.number != body["resolution"]["expected_number"]:
+        raise inbox.InboxError(409, NUMBER_CHANGED)  # the paper's fits by now: it is not wrong
     _as_on_paper(body, individual)
     birth = HerdTracking.get((HerdTracking.individual == individual.id) & (HerdTracking.kind == "BIRTH"))
     grant.trace(birth.operation_id)
@@ -1613,10 +1618,14 @@ def _save(item_id, document_id, body, user):
             new=action == "ny_kanin",
         )
         wrong = inbox_reconcile.paper_wrong(compared, body.get("paper_wrong"), kept, body.get("registry_kept"))
+        if action == "ny_kanin":
+            wrong |= inbox_reconcile.number_wrong(body)
         # no one can look: a certificate is never saved as right so, and of a wrong one only the number is corrected
         if not wrong and document.original_path is None:
             raise inbox.InboxError(409, inbox.ORIGINAL_GONE)
-    if "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
+    if action == "ny_kanin":  # #787: the litter's count, which the handler let stand over the paper's
+        body = {**body, **{key: int(body["registry_kept"][key]) for key in inbox_reconcile.COUNTS if key in kept}}
+    elif "litter_size" in kept:  # the registry's born count stands: _confirm_counts must not hold the paper's to it
         body = {**body, "litter_size": None}
     if action == "ny_kanin":
         inbox.require_same_rabbit(document)  # a rabbit sold through the document is not a new one
@@ -1937,11 +1946,7 @@ def _written(body, result, before, grant, user, item, document):
                 lines.append(f"{inbox_reconcile.THE[key].capitalize()} ändras från {seen} till {new}.")
             else:
                 lines.append(inbox_reconcile.added(key, new))
-        for key, said in wrong.items():  # #809: marked, and nothing changed
-            said = {"female": "hona", "male": "hane"}.get(said, said) if key == "sex" else said
-            lines.append(
-                f"{inbox_reconcile.LABELS[key]} markeras som fel på intyget: där står {said}. Stamboken ändras inte."
-            )
+        lines += _marked_wrong(wrong)
         if not inbox_reconcile.may_edit(user, rabbit):  # #729: typed, but not the handler's to write
             for key in inbox_reconcile.paper_texts(body.get("compared")):
                 if not inbox_reconcile.paper_text(rabbit, key):
@@ -1965,12 +1970,13 @@ def _written(body, result, before, grant, user, item, document):
     else:
         where = f"Kaninen läggs i {named}: {parents}. Ingen ny kull skapas."
     sold = body.get("sale")
-    if waits := bool(result[0].get("paper_wrong")):
+    if waits := result[0].get("paper_wrong") or {}:
         registered = f"Kaninen registreras som {rabbit.number}. Intyget läggs in när det är rättat."
     else:
         registered = f"Kaninen registreras som {rabbit.number} med pappersintyg {rabbit.certificate}."
     return [
         registered,
+        *_marked_wrong(waits),
         *_saved_on_rabbit(rabbit),
         *_hand_typed(document, body.get("paper_number")),
         where,
@@ -1978,6 +1984,15 @@ def _written(body, result, before, grant, user, item, document):
         *([f"Försäljningen till {item.herd.herd} registreras med datum {sold['date']}."] if sold else []),
         *([WARNED] if wrong_certificate.warning(rabbit) else []),
         AFTER_SAVE_WRONG if waits else AFTER_SAVE_SOLD if sold else AFTER_SAVE,
+    ]
+
+
+def _marked_wrong(wrong):
+    """#809: the rows marked as wrong on the paper, and nothing changed."""
+    said = {key: {"female": "hona", "male": "hane"}.get(v, v) if key == "sex" else v for key, v in wrong.items()}
+    return [
+        f"{inbox_reconcile.LABELS[key]} markeras som fel på intyget: där står {value}. Stamboken ändras inte."
+        for key, value in said.items()
     ]
 
 

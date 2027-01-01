@@ -777,6 +777,8 @@ sina egna kaniner blir du alltså avsändare.
    Klicka **Spara och nästa**. Ett fel visas vid raden det gäller.
    Stämmer inte individnumret på pappret med Stambokens öppnas samma ruta som för
    uppfödaren, se [När pappret och Stamboken har olika individnummer](https://gotlandskaninen.se/stamboken-online/manual#när-pappret-och-stamboken-har-olika-individnummer).
+   Väljer du **Pappret rättas** sparas kaninen med Stambokens nummer, men intyget och fotot läggs inte in. Ärendet väntar
+   på ett rättat intyg.
    Stämmer pappret lämnar du ärendet till genbanksansvarig.
    Har kaninen redan samma intygsnummer i Stamboken, som de flesta kaniner från det gamla
    registret, ändras ingenting i registret: fotot kopplas till kaninen så att kopian kan läggas

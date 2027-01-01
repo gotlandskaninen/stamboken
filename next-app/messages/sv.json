@@ -1771,6 +1771,7 @@
     "nothingSaved": "Inget sparas förrän du väljer.",
     "useStamboken": "Pappret rättas",
     "useStambokenHelp": "Kaninen registreras som {{number}}. Stryk numret på pappret och skriv det rätta.",
+    "useStambokenHelpInbox": "Kaninen registreras som {{number}}. Intyget och fotot läggs inte in förrän ett rättat intyg har kommit.",
     "paperIsRight": "Pappret stämmer",
     "paperIsRightHelp": "Inget sparas. Stamboken visar vad du behöver göra för att registret ska bli rätt.",
     "nothingWritten": "Inget har sparats. Det här behöver du göra:",
