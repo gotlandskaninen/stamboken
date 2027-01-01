@@ -11,6 +11,7 @@ import {
   type Sender,
   type Underlag,
   type Viewer,
+  type Sale,
 } from "./marknad";
 import { isTestHost } from "./mode";
 import type { UserContext } from "./user-context";
@@ -128,12 +129,10 @@ export async function callListings<T extends object>(
   }
 }
 
-export async function getOwnListings() {
-  const { ads } = await fetchApi<{ ads: OwnListing[] }>("/v2/marknad/mina", {
+export const getOwnListings = () =>
+  fetchApi<{ ads: OwnListing[]; sale: Sale }>("/v2/marknad/mina", {
     byHost: true,
   });
-  return ads;
-}
 
 export const getEditView = (id: number) =>
   fetchApi<EditView>(`/v2/marknad/${id}/redigera`, { byHost: true });

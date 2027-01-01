@@ -27,9 +27,16 @@ import {
   initialRects,
   MAX_RECTS,
   paperFrame,
+  type Placed,
+  placedAt,
   rotateRect,
+  straightenBox,
+  straightenFrame,
   toApiRects,
+  toMaskFrame,
+  toMaskRects,
   turn,
+  turnedSize,
   UPPER_TWO_THIRDS,
 } from "../image";
 import {
@@ -71,6 +78,7 @@ import {
   type QueueUser,
   type Rect,
   type RowKey,
+  undoneKept,
 } from "../lib";
 import { fmtDate } from "../../arsrapport/lib";
 import { getReceiptRegistration } from "../../min-besattning/actions";
@@ -83,6 +91,7 @@ import { AskBreeder } from "./AskBreeder";
 import { MailThread, waitFacts } from "./MailThread";
 import { labelOf } from "./ReconcileTable";
 import {
+  announce,
   EscalatedSaleCard,
   OutcomeHeading,
   SaleRequestFromItem,
@@ -101,9 +110,12 @@ import {
   MailFacts,
   SenderUnconfirmed,
   ForwardedBy,
+  RelatedCase,
+  SkippedFiles,
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
+import { PaperWaits } from "./PaperWaits";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
 import { AskedToLook } from "../AskedToLook";
@@ -128,9 +140,11 @@ const EVENT_LABEL: Record<string, string> = {
   slappt: "Lades tillbaka",
   angrad: "Ändringen ångrad",
   lage: "Nytt läge",
+  kanin_rattad: "Registreringen rättad",
+  registrering_angrad: "Registreringen ångrad",
   dokument: "Dokument ändrat",
   sparad: "Sparat",
-  kopia: "Kopia lagd på kaninen",
+  kopia: "Kopian gjord",
   original_visat: "Originalet visat",
   foralder_inlagd: "Förälder inlagd",
   fraga: "Fråga till uppfödaren",
@@ -322,7 +336,11 @@ export function WorkView({
   reportYears?: number[];
   item: Omit<InboxDetail, "documents"> & {
     documents: (InboxDocument & {
-      registration?: { individual_id: number; values: CorrectionValues };
+      registration?: {
+        individual_id: number;
+        values: CorrectionValues;
+        can_correct?: boolean;
+      };
     })[];
   };
   user: QueueUser;
@@ -390,6 +408,22 @@ export function WorkView({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
+  // Read before anything is saved, so the messages are open: an answer moved in, which can be moved back only until then
+  // (#412), and the letter that asked for a new paper (#832). Folded by the reader they open again when there is more.
+  const mustRead = [
+    ...item.events
+      .filter((e) => e.detail?.moved_from !== undefined)
+      .map((e) => `event ${e.id}`),
+    ...docs.flatMap((d) => (d.new_paper_asked ? [d.new_paper_asked] : [])),
+  ].join();
+  const [messages, setMessages] = useState({ mustRead: "", open: false });
+  const messagesOpen =
+    messages.mustRead === mustRead ? messages.open : mustRead !== "";
+  const [factsChosen, setFactsOpen] = useState(false);
+  // once something is saved the server refuses to choose the herd
+  const choosesHerd = !item.herd && !!item.herd_choices?.length;
+  const holdsFacts = choosesHerd || asking !== null; // nor is a begun reason folded away
+  const factsOpen = factsChosen || holdsFacts;
   const [answer, setAnswer] = useState("");
   const [why, setWhy] = useState("");
 
@@ -451,11 +485,18 @@ export function WorkView({
       }
     });
   };
+  // #870: the certificate that was saved as wrong is compared again, once Stamboken is corrected
+  // which one, as the save that it waits since: after another save the card is looked at first
+  const [comparing, setComparing] = useState<string | null>(null);
+  /** The document whose Spara was refused; the refresh may show that it waits instead. */
+  const [refusedSave, setRefusedSave] = useState<number | null>(null);
+  const waitsSince = doc?.paper_waits && `${doc.id}-${doc.paper_waits.event}`;
   // The photo and masking state of the selected document, reset when it or its step changes.
   // "Gör om maskningen": the editor on a finished document that has a copy.
   const [redo, setRedo] = useState(false);
   const masking =
     doc?.doc_type === "intyg" &&
+    !doc.paper_waits &&
     (doc.status === "sparad" || (redo && doc.status === "klar"));
   // The handler of an open item, and a manager or admin at any time once a copy exists.
   // The rabbit's genebank decides a copy's redo, as the API does, whatever the item's genebank.
@@ -466,6 +507,35 @@ export function WorkView({
       ? manages(user, doc.individual_genebank_id)
       : !noRole && manages(user, item.genebank_id));
   const mayMask = editable || mayRemoveCopy;
+  // #859: the rabbit's page shows another document's copy, also after this one is redone.
+  const other = doc?.shown_copy;
+  const replaces =
+    redo && !other && " Kopian på kaninen ersätts när du bekräftar.";
+  const shownElsewhere = other && (
+    <p className={styles.note}>
+      {other.replaced_on_confirm
+        ? `${doc.individual} visar nu en annan kopia på kaninens sida. Bekräftar du maskningen visas den här i stället.`
+        : `${doc.individual} har en nyare kopia, och det är den som visas på kaninens sida, också när den här görs om.`}{" "}
+      {other.item_id === item.id ? (
+        <button
+          type="button"
+          className="sb-btn sb-btn-secondary sb-btn-sm"
+          onClick={() => setSelectedId(other.document_id)}
+        >
+          Visa dokumentet med den kopian
+        </button>
+      ) : (
+        <Link
+          prefetch={false}
+          href={`/stamboken/inkorg/${other.item_id}`}
+          target="_blank"
+          rel="noopener"
+        >
+          Öppna ärende {other.item_id}
+        </Link>
+      )}
+    </p>
+  );
   const [noPersonalData, setNoPersonalData] = useState(false);
   const [removing, setRemoving] = useState(false);
   // "Stämmer med registret": the handler's own tick, every time; the reading only proposes it.
@@ -493,13 +563,17 @@ export function WorkView({
   const step = `${doc?.id}:${doc?.individual_id}:${doc?.status}:${item.assigned_to?.id ?? ""}`;
   const [shownStep, setShownStep] = useState(step);
   const [rotation, setRotation] = useState(doc?.rotation ?? 0);
-  const [rects, setRects] = useState<Rect[]>(() =>
+  const [row, setRow] = useState<RowKey | null>(null); // the form's row being worked on
+  // The masking's black boxes and the frame the copy is cropped to, each as it was drawn: where they are on the photo
+  // at the turn and angle it has now is counted when they are shown and sent (#854).
+  const [drawnRects, setDrawnRects] = useState<Placed[]>(() =>
     doc ? initialRects(doc) : [],
   );
-  // The frame the copy is cropped to, first in the photo's layer before the black boxes.
-  const [copyFrame, setCopyFrame] = useState<Rect | null>(() =>
+  const [drawnFrame, setDrawnFrame] = useState<Placed | null>(() =>
     doc ? initialFrame(doc) : null,
   );
+  // The stored masking they started from: the API replaces no other (another tab may have saved one since)
+  const [seenMask, setSeenMask] = useState(doc?.mask_version);
   const [selectedRect, setSelectedRect] = useState<number | null>(null);
   // "Skicka med en del av fotot": the frame on the photo, in the view's rotation.
   const [crop, setCrop] = useState<Rect | null>(null);
@@ -511,7 +585,8 @@ export function WorkView({
   const [angleNote, setAngleNote] = useState<string | null>(null);
   const angleKey = `${doc?.id}:${item.assigned_to?.id ?? ""}`;
   const [shownAngleKey, setShownAngleKey] = useState(angleKey);
-  if (angleKey !== shownAngleKey) {
+  const newAngle = angleKey !== shownAngleKey;
+  if (newAngle) {
     setShownAngleKey(angleKey);
     setStraighten(doc?.straighten ?? 0);
     setAngleNote(null);
@@ -519,20 +594,51 @@ export function WorkView({
   const unsavedAngle = !!doc && straighten !== doc.straighten;
   // "Kontrollera igen": the document whose check the handler is redoing from the masking step
   const [recheck, setRecheck] = useState<number | null>(null);
-  // The document whose original the viewer has drawn: the masking is confirmed only on a photo the handler sees
-  const [drawn, setDrawn] = useState<number | null>(null);
+  // The document whose original the viewer has drawn, and its size: the masking is confirmed only on a photo the
+  // handler sees, and straightened only then
+  const [drawn, setDrawn] = useState<{
+    id: number;
+    width: number;
+    height: number;
+  } | null>(null);
   // A registered report photo is compared with its rabbit first; once checked it is masked like any certificate.
   const toCompare =
     doc?.doc_type === "intyg" && (doc.checked == null || recheck === doc.id)
       ? item.registered
       : null;
   const maskStep = masking && !toCompare;
+  // Saving puts the shorter masking where the form was, and the browser stays at its foot: go to its top.
+  const registrationRef = useRef<HTMLElement>(null);
+  const stepBefore = useRef({ doc: doc?.id, maskStep });
+  useEffect(() => {
+    const before = stepBefore.current;
+    stepBefore.current = { doc: doc?.id, maskStep };
+    const section = registrationRef.current;
+    if (!maskStep || before.maskStep || before.doc !== doc?.id || !section)
+      return;
+    if (section.getBoundingClientRect().top < 0) section.scrollIntoView();
+  }, [doc?.id, maskStep]);
   // undone since: the rabbit lacks its sale again
   const sold = doc?.sale_ended === "godkand" &&
     !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
       <p>
         <strong>Försäljningen är registrerad.</strong>
       </p>
+    );
+  const saleOnPaper = doc?.status === "sparad" &&
+    doc.sale_ended !== "godkand" && (
+      <details className={styles.history}>
+        <summary>Visar intyget en försäljning?</summary>
+        <SalePanel
+          key={doc.id}
+          itemId={item.id}
+          doc={doc}
+          herds={herds}
+          canSave={selling}
+          onDone={() => undefined}
+          addressRequired={!manages(user, null)}
+        />
+      </details>
     );
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
@@ -546,15 +652,77 @@ export function WorkView({
   }
   const format =
     formatChoice === undefined ? (doc?.cert_format ?? null) : formatChoice;
+  const boughtCard = doc?.doc_type === "intyg" &&
+    !purchase &&
+    doc.held_elsewhere &&
+    (doc.status === "sparad" || doc.status === "klar") && (
+      <SaleRequestFromItem
+        key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
+        itemId={item.id}
+        documentId={doc.id}
+        held={doc.held_elsewhere}
+        read={doc.individual ?? ""}
+        buyer={item.herd ?? null}
+        canAsk={requesting}
+        canRetract={editable}
+        signable={hasSellerBox(doc.cert_format) && hasSellerBox(format)}
+        search={false}
+      />
+    );
   // A new certificate is copied whole: no frame, and a black box only for what is not the certificate
   const unmasked = UNMASKED_FORMATS.includes(format ?? "");
   // A digital certificate's photo is never a copy (the API refuses it): it is dismissed
   const digital = DIGITAL_FORMATS.includes(format ?? "");
-  const frame = unmasked || digital ? null : copyFrame;
+  const turned = { rotation, straighten };
+  const photo = drawn && drawn.id === doc?.id ? drawn : null;
+  // #834: where the row's field is, counted by the API for the saved turn and angle only; the frame for a letter is
+  // drawn without another beside it
+  const corners =
+    row &&
+    doc &&
+    !crop &&
+    rotation === doc.rotation &&
+    straighten === doc.straighten
+      ? doc.field_frames?.[row === "color_note" ? "color" : row] // one field on the paper
+      : undefined;
+  /** Drawn, moved or resized on the photo as it is turned now. */
+  const place = (rect: Rect): Placed => ({ rect, ...turned });
+  const boxes = drawnRects.flatMap((p, at) => {
+    const rect = placedAt(p, photo, turned, straightenBox);
+    return rect ? [{ at, rect }] : []; // none: it is beside the photo at this angle, and hides nothing
+  });
+  const rects = boxes.map((b) => b.rect);
+  const mayFrame = !unmasked && !digital;
+  /** The photo's size as it is turned now: what is sent of the masking is counted on it. */
+  const size =
+    photo && turnedSize(photo.width, photo.height, rotation + straighten);
+  const framed =
+    mayFrame && drawnFrame
+      ? placedAt(drawnFrame, photo, turned, straightenFrame)
+      : null;
+  const sentFrame = framed && size && toMaskFrame(framed, size);
+  const frame = size ? sentFrame && framed : framed;
+  // No frame at this angle leaves out all that the drawn one did: nothing is confirmed until another is drawn
+  const frameLost = mayFrame && !!drawnFrame && !!photo && !frame;
+  const frameWaits = frameLost || (!!frame && !!drawnFrame?.undrawn);
+  // Is something hidden? A frame round the whole photo hides nothing, also when an angle has moved its sides in.
+  const covers =
+    rects.length > 0 ||
+    (crops(sentFrame) && crops(drawnFrame && drawnFrame.rect));
   const shift = frame ? 1 : 0;
+  const shownBox = boxes.findIndex((b) => b.at === selectedRect);
+  // What is where it was counted to be, not where it was drawn
+  const off = (p: Placed | null) => p?.straighten !== straighten;
+  const boxesMoved = boxes.some(({ at }) => off(drawnRects[at]));
+  const moved =
+    frame && off(drawnFrame)
+      ? boxesMoved
+        ? "Ramen och rutorna"
+        : "Ramen"
+      : boxesMoved && "Rutorna";
   // What a "Hitta pappret" answer is for, and what is shown now (after the render that showed it).
-  // A frame moved, resized or removed meanwhile is the handler's: the answer is dropped too.
-  const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify(copyFrame)}`;
+  // A frame or box added, moved, resized or removed meanwhile is the handler's: the answer is dropped too.
+  const paperFor = `${doc?.id}:${maskStep}:${rotation}:${straighten}:${JSON.stringify([drawnFrame, drawnRects])}`;
   const shownPaperFor = useRef(paperFor);
   useEffect(() => {
     shownPaperFor.current = paperFor;
@@ -562,10 +730,14 @@ export function WorkView({
   if (step !== shownStep) {
     setShownStep(step);
     setCorrection(null);
+    setComparing(null);
     setUndoing(undefined);
     setRotation(doc?.rotation ?? 0);
-    setRects(doc ? initialRects(doc) : []);
-    setCopyFrame(doc ? initialFrame(doc) : null);
+    setDrawnRects(doc ? initialRects(doc) : []);
+    setDrawnFrame(
+      doc ? initialFrame(doc, newAngle ? undefined : straighten) : null,
+    );
+    setSeenMask(doc?.mask_version);
     setSelectedRect(null);
     setCrop(null);
     setRedo(false);
@@ -573,6 +745,7 @@ export function WorkView({
     setMatchedCorrection(undefined);
     setFormatChoice(undefined);
     setRemoving(false);
+    setAngleNote(null);
   }
 
   const run = <T,>(
@@ -602,10 +775,6 @@ export function WorkView({
 
   const turnView = (quarterTurns: number) => {
     setRotation((r) => turn(r, quarterTurns));
-    if (masking) {
-      setRects((rs) => rs.map((r) => rotateRect(r, quarterTurns)));
-      setCopyFrame((f) => f && rotateRect(f, quarterTurns));
-    }
     setCrop((c) => c && rotateRect(c, quarterTurns));
   };
 
@@ -620,7 +789,8 @@ export function WorkView({
     if (!doc) return;
     run(
       () => updateDocument(item.id, doc.id, { straighten }, mode),
-      () =>
+      ({ document }) => {
+        setSeenMask(document.mask_version);
         setAngleNote(
           doc.doc_type === "intyg" &&
             // once read, the notice by the photo says it (#726)
@@ -629,13 +799,13 @@ export function WorkView({
             !purchase
             ? "Vinkeln är sparad. Klicka Tolka igen om fotot ska läsas om med den."
             : "Vinkeln är sparad.",
-        ),
+        );
+      },
     );
   };
 
-  // "Hitta pappret": the angle. In the masking step the angle is fixed: the paper is looked for at it, and the
-  // frame goes round its upper two thirds. An answer that comes after another document, step, turn, angle or
-  // frame is shown is dropped.
+  // "Hitta pappret": the angle, and in the masking step also the paper at it: the frame goes round its upper two
+  // thirds. An answer that comes after another document, step, turn, angle, frame or box is shown is dropped.
   const findPaperOnPhoto = () => {
     if (!doc) return;
     const asked = paperFor;
@@ -643,16 +813,32 @@ export function WorkView({
     // The paper is in the turn the view shows: the API refuses any other.
     if (maskStep)
       return run(
-        () => findPaper(item.id, doc.id, rotation, mode, straighten),
-        ({ paper, paper_tight }) => {
+        async () => {
+          const found = await findPaper(item.id, doc.id, rotation, mode);
+          // no clear tilt: the angle the handler has stays, and the paper is looked for at it
+          return found.ok && !found.data.angle && straighten
+            ? findPaper(item.id, doc.id, rotation, mode, straighten)
+            : found;
+        },
+        ({ angle, paper, paper_tight }) => {
           if (stale()) return;
-          if (paper && paper_tight)
-            setCopyFrame(paperFrame(paper, paper_tight));
-          setAngleNote(
-            paper && paper_tight
-              ? "Ramen ligger runt pappret utom dess nedre tredjedel."
-              : "Pappret hittades inte, så ramen är kvar.",
-          );
+          straightenView(angle);
+          if (unmasked) return setAngleNote(`Vinkeln är ${degrees(angle)}.`);
+          if (paper && paper_tight) {
+            setDrawnFrame({
+              rect: paperFrame(paper, paper_tight),
+              rotation,
+              straighten: angle,
+            });
+            setAngleNote(
+              "Ramen ligger runt pappret utom dess nedre tredjedel.",
+            );
+          } else if (angle === straighten)
+            setAngleNote(
+              frame
+                ? "Pappret hittades inte, så ramen är kvar."
+                : "Pappret hittades inte.",
+            );
         },
       );
     run(
@@ -686,7 +872,7 @@ export function WorkView({
             },
             mode,
           ),
-        undefined,
+        ({ document }) => setSeenMask(document.mask_version),
         () => turnView(-quarterTurns),
       );
   };
@@ -697,7 +883,8 @@ export function WorkView({
     setWhy("");
   };
 
-  const doAction = (action: ItemAction) => {
+  /** `stay`: the form the click was in, which keeps the focus and its place on the screen. */
+  const doAction = (action: ItemAction, stay: HTMLElement | null = null) => {
     const id = item.id;
     // A form closes only once its action has gone through: a server error keeps what was typed.
     const close = () => setAsking(null);
@@ -708,7 +895,10 @@ export function WorkView({
         return run(
           () => takeItem(id, mode, shownAssignment(item), action === "ta_over"),
           ({ undo }) => {
-            focusCaseHeading();
+            if (stay) {
+              stay.tabIndex = -1;
+              stay.focus({ preventScroll: true });
+            } else focusCaseHeading();
             offerUndo(
               undo,
               t(
@@ -892,6 +1082,69 @@ export function WorkView({
     item.assigned_to?.id === user.id &&
     item.state === "tagen";
 
+  // Why nothing can be saved, and the step that changes it: above the form, and beside its Spara (#827), where a
+  // refusal is said too and the click keeps its place in the form.
+  const lockNote = (atSave = false) =>
+    doc &&
+    !saving &&
+    !checking &&
+    !noRole &&
+    !saleProposal &&
+    !purchase && (
+      <div className={styles.note}>
+        {CLOSED_STATES.includes(item.state)
+          ? "Ärendet är stängt."
+          : item.ref_type && !reportPhoto
+            ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i inkorgen.`
+            : null}
+        {!CLOSED_STATES.includes(item.state) &&
+          (!item.ref_type || reportPhoto) && (
+            <>
+              {wait && (
+                // the same as the line at the top of the messages (#758); it may name the sender
+                <span data-tyck-till="dolj">{wait.full} </span>
+              )}
+              {item.assigned_to?.id === user.id ? (
+                `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill fortsätta ändå.`
+              ) : item.assigned_to ? (
+                <span data-tyck-till={handlerSent(item) ? "dolj" : undefined}>
+                  {`${item.assigned_to.name} har ärendet. Ta över det för att spara.`}
+                </span>
+              ) : (
+                "Ta ärendet för att spara."
+              )}
+            </>
+          )}
+        {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
+          <div className={styles.row} style={{ marginTop: 8 }}>
+            {takeButtons.map((a) => (
+              <button
+                key={a}
+                type="button"
+                className={
+                  askOf(item, user.id) // the answer is the step (#409)
+                    ? "sb-btn sb-btn-secondary"
+                    : "sb-btn"
+                }
+                disabled={pending}
+                onClick={(e) =>
+                  doAction(
+                    a,
+                    atSave
+                      ? e.currentTarget.closest<HTMLElement>("form, section")
+                      : null,
+                  )
+                }
+              >
+                {ACTION_LABEL[a]}
+              </button>
+            ))}
+          </div>
+        )}
+        {atSave && error && <p className={styles.error}>{error}</p>}
+      </div>
+    );
+
   // "Tolka igen", once on the page: in the notice by the photo when it was turned after the reading (#726), else
   // where the certificate's buttons are (a report photo's in ReportPhotoCheck).
   const canReread =
@@ -923,6 +1176,19 @@ export function WorkView({
     </button>
   );
 
+  // #787: while a certificate or a proof is worked on, the messages and what is known of the item are one line each, so
+  // that the photo and the row to settle are in view together. What must be read first is never folded.
+  const working =
+    saving &&
+    !purchase &&
+    !sexChange &&
+    !item.answer_to &&
+    !missing &&
+    (doc?.doc_type === "intyg" || doc?.doc_type === "bevis") &&
+    (fresh || masking);
+  const foldMessages = working && !messagesOpen;
+  const foldFacts = working && !factsOpen;
+
   return (
     <div className={styles.container}>
       {noRole && (
@@ -944,14 +1210,34 @@ export function WorkView({
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       {/* A purchase notice has no form: its photo takes the room of both. */}
-      <div className={styles.work} data-documents={!!doc && !purchase}>
+      <div
+        className={styles.work}
+        data-documents={!!doc && !purchase}
+        data-working={foldFacts}
+        data-registering={working}
+      >
         {/* A sex request reads from its top: what is asked, then the questions and answers (#682). */}
         {sexChange && (
           <div className={`sb-card ${styles.card} ${styles.mailThread}`}>
-            <SexCase key={item.id} item={item} />
+            <SexCase
+              key={`${user.id}-${item.id}`}
+              item={item}
+              userId={user.id}
+            />
           </div>
         )}
-        <MailThread item={item} userId={user.id} t={t} lang={i18n.language}>
+        <MailThread
+          item={item}
+          userId={user.id}
+          t={t}
+          lang={i18n.language}
+          folded={foldMessages}
+          onFold={
+            working
+              ? () => setMessages({ mustRead, open: !messagesOpen })
+              : undefined
+          }
+        >
           {(asks || item.note_choices || item.answer_to) && (
             <>
               <MoveAnswer
@@ -998,7 +1284,11 @@ export function WorkView({
           )}
         </MailThread>
         {/* Left: documents, the item and its actions */}
-        <aside className={`sb-card ${styles.card}`} aria-label="Ärendet">
+        <aside
+          className={`sb-card ${styles.card}`}
+          aria-label="Ärendet"
+          data-folded={foldFacts}
+        >
           {docs.length > 0 && (
             <>
               <h2 className={styles.cardTitle}>Dokument</h2>
@@ -1029,6 +1319,29 @@ export function WorkView({
             </>
           )}
 
+          {working && !holdsFacts && (
+            <button
+              type="button"
+              className={`sb-btn sb-btn-secondary sb-btn-sm ${styles.foldFacts}`}
+              aria-expanded={!foldFacts}
+              onClick={() => setFactsOpen((o) => !o)}
+            >
+              {t(`queueDetail.fold.${foldFacts ? "showFacts" : "hideFacts"}`)}
+            </button>
+          )}
+          {foldFacts &&
+            (item.sender_authenticated === false || item.missing_proof) && (
+              <p className={styles.foldWarning}>
+                <SenderUnconfirmed item={item} />
+                {item.missing_proof && <strong> Bevis saknas.</strong>}
+              </p>
+            )}
+          {foldFacts && (
+            <dl className={styles.foldWarning}>
+              <RelatedCase item={item} newTab />
+              <SkippedFiles item={item} />
+            </dl>
+          )}
           <dl className={styles.facts}>
             <dt>Läge</dt>
             <dd data-tyck-till={namesSender(item) ? "dolj" : undefined}>
@@ -1234,7 +1547,7 @@ export function WorkView({
 
         {/* Middle: the photo */}
         <section
-          className={`sb-card ${styles.card}`}
+          className={`sb-card ${styles.card} ${styles.photoCard}`}
           aria-label="Fotot"
           hidden={!doc && !(purchase && item.ref_data)}
         >
@@ -1276,13 +1589,13 @@ export function WorkView({
                 onRotate={rotate}
                 straighten={straighten}
                 onStraighten={straightenView}
-                straightenLocked={maskStep}
+                straightenLocked={maskStep && (digital || !photo)}
                 onFindPaper={
-                  editable && !(maskStep && (unmasked || digital))
+                  editable && !(maskStep && digital)
                     ? findPaperOnPhoto
                     : undefined
                 }
-                busy={pending}
+                busy={pending || (maskStep && !photo)}
                 note={
                   turnedNotice && (
                     <p role="status" className={styles.note}>
@@ -1295,30 +1608,40 @@ export function WorkView({
                     </p>
                   )
                 }
-                onReady={(shown) => setDrawn(shown ? doc.id : null)}
+                onReady={(photo) => setDrawn(photo && { id: doc.id, ...photo })}
+                mark={row && { field: row, corners }}
                 mask={
                   masking && mayMask && !digital
                     ? {
                         rects: frame ? [frame, ...rects] : rects,
                         frameAt: frame ? 0 : undefined,
                         // selectedRect counts the black boxes only: the frame is never "Ta bort vald ruta"'s
-                        selected:
-                          selectedRect === null ? null : selectedRect + shift,
+                        selected: shownBox < 0 ? null : shownBox + shift,
                         onSelect: (i) =>
-                          setSelectedRect(i < shift ? null : i - shift),
+                          setSelectedRect(
+                            i < shift ? null : boxes[i - shift].at,
+                          ),
+                        // a drag keeps the turn and angle it began at, also when an answer changes them meanwhile
                         onChange: (i, r) =>
                           i < shift
-                            ? setCopyFrame(r)
-                            : setRects((rs) =>
-                                rs.map((x, j) => (j === i - shift ? r : x)),
+                            ? setDrawnFrame(place(r))
+                            : setDrawnRects((rs) =>
+                                rs.map((x, j) =>
+                                  j === boxes[i - shift].at ? place(r) : x,
+                                ),
                               ),
                         onRemove: (i) => {
-                          if (i < shift) setCopyFrame(null);
+                          if (i < shift) setDrawnFrame(null);
                           else
-                            setRects((rs) =>
-                              rs.filter((_, j) => j !== i - shift),
+                            setDrawnRects((rs) =>
+                              rs.filter((_, j) => j !== boxes[i - shift].at),
                             );
                           setSelectedRect(null);
+                        },
+                        // as it was drawn, not as it is counted to be: this is of the moment the drag began
+                        onUndo: () => {
+                          setDrawnFrame(drawnFrame);
+                          setDrawnRects(drawnRects);
                         },
                       }
                     : crop
@@ -1329,6 +1652,7 @@ export function WorkView({
                           onSelect: () => undefined,
                           onChange: (_, r) => setCrop(r),
                           onRemove: () => setCrop(null),
+                          onUndo: () => setCrop(crop),
                         }
                       : undefined
                 }
@@ -1360,6 +1684,18 @@ export function WorkView({
               {angleNote && (
                 <p role="status" className={styles.muted}>
                   {angleNote}
+                </p>
+              )}
+              {masking && mayMask && !digital && (frameWaits || moved) && (
+                <p
+                  role="status"
+                  className={frameWaits ? styles.note : styles.muted}
+                >
+                  {frameLost
+                    ? "Ramen får inte plats vid den här vinkeln. Ändra vinkeln, eller klicka på Lägg till ram och dra den så att säljare och köpare hamnar utanför. Först då går det att bekräfta."
+                    : frameWaits
+                      ? "Dra ramen så att säljare och köpare hamnar utanför. Först då går det att bekräfta."
+                      : `${moved} följde med. Kontrollera att intyget syns och att säljare och köpare är dolda.`}
                 </p>
               )}
               {(doc.warnings.length > 0 || doc.duplicates.length > 0) && (
@@ -1468,7 +1804,9 @@ export function WorkView({
                   )}
                   {canReread && !turnedNotice && reinterpretButton}
                   {doc.status === "avfardad" &&
-                    doc.sale_ended !== "godkand" && (
+                    !doc.replaced &&
+                    // a wrong certificate may wait again, its sale untouched (#870)
+                    (doc.sale_ended !== "godkand" || doc.paper_wrong) && (
                       <button
                         type="button"
                         className="sb-btn sb-btn-secondary sb-btn-sm"
@@ -1495,6 +1833,7 @@ export function WorkView({
 
         {/* Right: what the document shows */}
         <section
+          ref={registrationRef}
           className={`sb-card ${styles.card} ${doc ? styles.registration : styles.hideEmpty}`}
           aria-label="Registrering"
           hidden={
@@ -1533,53 +1872,7 @@ export function WorkView({
               {purchaseUpload.from_herd}, {fmtDate(purchaseUpload.date)}.
             </p>
           )}
-          {doc &&
-            !saving &&
-            !checking &&
-            !noRole &&
-            !saleProposal &&
-            !purchase && (
-              <div className={styles.note}>
-                {CLOSED_STATES.includes(item.state)
-                  ? "Ärendet är stängt."
-                  : item.ref_type && !reportPhoto
-                    ? `Ärendet gäller ${item.ref_type} ${item.ref_id ?? ""} och avgörs där, inte i inkorgen.`
-                    : null}
-                {!CLOSED_STATES.includes(item.state) &&
-                  (!item.ref_type || reportPhoto) && (
-                    <>
-                      {wait && (
-                        // the same as the line at the top of the messages (#758); it may name the sender
-                        <span data-tyck-till="dolj">{wait.full} </span>
-                      )}
-                      {item.assigned_to?.id === user.id
-                        ? `${item.waits_for_sales ? "Köpt kanin skickar en begäran för nästa intyg. " : ""}Klicka på Arbeta vidare om du vill spara ändå.`
-                        : item.assigned_to
-                          ? `${item.assigned_to.name} har ärendet. Ta över det för att spara.`
-                          : "Ta ärendet för att spara."}
-                    </>
-                  )}
-                {(!item.ref_type || reportPhoto) && takeButtons.length > 0 && (
-                  <div className={styles.row} style={{ marginTop: 8 }}>
-                    {takeButtons.map((a) => (
-                      <button
-                        key={a}
-                        type="button"
-                        className={
-                          askOf(item, user.id) // the answer is the step (#409)
-                            ? "sb-btn sb-btn-secondary"
-                            : "sb-btn"
-                        }
-                        disabled={pending}
-                        onClick={() => doAction(a)}
-                      >
-                        {ACTION_LABEL[a]}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
+          {lockNote()}
 
           {registration && !correction && (
             <div className={styles.row}>
@@ -1591,14 +1884,17 @@ export function WorkView({
               >
                 {t("individual.registration.undo")}
               </button>
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary"
-                disabled={pending}
-                onClick={openCorrection}
-              >
-                {t("individual.registration.correct")}
-              </button>
+              {/* a correction takes the certificate's number, and that one is wrong (#870) */}
+              {doc?.registration?.can_correct !== false && (
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  disabled={pending}
+                  onClick={openCorrection}
+                >
+                  {t("individual.registration.correct")}
+                </button>
+              )}
             </div>
           )}
           {undoing && doc && undoCurrent && (
@@ -1648,8 +1944,72 @@ export function WorkView({
               }
             />
           )}
+          {doc?.registration_undone && (
+            <p className={styles.note} role="status" data-tyck-till="dolj">
+              Registreringen ångrades {formatTime(doc.registration_undone.at)}
+              {doc.registration_undone.by && (
+                <>
+                  {" av "}
+                  <AccountRef person={doc.registration_undone.by} user={user} />
+                </>
+              )}
+              .{" "}
+              {!doc.has_original
+                ? "Originalet är gallrat, så kaninen kan inte sparas igen härifrån."
+                : !undoneKept(doc)
+                  ? "Spara kaninen igen från originalet."
+                  : item.kind === "kontroll"
+                    ? "Fotot kan inte längre kontrolleras mot kaninen."
+                    : "Kaninen kan inte sparas igen härifrån."}
+            </p>
+          )}
           {/* a purchase notice's photo is looked at; the purchase is registered on the rabbit's page */}
-          {!doc || purchase ? null : toCompare ? (
+          {shownElsewhere}
+          {!doc || purchase ? null : undoneKept(doc) ? (
+            <div className={styles.card}>
+              <OutcomeHeading
+                itemId={item.id}
+                documentId={doc.id}
+                className={styles.cardTitle}
+              >
+                {docStatusLabel(doc)}
+              </OutcomeHeading>
+              <div className={styles.row}>
+                {/* one still waiting for its copy is finished by dismissing it */}
+                {(saving || checking) && doc.status === "sparad" && (
+                  <button
+                    type="button"
+                    className="sb-btn sb-btn-secondary"
+                    disabled={pending}
+                    onClick={() =>
+                      run(
+                        () =>
+                          updateDocument(
+                            item.id,
+                            doc.id,
+                            {
+                              dismissed: true,
+                              seen_cert_format: doc.cert_format,
+                            },
+                            mode,
+                          ),
+                        (d) => advance(d.document, true),
+                      )
+                    }
+                  >
+                    Avfärda
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  onClick={() => advance(doc, true)}
+                >
+                  Nästa dokument
+                </button>
+              </div>
+            </div>
+          ) : toCompare ? (
             <ReportPhotoCheck
               doc={doc}
               registered={toCompare}
@@ -1741,7 +2101,10 @@ export function WorkView({
                       </Link>
                     </>
                   )}
-                  {doc.has_copy ? ": pappersintyget ligger på kaninen." : ""}
+                  {doc.has_copy &&
+                    (doc.shown_copy
+                      ? ": kopian är gjord."
+                      : ": pappersintyget ligger på kaninen.")}
                   {doc.has_copy &&
                     doc.status === "klar" &&
                     left.length === 0 &&
@@ -1773,13 +2136,15 @@ export function WorkView({
                       // From the stored pair, not from a turn made for reading.
                       setRotation(doc.rotation);
                       setStraighten(doc.straighten);
-                      setRects(initialRects(doc));
-                      setCopyFrame(initialFrame(doc));
+                      setDrawnRects(initialRects(doc));
+                      setDrawnFrame(initialFrame(doc));
+                      setSeenMask(doc.mask_version);
                       setSelectedRect(null);
                       setMatchedCorrection(undefined);
                       setNoPersonalData(false);
                       setFormatChoice(undefined);
                       setRemoving(false);
+                      setAngleNote(null);
                       setRedo(true);
                     }}
                   >
@@ -1799,7 +2164,9 @@ export function WorkView({
                   {digital
                     ? "Foto av ett digitalt intyg"
                     : unmasked
-                      ? "Kopian på kaninen"
+                      ? other
+                        ? "Kopian"
+                        : "Kopian på kaninen"
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
                 {sold}
@@ -1810,28 +2177,26 @@ export function WorkView({
                     {!doc.has_copy
                       ? " Avfärda fotot."
                       : mayRemoveCopy
-                        ? " Ta bort kopian som redan ligger på kaninen."
-                        : " Be genbanksansvarig ta bort kopian som redan ligger på kaninen."}
+                        ? ` Ta bort kopian${other ? "" : " som redan ligger på kaninen"}.`
+                        : ` Be genbanksansvarig ta bort kopian${other ? "" : " som redan ligger på kaninen"}.`}
                   </p>
                 ) : unmasked ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad.
-                    {redo && " Kopian på kaninen ersätts när du bekräftar."} Ett
-                    nytt intyg har inga rutor för säljare och köpare, så kopian
-                    blir hela fotot. Täck med en svart ruta bara det som inte
-                    hör till intyget. Är det ett äldre intyg, välj dess format.
+                    {replaces} Ett nytt intyg har inga rutor för säljare och
+                    köpare, så kopian blir hela fotot. Täck med en svart ruta
+                    bara det som inte hör till intyget. Är det ett äldre intyg,
+                    välj dess format.
                   </p>
                 ) : (
                   <p className={styles.muted}>
-                    {doc.individual} är sparad.
-                    {redo &&
-                      " Kopian på kaninen ersätts när du bekräftar."}{" "}
-                    Kopian på kaninen är det som syns innanför ramen; utan ram
-                    är den hela fotot. Dra ramen och dess hörn så att säljarens
-                    och köparens uppgifter hamnar utanför. Täck det som ändå
-                    syns innanför ramen med svarta rutor. Du kan också välja
-                    ramen eller en ruta och använda piltangenterna (Skift ändrar
-                    storleken).
+                    {doc.individual} är sparad.{replaces}{" "}
+                    {other ? "Kopian" : "Kopian på kaninen"} är det som syns
+                    innanför ramen; utan ram är den hela fotot. Dra ramen och
+                    dess hörn så att säljarens och köparens uppgifter hamnar
+                    utanför. Täck det som ändå syns innanför ramen med svarta
+                    rutor. Du kan också välja ramen eller en ruta och använda
+                    piltangenterna (Skift ändrar storleken).
                   </p>
                 )}
                 {checking && doc.checked && doc.status === "sparad" && (
@@ -1861,11 +2226,11 @@ export function WorkView({
                           // A whole copy kept no frame: an old certificate starts from the usual one
                           if (
                             !UNMASKED_FORMATS.includes(next ?? "") &&
-                            !copyFrame &&
-                            rects.length === 0
+                            !drawnFrame &&
+                            drawnRects.length === 0
                           )
-                            setCopyFrame(
-                              doc.frame_suggestion ?? UPPER_TWO_THIRDS,
+                            setDrawnFrame(
+                              place(doc.frame_suggestion ?? UPPER_TWO_THIRDS),
                             );
                         }}
                       >
@@ -1880,11 +2245,11 @@ export function WorkView({
                     {!digital && (
                       <>
                         <div className={styles.row}>
-                          {unmasked ? null : copyFrame ? (
+                          {unmasked ? null : frame ? (
                             <button
                               type="button"
                               className="sb-btn sb-btn-secondary sb-btn-sm"
-                              onClick={() => setCopyFrame(null)}
+                              onClick={() => setDrawnFrame(null)}
                             >
                               Ta bort ramen
                             </button>
@@ -1892,7 +2257,12 @@ export function WorkView({
                             <button
                               type="button"
                               className="sb-btn sb-btn-secondary sb-btn-sm"
-                              onClick={() => setCopyFrame(UPPER_TWO_THIRDS)}
+                              onClick={() =>
+                                setDrawnFrame({
+                                  ...place(UPPER_TWO_THIRDS),
+                                  undrawn: frameLost,
+                                })
+                              }
                             >
                               Lägg till ram
                             </button>
@@ -1900,13 +2270,13 @@ export function WorkView({
                           <button
                             type="button"
                             className="sb-btn sb-btn-secondary sb-btn-sm"
-                            disabled={rects.length >= MAX_RECTS}
+                            disabled={drawnRects.length >= MAX_RECTS}
                             onClick={() => {
-                              setRects((rs) => [
+                              setDrawnRects((rs) => [
                                 ...rs,
-                                { x: 0.35, y: 0.45, w: 0.3, h: 0.1 },
+                                place({ x: 0.35, y: 0.45, w: 0.3, h: 0.1 }),
                               ]);
-                              setSelectedRect(rects.length);
+                              setSelectedRect(drawnRects.length);
                             }}
                           >
                             Lägg till ruta
@@ -1914,9 +2284,9 @@ export function WorkView({
                           <button
                             type="button"
                             className="sb-btn sb-btn-secondary sb-btn-sm"
-                            disabled={selectedRect === null}
+                            disabled={shownBox < 0}
                             onClick={() => {
-                              setRects((rs) =>
+                              setDrawnRects((rs) =>
                                 rs.filter((_, j) => j !== selectedRect),
                               );
                               setSelectedRect(null);
@@ -1925,20 +2295,18 @@ export function WorkView({
                             Ta bort vald ruta
                           </button>
                         </div>
-                        {!unmasked &&
-                          rects.length === 0 &&
-                          !crops(copyFrame) && (
-                            <label className={styles.row}>
-                              <input
-                                type="checkbox"
-                                checked={noPersonalData}
-                                onChange={(e) =>
-                                  setNoPersonalData(e.target.checked)
-                                }
-                              />
-                              Fotot visar inga säljar- eller köparuppgifter
-                            </label>
-                          )}
+                        {!unmasked && !frameWaits && !covers && (
+                          <label className={styles.row}>
+                            <input
+                              type="checkbox"
+                              checked={noPersonalData}
+                              onChange={(e) =>
+                                setNoPersonalData(e.target.checked)
+                              }
+                            />
+                            Fotot visar inga säljar- eller köparuppgifter
+                          </label>
+                        )}
                         {doc.paper_wrong ? (
                           <p className={styles.muted}>
                             Intyget är markerat som fel, så det kan inte märkas
@@ -2004,9 +2372,11 @@ export function WorkView({
                           (removing ? (
                             <>
                               <p className={styles.muted}>
-                                Kopian tas bort från kaninsidan. Fotot finns
-                                kvar i inkorgen, och uppfödaren ser att det är
-                                avfärdat.
+                                {other
+                                  ? "Kopian tas bort."
+                                  : "Kopian tas bort från kaninsidan."}{" "}
+                                Fotot finns kvar i inkorgen, och uppfödaren ser
+                                att det är avfärdat.
                               </p>
                               <button
                                 type="button"
@@ -2026,7 +2396,9 @@ export function WorkView({
                                       setRemoving(false);
                                       setRedo(false);
                                       setNotice(
-                                        `Kopian är borttagen från ${doc.individual}.`,
+                                        other
+                                          ? "Kopian är borttagen."
+                                          : `Kopian är borttagen från ${doc.individual}.`,
                                       );
                                     },
                                   )
@@ -2058,13 +2430,12 @@ export function WorkView({
                           className="sb-btn"
                           disabled={
                             pending ||
-                            drawn !== doc.id ||
-                            (!unmasked &&
-                              rects.length === 0 &&
-                              !crops(copyFrame) &&
-                              !noPersonalData)
+                            !size ||
+                            frameWaits ||
+                            (!unmasked && !covers && !noPersonalData)
                           }
                           onClick={() =>
+                            size &&
                             run(
                               () =>
                                 confirmMask(
@@ -2072,8 +2443,8 @@ export function WorkView({
                                   doc.id,
                                   rotation,
                                   straighten,
-                                  toApiRects(rects),
-                                  frame,
+                                  toMaskRects(rects, size),
+                                  sentFrame,
                                   mode,
                                   !unmasked && noPersonalData,
                                   matches,
@@ -2082,25 +2453,31 @@ export function WorkView({
                                     seenCorrection: doc.seen_correction,
                                     seenIndividualId: doc.individual_id,
                                     chosen: formatChoice,
+                                    seenMask,
                                   },
                                 ),
                               (d) => {
                                 setRedo(false);
-                                advance(d.document);
+                                // stays, to say whose copy is shown (#859)
+                                if (!d.document.shown_copy) advance(d.document);
                               },
                             )
                           }
                         >
-                          {unmasked
-                            ? "Bekräfta kopian och nästa"
-                            : "Bekräfta maskningen och nästa"}
+                          {`Bekräfta ${unmasked ? "kopian" : "maskningen"}${doc.shown_copy && !doc.shown_copy.replaced_on_confirm ? "" : " och nästa"}`}
                         </button>
                       )}
                       {redo && (
                         <button
                           type="button"
                           className="sb-btn sb-btn-ghost"
-                          onClick={() => setRedo(false)}
+                          onClick={() => {
+                            // the copy is as it was, and so is the photo
+                            setRedo(false);
+                            setRotation(doc.rotation);
+                            setStraighten(doc.straighten);
+                            setAngleNote(null);
+                          }}
                         >
                           Avbryt
                         </button>
@@ -2115,40 +2492,117 @@ export function WorkView({
                   </p>
                 )}
               </div>
-              {doc.status === "sparad" && doc.sale_ended !== "godkand" && (
-                <details className={styles.history}>
-                  <summary>Visar intyget en försäljning?</summary>
-                  <SalePanel
-                    key={doc.id}
-                    itemId={item.id}
-                    doc={doc}
-                    herds={herds}
-                    canSave={selling}
-                    onDone={() => undefined}
-                    addressRequired={!manages(user, null)}
-                  />
-                </details>
-              )}
+              {saleOnPaper}
             </>
-          ) : doc.doc_type === "intyg" ? (
-            <CertificateForm
-              genebankLetter={item.genebank?.[0]?.toUpperCase()}
+          ) : doc.paper_waits && comparing !== waitsSince ? (
+            <PaperWaits
               key={doc.id}
               itemId={item.id}
-              doc={doc}
-              colors={colors}
-              colorsByLetter={colorsByLetter}
-              canSave={saving}
-              canAsk={requesting}
-              canRetract={editable}
-              askBreeder={
+              doc={{ ...doc, paper_waits: doc.paper_waits }}
+              asked={doc.new_paper_asked != null}
+              ask={
                 asks
                   ? (text, herd, onDone) => (
                       <AskBreeder
                         itemId={item.id}
                         replyTo={item.reply_to ?? null}
-                        // the breeder of the rabbit compared, not of the one the reading saw
-                        breederHerd={herd ?? doc.breeder_herd ?? null}
+                        breederHerd={herd}
+                        managers={item.can_ask_managers === true}
+                        documentId={unsavedAngle ? null : doc.id}
+                        crop={
+                          crop && cropFor === "differs"
+                            ? toApiRects([
+                                rotateRect(
+                                  crop,
+                                  (doc.rotation - rotation) / 90,
+                                ),
+                              ])[0]
+                            : null
+                        }
+                        turn={{ rotation: doc.rotation, straighten }}
+                        onFrame={frameFor("differs")}
+                        draft={text}
+                        about="tell"
+                        held={
+                          doc.individual_id != null
+                            ? { rabbit: doc.individual_id, onRefused: setError }
+                            : null
+                        }
+                        newPaperFor={doc.id}
+                        onClose={onDone}
+                      />
+                    )
+                  : undefined
+              }
+              refused={refusedSave === doc.id}
+              onCompare={
+                saving
+                  ? () => {
+                      setComparing(waitsSince ?? null);
+                      setRefusedSave(null);
+                    }
+                  : undefined
+              }
+              onDismiss={
+                saving
+                  ? () =>
+                      run(
+                        () =>
+                          updateDocument(
+                            item.id,
+                            doc.id,
+                            {
+                              dismissed: true,
+                              seen_cert_format: doc.cert_format,
+                              seen_wrong: doc.paper_waits?.event,
+                            },
+                            mode,
+                          ),
+                        (d) => advance(d.document, true),
+                      )
+                  : undefined
+              }
+              onNext={
+                nextOpenDocument(docs, doc.id, true) !== null
+                  ? () => advance(doc, true)
+                  : undefined
+              }
+              pending={pending}
+            >
+              {saleOnPaper}
+            </PaperWaits>
+          ) : doc.doc_type === "intyg" ? (
+            <CertificateForm
+              genebankLetter={item.genebank?.[0]?.toUpperCase()}
+              key={waitsSince ?? doc.id}
+              onRow={setRow}
+              onRefused={() => setRefusedSave(doc.id)}
+              savedOn={(doc.paper_waits && doc.individual) || undefined}
+              itemId={item.id}
+              doc={doc}
+              colors={colors}
+              colorsByLetter={colorsByLetter}
+              canSave={saving}
+              lockNote={lockNote(true)}
+              canAsk={requesting}
+              canRetract={editable}
+              askBreeder={
+                asks
+                  ? (
+                      text,
+                      herd,
+                      onDone,
+                      blocked,
+                      about,
+                      onOwn,
+                      held,
+                      newPaper,
+                    ) => (
+                      <AskBreeder
+                        itemId={item.id}
+                        replyTo={item.reply_to ?? null}
+                        // the breeder of the rabbit compared, never of the one the reading saw
+                        breederHerd={herd}
                         managers={item.can_ask_managers === true}
                         documentId={!masking && !unsavedAngle ? doc.id : null}
                         crop={
@@ -2164,6 +2618,11 @@ export function WorkView({
                         turn={{ rotation: doc.rotation, straighten }}
                         onFrame={frameFor("differs")}
                         draft={text}
+                        blocked={blocked}
+                        about={about}
+                        held={held}
+                        newPaperFor={newPaper ? doc.id : null}
+                        onOwn={onOwn}
                         onClose={onDone}
                       />
                     )
@@ -2175,8 +2634,18 @@ export function WorkView({
                 !item.ref_type &&
                 !item.documents.some((d) => d.doc_type === "arsblankett")
               }
-              onSaved={(d) => advance(d)}
-              onSkip={() => advance(doc, true)}
+              onSaved={(d) => {
+                setComparing(null);
+                setRefusedSave(null);
+                if (d.paper_waits) announce(mode, item.id, d.id, "sparad");
+                advance(d);
+              }}
+              onSkip={() => {
+                setRefusedSave(null);
+                if (doc.paper_waits) setComparing(null);
+                else advance(doc, true);
+              }}
+              leavesOnSkip={nextOpenDocument(docs, doc.id, true) !== null}
             />
           ) : doc.doc_type === "bevis" ? (
             <SalePanel
@@ -2185,6 +2654,7 @@ export function WorkView({
               doc={doc}
               herds={herds}
               canSave={saving}
+              lockNote={lockNote(true)}
               onDone={(d) => advance(d)}
               addressRequired={!manages(user, null)}
               memberLookup={
@@ -2235,30 +2705,24 @@ export function WorkView({
             </div>
           )}
           {/* A saved certificate of a rabbit in another herd still asks for the sale (#374). */}
-          {doc?.doc_type === "intyg" &&
-            !purchase &&
-            doc.held_elsewhere &&
-            // #701: nothing bought is assumed of a colleague's item; a request already sent is shown
-            (!doc.from_colleague || doc.held_elsewhere.waiting) &&
-            (doc.status === "sparad" || doc.status === "klar") && (
+          {boughtCard &&
+            (!doc?.from_colleague || doc.held_elsewhere?.waiting ? (
               <div className={styles.card}>
                 <h2 className={styles.cardTitle}>Köpt kanin</h2>
-                <SaleRequestFromItem
-                  key={JSON.stringify([doc.id, item.herd, doc.held_elsewhere])}
-                  itemId={item.id}
-                  documentId={doc.id}
-                  held={doc.held_elsewhere}
-                  read={doc.individual ?? ""}
-                  buyer={item.herd ?? null}
-                  canAsk={requesting}
-                  canRetract={editable}
-                  signable={
-                    hasSellerBox(doc.cert_format) && hasSellerBox(format)
-                  }
-                  search={false}
-                />
+                {boughtCard}
               </div>
-            )}
+            ) : (
+              // #701: nothing bought is assumed of a colleague's item, so the box is closed. A certificate that is
+              // wrong was saved before the sale could be asked for (#870).
+              doc.paper_wrong && (
+                <div className={styles.card}>
+                  <details className={styles.history}>
+                    <summary>Är kaninen köpt?</summary>
+                    {boughtCard}
+                  </details>
+                </div>
+              )
+            ))}
         </section>
       </div>
     </div>

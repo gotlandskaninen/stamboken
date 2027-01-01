@@ -2,7 +2,6 @@
 
 import React from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -12,6 +11,7 @@ import {
 import type { ActionResult } from "@/app/(app)/stamboken/(dashboard)/inkorg/actions";
 import { serverReason } from "@/app/(app)/stamboken/(dashboard)/arsrapport/reportError";
 import styles from "@/app/(app)/stamboken/(dashboard)/arsrapport/arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const MAX_TEXT = 2000; // the queue's note (inbox.MAX_NOTE)
 
@@ -55,9 +55,11 @@ function Body({ intro, failed, send, onClose, optional = false }: Props) {
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={busy ? undefined : onClose}
+      busy={busy}
+      dirty={sent === null && text.trim() !== ""}
+      onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"
@@ -132,7 +134,7 @@ function Body({ intro, failed, send, onClose, optional = false }: Props) {
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type Browser, type Page } from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
 
 // #726: a photo turned after its reading says so by the photo, with Tolka igen. #728: Far before Mor.
@@ -72,8 +72,13 @@ for (const width of [375, 1280]) {
       await expect(notice(helper)).toHaveCount(0);
 
       // #728: the rows in the certificate's order, and Tab from Far reaches Mor
-      const rows = await helper.locator("tbody th").allTextContents();
-      expect(rows.map((t) => t.replaceAll("*", "")).slice(-6)).toEqual([
+      await expect(
+        helper.getByRole("heading", { name: "Hela intyget" }),
+      ).toBeVisible();
+      const rows = await helper
+        .locator("[data-row]")
+        .evaluateAll((els: HTMLElement[]) => els.map((el) => el.dataset.row));
+      expect(rows.slice(-6)).toEqual([
         "Far",
         "Farfar",
         "Farmor",
@@ -125,7 +130,8 @@ for (const width of [375, 1280]) {
       await manager.goto(`/stamboken/inkorg/${item}`);
       const takeOver = manager
         .getByLabel("Registrering")
-        .getByRole("button", { name: "Ta över" });
+        .getByRole("button", { name: "Ta över" })
+        .first(); // above the form, and again beside its locked button (#827)
       await expect(takeOver).toBeVisible();
       await expect(notice(manager)).toHaveCount(0);
       await expect(reread(manager)).toHaveCount(0);

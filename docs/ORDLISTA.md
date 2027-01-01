@@ -165,7 +165,7 @@ Kod: `manager` · Legacy-manual: samma · Legacy: samma, "Manager" · Nytt UI: s
 **GX1 / MX1**\
 Två påhittade besättningar för kaniner som sålts till någon utanför genbanken, till exempel som
 sällskapsdjur: GX1 för gotlandskanin, MX1 för mellerudskanin. En kanin utan intyg kan bara säljas
-hit. Kaniner i GX1 och MX1 är inaktiva.\
+hit, utom i inkorgen medan ett felaktigt pappersintyg rättas (2026-12-31). Kaniner i GX1 och MX1 är inaktiva.\
 Kod: `OUTSIDE_GENEBANK_HERDS` · Legacy-manual: "GX1/MX1" · Legacy: "Utanför genbanken" · Nytt UI: "Utanför genbanken", "Såld utanför genbanken"
 
 **Inavelskoefficient (F)**\
@@ -186,8 +186,8 @@ Kod: `Individual.number` · Legacy-manual: "individnummer", "genbanksnummer" · 
 
 **Intyg**\
 Kaninens stamtavla och beviset på att den är registrerad i genbanken. Det finns pappersintyg och
-digitala intyg. En kanin registreras alltid med intyg och får då sitt individnummer; utan intyg kan
-den inte registreras. Intyget följer med kaninen när den säljs. Kallas också genbanksintyg.\
+digitala intyg. En kanin registreras med intyg och får då sitt individnummer. Undantag från 2026-12-31:
+är pappersintyget fel registrerar inkorgen kaninen utan det, och intyget läggs in när det är rättat. Intyget följer med kaninen när den säljs. Kallas också genbanksintyg.\
 Kod: `certificate`, `digital_certificate` · Legacy-manual: "intyg", "genbanksintyg" · Legacy: samma · Nytt UI: samma, "stamtavleintyg"
 
 **Intygsnummer**\
@@ -308,7 +308,7 @@ Kod: `rex` (boolean) · Legacy-manual: – · Legacy: fritext i hårlag · Nytt 
 **Registrera / registrerad kanin**\
 En registrerad kanin är inskriven i stamboken med intyg, pappersintyg eller digitalt intyg, och har
 därmed fått sitt individnummer. Att registrera är att skriva in kaninen med intyg; utan intyg går det
-inte. I nya Stamboken gör du det från kullistan när ungen är 6 veckor.\
+inte, utom när inkorgen väntar på att ett felaktigt pappersintyg rättas (2026-12-31). I nya Stamboken gör du det från kullistan när ungen är 6 veckor.\
 Kod: `Individual`, `Bunny.fate` (`registered`) · Legacy-manual: "Registrerade djur", "registrera" · Legacy: "Registrera", "Registrerad" · Nytt UI: samma, "Skriv in"
 
 **Riktiga stamboken / testmiljön**\
@@ -504,7 +504,7 @@ Projektägaren beslutade 2026-10-30:
 8. Fliken **Kaniner** och menyvalet **Alla kaniner**; menyval skrivs med gemen efter första ordet: **Min besättning**, **Alla kaniner**.
 9. **Dödsorsak**, inte dödsnotering eller dödsanteckning.
 10. **Okänt** om kön, eftersom kön är ett t-ord; **Okänd** där ordet gäller ett en-ord, som okänd mor eller okänd kanin.
-11. **Registrerad kanin** är en kanin som skrivits in i stamboken med intyg, pappersintyg eller digitalt intyg, och därmed fått sitt individnummer. Att registrera utan intyg går inte längre.
+11. **Registrerad kanin** är en kanin som skrivits in i stamboken med intyg, pappersintyg eller digitalt intyg, och därmed fått sitt individnummer. Att registrera utan intyg går inte längre. Undantag, beslutat 2026-12-31: är pappersintyget fel registrerar inkorgen kaninen utan det, och intyget läggs in när det är rättat ([ADR-0021](adr/0021-en-kanin-registreras-genom-register-rabbit.md)).
 12. **Brokig**, inte scheck, om vita kaniner med färgade fläckar, som i färgatlasen och färgnamnen
     (beslutat 2026-11-12).
 13. Beslutat 2026-11-12: **Besättning** om en enskild uppfödares kaniner, aldrig genbank. **Genbank** är hela rasens bevarade population, och föreningen har två. **Genbanksbesättning** får användas som förtydligande. Orden följer handlingsplanen och FAO, se posterna Besättning och Genbank.

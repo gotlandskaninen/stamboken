@@ -92,7 +92,7 @@ beforeEach(() => {
     if (path === "/v2/marknad/status") return { enabled: true };
     if (path === "/user") return account ?? refuse(401, "");
     if (path === "/v2/marknad") return { ads: [wanted()] };
-    if (path === "/v2/marknad/mina") return { ads: mine };
+    if (path === "/v2/marknad/mina") return { ads: mine, sale: null };
     if (path === "/v2/marknad/underlag?typ=sok")
       return member
         ? underlag({ rabbits: [] })
@@ -246,6 +246,7 @@ describe("the wanted form", () => {
     fireEvent.change(title(), { target: { value: "Hona" } });
     fireEvent.click(screen.getByRole("radio", { name: "Mellerudskanin" }));
     fireEvent.click(screen.getByRole("checkbox", { name: /Koharen/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Min e-post/ }));
     fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
     await waitFor(() => expect(actions.createListing).toHaveBeenCalled());
     expect(actions.createListing).toHaveBeenCalledWith("konto-5", {
@@ -256,9 +257,116 @@ describe("the wanted form", () => {
       town: "Testby",
       region: "Testlän",
       show_phone: false,
-      show_email: false,
+      show_email: true,
       koharen: true,
     });
+  });
+
+  it("says all that is left out at once, and saves nothing until it is there", async () => {
+    render(
+      <ModeProvider mode="prod">
+        <ListingForm
+          account={5}
+          host="prod"
+          underlag={underlag({ rabbits: [], town: null, region: null })}
+          wanted
+        />
+      </ModeProvider>,
+    );
+    const said = () =>
+      screen.queryAllByRole("alert").map((alert) => alert.textContent);
+    const submit = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+    submit();
+    expect(said()).toEqual([
+      "Skriv vad du söker.",
+      "Välj en ras.",
+      "Välj en ort.",
+    ]);
+    expect(title()).toHaveFocus();
+    fireEvent.click(screen.getByRole("radio", { name: "Mellerudskanin" }));
+    expect(said()).toEqual(["Skriv vad du söker.", "Välj en ort."]);
+    fireEvent.change(title(), { target: { value: "Hona" } });
+    expect(said()).toEqual(["Välj en ort."]);
+    submit();
+    expect(said()).toEqual(["Välj en ort."]);
+    await waitFor(() => expect(screen.getByLabelText("Ort")).toHaveFocus());
+    expect(actions.createListing).not.toHaveBeenCalled();
+  });
+
+  it("asks for a way to be reached together with the rest", () => {
+    render(
+      <ModeProvider mode="prod">
+        <ListingForm
+          account={5}
+          host="prod"
+          underlag={underlag({
+            rabbits: [],
+            town: null,
+            region: null,
+            email: null,
+            phone: "070-000 00 00",
+          })}
+          wanted
+        />
+      </ModeProvider>,
+    );
+    const said = () =>
+      screen.queryAllByRole("alert").map((alert) => alert.textContent);
+    const noMail =
+      "Vi har ingen e-postadress till dig. Kryssa i att telefonnumret ska visas. Numret måste finnas i dina medlemsuppgifter.";
+    const koharen =
+      "Koharens läsare behöver ditt telefonnummer eller din e-post. Kryssa för något av dem.";
+    fireEvent.click(screen.getByRole("checkbox", { name: /Koharen/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+    expect(said()).toEqual([
+      "Skriv vad du söker.",
+      "Välj en ras.",
+      "Välj en ort.",
+      noMail,
+      koharen,
+    ]);
+    fireEvent.click(screen.getByRole("checkbox", { name: /telefon/i }));
+    expect(said()).toEqual([
+      "Skriv vad du söker.",
+      "Välj en ras.",
+      "Välj en ort.",
+    ]);
+    expect(actions.createListing).not.toHaveBeenCalled();
+  });
+
+  it("with a tick the server decides, as the number may be newer than the page", async () => {
+    const error = "Vi har ingen e-postadress till dig.";
+    actions.createListing.mockResolvedValue({
+      ok: true,
+      id: 7,
+      state: "utkast",
+      updated_at: "y",
+    });
+    actions.previewListing.mockResolvedValue({
+      ok: false,
+      status: 400,
+      field: "show_phone",
+      error,
+    });
+    render(
+      <ModeProvider mode="prod">
+        <ListingForm
+          account={5}
+          host="prod"
+          underlag={underlag({ rabbits: [], email: null, phone: null })}
+          wanted
+        />
+      </ModeProvider>,
+    );
+    fireEvent.change(title(), { target: { value: "Hona" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Mellerudskanin" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Koharen/ }));
+    const phone = screen.getByRole("checkbox", { name: /telefon/i });
+    fireEvent.click(phone);
+    fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));
+    await waitFor(() => expect(phone).toHaveAccessibleDescription(error));
+    expect(actions.createListing).toHaveBeenCalled();
   });
 
   it("keeps its draft apart from a sale ad's, and brings it back", () => {
@@ -310,7 +418,7 @@ it("a sale ad's form has the Koharen tick, and sends it", async () => {
   );
   const tick = screen.getByRole("checkbox", { name: /Koharen/ });
   expect(tick).toHaveAccessibleName(
-    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer, födelsedatum och föräldrar trycks också. Bilderna, med fotografens namn, är med om föreningen får använda dem.",
+    "Ta med annonsen i Koharen också Genbanksansvarig hämtar annonserna när nästa nummer görs. Då trycks ditt namn, ditt besättningsnummer, orten och de kontaktuppgifter du har kryssat för. Kaninens nummer och födelsedatum och föräldrarnas namn trycks också. De valda bilderna, med fotografens namn, är med om föreningen får använda dem.",
   );
   fireEvent.click(tick);
   fireEvent.click(screen.getByRole("button", { name: "Förhandsgranska" }));

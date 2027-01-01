@@ -133,9 +133,9 @@ kvittot, både på länksidan (`/rapport`) och för den som är
 inloggad, men inte på en pappersrapport eller för genbankens egna redaktörer (manager, admin). Dialogen
 skickar `POST …/hjalp` med `{text}` (högst 2000 tecken), som skapar ett textärende i kön på samma sätt som
 `…/kull/foralder`: `kind` `meddelande`, utan bilder, med `ref_data.hjalp` `{year, page}` där `page` är
-`lanksida` eller `arsrapport`. Ärendet hamnar i besättningens genbank. Det går att skicka så länge rapporten
-öppnas (Jonas 2026-12-16): med länken till och med rundans slutdatum, då länken slutar gälla, och med
-kontots åtkomst också efter det. `…/kull/foralder` kräver däremot en öppen runda. Samma fråga igen medan
+`lanksida` eller `arsrapport`. Ärendet hamnar i besättningens genbank. Det går att skicka
+med länken till och med rundans slutdatum, och med kontots åtkomst också efter det (Jonas 2026-12-16). Efter
+slutdatumet läser länken bara (se [Länken efter att rundan stängt](#länken-efter-att-rundan-stängt-302)). `…/kull/foralder` kräver däremot en öppen runda. Samma fråga igen medan
 ärendet är öppet ger ärendets nummer i stället för ett nytt ärende, som efter ett svar som tappades på vägen.
 En besättning kan skicka högst fem frågor per rapportår; den sjätte ger 409.
 
@@ -150,6 +150,39 @@ skapas via RegisterLitter, registreringen eller Min besättnings födelse-route,
 får sitt första födelsedatum via `update_breeding`. En befintlig kull kan fortfarande rättas.
 I årsrapporten pekar texten på "Hittar du inte modern eller fadern?", och
 morväljaren döljer en mor som dog före det ifyllda födelsedatumet.
+
+## Länken efter att rundan stängt (#302)
+
+Dagen efter rundans `end_date` öppnar den personliga länken fortfarande, men den läser bara, tills nästa runda
+har börjat i samma genbank: en runda för ett senare år som genbanken har aktiverat och vars `start_date` är i dag
+eller tidigare. Den andra genbankens runda påverkar inte. Regeln räknas ut vid varje anrop
+(`report_code.refusal(..., for_read=True)`), och inget sparas om att länken är avslutad.
+
+- **Läser:** `POST /api/v2/rapport/oppna`, `GET /api/v2/rapport/mina` och rapportvyn
+  `GET …/besattning/<besättning>/<år>`, också för en besättning som har avaktiverats. Avaktiveras den medan
+  rundan är öppen gäller länken inte förrän rundan har stängt.
+- **Allt annat** under `…/besattning/<besättning>/<år>` ger 409 med `code` `rundan_stangd`, också uppslagen,
+  registerutdraget och Få hjälp. Spärren sitter i `_report_target`, så en ny rutt är stängd om den inte själv
+  ber om läsrätt (`for_read`), och den prövas igen under rapportens lås.
+- **403 `lank_ogiltig`** som förut: en återkallad länk, en ny huvudmedlem, ingen giltig mottagare, eller när
+  nästa runda har börjat.
+- **Rapportvyn** har `read_only: true`, och då är `draft` null och `can_change`, `can_withdraw` och
+  `can_complete_missing` falska. Den har inget om medlemskapet, kontot, kontaktuppgifterna eller köparna, inte
+  heller maskerat, och `vantande`, `kopanmalningar` och `kopbegaranden` är tomma. Ändringar som väntar på
+  bekräftelse visas med fält, läge och datum, aldrig med värdet. Att läsa den vyn skriver ingenting.
+- **Det som hänt efter 31 december visas inte.** Kaninraderna i den läsande vyn har ingen senare försäljning, död
+  eller rapportering, eftersom det kan ha hänt efter stängningen. En försäljning med datum under rapportåret står kvar.
+- **Sista dagen räknas efter låsen.** En skrivning som väntar på rapportens lås över midnatt får 409.
+- **`read_only` är false för ett konto.** Har den inloggade egen rätt till besättningen gäller kontot, så
+  genbanksansvarig och admin rättar som förut efter stängningen.
+- **Ny länk** efter stängningen mejlar en länk som läser. Går den nya länken inte att öppna, för att besättningen
+  är avaktiverad medan rundan är öppen eller nästa runda har börjat, svarar servern 409 och den gamla återkallas
+  inte. Inbjudningar går inte ut efter `end_date`.
+
+Sidan visar då bara kvittot, eller en text om att ingen rapport är inskickad (`ClosedReport.tsx`, #303), och tar
+bort besättningens lokala utkast för året ur webbläsaren. Möter en öppen sida 409 `rundan_stangd` läser den om vyn.
+
+Svaren från `/api/v2/rapport/…` och rapportvyn har `Cache-Control: no-store`, felen också.
 
 ## Dödsfall
 
@@ -345,7 +378,8 @@ meddelanden och köparuppgifter är inte med. Köp och försäljningar från ett
 - `what`: `inskick`, `kop_saknas` (S7), `kopanmalan`, `foto` eller `forsaljning`.
 - `state`: `tolkas` (ny, med ett intyg som väntar på bildmodellen), `vantar` (ny), `arbetar`
   (någon har posten, eller avsändaren har fått en fråga), `registrerad` (skickade foton vars
-  `TRANSFER` är registrerad, medan posten är öppen) eller `klart` (stängd, också som dubblett eller
+  `TRANSFER` är registrerad, medan posten är öppen; efter rundans slut också en köpanmälan, som bara den öppna
+  vyn stänger) eller `klart` (stängd, också som dubblett eller
   skräp).
 
 ## Påminnelser

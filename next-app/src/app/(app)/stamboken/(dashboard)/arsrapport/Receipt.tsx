@@ -2,12 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import {
   MATRIKEL_LABEL,
   PENDING_SALE_TEXT,
@@ -23,6 +18,7 @@ import {
 import { ReportStatus } from "./ReportStatus";
 import { DETAIL_ID, SubmittedDetails } from "./SubmittedDetails";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 // Through the link only the sales reported through it go (FB5, #897).
 const WITHDRAW_LINK_TEXT =
@@ -56,19 +52,22 @@ export function Receipt({
   focusOnMount = false,
   accountOffer = false,
   others = [],
+  contact,
 }: {
   view: ReportView;
   receipt: ReceiptData | null;
   receivedOn?: string;
-  hasDraft: boolean;
-  busy: boolean;
-  onChange: () => void;
-  onWithdraw: (reason?: string) => Promise<React.ReactNode>;
+  // none of the four for a closed link (view.read_only), which offers neither Ändra nor Dra tillbaka
+  hasDraft?: boolean;
+  busy?: boolean;
+  onChange?: () => void;
+  onWithdraw?: (reason?: string) => Promise<React.ReactNode>;
   focusOnMount?: boolean; // right after a Skicka: show the receipt and read it out
   // the view has been fetched again since the receipt came: it alone says what waits
   // the personal link where code login is on (5.1, fråga 9): offer an account, last
   accountOffer?: boolean;
   others?: string[]; // the member's other herds with this year's report still to send (#565)
+  contact?: React.ReactNode; // whom to call, under a closed link's text
 }) {
   const report = view.report; // null until the refreshed view arrives after the first Skicka
   const editor = view.access === "manager" || view.access === "admin";
@@ -126,7 +125,7 @@ export function Receipt({
 
   const withdraw = async () => {
     setError(null);
-    const e = await onWithdraw(editor ? reason.trim() : undefined);
+    const e = await onWithdraw?.(editor ? reason.trim() : undefined);
     if (e) setError(e);
     else setAsking(false);
   };
@@ -158,19 +157,7 @@ export function Receipt({
           );
           // a link to its list below, once the view has this submission
           return n > 0 && showDetails ? (
-            <a
-              key={label}
-              href={`#${id}`}
-              className={styles.statLink}
-              onClick={(e) => {
-                // on /rapport a hash is a report link: LinkGate would open it and refuse
-                if (location.pathname !== "/rapport") return;
-                e.preventDefault();
-                const list = document.getElementById(id);
-                list?.focus({ preventScroll: true });
-                list?.scrollIntoView?.();
-              }}
-            >
+            <a key={label} href={`#${id}`} className={styles.statLink}>
               {stat}
             </a>
           ) : (
@@ -221,7 +208,7 @@ export function Receipt({
             <p className={styles.line} style={{ margin: "4px 0" }}>
               Ingen kull med minst en unge född {view.year} är registrerad i{" "}
               {view.herd.herd}.
-              {view.vantande_kullar.length > 0
+              {view.round.open && view.vantande_kullar.length > 0
                 ? ` En kull som väntar på köpet räknas för stödet först när du har slutfört den.`
                 : report?.can_change &&
                   ` Har du fått en kull? Tryck ${changeLabel} och lägg till kullen.`}
@@ -270,6 +257,7 @@ export function Receipt({
         <ReportStatus status={{ kind: "saved", at: null, changing: true }} />
       )}
       {report?.can_change &&
+        view.round.open &&
         view.vantande_kullar.some((l) => l.state === "klar") && (
           <p>
             En kull kan slutföras. Tryck på <b>{changeLabel}</b> och sedan på{" "}
@@ -290,11 +278,17 @@ export function Receipt({
             className={styles.meta}
             style={{ alignSelf: "center", margin: 0 }}
           >
-            {view.round.end_date
+            {/* an editor changes it after the last day too */}
+            {view.round.end_date && view.round.end_date >= todayStockholm()
               ? `till och med ${fmtDate(view.round.end_date)}`
               : ""}
           </span>
         </div>
+      ) : view.read_only ? (
+        <>
+          <ReportStatus status={{ kind: "readonly", submitted: true }} />
+          {contact}
+        </>
       ) : (
         <ReportStatus status={{ kind: "closed" }} />
       )}
@@ -333,8 +327,9 @@ export function Receipt({
           </Link>
         </div>
       )}
-      <Dialog
+      <BackDialog
         open={asking}
+        busy={busy}
         onClose={() => setAsking(false)}
         aria-labelledby="wd-title"
       >
@@ -369,6 +364,7 @@ export function Receipt({
             type="button"
             className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
             onClick={() => setAsking(false)}
+            disabled={busy}
           >
             Avbryt
           </button>
@@ -381,7 +377,7 @@ export function Receipt({
             Dra tillbaka rapporten
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </>
   );
 }

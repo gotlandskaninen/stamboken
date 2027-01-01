@@ -16,3 +16,5 @@ next-app/src/app/(app)/stamboken/(dashboard)/admin/_components/navConfig.ts:\(ut
 next-app/src/app/(app)/stamboken/(dashboard)/admin/layout.tsx:falls back to "din genbank"
 # API-sökvägen /founder-statistics/ (och kommentaren om den) är ingen text till användaren.
 next-app/src/redux/api/apiSlice.ts:founder-statistics
+# Sökningen i manualen känner igen medlemmens egna ord. De visas aldrig.
+next-app/src/lib/manualSearch.ts:"(sälja såld|intyg certifikat) [^"]*",

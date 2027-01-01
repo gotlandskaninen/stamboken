@@ -70,6 +70,14 @@ const cases: [StatusKind, string][] = [
     "Sista dag för stödet var 31 januari 2027. För den första blanketten räknas mottagningsdatumet.",
   ],
   [
+    { kind: "readonly", submitted: true },
+    "Rundan är stängd. Du kan läsa din årsrapport här tills nästa runda öppnar. Kontakta genbanksansvarig om något behöver rättas.",
+  ],
+  [
+    { kind: "readonly", submitted: false },
+    "Rundan är stängd. Det finns ingen inskickad årsrapport för den här besättningen. Kontakta genbanksansvarig.",
+  ],
+  [
     { kind: "editor", herd: "G9001" },
     "Du ser G9001:s rapport som genbanksansvarig.",
   ],

@@ -351,7 +351,7 @@ export function SubmittedDetails({ view }: { view: ReportView }) {
               <td data-label="Född" style={{ minWidth: "24ch" }}>
                 {fmtDate(l.birth_date)}
                 <div>
-                  <LitterStatus litter={l} />
+                  <LitterStatus litter={l} closed={!view.round.open} />
                 </div>
               </td>
               {[l.mother, l.father].map((parent, i) => (

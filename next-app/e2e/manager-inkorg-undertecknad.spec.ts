@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect, type Browser, type Page } from "@playwright/test";
+import { test, expect, type Browser, type Page } from "../e2e-shared/test";
 import { TEST_USERS, type TestRole } from "../e2e-shared/auth";
+import { answer } from "./inkorg-rows";
 
 // #734: the seller signed the sale on the paper certificate, so any handler registers it at once in the inbox.
 // For a local run, name the test API in E2E_API_CONTAINER.
@@ -30,6 +31,7 @@ type Made = {
   item: number;
   documents: number[];
   rabbits: string[];
+  certificates: string[];
   seller: string;
   buyer: string;
 };
@@ -207,10 +209,41 @@ test("a row that differs is decided before the sale is registered", async ({
   await expect(register(page)).toBeEnabled();
   await page.getByLabel("Antal födda", { exact: true }).fill("7");
   await expect(register(page)).toBeDisabled();
-  await page
-    .getByRole("button", { name: "Fotot lästes fel, Stamboken stämmer" })
-    .click();
+  // the row is raised once the field is left
+  await page.getByLabel("Antal födda", { exact: true }).blur();
+  await answer(page, "Antal födda", /^Stamboken stämmer: fotot lästes fel/);
   await expect(register(page)).toBeEnabled();
+  // #870: or the paper is wrong, and it is saved as such before the sale
+  await answer(page, "Antal födda", "Stamboken stämmer: intyget är fel");
+  await expect(register(page)).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Spara intyget på kaninen först" })
+    .click();
+  await expect(page.getByText("Intyget är fel: där står 7.")).toBeVisible(); // the answer comes along
+  await page
+    .getByLabel("Intygsnummer", { exact: true })
+    .fill(made.certificates[0]);
+  await page
+    .getByLabel("Individnummer på pappret", { exact: true })
+    .fill(made.rabbits[0]);
+  await page.getByRole("button", { name: "Spara och nästa" }).click();
+  await expect(page.getByText(/är sparad/).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await open(page, made.item);
+  await expect(
+    page.getByRole("heading", { name: "Väntar på ett rättat intyg" }),
+  ).toBeVisible();
+  await saleDate(page, yesterday());
+  await page.getByRole("radio", { name: YES }).check();
+  await register(page).click();
+  await expect(box(page)).toHaveCount(0, { timeout: 15_000 });
+  // nothing to register while it waits, so what is known of the case is not folded
+  await page.getByText(/^Historik/).click();
+  await expect(
+    page.getByText(/Intyget är fel: antal födda \(där står 7\)/),
+  ).toBeVisible();
+  await expect(page.getByText(/Försäljning registrerad direkt/)).toBeVisible();
 });
 
 test("a sale date before the rabbit was born is refused with the reason", async ({

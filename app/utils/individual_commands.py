@@ -20,7 +20,7 @@ from typing import ClassVar, Protocol
 
 from peewee import DateField, fn
 
-from utils import number_assets
+from utils import number_assets, wrong_certificate
 from utils.buyer_mail import sv_date
 from utils.certificate_lifecycle import CertState, Event, check
 from utils.database import DB_PROXY as DATABASE
@@ -76,6 +76,7 @@ from utils.individual_number_v2 import (
     ReleasedRabbit,
     RosterAliveExceeds6w,
     conflict_extensions,
+    has_certificate,
     kept_litter_number,
     litter_mismatch,
     litter_year,
@@ -1003,6 +1004,7 @@ class AssignPaperCertificate(PolicyCommand):
 
     certificate: str | None
     paper_number: str | None = None
+    corrected: bool = False  # from the queue, which has compared the certificate with the rabbit
     apply_rank = 20
     policy_stage = Stage.CERT_AUTH
 
@@ -1020,12 +1022,23 @@ class AssignPaperCertificate(PolicyCommand):
             return
         if looks_like_date(value):  # #607: before the lookup, which would find another date's rabbit
             raise IndividualRefused(NOT_A_CERTIFICATE)
-        if Individual.select().where(Individual.certificate == value).exists():
+        another = has_certificate(value) & (Individual.id != ctx.stored.id)
+        if Individual.select().where((Individual.certificate == value) | another).exists():
             logger.warning(
                 f"User: {ctx.user.id} trying to change {ctx.stored.id}:{ctx.stored.number} "
                 f"intyg number already exists {value}"
             )
             raise IndividualRefused("Individual certificate already exists")
+        # #870: held for the rabbit whose wrong certificate has it, and none but the corrected one goes on that rabbit
+        if holder := wrong_certificate.holder_of(value, Individual.id != ctx.stored.id):
+            why = wrong_certificate.held_by(holder, value, ctx.user)
+            if why is None:
+                raise IndividualRefused("Individual certificate already exists")
+        else:
+            why = None if self.corrected else wrong_certificate.refused_by_hand(value, ctx.stored)
+        if why:
+            envelope = {"status": "error", "message": why, "problem_status": 409, "title": "paper_waits"}
+            raise IndividualRefused(envelope=envelope)
 
     @property
     def event(self):
@@ -1394,6 +1407,7 @@ class IssueDigitalCertificate(PolicyCommand):
         number = 100000 if latest is None else latest + 1
         ind.certificate = None
         ind.digital_certificate = number
+        wrong_certificate.digital(ind)
         stamp_first_certificate(ind, before)
         check(before, Event.ISSUE_NUMBER, ind.cert_state())
 
@@ -1418,6 +1432,7 @@ def assign_certificate_number(individual):
         nextval = max_number + 1
     individual.digital_certificate = nextval
     individual.certificate = None
+    wrong_certificate.digital(individual)
     stamp_first_certificate(individual, before)
     individual.save(
         only=[
@@ -1436,6 +1451,10 @@ ALIVE_BELOW_KITS = (
     "Kullen har {kits} registrerade ungar som levde vid 6 veckor. Antal levande vid 6 veckor kan inte vara färre."
 )
 CERTIFIED_LITTER = "Kontakta genbanksansvarig för att ändra en kull med intyg."
+BORN_MISSING = "Kullen saknar antal födda. Fyll i det tillsammans med antalet vid 6 veckor."
+CERTIFIED_LITTER_MISSING = (
+    "Kullen har intyg och saknar {missing}. Genbanksansvarig fyller i det under Kullar och parningar i besättningen."
+)
 COUNT_ALREADY_CONFIRMED = "Kullens antal vid 6 veckor bekräftades nyss. Ladda om och jämför med pappret."
 LITTER_CHANGED = "Kullen ändrades samtidigt. Försök igen."  # a 409 to the callers
 LITTER_DUPLICATE_DAYS = 3  # a litter of the same mother this close may be the same one (spec 5.8, G2)
@@ -1843,21 +1862,27 @@ class ConfirmLitterSize(PolicyCommand):
         if self.litter_size is not None and self.litter_size < (kits := kits_in_litter(litter.id)):
             raise IndividualRefused(BORN_BELOW_KITS.format(kits=kits))
         born = self.litter_size if self.litter_size is not None else litter.litter_size
-        if born is None or born < 1 or (self.litter_size6w is not None and not 0 <= self.litter_size6w <= born):
+        if born is None:
+            raise IndividualRefused(BORN_MISSING)
+        if born < 1 or (self.litter_size6w is not None and not 0 <= self.litter_size6w <= born):
             raise IndividualRefused(LITTER_SIZE6W_ABOVE_BORN)
         if self.litter_size6w is not None and self.litter_size6w < (kits := kits_alive_at_6_weeks(litter)):
             raise IndividualRefused(ALIVE_BELOW_KITS.format(kits=kits))
         # Legacy stores "" for no paper certificate (as in certified_count).
         paper = Individual.certificate.is_null(False) & (Individual.certificate != "")
         certified = paper | Individual.digital_certificate.is_null(False)
-        # confirming a preliminary count is no correction (5.8): the born count stays and the 6-week count is given
-        confirms = (
-            litter.litter_size6w_preliminary
-            and self.litter_size6w is not None
-            and self.litter_size in (None, litter.litter_size)
-        )
+        # confirming a preliminary count is no correction (5.8), nor is giving a missing one (#828): the born count
+        # stays and the 6-week count is given
+        born_stays = self.litter_size in (None, litter.litter_size)
+        unconfirmed = litter.litter_size6w is None or litter.litter_size6w_preliminary
+        confirms = unconfirmed and self.litter_size6w is not None and born_stays
         if not confirms and Individual.select().where((Individual.breeding == litter.id) & certified).exists():
-            raise IndividualRefused(CERTIFIED_LITTER)  # under the litter's lock: a kit's certificate is counted in it
+            counts = (("antal födda", litter.litter_size), ("antal vid 6 veckor", litter.litter_size6w))
+            missing = " och ".join(name for name, count in counts if count is None)
+            # under the litter's lock: a kit's certificate is counted in it
+            if missing and (born_stays or litter.litter_size is None):
+                raise IndividualRefused(CERTIFIED_LITTER_MISSING.format(missing=missing))
+            raise IndividualRefused(CERTIFIED_LITTER)
         # shortcut: no roster lock yet (4b Task 3, issue #79); add the refusal when count_at_6_weeks exists
 
     def apply(self, ctx):

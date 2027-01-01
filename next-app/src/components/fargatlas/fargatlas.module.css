@@ -305,7 +305,6 @@
 
 /* The print view: the groups without the menu (the topbar hides itself), each photo small beside its text. */
 @media print {
-  .skrivUt,
   .nyckelSektion,
   .hopplista {
     display: none !important;

@@ -6,7 +6,6 @@ import {
   Box,
   Button,
   CircularProgress,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -22,6 +21,7 @@ import {
   getLitterNumber,
   type LitterNumberInfo,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import { BackDialog } from "@/components/BackDialog";
 
 export interface LitterNumberUnlockHandle {
   /** The browser's Back: as Escape */
@@ -117,24 +117,26 @@ export function LitterNumberUnlockDialog({
     if (wanted == null) return;
     setSaving(true);
     setError(null);
-    const r = await changeLitterNumber(
-      breedingId,
-      wanted,
-      env,
-      info?.renumbered,
-    );
-    setSaving(false);
+    let r;
+    try {
+      r = await changeLitterNumber(breedingId, wanted, env, info?.renumbered);
+    } catch {
+      return setError("Det gick inte att nå servern. Försök igen.");
+    } finally {
+      setSaving(false);
+    }
     if (r.success) onChanged();
     else {
       setError(r.error);
-      await reload();
+      await reload().catch(() => {}); // the refusal stays
     }
   };
 
   return (
-    <Dialog
+    <BackDialog
       open
-      onClose={saving ? undefined : onClose}
+      busy={saving}
+      onClose={onClose}
       aria-labelledby="unlock-litter-number-title"
     >
       <DialogTitle id="unlock-litter-number-title">
@@ -225,6 +227,6 @@ export function LitterNumberUnlockDialog({
           </Button>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

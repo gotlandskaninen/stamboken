@@ -876,6 +876,7 @@ def anonymize_person(member, actor, deferred_originals=None, deferred_accounts=N
             raise LinkError("Kontot har en roll", "Ta bort kontots roller innan personen anonymiseras")
         membership = person.membership
         erased_before = is_anonymized(person)  # read under the lock: a repeated erasure is no transition
+        addresses = annonser.own_addresses(person.id)  # before the person is emptied
         contacts = snapshot_before_leaving(person)  # the herds' contact, with her values still in it
         on_person_anonymizing(person)
         before = user.effective_herd_ids() if user is not None else set()
@@ -953,7 +954,7 @@ def anonymize_person(member, actor, deferred_originals=None, deferred_accounts=N
             .execute()
         ]
         payload["applications_redacted"] = len(application_ids)
-        annonser.erase_member(person.id)  # their ads and messages; before the member's own mails are forgotten
+        annonser.erase_member(person.id, addresses)  # ads and messages; before the member's mails are forgotten
         forget_recipient("member", person.id)  # the queue keeps no address hash or dedupe key of the erased
         if user is not None:
             forget_recipient("user", user.id)  # nor of the account's mail (notices, applications, the intake queue)
@@ -1030,6 +1031,8 @@ def erase_unlinked_account(user_id, actor_id):
                 type="has-person",
             )
         User.update(name_on_check_page=False).where(User.id == user.id).execute()
+        addresses = annonser.own_addresses(user_id=user.id)  # before the account is emptied
+        annonser.erase_signed_out(addresses)
         forget_recipient("user", user.id)
         erase_account(user)  # `user` keeps the values read under the lock
         originals = erase_user_from_inbox(user.id)

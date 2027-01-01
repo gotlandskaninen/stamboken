@@ -1058,6 +1058,9 @@ export function IndividualDetail({
               <RabbitFacts
                 rabbit={individual}
                 onFillIn={canEdit ? openForm : undefined}
+                breederHerd={user.is_owner?.find(
+                  (herd) => herd === individual.origin_herd?.herd,
+                )}
                 certificate={
                   <>
                     {/* In a row of their own, above the digital certificate's buttons */}
@@ -1342,6 +1345,9 @@ export function IndividualDetail({
           onClose={() => setCertificateOpen(false)}
           herd={herdId}
           individualNumber={individual.number || ""}
+          addressRequired={
+            !user.is_admin && !user.is_manager?.includes(individual.genebank_id)
+          }
         />
       )}
     </Box>

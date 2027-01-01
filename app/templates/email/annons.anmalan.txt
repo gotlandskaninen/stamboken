@@ -15,5 +15,6 @@ Personen har skrivit den här adressen: {{ address }}. Den är inte kontrollerad
 Svara på det här mejlet för att skriva till personen.
 {% else -%}
 Personen har inte lämnat någon e-postadress.
-{% endif -%}
+{% endif %}
+Radera det här mejlet senast 90 dagar efter att anmälan är avgjord.
 {% endblock %}

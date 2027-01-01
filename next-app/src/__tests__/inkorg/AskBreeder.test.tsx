@@ -263,6 +263,8 @@ describe("Svara och Fråga någon annan", () => {
         null,
         "avsandaren",
         null,
+        null,
+        null,
       ),
     );
   });
@@ -299,8 +301,55 @@ describe("Svara och Fråga någon annan", () => {
         null,
         "innehavaren",
         "M3",
+        null,
+        null,
       ),
     );
+  });
+
+  it("says which certificate the breeder is asked to correct (#832)", async () => {
+    render(<AskBreeder {...props(null, "G2")} newPaperFor={31} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    send("Farfar är fel.");
+    await waitFor(() =>
+      expect(askBreeder.mock.lastCall?.slice(4)).toEqual([
+        "innehavaren",
+        "G2",
+        null,
+        31,
+      ]),
+    );
+  });
+
+  it("tells which rabbit it is when a certificate is to be corrected, also to a herd the handler typed (#870)", async () => {
+    const onRefused = vi.fn();
+    askBreeder.mockResolvedValueOnce({
+      ok: false,
+      problem: { status: 409, detail: "Mejlet är inte skickat." },
+    });
+    render(
+      <AskBreeder
+        {...props(null, "G2")}
+        newPaperFor={31}
+        held={{ rabbit: 7, onRefused }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Fråga någon" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Besättningen som ska få frågan" }),
+      { target: { value: "G7" } },
+    );
+    send("Farfar är fel.");
+    await waitFor(() =>
+      expect(askBreeder.mock.lastCall?.slice(4)).toEqual([
+        "innehavaren",
+        "G7",
+        7,
+        31,
+      ]),
+    );
+    await screen.findByText("Mejlet är inte skickat."); // in the letter, by the herd
+    expect(onRefused).not.toHaveBeenCalled();
   });
 
   it("follows the suggestion until the handler types, so a withdrawn one never goes", () => {
@@ -338,6 +387,8 @@ describe("Svara och Fråga någon annan", () => {
         "prod",
         null,
         "genbanksansvarig",
+        null,
+        null,
         null,
       ),
     );

@@ -11,8 +11,9 @@ import {
 } from "@testing-library/react";
 
 const replace = vi.fn();
+const refresh = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), replace }),
+  useRouter: () => ({ refresh, replace }),
 }));
 const readMode = vi.fn(() => "demo" as const);
 vi.mock("@/lib/mode", async (importOriginal) => ({
@@ -25,12 +26,13 @@ import {
   type ReportActions,
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import type {
-  Receipt,
-  ReportView,
+import {
+  localKey,
+  type Receipt,
+  type ReportView,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import "@/i18n"; // BuyerFields' labels
-import { view } from "./fixtures";
+import { submittedReport, view } from "./fixtures";
 
 // The page behind the personal link (/rapport): the same form in link mode.
 const receipt: Receipt = {
@@ -90,6 +92,7 @@ beforeEach(() => {
   window.scrollTo = vi.fn();
   window.localStorage.clear();
   replace.mockReset();
+  refresh.mockReset();
   readMode.mockClear();
 });
 afterEach(() => {
@@ -191,6 +194,35 @@ describe("ReportForm in link mode", () => {
       "arsrapport:link:G9001:2026",
     ]);
   });
+
+  it.each([null, submittedReport()])(
+    "a closed link offers nothing of the browser's own draft (%#)",
+    (report) => {
+      render(linkForm(actions()));
+      choose(1, "Finns kvar");
+      expect(window.localStorage).toHaveLength(1);
+      cleanup();
+      const closed = {
+        access: "code",
+        source: "link",
+        read_only: true,
+        report,
+      } as const;
+      render(
+        <ReportForm
+          link
+          env="prod"
+          view={view(closed)}
+          actions={actions()}
+          stickyTop={0}
+        />,
+      );
+      expect(
+        screen.queryByText("Osparade ändringar på den här enheten"),
+      ).toBeNull();
+      expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+    },
+  );
 
   it("link mode shows no profile link and no stored value", () => {
     const { container } = render(
@@ -536,8 +568,9 @@ describe("ReportForm in link mode", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
     for (const [label, value] of [
       [/Köparens namn/, "Ola Köpare"],
-      [/^Ort/, "Visby"],
-      [/^Postadress/, "Testgatan 1"],
+      [/^Postort/, "Visby"],
+      [/^Gatuadress/, "Testgatan 1"],
+      [/^Postnummer/, "623 55"],
       [/^E-post/, "ola@example.invalid"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -605,5 +638,416 @@ describe("ReportForm in link mode", () => {
       screen.queryAllByText(/Sidan stängdes efter två timmar/).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/Logga in igen/)).toBeNull();
+  });
+});
+
+// #303: the round has closed. The server's read_only decides, also when a view read again changes it.
+describe("a closed link", () => {
+  const round = {
+    start_date: "2025-12-31",
+    deadline: "2026-01-31",
+    end_date: "2026-03-30",
+    activated: true,
+    open: false,
+  };
+  const closed = (over: Partial<ReportView> = {}) =>
+    view({
+      access: "code",
+      source: "link",
+      read_only: true,
+      can_sell: false,
+      round,
+      report: {
+        ...submittedReport(),
+        can_change: false,
+        can_withdraw: false,
+      },
+      ...over,
+    });
+  const form = (a: ReportActions, v: ReportView) => (
+    <ReportForm
+      link
+      loginTip
+      accountOffer
+      env="prod"
+      view={v}
+      actions={a}
+      stickyTop={0}
+      contact={<p>Gotlandskanin: Test Kontakt</p>}
+    />
+  );
+  const key = (herd: string, year: number) => localKey("link", herd, year);
+  const copy = (message: string) =>
+    JSON.stringify({
+      data: { rabbits: {}, message, form: { rabbits: {}, message } },
+      updated_at: null,
+      revision: 0,
+    });
+  const RECEIPT =
+    "Rundan är stängd. Du kan läsa din årsrapport här tills nästa runda öppnar. Kontakta genbanksansvarig om något behöver rättas.";
+  const NO_RECEIPT =
+    "Rundan är stängd. Det finns ingen inskickad årsrapport för den här besättningen. Kontakta genbanksansvarig.";
+  const LATEST =
+    "Det senaste skickades inte in, för rundan hann stänga. Rapporten här nedanför är den som kom in tidigare.";
+  const FILLED_IN =
+    "Det du fyllde i skickades inte in, för rundan hann stänga.";
+  const REFUSAL = { individual_id: null, code: "rundan_stangd", message: "x" };
+  const all = (over = {}) =>
+    actions({
+      askForHelp: vi.fn(),
+      addLitter: vi.fn(),
+      changeLitter: vi.fn(),
+      getFathers: vi.fn(),
+      getMothers: vi.fn(),
+      reportPurchase: vi.fn(),
+      ...over,
+    });
+  const tick = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it("closed link shows receipt without editing actions", () => {
+    const a = all();
+    render(form(a, closed()));
+    expect(
+      screen.getByRole("heading", { name: /^Klart\. Årsrapporten för G9001/ }),
+    ).toBeTruthy();
+    expect(screen.getByText("Det här rapporterades")).toBeTruthy();
+    expect(screen.getByText(RECEIPT)).toBeTruthy();
+    expect(screen.getByText("Gotlandskanin: Test Kontakt")).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(screen.queryByText(LATEST)).toBeNull(); // nothing was refused here
+    for (const name of [/Registerutdraget/, /Skapa konto/, /Logga in/])
+      expect(screen.queryByRole("link", { name })).toBeNull();
+  });
+
+  it("closed report without submission does not show a receipt", () => {
+    render(form(all(), closed({ report: null })));
+    expect(screen.getByText(NO_RECEIPT)).toBeTruthy();
+    expect(screen.getByText("Gotlandskanin: Test Kontakt")).toBeTruthy();
+    expect(screen.queryByText(RECEIPT)).toBeNull();
+    expect(screen.queryByText(/kom in|Inskickad$/)).toBeNull();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("a closed link does not ask for a litter to be finished", () => {
+    const parent = { id: 1, number: "G9001-1", name: "Kanin1" };
+    const litter = {
+      mother: parent,
+      father: { ...parent, id: 2 },
+      birth_date: "2026-05-01",
+      litter_size: 4,
+      litter_size6w: null,
+    };
+    const states = ["vantar", "klar", "inaktuell"] as const;
+    const vantande_kullar = states.map((state, id) => ({
+      ...litter,
+      id,
+      state,
+    })) as ReportView["vantande_kullar"];
+    render(form(all(), closed({ vantande_kullar })));
+    expect(screen.getByText(/Ingen kull med minst en unge/)).toBeTruthy();
+    expect(screen.getAllByText("Inte slutförd")).toHaveLength(3);
+    expect(screen.queryByText(/slutför(t|a|as)? |Ta bort kullen/i)).toBeNull();
+
+    // nor the genebank's manager, who may still change the report
+    cleanup();
+    const manager = closed({
+      access: "manager",
+      source: "login",
+      read_only: false,
+      report: submittedReport(),
+      vantande_kullar,
+    });
+    render(<ReportForm env="prod" view={manager} actions={all()} />);
+    expect(screen.getByRole("button", { name: "Ändra" })).toBeTruthy();
+    expect(screen.getAllByText("Inte slutförd")).toHaveLength(3);
+    expect(screen.queryByText(/slutför(t|a|as)? |Ta bort kullen/i)).toBeNull();
+  });
+
+  it("closed link discards its local draft without autosaving", async () => {
+    vi.useFakeTimers();
+    const [mine, otherHerd, otherYear] = [
+      key("G9001", 2026),
+      key("G9002", 2026),
+      key("G9001", 2025),
+    ];
+    for (const k of [mine, otherHerd, otherYear])
+      window.localStorage.setItem(k, copy("Hemligt"));
+    const a = all();
+    render(form(a, closed()));
+    await tick(10_000);
+    expect(window.localStorage.getItem(mine)).toBeNull();
+    expect(window.localStorage.getItem(otherHerd)).toBe(copy("Hemligt"));
+    expect(window.localStorage.getItem(otherYear)).toBe(copy("Hemligt"));
+    expect(document.body.textContent).not.toContain("Hemligt");
+    expect(screen.queryByText(/Osparade ändringar/)).toBeNull();
+    for (const action of Object.values(a))
+      expect(action).not.toHaveBeenCalled();
+  });
+
+  it("closure while editing cancels autosave and reloads receipt", async () => {
+    vi.useFakeTimers();
+    const a = all({
+      saveDraft: vi.fn(() => fail(409, { code: "rundan_stangd" })),
+    });
+    const open = view({
+      access: "code",
+      source: "link",
+      report: null,
+    });
+    const { rerender } = render(form(a, open));
+    choose(1, "Finns kvar");
+    const kept = window.localStorage.getItem(key("G9001", 2026));
+    expect(kept).not.toBeNull();
+    await tick(2100);
+    expect(a.saveDraft).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    // typed before the new view arrives: neither kept nor sent
+    choose(2, "Finns kvar");
+    await tick(20_000);
+    expect(a.saveDraft).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(key("G9001", 2026))).toBe(kept);
+    rerender(form(a, closed({ report: null })));
+    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
+    expect(screen.getByText(NO_RECEIPT)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(FILLED_IN);
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+  });
+
+  // The closure can meet the check, the list of a check or of Skicka that waited past midnight, or Skicka itself.
+  it.each([
+    ["the check", { dryRun: () => fail(409, { code: "rundan_stangd" }) }],
+    [
+      "the check's list",
+      { dryRun: () => ok({ ok: false, refusals: [REFUSAL], warnings: [] }) },
+    ],
+    ["Skicka", { submitReport: () => fail(409, { code: "rundan_stangd" }) }],
+    [
+      "Skicka's list",
+      { submitReport: () => fail(422, { refusals: [REFUSAL] }) },
+    ],
+  ])("a change refused by %s is not taken for sent", async (_, over) => {
+    const a = all(over);
+    const report = submittedReport();
+    const { rerender } = render(
+      form(a, view({ access: "code", source: "link", report })),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+    fillAll();
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Inga sjukdomsfall eller defekter" }),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Skicka ändringarna" }),
+      );
+    });
+    expect(refresh).toHaveBeenCalled();
+    rerender(form(a, closed()));
+    expect(screen.getByRole("alert").textContent).toBe(LATEST);
+    expect(screen.getByText(RECEIPT)).toBeTruthy();
+  });
+
+  it("an answer to a paper report refused at the closing is not taken for sent", async () => {
+    const report = {
+      ...submittedReport(),
+      source: "paper" as const,
+      submitted: { rabbits: { "1": { val: "ej_angiven" } } } as never,
+      not_stated: [1],
+      can_complete_missing: true,
+    };
+    const a = all({
+      dryRunCompletion: () => ok({ ok: true, refusals: [], warnings: [] }),
+      submitCompletion: () => fail(409, { code: "rundan_stangd" }),
+    });
+    const { rerender } = render(
+      form(a, view({ access: "code", source: "link", report })),
+    );
+    choose(1, "Finns kvar");
+    fireEvent.change(within(row(1)).getByLabelText("Vikt"), {
+      target: { value: "2,8" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Skicka svar" }));
+    });
+    rerender(form(a, closed()));
+    expect(screen.getByRole("alert").textContent).toBe(LATEST);
+  });
+
+  it.each([true, false])(
+    "a signed-in member who reads through the link gets the closed report (sent: %s)",
+    (sent) => {
+      const v = closed(sent ? {} : { report: null });
+      render(<ReportForm env="prod" view={v} actions={all()} />);
+      expect(screen.getByText(sent ? RECEIPT : NO_RECEIPT)).toBeTruthy();
+      expect(screen.queryAllByRole("button")).toEqual([]); // nor Få hjälp
+    },
+  );
+
+  it("any other write that meets the closed round reads the page again", async () => {
+    const a = all({
+      dryRun: vi.fn(() => fail(409, { code: "rundan_stangd" })),
+    });
+    render(form(a, view({ access: "code", source: "link" })));
+    fillAll();
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Inga sjukdomsfall eller defekter" }),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Skicka årsrapporten" }),
+      );
+    });
+    expect(a.dryRun).toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("a round that has not begun gives the same answer, and the local copy stays", async () => {
+    vi.useFakeTimers();
+    const a = all({
+      saveDraft: vi.fn(() => fail(409, { code: "rundan_stangd" })),
+    });
+    const open = view({ access: "code", source: "link" });
+    const { rerender } = render(form(a, open));
+    choose(1, "Finns kvar");
+    await tick(2100);
+    expect(refresh).toHaveBeenCalled();
+    rerender(form(a, { ...open }));
+    expect(window.localStorage.getItem(key("G9001", 2026))).not.toBeNull();
+  });
+
+  it.each([false, true])(
+    "a round moved ahead and opened again saves what was typed (report: %s)",
+    async (sent) => {
+      const report = sent ? submittedReport() : null;
+      vi.useFakeTimers();
+      const a = all({
+        saveDraft: vi
+          .fn(() =>
+            ok({
+              updated_at: "2026-12-31T10:00:00+00:00",
+              submission_key: null,
+            }),
+          )
+          .mockImplementationOnce(
+            () => fail(409, { code: "rundan_stangd" }) as never,
+          ),
+      });
+      const open = view({ access: "code", source: "link", report });
+      const { rerender } = render(form(a, open));
+      if (report)
+        fireEvent.click(screen.getByRole("button", { name: "Ändra" }));
+      choose(2, "Finns kvar");
+      await tick(2100);
+      rerender(
+        form(a, {
+          ...open,
+          round: { ...round, start_date: "2099-01-01", end_date: "2099-03-01" },
+        }),
+      );
+      expect(screen.getByText("Rundan öppnar 1 januari 2099.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Skicka/ })).toBeNull();
+      await tick(10_000);
+      expect(a.saveDraft).toHaveBeenCalledTimes(1);
+
+      rerender(form(a, { ...open }));
+      await tick(100);
+      expect(screen.queryByText(/Rundan (är stängd|öppnar)/)).toBeNull();
+      fireEvent.change(within(row(2)).getByLabelText("Vikt"), {
+        target: { value: "2,8" },
+      });
+      const kept = window.localStorage.getItem(key("G9001", 2026))!;
+      expect(JSON.parse(kept).data.rabbits["2"].vikt).toBe(2.8);
+      await tick(2100);
+      expect(a.saveDraft).toHaveBeenCalledTimes(2);
+      expect(a.saveDraft.mock.calls[1][2].rabbits["2"].vikt).toBe(2.8);
+      // saved, so a later closing says nothing of a loss
+      rerender(form(a, closed()));
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+
+  it("a closed link drops its unfinished rabbit registrations, not an account's", () => {
+    const rabbit = (actor: string, year = 2026) =>
+      `arsrapport:kanin:prod:${actor}:G9001:${year}`;
+    const dropped = [rabbit("code-3"), `${rabbit("code-3")}#G9001-2511`];
+    const stays = [rabbit("user-5"), rabbit("code-3", 2025)];
+    for (const k of [...dropped, ...stays]) window.localStorage.setItem(k, "x");
+    render(form(all(), closed()));
+    expect(Object.keys(window.localStorage).sort()).toEqual(stays.sort());
+  });
+
+  it("late autosave after closure does not restore the form", async () => {
+    vi.useFakeTimers();
+    let answer = (_: unknown) => {};
+    const a = all({
+      saveDraft: vi.fn(() => new Promise((resolve) => (answer = resolve))),
+    });
+    const { rerender } = render(
+      form(a, view({ access: "code", source: "link" })),
+    );
+    choose(1, "Finns kvar");
+    await tick(2100);
+    expect(a.saveDraft).toHaveBeenCalledTimes(1);
+    choose(2, "Finns kvar"); // newer than the save on its way: its answer would write the copy again
+    rerender(form(a, closed()));
+    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
+    await act(async () => {
+      answer({
+        ok: true,
+        data: { updated_at: "2026-12-31T10:00:00+00:00", submission_key: null },
+      });
+    });
+    await tick(10_000);
+    expect(window.localStorage.getItem(key("G9001", 2026))).toBeNull();
+    expect(screen.getByText(RECEIPT)).toBeTruthy();
+    expect(screen.queryAllByRole("radio")).toEqual([]);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("a round opened again gives the form back, with its local copy", async () => {
+    vi.useFakeTimers();
+    const a = all();
+    const { rerender } = render(form(a, closed()));
+    rerender(form(a, view({ access: "code", source: "link" })));
+    choose(1, "Finns kvar");
+    expect(window.localStorage.getItem(key("G9001", 2026))).not.toBeNull();
+    await tick(2100);
+    expect(a.saveDraft).toHaveBeenCalledTimes(1);
+  });
+
+  it("a revoked link still goes to the page for it", async () => {
+    vi.useFakeTimers();
+    const a = all({
+      saveDraft: vi.fn(() => fail(403, { code: "lank_ogiltig" })),
+    });
+    render(form(a, view({ access: "code", source: "link" })));
+    choose(1, "Finns kvar");
+    await tick(2100);
+    expect(replace).toHaveBeenCalledWith("/rapport/ogiltig");
+  });
+
+  it("account access keeps manager correction after closure", () => {
+    const a = all();
+    render(
+      <ReportForm
+        env="prod"
+        view={closed({
+          access: "manager",
+          source: "login",
+          read_only: false,
+          report: submittedReport(),
+        })}
+        actions={a}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Ändra" })).toBeTruthy();
+    expect(screen.queryByText(RECEIPT)).toBeNull();
+    expect(screen.queryByText(/till och med 30 mars 2026/)).toBeNull(); // the last day has passed
   });
 });

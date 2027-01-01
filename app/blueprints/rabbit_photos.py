@@ -131,14 +131,15 @@ def _may_edit_litter(litter):
 
 
 def _listed(individual, photos):
-    return _rows(photos, rp.photos(individual), _may_edit(individual))
+    herd = individual.current_herd
+    return _rows(photos, rp.photos(individual), _may_edit(individual), herd.id)
 
 
 def _listed_litter(litter, photos):
-    return _rows(photos, rp.litter_photos(litter.id), _may_edit_litter(litter))
+    return _rows(photos, rp.litter_photos(litter.id), _may_edit_litter(litter), litter.breeding_herd_id_id)
 
 
-def _rows(photos, shown, may_edit):
+def _rows(photos, shown, may_edit, herd_id):
     """The photos as the page gets them; the flags say what `change` and `remove` will let this user do."""
     demo = settings.service.demo_instance
     return [
@@ -150,6 +151,7 @@ def _rows(photos, shown, may_edit):
             "large": photo.large,
             "may_tick": may_edit and rp.speaks_for(photo, current_user),
             "may_untick": not demo and (may_edit or rp.ticker(photo) == current_user.id),
+            "in_ad_from_start": annonser.chosen_from_start(photo, herd_id),  # an ad of the holding herd (#841)
         }
         for photo in photos
     ]

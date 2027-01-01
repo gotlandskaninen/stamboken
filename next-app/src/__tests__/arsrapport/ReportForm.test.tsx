@@ -144,11 +144,14 @@ const sellOutside = () => {
   fireEvent.change(screen.getByLabelText(/Köparens namn/), {
     target: { value: "Ola Köpare" },
   });
-  fireEvent.change(screen.getByLabelText(/^Ort/), {
+  fireEvent.change(screen.getByLabelText(/^Postort/), {
     target: { value: "Visby" },
   });
-  fireEvent.change(screen.getByLabelText(/^Postadress/), {
+  fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
     target: { value: "Testgatan 1" },
+  });
+  fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+    target: { value: "623 55" },
   });
   fireEvent.change(screen.getByLabelText(/^E-post/), {
     target: { value: "ola@example.invalid" },
@@ -2097,11 +2100,14 @@ describe("ReportForm", () => {
     fireEvent.change(screen.getByLabelText(/Köparens namn/), {
       target: { value: "Ola Köpare" },
     });
-    fireEvent.change(screen.getByLabelText(/^Ort/), {
+    fireEvent.change(screen.getByLabelText(/^Postort/), {
       target: { value: "Visby" },
     });
-    fireEvent.change(screen.getByLabelText(/^Postadress/), {
+    fireEvent.change(screen.getByLabelText(/^Gatuadress/), {
       target: { value: "Testgatan 1" },
+    });
+    fireEvent.change(screen.getByLabelText(/^Postnummer/), {
+      target: { value: "623 55" },
     });
     fireEvent.change(screen.getByLabelText(/^E-post/), {
       target: { value: "ola@example.invalid" },
@@ -2211,8 +2217,9 @@ describe("ReportForm", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Ja" })); // e-mail, before 2027
     for (const [label, value] of [
       [/Köparens namn/, "Ola Köpare"],
-      [/^Ort/, "Visby"],
-      [/^Postadress/, "Testgatan 1"],
+      [/^Postort/, "Visby"],
+      [/^Gatuadress/, "Testgatan 1"],
+      [/^Postnummer/, "623 55"],
       [/^E-post/, "ola@example.invalid"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -2241,8 +2248,9 @@ describe("ReportForm", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Ja" }));
     for (const [label, value] of [
       [/Köparens namn/, "Ola Köpare"],
-      [/^Ort/, "Visby"],
-      [/^Postadress/, "Testgatan 1"],
+      [/^Postort/, "Visby"],
+      [/^Gatuadress/, "Testgatan 1"],
+      [/^Postnummer/, "623 55"],
       [/^E-post/, "ola@example.invalid"],
     ] as const)
       fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -2487,6 +2495,34 @@ describe("ReportForm", () => {
       within(screen.getByRole("dialog")).getByText("Ange köparens postadress."),
     ).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("lets Ångra försäljning close after a call that never reached the server (#689)", async () => {
+    const a = sellingActions();
+    a.undoSale.mockImplementation(() => Promise.reject(new Error("offline")));
+    const moved = rabbit(2, {
+      state: "via_flytt",
+      later: { kind: "TRANSFER", date: "2027-01-05" },
+      undo: 56,
+      undo_to: "G9002",
+    });
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ rabbits: [rabbit(1), moved] })}
+        actions={a as never}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ångra" }));
+    const dialog = screen.getByRole("dialog");
+    await act(async () =>
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Ångra försäljning" }),
+      ),
+    );
+    expect(within(dialog).getByRole("alert")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Avbryt" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("offers Ångra on a sale of the year and on a rabbit counted by its move, and asks first", async () => {
@@ -4260,6 +4296,79 @@ describe("ReportForm", () => {
     ).toBeTruthy();
   });
 
+  it("closes Bekräfta antalet without saving, on Avbryt and on Escape (#689)", async () => {
+    const litter = {
+      id: 7,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-1",
+      mother_name: null,
+      father: "G9001-3",
+      father_name: null,
+      litter_size: 5,
+      litter_size6w: null,
+      preliminary: false,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn() as never,
+      getFathers: vi.fn(() => ok({ hanar: [] })) as never,
+      getMothers: vi.fn(() => ok({ honor: [] })) as never,
+      changeLitter: vi.fn() as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ litters: [litter] })}
+        actions={withLitters}
+      />,
+    );
+    for (const close of [
+      () => fireEvent.click(screen.getByRole("button", { name: "Avbryt" })),
+      () => fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" }),
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
+      close();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+
+  it("offers Bekräfta antalet for a litter without its six-week count (#828)", () => {
+    const lacking = {
+      id: 7,
+      litter_number: null,
+      birth_date: "2026-05-10",
+      mother: "G9001-1",
+      mother_name: null,
+      father: "G9001-3",
+      father_name: null,
+      litter_size: 5,
+      litter_size6w: null,
+      preliminary: false,
+    };
+    const withLitters: ReportActions = {
+      ...actions(),
+      addLitter: vi.fn() as never,
+      getFathers: vi.fn(() => ok({ hanar: [] })) as never,
+      getMothers: vi.fn(() => ok({ honor: [] })) as never,
+      changeLitter: vi.fn() as never,
+    };
+    render(
+      <ReportForm
+        env="demo"
+        view={view({ litters: [lacking] })}
+        actions={withLitters}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Bekräfta antalet" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        /Antalet vid 6 veckor saknas/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Vi räknar just nu/)).toBeNull();
+  });
+
   it("adds a litter from Kullar under Y and confirms a preliminary count", async () => {
     const preliminary = {
       id: 7,
@@ -4353,6 +4462,60 @@ describe("ReportForm", () => {
     expect(rows[2].textContent).toContain("Får nummer när ett intyg skrivs");
     expect(rows[2].textContent).toContain("(preliminärt)");
     expect(rows[1].textContent).not.toContain("preliminärt");
+  });
+
+  // #858: a count nobody filled in is said to be missing, never added as 0.
+  const counted = (
+    id: number,
+    born: number | null,
+    alive: number | null,
+    preliminary = false,
+  ) => ({
+    id,
+    litter_number: id,
+    birth_date: "2026-05-10",
+    mother: "G9001-1",
+    father: null,
+    litter_size: born,
+    litter_size6w: alive,
+    preliminary,
+  });
+  it.each([
+    [
+      "one litter without a 6-week count",
+      [counted(1, 6, null)],
+      "1 kull, 6 födda. Antalet vid 6 veckor saknas för 1 kull.",
+    ],
+    [
+      "litters with and without a 6-week count",
+      [counted(1, 6, null), counted(2, 5, 4), counted(3, 4, null)],
+      "3 kullar, 15 födda. 4 levande vid 6 veckor i 1 kull. Antalet vid 6 veckor saknas för 2 kullar.",
+    ],
+    [
+      "a preliminary count beside a missing one",
+      [counted(1, 6, null), counted(2, 5, 4, true), counted(3, 3, 3)],
+      "3 kullar, 14 födda. 7 levande vid 6 veckor i 2 kullar (preliminärt). Antalet vid 6 veckor saknas för 1 kull.",
+    ],
+    [
+      "a litter without a born count",
+      [counted(1, null, 2), counted(2, 1, 1)],
+      "2 kullar, 1 född i 1 kull. 3 levande vid 6 veckor. Antalet födda saknas för 1 kull.",
+    ],
+    [
+      "a litter without either count",
+      [counted(1, null, null)],
+      "1 kull. Antalet födda saknas för 1 kull. Antalet vid 6 veckor saknas för 1 kull.",
+    ],
+    [
+      "a count of 0",
+      [counted(1, 6, 0)],
+      "1 kull, 6 födda, 0 levande vid 6 veckor",
+    ],
+  ])("sums up %s", (_case, litters, summary) => {
+    render(
+      <ReportForm env="demo" view={view({ litters })} actions={actions()} />,
+    );
+    expect(screen.getByText(summary)).toBeTruthy();
   });
 
   it("offers no litter button without the litter actions", () => {

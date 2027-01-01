@@ -1,12 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import type { ActionResult } from "../inkorg/actions";
 import {
   parseWeight,
@@ -26,6 +21,7 @@ import {
 import { useLeaveWarning } from "./useLeaveWarning";
 import type { ColorOption } from "../min-besattning/actions";
 import styles from "./arsrapport.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 const WIDE = { width: "100%", boxSizing: "border-box" } as const;
 
@@ -62,10 +58,15 @@ export function KitDialog({
   const [error, setError] = useState<React.ReactNode>(null);
   const [reading, setReading] = useState<Reading>();
   const [sent, setSent] = useState(false);
-  const unsent = !sent && photo.status !== "tom";
+  // what is typed counts too, with or without a photo
+  const unsent =
+    !sent &&
+    (photo.status !== "tom" ||
+      number !== herd + "-" ||
+      !!answer ||
+      [weight, buyer, soldOn].some((v) => v.trim() !== ""));
   const [asking, setAsking] = useState(false);
   useLeaveWarning(unsent);
-  const close = () => (unsent ? setAsking(true) : onClose());
   // Never the parents: the member copies them off the paper, or a wrong one there is not seen (#786).
   const prefill: Reading = {
     genbanksnr: INDIVIDUAL_NUMBER_PATTERN.test(number.trim())
@@ -87,20 +88,26 @@ export function KitDialog({
     setSending(true);
     setError(null);
     const written = writtenReading(reading, prefill);
-    const result = await send({
-      number: number.trim(),
-      document_id: photo.document_id,
-      ...(written ? { transcription: written } : {}),
-      answer,
-      // "2,8 kg" goes as "2.8"; anything unreadable goes as typed and the server says so
-      weight:
-        answer === "kvar"
-          ? (parseWeight(weight).kg?.toString() ?? (weight.trim() || null))
-          : null,
-      buyer_herd: answer === "sald" ? buyer.trim() || null : null,
-      ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
-    });
-    setSending(false);
+    let result;
+    try {
+      result = await send({
+        number: number.trim(),
+        document_id: photo.document_id,
+        ...(written ? { transcription: written } : {}),
+        answer,
+        // "2,8 kg" goes as "2.8"; anything unreadable goes as typed and the server says so
+        weight:
+          answer === "kvar"
+            ? (parseWeight(weight).kg?.toString() ?? (weight.trim() || null))
+            : null,
+        buyer_herd: answer === "sald" ? buyer.trim() || null : null,
+        ...(answer === "sald" && soldOn ? { sold_on: soldOn } : {}),
+      });
+    } catch {
+      return setError("Det gick inte att nå servern. Försök igen.");
+    } finally {
+      setSending(false);
+    }
     if (result.ok) {
       setSent(true);
       onSent(result.data.vantande_kullar);
@@ -108,12 +115,14 @@ export function KitDialog({
   }
 
   return (
-    <Dialog
+    <BackDialog
       open
       fullWidth
       maxWidth="xs"
-      // a stray tap or Escape must not lose an unsent photo or what was written off (#756); Avbryt still closes
-      onClose={sending ? undefined : close}
+      busy={sending}
+      dirty={unsent}
+      onAsk={() => setAsking(true)}
+      onClose={onClose}
       aria-labelledby="kit-title"
     >
       <DialogTitle id="kit-title">Lämna en unges intyg</DialogTitle>
@@ -246,6 +255,6 @@ export function KitDialog({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

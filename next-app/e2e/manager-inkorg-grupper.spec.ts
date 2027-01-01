@@ -1,14 +1,30 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #743: the open cases in groups. The texts per group are in InkorgPage.test.tsx, the rule in test_inbox_queue.py.
+// A case someone else holds, which stays: other specs' cases come and go meanwhile, and with the last of them its group.
+const container = process.env.E2E_API_CONTAINER ?? "test-api";
+const heldBy = (user: string) => {
+  if (process.env.GITHUB_ACTIONS === "true" || process.env.E2E_API_CONTAINER)
+    execFileSync(
+      "docker",
+      ["exec", "-i", container, "python3", "-", JSON.stringify({ user })],
+      {
+        input: readFileSync(new URL("fixtures/salt_intyg.py", import.meta.url)),
+      },
+    );
+};
+
 for (const width of [375, 1280])
   for (const role of ["helper", "manager", "admin"] as const)
     test(`${role} unfolds a group, searches and leaves the search, at ${width} px`, async ({
       browser,
       baseURL,
     }) => {
+      heldBy(TEST_USERS[role === "helper" ? "manager" : "helper"].username);
       const context = await browser.newContext({
         baseURL,
         viewport: { width, height: 812 },
@@ -22,9 +38,11 @@ for (const width of [375, 1280])
         (await context.request.get(`/api/v2/inkorg?grouped=1&${query}`)).json();
       // whichever group hides some of its cases in the test data
       const { groups } = await list("scope=alla");
-      const hides = groups.find(
+      const hiding = groups.filter(
         (g: { count: number; shown: number }) => g.shown < g.count,
       );
+      const hides =
+        hiding.find((g: { group: string }) => g.group === "andra") ?? hiding[0];
       const page = await context.newPage();
       const problems: string[] = [];
       page.on("pageerror", (error) => problems.push(error.message));

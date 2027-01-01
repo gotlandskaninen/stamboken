@@ -1,4 +1,4 @@
-import { test, expect, type Page, type TestInfo } from "@playwright/test";
+import { test, expect, type Page, type TestInfo } from "../e2e-shared/test";
 
 // The mobile menu is a MUI Drawer (#333): a tap outside, Escape and ✕ close it,
 // like the public site's menu. Runs as the owner from the project's storageState.

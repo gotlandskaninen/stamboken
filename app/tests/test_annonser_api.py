@@ -8,7 +8,7 @@ import io
 import os
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 import utils.annonser as annonser
@@ -83,7 +83,7 @@ class FlagTest(ApiTest):
         client = self.as_user(self.owner)
         calls = []
         for rule in APP.url_map.iter_rules():
-            if not rule.endpoint.startswith("marknad.") or rule.endpoint == "marknad.status":
+            if not rule.endpoint.startswith("marknad.") or rule.endpoint in ("marknad.status", "marknad.towns"):
                 continue
             path = rule.rule.replace("<int:ad_id>", str(ad.id)).replace("<uuid:photo_id>", str(photo.id))
             method = next(m for m in ("GET", "POST", "PATCH") if m in rule.methods)
@@ -353,6 +353,7 @@ class ImageTest(ApiTest):
         litter.mother = mother
         litter.save()
         first, second = self.add(mother, RED), self.add(mother, GREEN)
+        rp.change(first, self.admin, allowed=True)  # she lives in another herd
         mine, other = self.add(self.rabbit, BLUE), self.add(self.second, GREEN)
         ad = self.ad(individuals=[self.rabbit])
         self.get(ad, mine)
@@ -464,7 +465,8 @@ class ImageTest(ApiTest):
     def test_the_photos_of_ten_ads_in_a_minute(self):
         pictures = []
         for rabbit in self.rabbits(self.herd, 10):
-            pictures.append((self.ad(individuals=[rabbit]), self.add(rabbit, RED)))
+            photo = self.add(rabbit, RED)
+            pictures.append((self.ad(individuals=[rabbit]), photo))
         with mock.patch.object(limiter, "enabled", True):
             limiter.reset()
             self.addCleanup(limiter.reset)
@@ -516,6 +518,30 @@ class SellerTest(ApiTest):
         self.assertEqual(shared["advertiser_name"], "Test Huvudmedlem")
         self.assertEqual(self.mine(self.as_user(self.user("framling"))), {})
         self.assertEqual(self.anonymous.get(f"{BASE}/mina").status_code, 401)
+
+    def test_mine_says_who_may_advertise_a_rabbit(self):
+        def sale(user):
+            return self.ok(self.as_user(user).get(f"{BASE}/mina"))["sale"]
+
+        self.assertEqual(self.ok(self.client.get(f"{BASE}/mina"))["sale"], "kan")
+        self.assertEqual(sale(self.keeper_with_grant(self.herd)), "kan")
+        # the old role, which gives the herd's pages but no right to advertise
+        self.assertEqual(sale(self.user("gammal", ("owner", self.herd.id))), "ej_kopplad")
+        # an active member with the old role has a membership, but no right to the herd
+        keeper = self.keeper_with_grant(self.herd)
+        keeper.add_role("owner", self.herd.id)
+        self.assertEqual(sale(keeper), "kan")
+        db.HerdAccessGrant.update(valid_until=date.today() - timedelta(days=1)).where(
+            db.HerdAccessGrant.member == db.Member.get(db.Member.user == keeper.id).id
+        ).execute()
+        self.assertEqual(sale(keeper), "ingen_ratt")
+        self.assertEqual(self.rabbit_page(self.as_user(keeper))["state"], "ingen_ratt")
+        db.Membership.update(membership_status="inactive").where(
+            db.Membership.id == db.Member.get(db.Member.user == keeper.id).membership_id
+        ).execute()
+        self.assertEqual(sale(keeper), "ej_kopplad")
+        self.assertIsNone(sale(self.user("framling")))
+        self.assertIsNone(sale(self.user("ansvarig", ("manager", self.herd.genebank_id))))
 
     def test_why_an_ad_rests(self):
         cases = {
@@ -662,6 +688,8 @@ class TownTest(ApiTest):
         self.assertEqual(resp.headers["Cache-Control"], "public, max-age=86400")
         self.assertEqual(resp.data, orter.PATH.read_bytes())
         self.assertIn('"62355"', resp.get_data(as_text=True))
+        with mock.patch.object(settings.annonser, "enabled", False):  # the buyer's address fields use it (#840)
+            self.assertEqual(self.anonymous.get(f"{BASE}/orter").status_code, 200)
 
 
 class AccessRulesTest(ApiTest):
@@ -698,10 +726,13 @@ class AccessRulesTest(ApiTest):
             (ad,) = self.ok(self.client.get(f"{BASE}/mina", base_url=NEW))["ads"]
             return ad["reason"]
 
-        self.assertEqual(reason(), "atkomst")
+        def sale():
+            return self.ok(self.client.get(f"{BASE}/mina", base_url=NEW))["sale"]
+
+        self.assertEqual((reason(), sale()), ("atkomst", "atkomst"))
         with mock.patch.object(settings.service, "access_rules", "off"):
             self.assertEqual(self.client.get(f"{BASE}/{self.published.id}/redigera", base_url=NEW).status_code, 200)
-            self.assertIsNone(reason())
+            self.assertEqual((reason(), sale()), (None, "kan"))
 
     def test_only_a_refused_request_is_logged(self):
         with self.assertNoLogs(legacy_compat.logger, "WARNING"):

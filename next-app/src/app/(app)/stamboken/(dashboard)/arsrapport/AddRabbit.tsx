@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useBackStep } from "@/hooks/useBackStep";
 import {
   Dialog,
   DialogContent,
@@ -33,7 +34,7 @@ import {
   type Registered,
 } from "./rabbitActions";
 import { useLeaveWarning } from "./useLeaveWarning";
-import { reportError } from "./reportError";
+import { ReportWatch, reportError } from "./reportError";
 import type { ParentSex } from "./lib";
 import styles from "./arsrapport.module.css";
 
@@ -100,6 +101,20 @@ export const draftKey = (
   herd: string,
   year: number,
 ) => `arsrapport:kanin:${env}:${actor}:${herd}:${year}`;
+
+// The round has closed (#303): the drafts saved through the personal link are of no more use. An account's stay.
+export function dropLinkDrafts(herd: string, year: number) {
+  try {
+    for (const key of Object.keys(localStorage))
+      if (
+        key.startsWith("arsrapport:kanin:prod:code-") &&
+        key.split("#")[0].endsWith(`:${herd}:${year}`)
+      )
+        localStorage.removeItem(key);
+  } catch {
+    // a blocked storage holds no draft
+  }
+}
 
 // A draft saved more than DRAFT_DAYS ago is gone, as is one that cannot be read.
 function readDrafts(
@@ -194,6 +209,7 @@ export function AddRabbitDialog({
   const [ask, setAsk] = React.useState(false);
   // A registration in progress: set outside React's transition, so a close or a cancel sees it at once
   const committing = React.useRef(false);
+  const watch = React.useContext(ReportWatch);
   const [colors, setColors] = React.useState<string[]>([]);
   const [key, setKey] = React.useState<string | null>(null); // known once the server has said who the actor is
   const top = stack[stack.length - 1];
@@ -233,37 +249,20 @@ export function AddRabbitDialog({
     };
   }, [herd, year, env, initialNumber]);
 
-  // Back closes the dialog: one history entry while it is open.
-  const pushed = React.useRef(false);
+  // Back closes the dialog, and asks as Stäng does
   const registered = React.useRef<[Registered, Where | null][]>([]);
   const done = () => onClose(registered.current);
-  const doneRef = React.useRef(done);
-  React.useEffect(() => {
-    doneRef.current = done;
-  });
-  React.useEffect(() => {
-    // once: StrictMode mounts twice in development
-    if (!window.history.state?.kanin)
-      window.history.pushState({ kanin: true }, "");
-    pushed.current = true;
-    const onPop = () => {
-      if (committing.current) {
-        // Back waits for the registration, as Stäng does: the browser took the entry, so it is put back
-        window.history.pushState({ kanin: true }, "");
-        return;
-      }
-      pushed.current = false;
-      if (touchedRef.current) setAsk(true);
-      else doneRef.current();
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
-  const leave = () => {
-    if (pushed.current) {
-      pushed.current = false;
-      window.history.back();
+  const leaveStep = useBackStep(() => {
+    if (committing.current) return true; // Back waits for the registration, as Stäng does
+    if (touchedRef.current) {
+      setAsk(true);
+      return true;
     }
+    done();
+    return false;
+  });
+  const leave = () => {
+    leaveStep();
     done();
   };
   // Not while a registration commits: its answer decides what the dialog shows next.
@@ -323,7 +322,7 @@ export function AddRabbitDialog({
       const data = new FormData();
       data.set("file", file);
       try {
-        const res = await uploadPhoto(herd, year, data, env);
+        const res = watch(await uploadPhoto(herd, year, data, env));
         photo = res.ok
           ? { status: "klar", item_id: res.data.item_id }
           : {
@@ -371,11 +370,13 @@ export function AddRabbitDialog({
     committing.current = true;
     let res;
     try {
-      res = await registerRabbit(
-        herd,
-        year,
-        { ...payload, item_id: draft.photo.item_id ?? null },
-        env,
+      res = watch(
+        await registerRabbit(
+          herd,
+          year,
+          { ...payload, item_id: draft.photo.item_id ?? null },
+          env,
+        ),
       );
     } catch {
       return {
@@ -568,14 +569,7 @@ export function AddRabbitDialog({
               <button
                 type="button"
                 className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-                onClick={() => {
-                  // back to the form as it was; after Back, the dialog's history entry is put back
-                  if (!pushed.current) {
-                    window.history.pushState({ kanin: true }, "");
-                    pushed.current = true;
-                  }
-                  setAsk(false);
-                }}
+                onClick={() => setAsk(false)}
               >
                 Fortsätt fylla i
               </button>

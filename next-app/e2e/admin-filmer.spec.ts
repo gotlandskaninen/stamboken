@@ -6,7 +6,7 @@ import {
   type APIRequestContext,
   type Browser,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
 
 // The films in the manual (#753): an editor's uploads in the CMS (as test-admin, the CMS admin), what a member
@@ -15,7 +15,7 @@ test.describe.configure({ mode: "serial", retries: 0 });
 test.setTimeout(180_000);
 
 const BASE = "http://localhost:3000";
-const MANUAL = "/stamboken-online/manual";
+const MANUAL = "/stamboken-online/manual/hela-manualen";
 const NAME = "sa-gor-du-arsrapporten";
 const LINK = "Se filmen: så gör du årsrapporten";
 const ALT = "e2e-film";

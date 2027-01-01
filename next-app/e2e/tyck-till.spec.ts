@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "../e2e-shared/test";
 import { loginAndSaveState } from "../e2e-shared/auth";
 
 // Tyck till (docs/tyck-till.md). The API runs with TYCK_TILL_GITHUB=logg, a
@@ -406,7 +406,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
       .getByRole("radio", { name: "Ja" })
       .check();
     await buyer(page).fill(NAME);
-    await page.getByLabel(/^Postadress/).fill(ADDRESS);
+    await page.getByLabel(/^Gatuadress/).fill(ADDRESS);
   }
 
   for (const width of [375, 1280])
@@ -524,8 +524,9 @@ test.describe("Tyck till, över en öppen dialog", () => {
       .getByRole("radio", { name: "Nej, men köparen har e-post" })
       .check();
     await buyer(page).fill(NAME);
-    await page.getByRole("textbox", { name: /^Ort/ }).fill("Teststad");
-    await page.getByRole("textbox", { name: /^Postadress/ }).fill(ADDRESS);
+    await page.getByRole("textbox", { name: /^Gatuadress/ }).fill(ADDRESS);
+    await page.getByRole("textbox", { name: /^Postnummer/ }).fill("623 55");
+    await page.getByRole("textbox", { name: /^Postort/ }).fill("Teststad");
     await page
       .getByRole("textbox", { name: /^E-post/ })
       .fill("kopare@example.com");
@@ -534,6 +535,7 @@ test.describe("Tyck till, över en öppen dialog", () => {
     for (const typed of [
       NAME,
       "Teststad",
+      "623 55", // also in the question under Postort
       "Påhittade gatan",
       "kopare@example.com",
     ])
@@ -676,76 +678,81 @@ test.describe("Tyck till, utloggad", () => {
       return img;
     }
 
-    test("a picture on the page that cannot be fetched does not stop it", async ({
-      page,
-    }) => {
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"/>`;
-      let shown = false;
-      await page.route("**/e2e-bild/**", (route) => {
-        const url = route.request().url();
-        if (url.endsWith("/500")) return route.fulfill({ status: 500 });
-        // Shown on the page, and gone when it is fetched for the copy.
-        if (url.endsWith("/borta") && !shown) {
-          shown = true;
-          return route.fulfill({ contentType: "image/svg+xml", body: svg });
-        }
-        return route.fulfill({ status: 404 });
-      });
-      await page.goto("/stamboken-online");
-      await openSheet(page);
-      await page.evaluate(async () => {
-        const add = (name: string, css = "", lazy = false) => {
-          const img = new Image(60, 60);
-          if (lazy) img.loading = "lazy";
-          img.style.cssText = css;
-          img.src = `/e2e-bild/${name}`;
-          document.body.append(img);
-          return new Promise((r) => (img.onload = img.onerror = r));
-        };
-        await Promise.all([add("500"), add("borta")]);
-        void add("lat/500", "position:absolute;top:20000px", true);
-      });
-      await take(page);
-    });
+    test.describe(() => {
+      // The pictures that answer 500 are the test's own.
+      test.use({ tillatnaFel: /svar 500: .*\/e2e-bild\// });
 
-    // The error page of the second one fails the first copy: both keep their places in the next.
-    for (const names of [["404"], ["404", "500"]])
-      test(`missing pictures keep their places: ${names.join(" and ")}`, async ({
+      test("a picture on the page that cannot be fetched does not stop it", async ({
         page,
       }) => {
-        await page.route("**/e2e-bild/*", (route) =>
-          route.fulfill({ status: Number(route.request().url().slice(-3)) }),
-        );
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"/>`;
+        let shown = false;
+        await page.route("**/e2e-bild/**", (route) => {
+          const url = route.request().url();
+          if (url.endsWith("/500")) return route.fulfill({ status: 500 });
+          // Shown on the page, and gone when it is fetched for the copy.
+          if (url.endsWith("/borta") && !shown) {
+            shown = true;
+            return route.fulfill({ contentType: "image/svg+xml", body: svg });
+          }
+          return route.fulfill({ status: 404 });
+        });
         await page.goto("/stamboken-online");
         await openSheet(page);
-        await page.evaluate(
-          async ({ color, names }) => {
-            const card = document.createElement("div");
-            card.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
-            for (const name of names) {
-              const img = new Image();
-              img.style.cssText = "display:block;width:60px;height:60px";
-              img.src = `/e2e-bild/${name}`;
-              card.append(img);
-            }
-            card.insertAdjacentHTML(
-              "beforeend",
-              `<div style="width:60px;height:60px;background:${color}"></div>`,
-            );
-            document.body.append(card);
-            await Promise.all(
-              [...card.querySelectorAll("img")].map(
-                (img) => new Promise((r) => (img.onerror = r)),
-              ),
-            );
-          },
-          { color: MAGENTA, names },
-        );
-        const img = await take(page);
-        const below = names.length * 60;
-        expect(await isMagenta(img, 30, below - 30, 375)).toBe(false);
-        expect(await isMagenta(img, 30, below + 30, 375)).toBe(true);
+        await page.evaluate(async () => {
+          const add = (name: string, css = "", lazy = false) => {
+            const img = new Image(60, 60);
+            if (lazy) img.loading = "lazy";
+            img.style.cssText = css;
+            img.src = `/e2e-bild/${name}`;
+            document.body.append(img);
+            return new Promise((r) => (img.onload = img.onerror = r));
+          };
+          await Promise.all([add("500"), add("borta")]);
+          void add("lat/500", "position:absolute;top:20000px", true);
+        });
+        await take(page);
       });
+
+      // The error page of the second one fails the first copy: both keep their places in the next.
+      for (const names of [["404"], ["404", "500"]])
+        test(`missing pictures keep their places: ${names.join(" and ")}`, async ({
+          page,
+        }) => {
+          await page.route("**/e2e-bild/*", (route) =>
+            route.fulfill({ status: Number(route.request().url().slice(-3)) }),
+          );
+          await page.goto("/stamboken-online");
+          await openSheet(page);
+          await page.evaluate(
+            async ({ color, names }) => {
+              const card = document.createElement("div");
+              card.style.cssText = "position:fixed;top:0;left:0;z-index:9999";
+              for (const name of names) {
+                const img = new Image();
+                img.style.cssText = "display:block;width:60px;height:60px";
+                img.src = `/e2e-bild/${name}`;
+                card.append(img);
+              }
+              card.insertAdjacentHTML(
+                "beforeend",
+                `<div style="width:60px;height:60px;background:${color}"></div>`,
+              );
+              document.body.append(card);
+              await Promise.all(
+                [...card.querySelectorAll("img")].map(
+                  (img) => new Promise((r) => (img.onerror = r)),
+                ),
+              );
+            },
+            { color: MAGENTA, names },
+          );
+          const img = await take(page);
+          const below = names.length * 60;
+          expect(await isMagenta(img, 30, below - 30, 375)).toBe(false);
+          expect(await isMagenta(img, 30, below + 30, 375)).toBe(true);
+        });
+    });
 
     test("each picture on the page is itself, also in Ta om bilden", async ({
       page,

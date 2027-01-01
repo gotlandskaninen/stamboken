@@ -1,6 +1,7 @@
 "use client";
 
-import { GRANDPARENTS, type Differing } from "./ReconcileTable";
+import { useTranslation } from "react-i18next";
+import type { Differing } from "./ReconcileTable";
 import type { RowKey } from "../lib";
 import styles from "../inkorg.module.css";
 
@@ -18,205 +19,155 @@ export const listed = (words: string[]) =>
   words.length > 1
     ? `${words.slice(0, -1).join(", ")} och ${words[words.length - 1]}`
     : words[0];
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /**
- * #617: a row of the table where the paper differs from the registry needs the handler's word before the
- * certificate is saved or the sale asked for: the photo was misread and Stamboken stands, or the breeder is asked.
- * `locked` are the rows still to decide, `kept` those the handler let Stamboken stand for.
+ * What the handler says of a row (#809): the paper is right and Stamboken is changed; Stamboken is right, for the
+ * photo was misread or the paper is wrong; or the breeder is asked.
+ */
+export type Answer = "change" | "misread" | "wrong" | "ask";
+export type Question = Differing & {
+  answer: Answer | null;
+  /** Where `typed` comes from: a grandparent may be known only as it was read, or as the sender wrote it. */
+  source: "paper" | "written" | "read";
+  /** #763: the year the number carries, on the birth date. */
+  tip?: string;
+  /** Nothing in the row's box: `typed` is what was read, so nobody has said yet what the paper has. */
+  empty?: boolean;
+  /** Whether this handler may change the row in Stamboken; undefined for a row never changed from here. */
+  mayChange?: boolean;
+};
+
+/**
+ * #617, #809: what follows from the answers about the rows that differ (ReconcileTable asks them): the number for a
+ * letter, the question to the breeder, the word that the paper is wrong, and a name Stamboken has none of.
  */
 export function SkiljerBox({
-  locked,
-  kept,
-  canAsk,
+  rows,
+  onEdit,
   asking,
   onAsk,
-  onKeep,
-  onUndo,
-  wrong,
-  onWrong,
-  onTell,
   telling,
-  change,
-  changing,
-  onChange,
-  onUndoChange,
+  onTell,
+  tellTo,
+  numbers,
+  onNumber,
   newName,
   naming,
   onName,
   onUndoName,
 }: {
-  locked: Differing[];
-  kept: Differing[];
-  /** Whether this handler may ask the breeder; without it the second choice is not offered. */
-  canAsk: boolean;
+  rows: Question[];
+  /** A click to the row's field. */
+  onEdit: (key: RowKey) => void;
   /** The question's form is open, below (it is a form of its own, so never inside the one with Spara). */
   asking: boolean;
-  onAsk: () => void;
-  onKeep: () => void;
-  onUndo: () => void;
-  /** #763: the rows of `kept` where the handler said the paper is wrong. */
-  wrong: Differing[];
-  /** Left out where that is not recorded (Köpt kanin). */
-  onWrong?: () => void;
+  /** Left out when this handler may not ask the breeder. */
+  onAsk?: () => void;
+  telling: boolean;
   /** Write to who has the rabbit that the paper needs correcting; left out when this handler may not ask. */
   onTell?: () => void;
-  telling: boolean;
-  /** #701, #729: the paper's values may replace Stamboken's. `may` false: not for this handler. */
-  change: { rows: Differing[]; may: boolean } | null;
-  changing: boolean;
-  onChange: () => void;
-  onUndoChange: () => void;
+  tellTo: "breeder" | "holder";
+  /**
+   * The rabbit's number has to be chosen before a letter: the ones read off the photo and by the sender, none when
+   * neither is a number. Null when the number is known.
+   */
+  numbers: { from: "photo" | "sender"; number: string }[] | null;
+  onNumber: (number: string) => void;
   /** The paper's name, for a rabbit Stamboken has none of. */
   newName: string | null;
   naming: boolean;
   onName: () => void;
   onUndoName: () => void;
 }) {
-  if (!locked.length && !kept.length && !changing && !newName) return null;
-  const words = change?.rows.map((r) => THE[r.key]!) ?? [];
-  const onlyName = change?.rows.length === 1 && change.rows[0].key === "name";
+  const { t } = useTranslation();
+  const has = (answer: Answer) => rows.some((r) => r.answer === answer);
+  const chooseNumber =
+    !!numbers && ((has("ask") && !!onAsk) || (has("wrong") && !!onTell));
+  const tells = has("wrong") && !!onTell && !numbers;
+  if (!chooseNumber && !has("ask") && !tells && !newName) return null;
   return (
-    <section className={styles.note} aria-label="Skiljer från Stamboken">
-      {locked.length > 0 && (
-        <>
-          <ul>
-            {locked.map((r) => (
-              <li key={r.key}>
-                {r.label} skiljer:{" "}
-                {r.from ??
-                  (GRANDPARENTS.has(r.key)
-                    ? "tolkningen av fotot läste"
-                    : "intyget visar")}{" "}
-                {r.typed}, Stamboken har {r.registry}.
-              </li>
-            ))}
-          </ul>
-          <p>Vad gäller?</p>
-          {change && !change.may && (
-            <p>
-              Du får inte ändra {listed(words)}. Stämmer intyget, lämna ärendet
-              till genbanksansvarig.
-            </p>
-          )}
-          <div className={styles.row}>
-            {change?.may && (
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                onClick={onChange}
-              >
-                Intyget stämmer: ändra {listed(words)} i Stamboken
-                {change.rows.length === 1 && ` till ${change.rows[0].typed}`}
-              </button>
+    <section
+      className={styles.differs}
+      aria-label={t("queueDetail.differs.label")}
+    >
+      {chooseNumber && numbers && (
+        <div className={styles.differsNext}>
+          <p>
+            {t(
+              `queueDetail.differs.number.${(["write", "one", "two"] as const)[numbers.length]}`,
             )}
+          </p>
+          {numbers.map(({ from, number }) => (
             <button
+              key={from}
               type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              onClick={onKeep}
+              className="sb-btn sb-btn-secondary"
+              data-tyck-till="dolj"
+              onClick={() => onNumber(number)}
             >
-              Fotot lästes fel, Stamboken stämmer
+              {t(`queueDetail.differs.number.${from}`, { number })}
             </button>
-            {onWrong && (
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                onClick={onWrong}
-              >
-                Intyget är fel, Stamboken stämmer
-              </button>
-            )}
-            {canAsk && (
-              <button
-                type="button"
-                className="sb-btn sb-btn-secondary sb-btn-sm"
-                aria-expanded={asking}
-                onClick={onAsk}
-              >
-                Intyget kan vara fel: fråga uppfödaren
-              </button>
-            )}
-          </div>
-        </>
-      )}
-      {newName && !naming && (
-        <>
-          <p>Stamboken har inget namn på kaninen.</p>
-          <div className={styles.row}>
-            <button
-              type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              onClick={onName}
-            >
-              Lägg in namnet {newName} i Stamboken
-            </button>
-          </div>
-        </>
-      )}
-      {naming && (
-        <p>
-          Namnet blir {newName} när du sparar.{" "}
-          <button
-            type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={onUndoName}
-          >
-            Ändra inte namnet
-          </button>
-        </p>
-      )}
-      {changing && change && (
-        <p>
-          {change.rows.map((r) => (
-            <span key={r.key}>
-              {capital(THE[r.key]!)} ändras från {r.registry} till {r.typed} när
-              du sparar.{" "}
-            </span>
           ))}
           <button
             type="button"
-            className="sb-btn sb-btn-secondary sb-btn-sm"
-            onClick={onUndoChange}
+            className="sb-btn sb-btn-secondary"
+            onClick={() => onEdit("paper_number")}
           >
-            {onlyName ? "Ändra inte namnet" : "Ändra inte i Stamboken"}
+            {t("queueDetail.differs.number.other")}
           </button>
-        </p>
+        </div>
       )}
-      {kept.length > 0 && (
-        <p>
-          {wrong.length < kept.length &&
-            `${kept
-              .filter((r) => !wrong.includes(r))
-              .map((r) => r.label)
-              .join(" och ")}: Stamboken gäller. `}
-          {wrong.length > 0 &&
-            `${wrong.map((r) => r.label).join(" och ")}: intyget är fel, Stamboken gäller. `}
-          <button
-            type="button"
-            className="sb-btn sb-btn-ghost sb-btn-sm"
-            onClick={onUndo}
-          >
-            Ändra
-          </button>
-        </p>
-      )}
-      {wrong.length > 0 && onTell && (
-        <>
-          <div className={styles.row}>
+      {has("ask") && (
+        <div className={styles.differsNext}>
+          {onAsk && !numbers && (
             <button
               type="button"
-              className="sb-btn sb-btn-secondary sb-btn-sm"
-              aria-expanded={telling}
-              onClick={onTell}
+              className="sb-btn sb-btn-secondary"
+              aria-expanded={asking}
+              onClick={onAsk}
             >
-              Skriv till den som har kaninen att pappret behöver rättas
+              {t("queueDetail.differs.askBreeder")}
             </button>
-          </div>
-          <p className={styles.muted}>
-            Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen
-            igen för att spara.
+          )}
+          <p>{t("queueDetail.differs.askNote")}</p>
+        </div>
+      )}
+      {tells && (
+        <div className={styles.differsNext}>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            aria-expanded={telling}
+            onClick={onTell}
+          >
+            {t(`queueDetail.differs.tell.${tellTo}`)}
+          </button>
+          <p>{t("queueDetail.differs.tellNote")}</p>
+        </div>
+      )}
+      {newName && (
+        <div className={styles.differsNext}>
+          <p>
+            {t(
+              naming
+                ? "queueDetail.differs.naming"
+                : "queueDetail.differs.noName",
+              { name: newName },
+            )}
           </p>
-        </>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={naming ? onUndoName : onName}
+          >
+            {t(
+              naming
+                ? "queueDetail.differs.undoName"
+                : "queueDetail.differs.addName",
+              { name: newName },
+            )}
+          </button>
+        </div>
       )}
     </section>
   );

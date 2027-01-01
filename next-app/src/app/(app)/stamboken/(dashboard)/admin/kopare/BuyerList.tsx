@@ -68,7 +68,11 @@ export function BuyerList({
         {buyers.map((b) => (
           <li key={b.id} data-testid="buyer">
             <h3 data-tyck-till="dolj">
-              {b.name}, {b.town}
+              {b.name}
+              {/* the address line ends with the postort (#840): not twice */}
+              {b.postal_address?.toLowerCase().endsWith(b.town.toLowerCase())
+                ? ""
+                : `, ${b.town}`}
             </h3>
             <p>
               {b.contact_consent

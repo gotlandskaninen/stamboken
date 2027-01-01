@@ -37,7 +37,8 @@ vi.mock("@/lib/user-context", () => ({
   useUser: () => ({ is_owner: ["G1"], fullname: "Testkonto" }),
   useOptionalUser: () => null,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const values = {
   number: "G1-2612",
@@ -94,11 +95,12 @@ const form = (
   initial: RegistrationCorrection["values"] = values,
   needsReason = false,
   options: RegistrationCorrection["litters"] = litters,
+  onClose: () => void = () => {},
 ) => (
   <RegisterRabbitDialog
     open
     herdId="G1"
-    onClose={() => {}}
+    onClose={onClose}
     breeding={litters[0]}
     correct={{
       individualId: 7,
@@ -685,4 +687,47 @@ it("keeps a load error for the rabbit's litter after Behåll kull och rad", asyn
   await clickInAct("Behåll kull och rad");
   expect(screen.getByRole("alert")).toBe(alert);
   expect(screen.getByLabelText("Kull")).toBeVisible();
+});
+
+it("Back does what Avbryt does (#689)", () => {
+  mockPreviews();
+  const onClose = vi.fn();
+  render(form(values, false, litters, onClose));
+  act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["a receipt on Min besättning", "/stamboken/min-besattning", "push"],
+  ["the rabbit's own page", "/stamboken/individ/G1-2612", "replace"],
+] as const)(
+  "saved from %s, goes to the rabbit with %s (#689)",
+  async (_, path, how) => {
+    window.history.replaceState(null, "", path);
+    mockPreviews();
+    actions.correctRegistration.mockResolvedValue({
+      success: true,
+      number: "G1-2612",
+    });
+    open();
+    await clickInAct("Spara rättelsen");
+    await waitFor(() =>
+      expect(router[how]).toHaveBeenCalledWith("/stamboken/individ/G1-2612"),
+    );
+    window.history.replaceState(null, "", "/");
+  },
+);
+
+it("Back asks before a changed correction is lost (#689)", () => {
+  mockPreviews();
+  const onClose = vi.fn();
+  render(form(values, false, litters, onClose));
+  fireEvent.change(screen.getByDisplayValue("Unge B"), {
+    target: { value: "Unge C" },
+  });
+  act(() => void window.dispatchEvent(new PopStateEvent("popstate")));
+  expect(screen.getByText("Stäng utan att spara?")).toBeVisible();
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Fortsätt fylla i" }));
+  expect(screen.getByDisplayValue("Unge C")).toBeTruthy();
 });

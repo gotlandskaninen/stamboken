@@ -4,7 +4,9 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { view } from "./fixtures";
 
@@ -115,4 +117,66 @@ it("nothing reloads while the link's token is only in memory", async () => {
   await comeBack();
   expect(asked).not.toHaveBeenCalledWith("/stamboken/version.json");
   expect(reload).not.toHaveBeenCalled();
+});
+
+// #303: after the round has closed.
+it("a closed report shows whom to contact", async () => {
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  fetchApi.mockResolvedValueOnce([
+    { code_id: 1, herd: "G9001", year: 2026, login_tip: true },
+  ]);
+  fetchApi.mockResolvedValueOnce(
+    view({ access: "code", source: "link", read_only: true }),
+  );
+  fetchApi.mockResolvedValueOnce([
+    { ras: "Gotlandskanin", namn: "Test Kontakt", telefon: "070-000 00 00" },
+  ]);
+  render(await RapportPage({ searchParams: Promise.resolve({}) }));
+  expect(screen.getByText(/Det finns ingen inskickad årsrapport/)).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "070-000 00 00" }).getAttribute("href"),
+  ).toBe("tel:0700000000");
+  expect(screen.queryByRole("link", { name: /Se filmen|Logga in/ })).toBeNull();
+});
+
+it("a session whose link has ended is not told of two hours", async () => {
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  fetchApi.mockResolvedValueOnce([]);
+  render(await RapportPage({ searchParams: Promise.resolve({}) }));
+  expect(
+    screen.getByText(
+      "Öppna länken i mejlet igen för att komma till årsrapporten.",
+    ),
+  ).toBeTruthy();
+});
+
+it("another herd's link does not show or clear the report opened before it", async () => {
+  await import("@/i18n");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => new Promise(() => {})),
+  ); // the exchange has not answered yet
+  const { default: RapportPage } = await import("@/app/(app)/rapport/page");
+  const page = (params: { kod?: string }) => {
+    fetchApi.mockResolvedValueOnce([
+      { code_id: 1, herd: "G9001", year: 2026, login_tip: false },
+    ]);
+    fetchApi.mockResolvedValueOnce(
+      view({ access: "code", source: "link", read_only: true }),
+    );
+    fetchApi.mockResolvedValueOnce([]);
+    return RapportPage({ searchParams: Promise.resolve(params) });
+  };
+  // the address after an exchange names its report: shown at once, before any script has run
+  expect(renderToString(await page({ kod: "1" }))).toContain("G9001");
+  expect(renderToString(await page({}))).not.toContain("G9001");
+
+  const copy = "arsrapport:link:G9001:2026";
+  localStorage.setItem(copy, "{}");
+  location.hash = "#2.b";
+  render(await page({}));
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(document.body.textContent).not.toContain("G9001");
+  expect(localStorage.getItem(copy)).toBe("{}");
+  localStorage.clear();
 });

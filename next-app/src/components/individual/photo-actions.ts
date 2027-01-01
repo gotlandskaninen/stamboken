@@ -12,6 +12,8 @@ export type Photo = {
   large: boolean;
   may_tick: boolean;
   may_untick: boolean;
+  /** Chosen in an ad without the seller saying so: the herd's own upload, or ticked (#841). */
+  in_ad_from_start: boolean;
 };
 
 export type Photos = {

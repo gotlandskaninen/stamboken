@@ -14,8 +14,15 @@ import utils.database as db  # noqa: E402
 import utils.inbox as inbox  # noqa: E402
 import utils.inbox_gmail as inbox_gmail  # noqa: E402
 import utils.inbox_interpreter as interpreter  # noqa: E402
+import utils.inbox_reconcile as inbox_reconcile  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
-from utils.individual_commands import IndividualRefused, confirm_litter_size  # noqa: E402
+from utils.individual_commands import (
+    ALIVE_BELOW_KITS,
+    BORN_MISSING,
+    CERTIFIED_LITTER,
+    IndividualRefused,
+    confirm_litter_size,
+)  # noqa: E402
 
 import tests.test_inbox_paper as paper_photos  # noqa: E402
 from tests.database_test import rewind_migrations  # noqa: E402
@@ -448,6 +455,68 @@ class TestCopy(CopyTest):
             self.assertFalse(os.path.exists(os.path.join(os.getenv("UPLOAD_FOLDER", "/app/uppladdningar"), relative)))
 
 
+class TestShownCopy(CopyTest):
+    """#859: the rabbit's page shows one copy, and the other documents of the rabbit say which."""
+
+    BOXES = [{"x": 0, "y": 0, "w": 0.5, "h": 1}]
+
+    def two_cases(self):
+        older, newer = self.saved_document(), self.saved_document()
+        for item, document in (older, newer):
+            self.assertEqual(self.mask(item, document, mask_rects=self.BOXES).status_code, 200)
+        return older, newer
+
+    def shown(self, item, document):
+        body = self.client.get(f"/api/v2/inkorg/{item.id}").get_json()
+        return next(d["shown_copy"] for d in body["documents"] if d["id"] == document.id)
+
+    def test_the_older_case_names_the_copy_shown_before_and_after_it_is_redone_859(self):
+        older, newer = self.two_cases()
+        other = {"item_id": newer[0].id, "document_id": newer[1].id, "replaced_on_confirm": False}
+        self.assertEqual(self.shown(*older), other)
+        self.assertIsNone(self.shown(*newer))
+        resp = self.mask(*older, mask_rects=[{"x": 0, "y": 0, "w": 0.25, "h": 1}])
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual(resp.get_json()["document"]["shown_copy"], other)
+
+    def test_a_first_masking_is_the_copy_shown_859(self):
+        item, document = self.saved_document()
+        self.assertIsNone(self.shown(item, document))
+        resp = self.mask(item, document, mask_rects=self.BOXES)
+        self.assertIsNone(resp.get_json()["document"]["shown_copy"])
+
+    def test_a_reopened_document_names_the_shown_copy_until_it_is_confirmed_859(self):
+        older, newer = self.two_cases()
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == older[1].id).execute()
+        self.assertEqual(
+            self.shown(*older), {"item_id": newer[0].id, "document_id": newer[1].id, "replaced_on_confirm": True}
+        )
+        resp = self.mask(*older, mask_rects=self.BOXES)
+        self.assertIsNone(resp.get_json()["document"]["shown_copy"])
+
+    def test_a_view_from_before_the_reopening_does_not_change_the_shown_copy_859(self):
+        older, newer = self.two_cases()
+        seen = inbox.mask_version(db.InboxDocument.get_by_id(older[1].id))
+        db.InboxDocument.update(done_at=None).where(db.InboxDocument.id == older[1].id).execute()
+        resp = self.mask(*older, mask_rects=self.BOXES, seen_mask_version=seen)
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        self.assertEqual(inbox.paper_certificate(rabbit).id, newer[1].id)
+
+    def test_the_newer_copy_taken_off_leaves_the_older_one_shown_859(self):
+        older, newer = self.two_cases()
+        self.login("man")
+        resp = self.client.delete(f"/api/v2/inkorg/{newer[0].id}/dokument/{newer[1].id}/kopia", json={})
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertIsNone(self.shown(*older))
+
+    def test_the_rabbit_page_serves_the_newer_copy_after_a_redo_of_the_older_859(self):
+        older, newer = self.two_cases()
+        self.assertEqual(self.mask(*older, mask_rects=self.BOXES).status_code, 200)
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        self.assertEqual(inbox.paper_certificate(rabbit).id, newer[1].id)
+
+
 class TestCopyIsFixed(CopyTest):
     """Once the copy is made, nothing but …/maskning changes what it shows, and it shows exactly the pair it got."""
 
@@ -754,6 +823,55 @@ def tilted_paper():
     return paper.rotate(5, expand=True, resample=Image.Resampling.BICUBIC, fillcolor="white")
 
 
+class TestStaleMasking(CopyTest):
+    """A masking starts from the one stored then, and replaces no newer one (#854)."""
+
+    TOP, BOTTOM = {"x": 0, "y": 0, "w": 1, "h": 0.4}, {"x": 0, "y": 0.5, "w": 1, "h": 0.5}
+    patch, served = TestNewAndOldFormats.patch, TestNewAndOldFormats.served
+
+    def version(self, item):
+        return self.client.get(f"/api/v2/inkorg/{item.id}").get_json()["documents"][0]["mask_version"]
+
+    def test_a_tab_that_started_from_another_masking_replaces_nothing(self):
+        item, document = self.saved_document()
+        never = self.version(item)
+        resp = self.mask(item, document, mask_rects=[self.TOP], seen_mask_version=never)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        first = resp.get_json()["document"]["mask_version"]
+        self.assertEqual(first, self.version(item))  # as the page has it when it is loaded again
+        # Two tabs redo it from there; the one that is sent last does not know of the other's box over the bottom.
+        both = [self.TOP, self.BOTTOM]
+        self.assertEqual(self.mask(item, document, mask_rects=both, seen_mask_version=first).status_code, 200)
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+        self.login("hjalp")
+        for stale in (first, never):
+            resp = self.mask(item, document, mask_rects=[self.TOP], seen_mask_version=stale)
+            self.assertEqual(resp.status_code, 409, resp.get_json())
+            self.assertIn("Ladda om sidan", resp.get_json()["detail"])
+        self.assertTrue(close(self.served(), (0, 0, 0)))
+        self.login("hjalp")
+        resp = self.mask(item, document, mask_rects=[self.TOP], seen_mask_version=self.version(item))
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+
+    def test_boxes_left_from_a_copy_taken_off_go_when_the_photo_is_turned(self):
+        """They were drawn on the photo as it was turned: on it turned otherwise they would hide something else."""
+        for change in ({"rotation": 90}, {"straighten": 8}):
+            item, document = self.saved_document()
+            self.assertEqual(self.mask(item, document, mask_rects=[self.BOTTOM], copy_frame=None).status_code, 200)
+            self.login("man")
+            url = f"/api/v2/inkorg/{item.id}/dokument/{document.id}/kopia"
+            self.assertEqual(self.client.delete(url).status_code, 200)
+            self.login("hjalp")
+            self.assertEqual(self.patch(item, document, rotation=0, straighten=0).status_code, 200)  # as it was
+            self.assertEqual(db.InboxDocument.get_by_id(document.id).mask_rects, [self.BOTTOM])
+            before = self.version(item)
+            resp = self.patch(item, document, **change)
+            self.assertEqual(resp.status_code, 200, resp.get_json())
+            stored = db.InboxDocument.get_by_id(document.id)
+            self.assertEqual((stored.mask_rects, stored.copy_frame), (None, None))
+            self.assertNotEqual(resp.get_json()["document"]["mask_version"], before)
+
+
 class TestStraighten(CopyTest):
     """The photo straightened a few degrees after its quarter turns: F, the frame the copy, reading and cut-out use."""
 
@@ -887,10 +1005,10 @@ class TestStraighten(CopyTest):
 class TestCountsFromTheForm(CopyTest):
     """#516: the counts typed for a rabbit whose litter lacks them are saved on the litter with the certificate."""
 
-    def save(self, preliminary=False, **counts):
+    def save(self, preliminary=False, stored=None, **counts):
         litter = db.Breeding.get_by_id(db.Individual.get(db.Individual.number == "G1-2112").breeding_id)
         db.Breeding.update(
-            litter_number=1, litter_size6w=2 if preliminary else None, litter_size6w_preliminary=preliminary
+            litter_number=1, litter_size6w=2 if preliminary else stored, litter_size6w_preliminary=preliminary
         ).where(db.Breeding.id == litter.id).execute()
         self.login("owner")
         resp = self.upload(("intyg.jpg", encoded(red_over_blue())), accept_warnings="1")
@@ -906,6 +1024,72 @@ class TestCountsFromTheForm(CopyTest):
         resp, litter = self.save(preliminary=True, litter_size=2, litter_size6w=2)
         self.assertEqual(resp.status_code, 200, resp.get_json())
         self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
+
+    def certify_a_littermate(self, **litter_counts):
+        rabbit = db.Individual.get(db.Individual.number == "G1-2112")
+        db.Individual.update(certificate="60000").where(db.Individual.number == "G1-2111").execute()
+        db.Individual.update(breeding=rabbit.breeding_id).where(db.Individual.number == "G1-2111").execute()
+        if litter_counts:
+            db.Breeding.update(**litter_counts).where(db.Breeding.id == rabbit.breeding_id).execute()
+
+    def test_a_missing_count_is_filled_in_on_a_litter_with_a_certificate(self):
+        self.certify_a_littermate()  # #828
+        resp, litter = self.save(litter_size=2, litter_size6w=2)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        self.assertEqual((litter.litter_size, litter.litter_size6w, litter.litter_size6w_preliminary), (2, 2, False))
+
+    def test_a_count_below_the_littermates_saves_neither_count_nor_certificate(self):
+        self.certify_a_littermate()
+        resp, litter = self.save(litter_size=2, litter_size6w=1)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, ALIVE_BELOW_KITS.format(kits=2)))
+        self.assertIsNone(litter.litter_size6w)
+        self.assertIsNone(db.Individual.get(db.Individual.number == "G1-2112").certificate)
+
+    def test_a_certified_litter_without_counts_says_that_the_born_count_is_missing(self):
+        self.certify_a_littermate(litter_size=None)
+        resp, litter = self.save(litter_size6w=2)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, BORN_MISSING))
+        self.assertIsNone(litter.litter_size6w)
+
+    def test_a_kept_count_cleared_before_the_save_is_not_replaced_by_the_papers(self):
+        litter = db.Breeding.get_by_id(db.Individual.get(db.Individual.number == "G1-2112").breeding_id)
+        kept_rows = inbox_reconcile.kept_rows
+
+        def cleared_after(*args, **kwargs):
+            kept = kept_rows(*args, **kwargs)
+            db.Breeding.update(litter_size6w=None).where(db.Breeding.id == litter.id).execute()
+            return kept
+
+        with mock.patch.object(inbox_reconcile, "kept_rows", cleared_after):
+            resp, _ = self.save(
+                stored=2,
+                litter_size=2,
+                litter_size6w=1,
+                compared={"litter_size6w": "1"},
+                registry_kept={"litter_size6w": "2"},
+            )
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        self.assertIn("har ändrats", resp.get_json()["detail"])
+        self.assertIsNone(db.Individual.get(db.Individual.number == "G1-2112").certificate)
+        self.assertNotEqual(db.Breeding.get_by_id(litter.id).litter_size6w, 1)
+
+    def test_a_certified_litter_without_a_born_count_says_what_is_missing(self):
+        self.certify_a_littermate(litter_size=None)
+        resp, litter = self.save(litter_size=2, litter_size6w=2)
+        self.assertEqual(resp.status_code, 400, resp.get_json())
+        self.assertEqual(
+            resp.get_json()["detail"],
+            "Kullen har intyg och saknar antal födda och antal vid 6 veckor. "
+            "Genbanksansvarig fyller i det under Kullar och parningar i besättningen.",
+        )
+        self.assertIsNone(litter.litter_size6w)
+
+    def test_a_born_count_is_not_changed_on_a_certified_litter(self):
+        self.certify_a_littermate(litter_number=1, litter_size6w=None)
+        litter = db.Individual.get(db.Individual.number == "G1-2112").breeding_id
+        with self.assertRaises(IndividualRefused) as refused:
+            confirm_litter_size(self.manager, litter, 2, litter_size=5)
+        self.assertEqual(refused.exception.envelope["message"], CERTIFIED_LITTER)
 
     def test_a_count_above_the_born_is_refused_and_nothing_is_saved(self):
         resp, litter = self.save(litter_size=2, litter_size6w=3)

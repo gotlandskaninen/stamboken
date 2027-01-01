@@ -723,7 +723,7 @@ describe("ReportForm on paper", () => {
       const buyer = {
         name: "Ola Köpare",
         town: "Visby",
-        postal_address: "Testgatan 1",
+        postal_address: "Testgatan 1, Visby",
         email: "ola@example.invalid",
         notice_only: true,
       };
@@ -734,15 +734,15 @@ describe("ReportForm on paper", () => {
         },
       );
       fireEvent.change(
-        within(screen.getByRole("dialog")).getByLabelText(/^Ort/),
+        within(screen.getByRole("dialog")).getByLabelText(/^Postort/),
         {
           target: { value: buyer.town },
         },
       );
       fireEvent.change(
-        within(screen.getByRole("dialog")).getByLabelText(/^Postadress/),
+        within(screen.getByRole("dialog")).getByLabelText(/^Gatuadress/),
         {
-          target: { value: buyer.postal_address },
+          target: { value: "Testgatan 1" },
         },
       );
       fireEvent.change(

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // The placeholder PDFs from `flask seed arsrapport` (cli/seed.py, _blanketter). Auth: storageState gk-owner.
 test.describe("Blanketter", () => {

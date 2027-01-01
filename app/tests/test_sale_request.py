@@ -9,6 +9,7 @@ import utils.inbox as inbox
 import utils.inbox_purge as inbox_purge
 import utils.mail as mail
 import utils.sale_request as sale_request
+import utils.wrong_certificate as wrong_certificate
 
 from tests.arsrapport_fixtures import ArsrapportTest
 from tests.ht_helpers import ht_row
@@ -290,9 +291,7 @@ class TestSaleRequest(SaleRequestCase):
         self.assertEqual((found.status_code, found.get_json()["detail"]), (409, sale_request.NO_CERTIFICATE))
 
     def test_the_handler_is_told_what_to_do_about_a_rabbit_without_certificate(self):
-        self.assertIn(
-            "Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE]
-        )
+        self.assertIn("Spara intyget på kaninen först", sale_request.HANDLER_TEXTS[sale_request.NO_CERTIFICATE])
 
     def test_a_rabbit_dead_since_the_request(self):
         request_id = self.ask().get_json()["id"]
@@ -1225,6 +1224,14 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.assertEqual(response.status_code, 201, response.get_json())
         return other, second
 
+    def test_an_approved_request_for_an_undone_registration_is_forgotten(self):  # #803
+        self.digital()
+        self.direct_with_another_left()
+        document = db.InboxDocument.get_by_id(self.document_id)
+        self.assertTrue(inbox.sold_through_request(document))
+        db.Individual.update(voided=True).where(db.Individual.id == self.rabbit.id).execute()  # as the undo leaves it
+        self.assertFalse(inbox.sold_through_request(document))
+
     def test_masking_the_last_copy_waits_for_the_seller(self):
         # Codex 2026-12-06, round 2: a document done some other way (a copy confirmed) closes nothing while a
         # request from the item waits.
@@ -1395,6 +1402,66 @@ class TestSaleRequestFromItem(SaleRequestCase):
         event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT, db.InboxEvent.item == self.queue_item.id)
         self.assertEqual(event.detail["registry_kept"], ["name"])
 
+    def test_a_paper_said_to_be_wrong_is_recorded_on_the_sale(self):
+        """#813: which row, and what the paper says there; nothing changes in Stamboken."""
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}}
+        for bad in ("name", ["sex"], [5]):
+            with self.subTest(bad):
+                self.assertEqual(self.from_item(**answer, paper_wrong=bad).status_code, 400)
+        empty = self.from_item(compared={"name": "Kanel"}, registry_kept={"name": "Kanel"}, paper_wrong=["name"])
+        self.assertEqual(empty.status_code, 201, empty.get_json())  # it no longer differs: nothing to say of the paper
+        event = db.InboxEvent.get(db.InboxEvent.kind == sale_request.SENT)
+        self.assertNotIn("paper_wrong", event.detail)
+
+    def test_a_wrong_paper_is_saved_before_its_sale(self):  # #870, Codex 2026-12-31
+        """A sale never says that the certificate is wrong: saved as one, its number and what differs are kept."""
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}, "paper_wrong": ["name"]}
+        for signed in (False, True):
+            with self.subTest(signed=signed):
+                refused = self.from_item(signed=signed, **answer)
+                self.assertEqual(refused.status_code, 409, refused.get_json())
+                self.assertIn("spara intyget först", refused.get_json()["detail"])
+        self.assertEqual(db.SaleRequest.select().count(), 0)
+        path = f"/api/v2/inkorg/{self.queue_item.id}/dokument/{self.document_id}"
+        body = {"action": "pappersintyg", "individual": self.rabbit.number, "paper_number": self.rabbit.number}
+        body |= {"paper_certificate": self.rabbit.certificate, "compared_rabbit": self.rabbit.id, **answer}
+        saved = self.client.post(f"{path}/spara", json=body)
+        self.assertEqual(saved.status_code, 200, saved.get_json())
+        sold = self.from_item(signed=True)
+        self.assertEqual(sold.status_code, 201, sold.get_json())
+        rabbit = db.Individual.get_by_id(self.rabbit.id)
+        self.assertEqual((rabbit.current_herd.id, rabbit.name), (self.queue_item.herd_id, "Kanel"))
+        self.assertEqual(wrong_certificate.warning(rabbit), "vantar")
+        [document] = self.detail()["documents"]
+        self.assertEqual(document["paper_waits"]["says"], {"name": "Annat"})
+        self.assertEqual(document["paper_waits"]["holder"], rabbit.origin_herd.herd)  # its breeder's to correct, sold
+        self.assertEqual(db.InboxItem.get_by_id(self.queue_item.id).state, "tagen")
+        other = db.InboxDocument(id=-1)
+        # and the corrected one has the same number
+        self.assertIsNotNone(wrong_certificate.other_paper(other, rabbit, "9999"))
+        self.assertIsNone(wrong_certificate.other_paper(other, rabbit, self.rabbit.certificate))
+
+    def test_an_older_tab_does_not_say_that_a_saved_paper_is_wrong(self):  # #870, Codex 2026-12-31
+        """Masked and marked in another tab: its copy would stay on the rabbit."""
+        self.take()
+        db.InboxDocument.update(
+            individual=self.rabbit.id,
+            public_path="inkorg/kopia/test.jpg",
+            done_at=inbox.now(),
+            verified_at=inbox.now(),
+            verified_by=self.helper.id,
+            saved_certificate=self.rabbit.certificate,
+            saved_number=self.rabbit.number,
+        ).where(db.InboxDocument.id == self.document_id).execute()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}}
+        refused = self.from_item(**answer, paper_wrong=["name"])
+        self.assertEqual(refused.status_code, 409, refused.get_json())
+        self.assertIsNotNone(inbox.checked_at(db.Individual.get_by_id(self.rabbit.id)))
+        self.assertEqual(self.from_item(**answer).status_code, 201)  # misread: it keeps its mark
+        self.assertIsNotNone(inbox.checked_at(db.Individual.get_by_id(self.rabbit.id)))
+
     # #734: the seller signed the sale on the paper certificate, so any handler registers it and nobody is asked.
 
     def signed_by(self, user, **extra):
@@ -1563,6 +1630,13 @@ class TestSaleRequestFromItem(SaleRequestCase):
         self.take()
         self.refused_signed(409, sale_request.OTHER_RABBIT, compared_rabbit=self.rabbit.id + 1000)
         self.assertEqual(self.from_item(signed=True, compared_rabbit=self.rabbit.id).status_code, 201)
+
+    def test_an_answer_for_another_rabbit_is_not_the_requests(self):
+        self.take()
+        answer = {"compared": {"name": "Annat"}, "registry_kept": {"name": "Kanel"}}
+        resp = self.from_item(**answer, compared_rabbit=self.rabbit.id + 1000)
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (409, sale_request.OTHER_RABBIT))
+        self.assertEqual(self.from_item(**answer, compared_rabbit=self.rabbit.id).status_code, 201)
 
     def test_a_signed_sale_undone_before_the_mails_went_tells_nobody(self):
         self.assertEqual(self.signed_by(self.helper).status_code, 201)

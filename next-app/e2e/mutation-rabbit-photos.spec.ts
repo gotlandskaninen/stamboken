@@ -10,7 +10,7 @@ import {
   type Download,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 
 // #703: several photos per rabbit. Each flow has a G1274 rabbit no other spec uses; its photos and sale are taken away
 // before and after, so the spec can run again on the same database. Pictures are one colour each, made here.
@@ -92,7 +92,9 @@ async function photosOf(
   request: APIRequestContext,
   number: string,
 ): Promise<Photo[]> {
-  const response = await request.get(`/api/v2/individual/${number}/foton`);
+  const response = await request.get(`/api/v2/individual/${number}/foton`, {
+    maxRetries: 2, // CI sometimes drops the connection (ECONNRESET)
+  });
   expect(response.ok()).toBeTruthy();
   return (await response.json()).photos;
 }
@@ -103,7 +105,9 @@ async function upload(
   colour: Colour,
   allowed = false,
 ) {
-  const rabbit = await page.request.get(`/api/individual/${number}`);
+  const rabbit = await page.request.get(`/api/individual/${number}`, {
+    maxRetries: 2, // CI sometimes drops the connection (ECONNRESET)
+  });
   const [file] = await pictures(page, colour);
   const response = await page.request.post(
     `/api/v2/individual/${number}/foton`,
@@ -125,7 +129,9 @@ async function upload(
 async function reset(browser: Browser, number: string) {
   const { context } = await as(browser, "admin");
   const api = context.request;
-  const history = await api.get(`/api/v2/individual/${number}/herd-tracking`);
+  const history = await api.get(`/api/v2/individual/${number}/herd-tracking`, {
+    maxRetries: 2, // CI sometimes drops the connection (ECONNRESET)
+  });
   expect(history.ok()).toBeTruthy();
   for (const row of (await history.json()).rows) {
     if (row.voided_at || row.herd?.herd !== BUYER_HERD) continue;
@@ -398,7 +404,7 @@ for (const width of WIDTHS) {
       await pickHerd(seller.page, sale, BUYER_HERD);
       await expect(
         sale.getByText(
-          "Kaninens 2 bilder följer med till den nya ägaren. Ta bort dem du inte vill lämna över innan du säljer.",
+          "Kaninens 2 bilder följer med till den nya ägaren, som får använda dem i Stamboken och i sina annonser. Ta bort dem du inte vill lämna över innan du säljer. Har någon annan tagit en bild behöver du ha fått ja av den personen.",
         ),
       ).toBeVisible();
       await sale.getByRole("checkbox", { name: /^Jag har tagit del/ }).check();
@@ -452,7 +458,7 @@ for (const width of WIDTHS) {
       await openRabbit(page, number, 1);
       const sale = await openSale(page);
       const follows =
-        "Kaninens bild följer med till den nya ägaren. Ta bort den innan du säljer om du inte vill lämna över den.";
+        "Kaninens bild följer med till den nya ägaren, som får använda den i Stamboken och i sina annonser. Ta bort den innan du säljer om du inte vill lämna över den. Har någon annan tagit bilden behöver du ha fått ja av den personen.";
       const outside =
         "Köparen får inte bilden. Den ligger kvar på kaninens sida i Stamboken.";
       const waits =

@@ -40,7 +40,8 @@ export default async function NewListingPage({
   )
     notFound();
   if (wanted) {
-    const draft = (await getOwnListings().catch(() => [])).find(
+    const own = await getOwnListings().catch(() => null);
+    const draft = own?.ads.find(
       (ad) => ad.mine && ad.kind === "sok" && ad.state === "utkast",
     );
     if (draft) redirect(`/stamboken/annonser/${draft.id}`); // else every start leaves one more draft

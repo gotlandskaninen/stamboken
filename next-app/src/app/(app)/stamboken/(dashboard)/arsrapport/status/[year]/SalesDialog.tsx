@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useTranslation } from "react-i18next";
 import {
   Alert,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -21,6 +21,7 @@ import type { ActionResult } from "../../../inkorg/actions";
 import { approveSale, rejectSale, saleProposals } from "../../actions";
 import { fmtDate, fmtDayOrMonth, type SaleProposalRow } from "../../lib";
 import inkorg from "../../../inkorg/inkorg.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 type Then = "kvar" | "valj_igen";
 
@@ -39,6 +40,7 @@ export function SalesDialog({
   onDecided: () => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [items, setItems] = useState<SaleProposalRow[] | null>(null);
   const [version, setVersion] = useState(0); // a decision reloads the list
   const [busy, setBusy] = useState(false);
@@ -90,7 +92,14 @@ export function SalesDialog({
   };
 
   return (
-    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
+    <BackDialog
+      open
+      busy={busy}
+      dirty={rejecting !== null && reason.trim() !== ""}
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle>Försäljningar från {herd}</DialogTitle>
       <DialogContent>
         {error && (
@@ -160,6 +169,11 @@ export function SalesDialog({
                   Visa anmälan
                 </Link>
               </Alert>
+            )}
+            {p.to_herd && !!p.photos && (
+              <p className={inkorg.muted} style={{ margin: "0 0 4px" }}>
+                {t("individual.sell.photosFollow", { count: p.photos })}
+              </p>
             )}
             <div className={inkorg.rowActions}>
               <Button
@@ -235,6 +249,6 @@ export function SalesDialog({
           Stäng
         </Button>
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

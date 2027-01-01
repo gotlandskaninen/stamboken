@@ -81,6 +81,7 @@ import { PaperChanges } from "./PaperChanges";
 import { KitDialog } from "./KitDialog";
 import { PurchaseDialog } from "./PurchaseDialog";
 import { RabbitRow, deathYears } from "./RabbitRow";
+import { ClosedReport } from "./ClosedReport";
 import { Receipt } from "./Receipt";
 import { ReportStatus, type StatusKind } from "./ReportStatus";
 import { SoldDialog } from "./SoldDialog";
@@ -95,13 +96,14 @@ import {
   ADD_FROM_CERTIFICATE,
   AddRabbitDialog,
   AddRabbitPrompt,
+  dropLinkDrafts,
 } from "./AddRabbit";
 import { getFormSetup, uploadPhoto } from "./rabbitActions";
 import { checkReportCertificate } from "../inskick/ny/certificateCheck";
 import type { ColorOption } from "../min-besattning/actions";
 import type { CertificateCheck } from "../inskick/ny/TranscriptionFields";
 import { LinkApiBase } from "../../../rapport/apiBase";
-import { ReportHelp, reportError } from "./reportError";
+import { ReportHelp, ReportWatch, reportError } from "./reportError";
 import { HelpDialog } from "./HelpDialog";
 import type { HerdTrackingRow } from "@/lib/herdTracking";
 import { VoidHerdTrackingDialog } from "@/components/individual/VoidHerdTrackingDialog";
@@ -286,12 +288,15 @@ const readLocal = (
     return null;
   }
 };
+// The reports whose round closed under this tab's link (#303): a late answer to a save writes no copy again.
+const closedReports = new Set<string>();
 const writeLocal = (
   env: Mode | "link",
   herd: string,
   year: number,
   copy: LocalCopy | null,
 ) => {
+  if (copy && closedReports.has(localKey(env, herd, year))) return;
   try {
     if (copy)
       window.localStorage.setItem(
@@ -342,6 +347,7 @@ export const forgetTabWrites = () => {
   onTheirWay.clear();
   askedAt.clear();
   lastDraft.clear();
+  closedReports.clear();
 };
 const outdated = (v: ReportView, key: string) =>
   !!onTheirWay.get(key)?.size ||
@@ -354,6 +360,7 @@ const outdated = (v: ReportView, key: string) =>
 const localChoice = (v: ReportView, store: Mode | "link", isPaper: boolean) => {
   // behind the member-draft gate nothing is adopted: the choice comes first
   if (gateOf(v, isPaper) === "draft") return null;
+  if (v.read_only) return null; // the round has closed: nothing here can be saved
   const local = readLocal(store, v.herd.herd, v.year);
   if (!local) return null;
   const current =
@@ -409,6 +416,22 @@ type ReportFormProps = {
   others?: string[];
   // The film about the report is in the media library: link to it in the manual (#753).
   film?: boolean;
+  // Whom to call, when the personal link's round has closed.
+  contact?: React.ReactNode;
+};
+
+// The refusal itself, or one in the list of a dry run or of a Skicka that waited past midnight.
+const roundClosed = (r: unknown) => {
+  const { problem, data } = (r ?? {}) as {
+    problem?: Problem;
+    data?: { refusals?: unknown };
+  };
+  const { code, refusals = data?.refusals } = problem?.extensions ?? {};
+  return (
+    code === "rundan_stangd" ||
+    (Array.isArray(refusals) &&
+      refusals.some((x: Refusal) => x.code === "rundan_stangd"))
+  );
 };
 
 // "Få hjälp" (#473): the member's question to the genebank's manager, from the link and from the logged-in page
@@ -424,23 +447,70 @@ function leftOut(state: FormState, id: number): Refusal {
 }
 
 export function ReportForm(props: ReportFormProps) {
-  const { view, actions, link, paper, env } = props;
+  const { view, link, paper, env } = props;
+  const router = useRouter();
+  const herd = view.herd.herd;
+  const { year } = view;
+  // A signed-in member without rights to the herd reads it through the personal link too (Flask, _access).
+  const viaLink = link || view.source === "link";
+  const store = link ? "link" : env;
+  // The latest write met the closed round: said over what the closed page shows, which cannot know of it.
+  const [unsent, setUnsent] = React.useState(false);
+  // #303: a link's write that meets the closed round, from the form or a dialog, stops the local copy and reads the
+  // page again. The copy goes once the view says read_only: a round that has not begun gives the same 409.
+  const watch = React.useCallback(
+    <T,>(answer: T): T => {
+      if (viaLink && roundClosed(answer)) {
+        closedReports.add(localKey(store, herd, year));
+        setUnsent(true);
+        router.refresh();
+      } else if ((answer as { ok?: boolean } | undefined)?.ok) setUnsent(false);
+      return answer;
+    },
+    [viaLink, store, herd, year, router],
+  );
+  const given = props.actions;
+  const actions = React.useMemo(() => {
+    if (!viaLink) return given;
+    const watched = Object.entries(given).map(([name, action]) => [
+      name,
+      async (...args: unknown[]) =>
+        watch(await (action as (...a: unknown[]) => unknown)(...args)),
+    ]);
+    return Object.fromEntries(watched) as ReportActions;
+  }, [viaLink, given, watch]);
+  React.useEffect(() => {
+    if (!viaLink) return;
+    if (view.read_only) {
+      closedReports.add(localKey(store, herd, year));
+      writeLocal(store, herd, year, null);
+      dropLinkDrafts(herd, year);
+    } else closedReports.delete(localKey(store, herd, year));
+  }, [viaLink, store, view, herd, year]);
   const [asking, setAsking] = React.useState(false);
   const openHelp = React.useCallback(() => setAsking(true), []);
   const ask = actions.askForHelp;
   const canAsk =
     !!ask && !paper && view.access !== "manager" && view.access !== "admin";
+  if (view.read_only)
+    return <ClosedReport view={view} unsent={unsent} contact={props.contact} />;
   return (
     <ReportHelp.Provider value={link && canAsk ? openHelp : null}>
-      <ReportFormBody {...props} onHelp={canAsk ? openHelp : undefined} />
-      {canAsk && (
-        <HelpDialog
-          open={asking}
-          link={!!link}
-          send={(text) => ask(view.herd.herd, view.year, { text }, env)}
-          onClose={() => setAsking(false)}
+      <ReportWatch.Provider value={watch}>
+        <ReportFormBody
+          {...props}
+          actions={actions}
+          onHelp={canAsk ? openHelp : undefined}
         />
-      )}
+        {canAsk && (
+          <HelpDialog
+            open={asking}
+            link={!!link}
+            send={(text) => ask(view.herd.herd, view.year, { text }, env)}
+            onClose={() => setAsking(false)}
+          />
+        )}
+      </ReportWatch.Provider>
     </ReportHelp.Provider>
   );
 }
@@ -482,6 +552,7 @@ function ReportFormBody({
   );
   const store = link ? "link" : env;
   const linkApi = React.useContext(LinkApiBase);
+  const watch = React.useContext(ReportWatch);
   const checkCertificate: CertificateCheck = (numbers) =>
     checkReportCertificate(
       herd.herd,
@@ -707,6 +778,8 @@ function ReportFormBody({
   const visibleIds = React.useRef<number[]>([]);
   const boxRef = React.useRef<HTMLDivElement>(null);
   const stopped = React.useRef(false);
+  // the view a save met the closed round on
+  const closedView = React.useRef<ReportView | null>(null);
   const saving = React.useRef<Promise<boolean> | null>(null);
   const again = React.useRef(false);
   const resync = React.useRef(false);
@@ -1018,6 +1091,7 @@ function ReportFormBody({
           reloadWaiting();
         } else if (p.status === 409 && ext.code === "rundan_stangd") {
           stopped.current = true;
+          closedView.current = viewRef.current;
           autosavePending.current = true;
           setSaveState("closed");
         } else if (gone(p)) {
@@ -1045,6 +1119,16 @@ function ReportFormBody({
   React.useEffect(() => {
     flushRef.current = flush;
   });
+
+  // The round's days were moved and the form may be written in again: the edits it kept are saved.
+  React.useEffect(() => {
+    if (!closedView.current || view === closedView.current || !canEdit) return;
+    closedView.current = null;
+    stopped.current = false;
+
+    setSaveState("saved");
+    setRetry((n) => n + 1); // after ReportForm's own effect, which lets the local copy be written again
+  }, [view, canEdit]);
 
   // Autosave: 2 s after the last change, from the revision the page started from.
   const copiedVersion = React.useRef(0);
@@ -1402,9 +1486,8 @@ function ReportFormBody({
     !!actions.sellNow && view.can_sell && !view.report && canEdit && !late;
   const register = async (s: SaldState) => {
     const id = soldFor!;
-    const res = await track(
-      key,
-      actions.sellNow!(herd.herd, year, id, s, env, post),
+    const res = await safe(
+      track(key, actions.sellNow!(herd.herd, year, id, s, env, post)),
     );
     if (!res.ok) {
       const refusals = res.problem.extensions?.refusals;
@@ -1413,7 +1496,7 @@ function ReportFormBody({
       return reportError("Försäljningen", "registreras", res.problem);
     }
     clearPaperRow(id); // its error too: a sold rabbit needs no answer
-    setSoldFor(null);
+    setSoldFor((open) => (open === id ? null : open)); // only the sale that was sent
     refreshView();
     if (isPaper) focusLater("paper-number"); // the next row
     return null;
@@ -1428,9 +1511,11 @@ function ReportFormBody({
   };
   const undoSale = async (operationId: string) => {
     setUndoBusy(true);
-    const res = await track(
-      key,
-      actions.undoSale!(herd.herd, year, undoing!.id, operationId, env),
+    const res = await safe(
+      track(
+        key,
+        actions.undoSale!(herd.herd, year, undoing!.id, operationId, env),
+      ),
     );
     setUndoBusy(false);
     refreshView();
@@ -1920,7 +2005,8 @@ function ReportFormBody({
               : undefined,
         }
     : null;
-  const closedText = !view.report && !canEdit;
+  // An open form too, when the round's days are moved under it: its Skicka would be refused.
+  const closedText = !canEdit && (!view.report || mode === "form");
   const heading = item ? (
     <header>
       <h1 className={styles.title}>
@@ -3486,7 +3572,12 @@ function ReportFormBody({
               )
             }
             onSaved={setLitters}
-            onClose={() => setConfirming(null)}
+            // a saved answer closes only its own litter; Avbryt and Back name none
+            onClose={(id) =>
+              setConfirming((open) =>
+                id === undefined || open?.id === id ? null : open,
+              )
+            }
           />
         </>
       )}
@@ -3533,7 +3624,13 @@ function ReportFormBody({
           colors={colors}
           check={checkCertificate}
           upload={(data, purpose) =>
-            uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+            uploadPhoto(
+              herd.herd,
+              year,
+              data,
+              link ? undefined : env,
+              purpose,
+            ).then(watch)
           }
           send={(body) =>
             safe(
@@ -3545,7 +3642,7 @@ function ReportFormBody({
           }
           onSent={(list) => {
             setPendingLitters(list);
-            setKitLitter(null);
+            setKitLitter((open) => (open === kitLitter ? null : open));
             refreshView();
           }}
           onClose={() => setKitLitter(null)}
@@ -3583,7 +3680,13 @@ function ReportFormBody({
           track(key, actions.requestPurchase(herd.herd, year, body, env))
         }
         upload={(data, purpose) =>
-          uploadPhoto(herd.herd, year, data, link ? undefined : env, purpose)
+          uploadPhoto(
+            herd.herd,
+            year,
+            data,
+            link ? undefined : env,
+            purpose,
+          ).then(watch)
         }
         onSent={refreshView}
         onClose={() => setBuying(false)}
@@ -3661,7 +3764,9 @@ function LitterAction({
   );
   if (!("state" in litter)) {
     // the server writes a count only on a litter with a mother
-    return (litter.preliminary || litter.litter_size === null) &&
+    return (litter.preliminary ||
+      litter.litter_size === null ||
+      litter.litter_size6w === null) &&
       litter.mother &&
       canLitter
       ? button("Bekräfta antalet", () => onConfirm(litter))
@@ -3740,24 +3845,53 @@ function LitterRow({
   );
 }
 
-// "3 kullar, 12 födda, 10 levande vid 6 veckor"; preliminary while any 6-week count is a guess.
+// "3 kullar, 12 födda, 10 levande vid 6 veckor"; preliminary while any 6-week count is a guess. A missing count is
+// never added as 0 (#858): the sum says how many litters it covers, and the rest are named as missing.
 function litterSummary(list: Litter[], pending: PendingLitter[]): string {
-  const sum = (f: (l: Litter) => number | null) =>
-    list.reduce((n, l) => n + (f(l) ?? 0), 0);
-  const born = sum((l) => l.litter_size);
-  const alive = sum((l) => l.litter_size6w);
+  const kullar = (n: number) => `${n} ${wordForm(n, "kull", "kullar")}`;
+  const missing: string[] = [];
+  const total = (
+    name: string,
+    f: (l: Litter) => number | null,
+    words: (sum: number) => string,
+  ) => {
+    const known = list.map(f).filter((n): n is number => n !== null);
+    const lack = list.length - known.length;
+    if (lack) missing.push(`${name} saknas för ${kullar(lack)}`);
+    if (!known.length) return "";
+    const sum = known.reduce((a, b) => a + b, 0);
+    return `${sum} ${words(sum)}${lack ? ` i ${kullar(known.length)}` : ""}`;
+  };
+  const born = total(
+    "Antalet födda",
+    (l) => l.litter_size,
+    (n) => (n === 1 ? "född" : "födda"),
+  );
+  const alive = total(
+    "Antalet vid 6 veckor",
+    (l) => l.litter_size6w,
+    () => "levande vid 6 veckor",
+  );
   const prelim = list.some((l) => l.preliminary) ? " (preliminärt)" : "";
   const count = (state: PendingLitter["state"]) =>
     pending.filter((litter) => litter.state === state).length;
   const waiting = count("vantar");
   const ready = count("klar");
   const lapsed = count("inaktuell");
+  const counts = [
+    [kullar(list.length), born].filter(Boolean).join(", "),
+    alive && alive + prelim,
+  ];
   const registered = list.length
-    ? `${list.length} ${list.length === 1 ? "kull" : "kullar"}, ${born} ${born === 1 ? "född" : "födda"}, ${alive} levande vid 6 veckor${prelim}`
+    ? [
+        counts.filter(Boolean).join(missing.length ? ". " : ", "),
+        ...missing,
+      ].join(". ")
     : "Ingen kull är registrerad än";
-  if (!pending.length) return registered;
+  const end = missing.length || pending.length ? "." : "";
+  if (!pending.length) return registered + end;
   return [
-    `${registered}.`,
+    registered + end,
     waiting &&
       `${waiting} ${wordForm(waiting, "kull", "kullar")} väntar på köpet.`,
     ready && `${ready} ${wordForm(ready, "kull", "kullar")} kan slutföras.`,

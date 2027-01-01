@@ -55,7 +55,7 @@ const item = (extra: Partial<InboxDetail> = {}) =>
 const show = (it: InboxDetail) =>
   render(
     <ModeProvider mode="prod">
-      <SexCase item={it} />
+      <SexCase item={it} userId={3} />
     </ModeProvider>,
   );
 
@@ -70,6 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -89,6 +90,107 @@ describe("SexCase (#682)", () => {
       ),
     ).toBeVisible();
   });
+
+  it("keeps what is written when the case is left, until one cancels (#868)", async () => {
+    const first = show(item());
+    click("Avslå");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Titta igen" },
+    });
+    first.unmount();
+    const second = show(item());
+    expect(await screen.findByRole("textbox")).toHaveValue("Titta igen");
+    click("Avbryt");
+    second.unmount();
+    show(item());
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("is not there to send again while it is being sent (#868)", async () => {
+    let answer = (_: object) => {};
+    actions.askBreeder.mockReturnValue(new Promise((r) => (answer = r)));
+    const first = show(item());
+    click("Fråga Test Person");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Vilket kön?" },
+    });
+    click("Skicka frågan");
+    await waitFor(() => expect(actions.askBreeder).toHaveBeenCalled());
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
+    first.unmount();
+    show(item());
+    expect(screen.queryByRole("textbox")).toBeNull();
+    // a new one is begun before the first is answered, and stays
+    click("Avslå");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Nej" } });
+    answer({ ok: true });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(sessionStorage).toHaveLength(1);
+  });
+
+  it("puts the text back when it was not sent (#868)", async () => {
+    actions.askBreeder.mockResolvedValue({
+      ok: false,
+      problem: { detail: "Fel" },
+    });
+    const first = show(item());
+    click("Fråga Test Person");
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "Vilket kön?" },
+    });
+    click("Skicka frågan");
+    await screen.findByText("Fel");
+    first.unmount();
+    show(item());
+    const box = await screen.findByRole("textbox");
+    expect(box).toHaveValue("Vilket kön?");
+    expect(box).not.toHaveFocus(); // opening a case does not take one to an old draft
+  });
+
+  it("keeps the reason for a no that did not arrive (#868)", async () => {
+    actions.decideSexChange.mockRejectedValue(new Error("502"));
+    const first = show(item());
+    click("Avslå");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Nej" } });
+    click("Skicka avslaget");
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByRole("textbox")).toHaveValue("Nej");
+    first.unmount();
+    show(item());
+    expect(await screen.findByRole("textbox")).toHaveValue("Nej");
+  });
+
+  it.each([
+    ["no answer", () => actions.askBreeder.mockRejectedValue(new Error("net"))],
+    [
+      "504",
+      () =>
+        actions.askBreeder.mockResolvedValue({
+          ok: false,
+          problem: { status: 504, detail: "Fel" },
+        }),
+    ],
+  ])(
+    "says that a question may have been sent, also when the case is opened again: %s (#868)",
+    async (_, lose) => {
+      lose();
+      const first = show(item());
+      click("Fråga Test Person");
+      fireEvent.change(screen.getByRole("textbox"), {
+        target: { value: "Vilket kön?" },
+      });
+      click("Skicka frågan");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /inte om mejlet gick iväg/,
+      );
+      first.unmount();
+      show(item());
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /inte om mejlet gick iväg/,
+      );
+      expect(screen.getByRole("textbox")).toHaveValue("Vilket kön?");
+    },
+  );
 
   it("says so for an old request without a reason", () => {
     show(item({ message: null }));

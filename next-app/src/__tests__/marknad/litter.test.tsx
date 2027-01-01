@@ -243,9 +243,14 @@ describe("the litter's card in Kullar och parningar", () => {
     ).toBeInTheDocument();
   });
 
-  it("says that the account is not linked, and offers nothing", () => {
+  it("says why the account may not advertise, and offers nothing", () => {
     card({ state: "ej_kopplad" });
-    expect(screen.getByText(/inte kopplat/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/inte till ett aktivt medlemskap/),
+    ).toBeInTheDocument();
+    cleanup();
+    card({ state: "ingen_ratt" });
+    expect(screen.getByText(/får inte annonsera/)).toBeInTheDocument();
     expect(photos.listPhotos).not.toHaveBeenCalled();
   });
 
@@ -283,7 +288,7 @@ describe("a litter's photos", () => {
     });
     expect(
       screen.getByText(
-        "Bilderna hör till kullen och stannar på kullen. Har kullen en annons kan alla se dem. Fotografens namn ser bara inloggade medlemmar.",
+        "Bilderna hör till kullen och stannar på kullen. Alla kan se de bilder som har valts i kullens annons. Fotografens namn ser bara inloggade medlemmar.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/nya ägaren/)).not.toBeInTheDocument();
@@ -650,7 +655,6 @@ describe("Mina annonser", () => {
       <MyListings
         account={5}
         host="prod"
-        hasHerd
         listings={[
           {
             id: 9,

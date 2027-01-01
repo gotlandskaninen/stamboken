@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline } from "../e2e-shared/auth";
 import { answerFirstLitter } from "../e2e-shared/firstLitter";
 

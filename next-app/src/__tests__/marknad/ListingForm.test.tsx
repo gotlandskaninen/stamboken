@@ -13,6 +13,7 @@ import {
 import "@/i18n";
 import { NOT_SENT } from "@/lib/marknad";
 import { HostGate } from "@/components/marknad/HostGate.client";
+import { listPhotos } from "@/components/individual/photo-actions";
 import { ListingForm } from "@/components/marknad/ListingForm.client";
 import { ModeProvider } from "@/lib/mode-context";
 import { fields, formRabbit, preview, rabbit, underlag } from "./fixtures";
@@ -449,7 +450,14 @@ describe("photos and certificate", () => {
     });
     expect(first.id).not.toBe(second.id);
     expect(
-      screen.getByText("Ändringar av bilderna gäller direkt."),
+      screen.getByText(
+        "En bild som du tar bort försvinner direkt. Vilka bilder annonsen visar gäller när du har publicerat eller sparat den.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Välj bara bilder som du har tagit själv eller får använda, och där de som syns har sagt ja.",
+      ),
     ).toBeTruthy();
   });
 });
@@ -1060,4 +1068,109 @@ describe("a picture that fails in the preview", () => {
     fireEvent.error(screen.getByRole("img", { name: /^Far: Faro/ }));
     expect(screen.getAllByText(UNSEEN)).toHaveLength(2);
   });
+});
+
+describe("choosing the ad's photos (#841)", () => {
+  it("sends what the seller ticked and unticked", async () => {
+    const shared = {
+      first: false,
+      allowed: false,
+      photographer: null,
+      large: false,
+      may_tick: true,
+      may_untick: true,
+    };
+    vi.mocked(listPhotos).mockResolvedValue({
+      ok: true,
+      data: {
+        individual_id: 1,
+        may_edit: true,
+        max: 8,
+        photos: [
+          { ...shared, id: "p1", in_ad_from_start: true },
+          { ...shared, id: "p2", in_ad_from_start: false },
+        ],
+      },
+    });
+    form();
+    const one = await screen.findByRole("checkbox", { name: "Bild 1" });
+    const two = screen.getByRole("checkbox", { name: "Bild 2" });
+    expect(one).toBeChecked();
+    expect(two).not.toBeChecked();
+    fireEvent.click(one);
+    fireEvent.click(two);
+    press("Förhandsgranska");
+    await waitFor(() =>
+      expect(actions.createListing).toHaveBeenCalledWith(
+        "konto-5",
+        expect.objectContaining({ photos: { p1: false, p2: true } }),
+      ),
+    );
+  });
+});
+
+it("sends every listed photo, so that what is ticked is what is saved (#841)", async () => {
+  vi.mocked(listPhotos).mockResolvedValueOnce({
+    ok: true,
+    data: {
+      individual_id: 1,
+      may_edit: true,
+      max: 8,
+      photos: [
+        {
+          id: "p1",
+          first: true,
+          allowed: true,
+          photographer: null,
+          large: false,
+          may_tick: true,
+          may_untick: true,
+          in_ad_from_start: true,
+        },
+      ],
+    },
+  });
+  form();
+  await screen.findByRole("checkbox", { name: "Bild 1" });
+  press("Förhandsgranska");
+  await waitFor(() =>
+    expect(actions.createListing).toHaveBeenCalledWith(
+      "konto-5",
+      expect.objectContaining({ photos: { p1: true } }),
+    ),
+  );
+});
+
+it("keeps the saved ad's choice over a kept draft that lacks it (#841)", async () => {
+  const one = {
+    first: false,
+    allowed: false,
+    photographer: null,
+    large: false,
+    may_tick: true,
+    may_untick: true,
+    in_ad_from_start: true,
+  };
+  vi.mocked(listPhotos).mockResolvedValueOnce({
+    ok: true,
+    data: {
+      individual_id: 1,
+      may_edit: true,
+      max: 8,
+      photos: [
+        { ...one, id: "p1" },
+        { ...one, id: "p2" },
+      ],
+    },
+  });
+  const ad = published({
+    fields: fields({ photos: { p1: true, p2: true } }),
+  });
+  // kept in the tab before p2 was there
+  sessionStorage.setItem(
+    "marknad:5:prod:7",
+    JSON.stringify({ photos: { p1: true }, base: ad.updated_at }),
+  );
+  form({ ad });
+  expect(await screen.findByRole("checkbox", { name: "Bild 2" })).toBeChecked();
 });

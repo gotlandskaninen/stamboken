@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import annonser, number_assets, rabbit_photo
+from utils import annonser, number_assets, rabbit_photo, wrong_certificate
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -53,7 +53,13 @@ from utils.herd_tracking import (
     require_reason,
     void_all_for_unpromote,
 )
-from utils.inbox import lock_item, note_registration_undone, parent_registered, registration_items
+from utils.inbox import (
+    lock_item,
+    note_registration_undone,
+    parent_registered,
+    registration_items,
+    release_undone_registration,
+)
 from utils.individual_commands import UNDO_WINDOW, _herd_roles, actor_role, assign_certificate_number, state_for
 from utils.individual_correction import CORRECTED, corrected_since
 from utils.individual_number_v2 import (
@@ -193,6 +199,10 @@ def release_litter(breeding_id, user):
 NOT_ALLOWED = "Du får inte ångra den här registreringen."
 CHANGED = "Kaninen har ändrats sedan du öppnade registreringen. Ladda om sidan och försök igen."
 UNDONE = "Registreringen är redan ångrad."
+PAPER_BEING_CORRECTED = (
+    "Kaninens intyg är fel och ska rättas i inkorgen. Är något fel i Stamboken: ångra registreringen och registrera "
+    "kaninen igen."
+)
 SOLD = "Kaninen är såld. Registreringen kan inte ångras."
 MOVED = "Kaninen är såld eller flyttad till en annan besättning. Registreringen kan inte ångras."
 TOO_OLD = f"Registreringen gjordes för mer än 7 dagar sedan. {CONTACT_MANAGER}"
@@ -337,9 +347,16 @@ def registration_status(user, individual, grant=None, item=None):
     if block is not None:
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
-    status["can_undo"] = status["can_correct"] = True
+    status["can_undo"] = True
+    status["can_correct"] = not _paper_to_correct(individual)  # correct_registration's rule
     status["values"] = _form_values(individual, posts[-1])
     return status
+
+
+def _paper_to_correct(individual):
+    """#870: its only certificate is wrong. Dismissed or not, a corrected one is what gives it a number."""
+    bare = individual.certificate is None and individual.digital_certificate is None
+    return bare and wrong_certificate.is_wrong(individual)
 
 
 def _refuse(status, title, detail):
@@ -403,7 +420,10 @@ def _locked_registration(user, individual_id, command, shown_number, reason, gra
 
 
 def undo_registration(user, individual_id, *, shown_number, reason=None, grant=None, item=None):
-    """Release the rabbit and its litter, retire the certificate and log the undo in one transaction."""
+    """
+    Release the rabbit and its litter, retire the certificate and log the undo in one transaction. The caller takes
+    "copies" out of the answer and removes those files after its commit.
+    """
     try:
         return _undo(user, individual_id, shown_number, reason, grant, item)
     except HerdTrackingError as exc:
@@ -439,9 +459,9 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
             undoes=posts[0].operation_id,
             reason=note,
         )
-        note_registration_undone(individual.id, user, "registrering_angrad")
+        copies = release_undone_registration(individual.id, user)
     kept = [*released.kept, *(("birth_date",) if released.birth_kept else ())]
-    return {"number": old_number, "litter_deleted": released.deleted, "kept": kept}
+    return {"number": old_number, "litter_deleted": released.deleted, "kept": kept, "copies": copies}
 
 
 def _first_digital_number(individual):
@@ -513,6 +533,13 @@ def correct_registration(
             user, individual, posts, note, litters, items = _locked_registration(
                 user, individual_id, "CorrectRegistration", None, reason, grant, item, target_id
             )
+            if _paper_to_correct(individual):  # a correction takes the certificate's number (#870)
+                _refuse(409, "Conflict", PAPER_BEING_CORRECTED)
+            # one with a certificate, and another that is wrong: the number is not chosen here
+            number = args.get("paper_certificate") if args.get("certificate_type") == "paper" else None
+            number = number.strip() if isinstance(number, str) else None  # register_rabbit refuses anything else
+            if number and (refused := wrong_certificate.refused_by_hand(number, individual)):
+                _refuse(409, "Conflict", refused)
             previous = _form_values(individual, posts[-1])
             if previous != shown:
                 _refuse(409, "rabbit_changed", "Någon har ändrat kaninen. Ladda om sidan.")

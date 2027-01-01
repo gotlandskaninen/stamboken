@@ -59,6 +59,7 @@ class TestLitterPhotos(LitterPhotoTest):
                 "large": False,
                 "may_tick": True,
                 "may_untick": True,
+                "in_ad_from_start": True,
             },
         )
         self.assert_no_store(owner.get(self.url(second, "liten")))

@@ -4,7 +4,7 @@ import {
   test,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "../e2e-shared/test";
 import {
   changeReport,
   inboxItemsForHerd,
@@ -177,8 +177,9 @@ async function markSold(
     // a sale before 2027 had no försäljningsbevis: the buyer is kept with an e-mail for the notice (#273)
     await dialog.getByRole("radio", { name: "Ja" }).check();
     await dialog.getByLabel("Köparens namn").fill(to.outside);
-    await dialog.getByLabel(/^Ort/).fill("Mellerud");
-    await dialog.getByLabel(/^Postadress/).fill("Testgatan 1");
+    await dialog.getByLabel(/^Gatuadress/).fill("Testgatan 1");
+    await dialog.getByLabel(/^Postnummer/).fill("999 99");
+    await dialog.getByLabel(/^Postort/).fill("Mellerud");
     await dialog
       .getByLabel(/^E-post/)
       .fill(`${to.outside.replace(/\W+/g, "").toLowerCase()}@example.org`);
@@ -1052,4 +1053,85 @@ test("13. En väntande kull finns kvar efter omladdning och slutförs efter köp
     "Levande vid 6 veckor: 4",
   );
   await expect(litter.getByRole("button")).toHaveCount(0);
+});
+
+// #858: a litter without a 6-week count is said to lack it, never added as 0. Registered without one as the
+// app does outside the report: a mating and then its birth with only the count born.
+test("14. Kullen utan antal vid 6 veckor sägs sakna det", async ({
+  page,
+  context,
+}) => {
+  const herd = "M9002";
+  const url = `/stamboken/arsrapport/${herd}/2025`;
+  await loginInline(page, context, USERS.owner);
+  const post = async (path: string, data: object) => {
+    const res = await page.request.post(`/api/v2/breeding${path}`, { data });
+    expect(res.ok(), await res.text()).toBe(true);
+    return res.json();
+  };
+  const mating = await post("", {
+    breeding_herd: herd,
+    mother: `${herd}-2413`,
+    father: `${herd}-2414`,
+    date: "2025-07-01",
+  });
+  await post(`/${mating.id}/birth`, { date: "2025-08-01", litter_size: 6 });
+
+  const summary = page.getByText(/Antalet vid 6 veckor saknas för 1 kull\./);
+  for (const who of [USERS.owner, USERS.manager]) {
+    await loginInline(page, context, who);
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto(url);
+      await changeReport(page);
+      await expect(summary).toBeVisible();
+      await expect(summary).not.toContainText("0 levande");
+      expect(await noSideScroll(page), `sidled vid ${width} px`).toBe(true);
+      await shot(
+        page,
+        `saknat-antal-${who === USERS.owner ? "uppfodare" : "ansvarig"}-${width}`,
+      );
+    }
+  }
+
+  // The owner of another genebank's herds gets neither the report nor the line.
+  await loginInline(page, context, {
+    username: "seed-gk-arsrapport@test.local",
+    password: "seed-gk-arsrapport-pass",
+  });
+  await page.goto(url);
+  await expect(
+    page.getByRole("heading", { name: "Sidan kunde inte hittas" }),
+  ).toBeVisible();
+  await expect(summary).toHaveCount(0);
+});
+
+test("15. Bakåt stänger rutan och rapporten står kvar (#689)", async ({
+  page,
+  context,
+}) => {
+  const dialog = page.getByRole("dialog");
+  await loginInline(page, context, USERS.owner);
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 812 });
+    await page.goto("/stamboken/alla-kaniner");
+    await page.goto("/stamboken/arsrapport/M9001/2025");
+    await changeReport(page);
+    const url = page.url();
+    const add = page.getByRole("button", { name: "Lägg till kull" });
+    await add.click();
+    await expect(dialog).toBeVisible();
+    const scrolled = await page.evaluate(() => window.scrollY);
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    expect(page.url()).toBe(url);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    // the report is still open for changes: the page was not loaded again
+    await add.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/stamboken\/alla-kaniner$/);
+  }
 });

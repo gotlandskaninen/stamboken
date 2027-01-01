@@ -1,10 +1,10 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
 import { useRouter } from "next/navigation";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
@@ -16,6 +16,8 @@ import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { BackDialog } from "@/components/BackDialog";
+import { afterBackStep } from "@/hooks/useBackStep";
 
 export function ApplicationDetailClient({
   applicationId,
@@ -80,14 +82,17 @@ export function ApplicationDetailClient({
 
   const handleApprove = () => {
     startTransition(async () => {
-      const result = await approveApplication(applicationId, env);
+      const result = await approveApplication(applicationId, env).catch(
+        netFailed,
+      );
       if (result.ok) {
         if (result.duplicateContactEmail) {
           setApproveOpen(false);
           setApprovedWithDuplicate(true);
         } else {
           showSnackbar("Ansökan godkänd", "success");
-          router.push("/medlem/ansokningar");
+          afterBackStep(() => router.push("/medlem/ansokningar"));
+          setApproveOpen(false);
         }
       } else {
         notifyError(result.error, "Kunde inte godkänna ansökan");
@@ -102,10 +107,13 @@ export function ApplicationDetailClient({
       return;
     }
     startTransition(async () => {
-      const result = await rejectApplication(applicationId, reason, env);
+      const result = await rejectApplication(applicationId, reason, env).catch(
+        netFailed,
+      );
       if (result.ok) {
         showSnackbar("Ansökan avslagen", "success");
-        router.push("/medlem/ansokningar");
+        afterBackStep(() => router.push("/medlem/ansokningar"));
+        setRejectOpen(false);
       } else {
         notifyError(result.error, "Kunde inte avslå ansökan");
       }
@@ -133,7 +141,11 @@ export function ApplicationDetailClient({
         </button>
       </div>
 
-      <Dialog open={approveOpen} onClose={() => setApproveOpen(false)}>
+      <BackDialog
+        open={approveOpen}
+        busy={pending}
+        onClose={() => setApproveOpen(false)}
+      >
         <DialogTitle>Godkänna ansökan?</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ overflowWrap: "anywhere" }}>
@@ -146,6 +158,7 @@ export function ApplicationDetailClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setApproveOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -158,9 +171,13 @@ export function ApplicationDetailClient({
             Godkänn
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
 
-      <Dialog open={rejectOpen} onClose={() => setRejectOpen(false)}>
+      <BackDialog
+        open={rejectOpen}
+        busy={pending}
+        onClose={() => setRejectOpen(false)}
+      >
         <DialogTitle>Avslå ansökan</DialogTitle>
         <DialogContent>
           <TextField
@@ -179,6 +196,7 @@ export function ApplicationDetailClient({
             type="button"
             className="sb-btn sb-btn-ghost"
             onClick={() => setRejectOpen(false)}
+            disabled={pending}
           >
             Avbryt
           </button>
@@ -191,7 +209,7 @@ export function ApplicationDetailClient({
             Avslå
           </button>
         </DialogActions>
-      </Dialog>
+      </BackDialog>
     </>
   );
 }

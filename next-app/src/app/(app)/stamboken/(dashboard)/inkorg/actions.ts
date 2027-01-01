@@ -57,6 +57,8 @@ const DOCUMENT_FIELDS = [
   "dismissed",
   // the format the view showed as stored: changed since, the API changes nothing (409)
   "seen_cert_format",
+  // #870: likewise the save that said the certificate is wrong
+  "seen_wrong",
 ];
 
 const refused = (detail: string): ActionResult<never> => ({
@@ -606,6 +608,8 @@ export async function confirmMask(
     chosen?: string | null;
     seenIndividualId?: number | null;
     seenCorrection?: number;
+    /** The masking the boxes and the frame started from: another stored since is not replaced (409). */
+    seenMask?: string;
   },
 ) {
   if (!isId(id) || !isId(doc) || !Array.isArray(rects))
@@ -631,6 +635,7 @@ export async function confirmMask(
     ...(view?.chosen !== undefined ? { cert_format: view.chosen } : {}),
     seen_correction: view?.seenCorrection,
     seen_individual_id: view?.seenIndividualId,
+    seen_mask_version: view?.seenMask,
     matches_registry: matchesRegistry === true,
   });
 }

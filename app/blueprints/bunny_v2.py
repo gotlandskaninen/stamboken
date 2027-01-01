@@ -11,6 +11,7 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request, session
 from flask_login import current_user
 from peewee import DataError, DoesNotExist, fn
+from utils import wrong_certificate
 from utils.database import (
     DATABASE,
     Breeding,
@@ -351,6 +352,8 @@ def unpromote_bunny(bunny_id):
         )
         if individual.certificate or individual.digital_certificate or current_pdf.exists():
             raise RosterActionError(409, "certificate_issued", "Cannot unpromote an individual with a certificate")
+        if wrong_certificate.is_wrong(individual):  # #870: its photo would stay on the voided rabbit
+            raise RosterActionError(409, "certificate_issued", "Kaninens intyg rättas i inkorgen. Ångra den därifrån.")
         # A rabbit whose first signing failed has no certificate and can be sold: voiding it would void the sale
         if sold_before_certificate(individual):
             raise RosterActionError(

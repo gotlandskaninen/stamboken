@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
+import {
+  caseKey,
+  forgetDraft,
+  keepDraft,
+  recallDraft,
+} from "@/components/marknad/draft";
 import { useMode } from "@/lib/mode-context";
 import { decideSexChange } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/actions";
 import { askBreeder } from "./[id]/ask";
@@ -35,15 +41,25 @@ const clock = (at: string) =>
  * A request to change a rabbit's sex (#682), read, asked about and decided in its item. The decision is the rabbit
  * page's own action (#368), so the rules are the same.
  */
-export function SexCase({ item }: { item: InboxDetail }) {
-  return item.sex_change ? <Case item={item} change={item.sex_change} /> : null;
+export function SexCase({
+  item,
+  userId,
+}: {
+  item: InboxDetail;
+  userId: number;
+}) {
+  return item.sex_change ? (
+    <Case item={item} userId={userId} change={item.sex_change} />
+  ) : null;
 }
 
 function Case({
   item,
+  userId,
   change,
 }: {
   item: InboxDetail;
+  userId: number;
   change: NonNullable<InboxDetail["sex_change"]>;
 }) {
   const { t } = useTranslation();
@@ -53,6 +69,23 @@ function Case({
   const [open, setOpen] = useState<"reject" | "ask" | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [recalled, setRecalled] = useState(false);
+  const [unsure, setUnsure] = useState(false); // the question may have been sent
+  const key = caseKey(userId, mode, item.id, "kon");
+  useEffect(() => {
+    const kept = recallDraft<{
+      open: "reject" | "ask";
+      text: string;
+      unsure: boolean;
+    }>(key);
+    if (!kept?.text || !kept.open) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- the draft exists only in the browser */
+    setOpen(kept.open);
+    setText(kept.text);
+    setUnsure(kept.unsure === true);
+    setRecalled(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [key]);
 
   const name = item.sender?.name ?? t("sexCase.someone");
   const rabbit = change.name
@@ -67,40 +100,63 @@ function Case({
     .find((e) => e.kind === "kon_godkand" || e.kind === "kon_avslagen");
 
   const show = (next: "reject" | "ask" | null) => {
+    forgetDraft(key);
     setOpen(next);
     setText("");
+    setRecalled(false);
+    setUnsure(false);
     setError(null);
+  };
+  // One who leaves the case and comes back before the answer does not find the text there to send again, and may have
+  // begun a new one, which the answer leaves alone.
+  const putBack = (lost = false) => {
+    if (open && text.trim() && !recallDraft(key))
+      keepDraft(key, { open, text, unsure: unsure || lost });
   };
   const decide = (approve: boolean) =>
     start(async () => {
       setError(null);
+      forgetDraft(key);
       const r = await decideSexChange(
         change.number,
         item.id,
         approve,
         approve ? undefined : text.trim(),
         mode,
-      );
-      if (r.success) setOpen(null);
-      else
-        setError(r.error === "unexpected_error" ? t("sexCase.error") : r.error);
+      ).catch(() => null);
+      if (r?.success) setOpen(null);
+      else {
+        putBack();
+        setError(
+          !r || r.error === "unexpected_error" ? t("sexCase.error") : r.error,
+        );
+      }
       router.refresh(); // decided by us or by someone else meanwhile: show it
     });
   const ask = () =>
     start(async () => {
       setError(null);
-      try {
-        const r = await askBreeder(item.id, text, mode, null, "avsandaren");
-        if (r.ok) show(null);
+      forgetDraft(key);
+      const r = await askBreeder(item.id, text, mode, null, "avsandaren").catch(
+        () => null,
+      );
+      if (r?.ok) setOpen(null);
+      else {
+        // as in AskBreeder: a lost connection says nothing of whether the mail went
+        const lost = !r || [408, 502, 504].includes(r.problem.status);
+        putBack(lost);
+        if (lost) setUnsure(true);
         else setError(r.problem.detail);
-        router.refresh();
-      } catch {
-        setError(t("sexCase.error")); // the typed question stays
       }
+      router.refresh();
     });
 
   return (
-    <section className={styles.caseSection} aria-labelledby="sex-case-title">
+    <section
+      data-keep
+      className={styles.caseSection}
+      aria-labelledby="sex-case-title"
+    >
       <h3 id="sex-case-title" className={styles.sexTitle} data-tyck-till="dolj">
         {t("sexCase.title", { name, rabbit })}
       </h3>
@@ -158,6 +214,11 @@ function Case({
           {error}
         </p>
       )}
+      {unsure && open === "ask" && (
+        <p role="alert" style={{ color: "var(--sb-danger)" }}>
+          {t("queueDetail.ask.unsure")}
+        </p>
+      )}
       {change.may_decide && open === null && (
         <>
           <div className={styles.actions}>
@@ -212,8 +273,14 @@ function Case({
               required
               maxLength={open === "ask" ? 2000 : 1000}
               value={text}
-              onChange={(e) => setText(e.target.value)}
-              autoFocus
+              onChange={(e) => {
+                setText(e.target.value);
+                if (e.target.value.trim())
+                  keepDraft(key, { open, text: e.target.value, unsure });
+                else forgetDraft(key);
+              }}
+              readOnly={pending}
+              autoFocus={!recalled} // opening a case does not take one to an old draft
             />
           </label>
           <div className={styles.actions}>

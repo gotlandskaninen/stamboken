@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Pappersintygets individnummer mot Stambokens (spec 2026-10-30), mot den seedade

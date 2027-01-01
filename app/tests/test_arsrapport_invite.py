@@ -214,6 +214,58 @@ class InviteTest(ArsrapportTest):
         (row,) = self.mails("arsrapport.ny_lank")
         self.assertIsNotNone(self.build(row))
 
+    def test_new_link_after_close_queues_read_only_link(self):
+        self.run_job()
+        (invitation, *_), (old,) = self.mails(), self.codes(self.h)
+        self.at(date(2026, 4, 1))
+        db.Herd.update(is_active=False).where(db.Herd.id == self.h.id).execute()
+        self.assertIsNone(self.build(invitation))  # an invitation is to write
+        new = invite.new_link(self.h, self.round_, self.owner, now=arsrapport.now())
+        self.assertIsNotNone(db.ReportAccessCode.get_by_id(old.id).revoked_at)
+        (row,) = self.mails("arsrapport.ny_lank")
+        self.assertEqual(row.priority, 1)
+        _, body = mail.render(row.kind, self.build(row))
+        self.assertIn(report_code.code_url(new), body)
+        self.assertIn(
+            "Rundan är stängd. Länken visar din årsrapport. Kontakta genbanksansvarig om något behöver rättas.",
+            " ".join(body.split()),
+        )
+        self.assertNotIn("Det du redan fyllt i finns kvar", body)
+        self.assertNotIn("Sista dag för stödet", body)
+        code = db.ReportAccessCode.get_by_id(new.id)
+        day, herd = arsrapport.today(), db.Herd.get_by_id(self.h.id)
+        self.assertIsNone(report_code.refusal(code, herd, today=day, for_read=True))
+        self.assertEqual(report_code.refusal(code, herd, today=day), "utgangen")
+        self.at(self.round(2026).start_date)
+        self.assertIsNone(self.build(row))  # the next round has begun: no link to a dead page
+
+    def test_no_new_link_when_it_could_not_be_opened(self):
+        """The mail's own check would drop it: the old link must not be revoked for nothing."""
+        self.run_job()
+        (old,) = self.codes(self.h)
+
+        def refused():
+            with self.assertRaises(arsrapport.ArsrapportError) as caught:
+                invite.new_link(self.h, self.round_, self.owner, now=arsrapport.now())
+            self.assertEqual(caught.exception.status, 409)
+            self.assertEqual([code.id for code in self.codes(self.h)], [old.id])
+            self.assertIsNone(db.ReportAccessCode.get_by_id(old.id).revoked_at)
+            self.assertEqual(self.mails("arsrapport.ny_lank"), [])
+
+        db.Herd.update(is_active=False).where(db.Herd.id == self.h.id).execute()
+        refused()  # deactivated while the round is open
+        db.Herd.update(is_active=True).where(db.Herd.id == self.h.id).execute()
+        self.at(self.round(2026).start_date)
+        refused()  # the next round has begun
+
+    def test_new_link_in_an_open_round_says_what_is_kept(self):
+        self.run_job()
+        invite.new_link(self.h, self.round_, self.owner, now=NOW)
+        (row,) = self.mails("arsrapport.ny_lank")
+        _, body = mail.render(row.kind, self.build(row))
+        self.assertIn("Det du redan fyllt i finns kvar. Sista dag för stödet är 31 januari 2026.", body)
+        self.assertNotIn("Rundan är stängd", body)
+
     def test_new_link_without_email_refused(self):
         with self.assertRaises(arsrapport.ArsrapportError):
             invite.new_link(self.h3, self.round_, self.owner, now=NOW)

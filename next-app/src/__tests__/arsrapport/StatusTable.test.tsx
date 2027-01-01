@@ -337,16 +337,23 @@ describe("StatusTable", () => {
     );
     for (const text of [
       "Ändring väntar på bekräftelse",
-      "Kontobyte förföll",
+      "Nytt bankkonto för stödet bekräftades inte",
       "Det var inte jag",
-      "Nytt konto",
+      "Medlemmen har skapat en inloggning",
     ])
       expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.queryByText("Kontobyte väntar på bekräftelse")).toBeNull();
-    expect(screen.queryByText("Koppla bort kontot")).toBeNull(); // a helper sees, but does not undo
+    expect(
+      screen.queryByText("Nytt bankkonto för stödet, medlemmen ska bekräfta"),
+    ).toBeNull();
+    for (const text of [
+      /^Ändringen sparades inte\. Kontrollera att rätt bankkonto står i matrikeln\.$/,
+      /^Medlemmen kan nu logga in i Stamboken\./,
+    ])
+      expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("Koppla bort inloggningen")).toBeNull(); // a helper sees, but does not undo
     unmount();
     render(<StatusTable {...props} view={view([flagged])} canEdit />);
-    fireEvent.click(screen.getByText("Koppla bort kontot"));
+    fireEvent.click(screen.getByText("Koppla bort inloggningen"));
     expect(screen.getByText(/Andra behörigheter påverkas inte\./)).toBeTruthy();
     expect(undoAccountLink).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Koppla bort" }));
@@ -354,6 +361,53 @@ describe("StatusTable", () => {
       expect(undoAccountLink).toHaveBeenCalledWith("G9002", 2026, 41, "demo"),
     );
   });
+  it.each([
+    ["avslutar", /Medlemmen ska bekräfta innan medlemskapet avslutas\.$/],
+    ["inskickad", /Du behöver inte göra något\.$/],
+  ] as const)(
+    "says what a waiting bank account needs: %s (#899)",
+    (state, end) => {
+      const waiting = {
+        ...sent,
+        state,
+        flags: { ...sent.flags, kontobyte_vantar: true },
+      };
+      render(
+        <StatusTable
+          view={view([waiting])}
+          year={2026}
+          genebankId={1}
+          filter="alla"
+          env="demo"
+          canEdit
+        />,
+      );
+      expect(
+        screen.getByText(/via länken i sitt kvittomejl/).textContent,
+      ).toMatch(end);
+    },
+  );
+
+  it.each([
+    [true, /klicka på Koppla bort inloggningen\.$/],
+    [false, /säg till genbanksansvarig\.$/],
+  ])("tells whoever can unlink (%s) what to do (#899)", (canEdit, end) => {
+    const linked = { ...sent, flags: { ...sent.flags, nytt_konto: 41 } };
+    render(
+      <StatusTable
+        view={view([linked])}
+        year={2026}
+        genebankId={1}
+        filter="alla"
+        env="demo"
+        canEdit={canEdit}
+      />,
+    );
+    expect(screen.getByText(/^Medlemmen kan nu logga in/).textContent).toMatch(
+      end,
+    );
+  });
+
   it("offers Ny länk only to a manager", () => {
     show(false);
     expect(screen.queryByText("Ny länk")).toBeNull();

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { TEST_USERS } from "../e2e-shared/auth";
 
 // #738: "Ta över från …" in the inbox's list opens the case, and Ångra there gives it back.
@@ -72,7 +72,7 @@ for (const width of [375, 1280])
         page
           .getByRole("region", { name: "Registrering" })
           .getByRole("button", { name: "Ta över", exact: true }),
-      ).toBeVisible();
+      ).toHaveCount(2); // above the form and beside its locked button (#827)
       await context.close();
     });
 

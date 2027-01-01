@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Alert,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -24,6 +23,7 @@ import {
   type SaleRabbit,
   type SaleRequest,
 } from "./actions";
+import { BackDialog } from "@/components/BackDialog";
 
 const rabbitLabel = (r: { number: string; name: string | null }) =>
   r.name ? `${r.number} ${r.name}` : r.number;
@@ -66,7 +66,12 @@ export function RequestRabbitDialog({
   const find = () =>
     start(async () => {
       setError(null);
-      const result = await findSaleRabbit(herd, number.trim(), env);
+      const result = await findSaleRabbit(herd, number.trim(), env).catch(
+        () => ({
+          success: false as const,
+          error: "Det gick inte att nå servern. Försök igen.",
+        }),
+      );
       if (result.success) setFound(result.data);
       else setError(result.error);
     });
@@ -80,14 +85,24 @@ export function RequestRabbitDialog({
         found.herd,
         date,
         env,
-      );
+      ).catch(() => ({
+        success: false as const,
+        error: "Det gick inte att nå servern. Försök igen.",
+      }));
       if (!result.success) return setError(result.error);
       setSent(result.data);
       router.refresh();
     });
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <BackDialog
+      open
+      busy={pending}
+      dirty={!sent && number.trim() !== ""}
+      onClose={onClose}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>Begär en kanin du har köpt</DialogTitle>
       <DialogContent>
         {sent && found ? (
@@ -134,7 +149,9 @@ export function RequestRabbitDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{sent ? "Stäng" : "Avbryt"}</Button>
+        <Button onClick={onClose} disabled={pending}>
+          {sent ? "Stäng" : "Avbryt"}
+        </Button>
         {!sent &&
           (found ? (
             <Button
@@ -154,7 +171,7 @@ export function RequestRabbitDialog({
             </Button>
           ))}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }
 
@@ -183,14 +200,27 @@ export function AnswerSaleDialog({
   const answer = (call: () => ReturnType<typeof approveSaleRequest>) =>
     start(async () => {
       setError(null);
-      const result = await call();
+      const result = await call().catch(() => ({
+        success: false as const,
+        error: "Det gick inte att nå servern. Försök igen.",
+      }));
       if (!result.success) return setError(result.error);
       router.refresh();
       onClose();
     });
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <BackDialog
+      open
+      busy={pending}
+      dirty={
+        reason.trim() !== "" ||
+        date !== (request.sale_date ?? request.seller_date ?? "")
+      }
+      onClose={onClose}
+      fullWidth
+      maxWidth="xs"
+    >
       <DialogTitle>Försäljning av {request.number}</DialogTitle>
       <DialogContent>
         {seller ? (
@@ -250,7 +280,9 @@ export function AnswerSaleDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Avbryt</Button>
+        <Button onClick={onClose} disabled={pending}>
+          Avbryt
+        </Button>
         {rejecting ? (
           <Button
             color="error"
@@ -293,6 +325,6 @@ export function AnswerSaleDialog({
           </>
         )}
       </DialogActions>
-    </Dialog>
+    </BackDialog>
   );
 }

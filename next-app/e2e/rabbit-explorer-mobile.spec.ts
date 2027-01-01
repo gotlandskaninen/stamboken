@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 import { showAllStatuses } from "../e2e-shared/explorer";
 
 // Story 3.3 — below 900px the explorer is a tappable list, not the DataGrid.

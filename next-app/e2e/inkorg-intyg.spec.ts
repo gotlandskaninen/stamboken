@@ -1,8 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
+import { answer, opened } from "./inkorg-rows";
 
 // #759, #762 och #763: intygsformuläret i inkorgen, i telefonens och datorns bredd. Bokstaven i numren följer
-// genbanken, det som läggs till visas före allt är besvarat, och "Intyget är fel" sparar utan att ändra kaninen.
+// genbanken, det som läggs till visas före allt är besvarat, och "intyget är fel" sparar utan att ändra kaninen.
 // Fotot sparas på en kanin som redan har sitt intyg, så att inget ändras i registret. Ett ärende utan genbank
 // kommer bara med e-post: det prövas i CertificateForm.test.tsx och test_inbox_reconcile.py.
 test.setTimeout(180000);
@@ -148,9 +149,9 @@ for (const width of [375, 1280]) {
         await field(page, "Namn").fill("Fel Namn");
         await field(page, "Födelsedatum").fill("2019-06-10");
         await field(page, "Ögonfärg").fill("Brun");
-        await expect(
-          page.getByText("Numret börjar med 21, så kaninen är född 2021."),
-        ).toBeVisible();
+        await expect(await opened(page, "Födelsedatum")).toContainText(
+          "Numret börjar med 21, så kaninen är född 2021.",
+        );
         const plan = page.getByRole("region", { name: "När du sparar" });
         await expect(plan).toContainText("Svara först på vad som gäller för");
         // the helper may not change the rabbit: nothing is promised to her
@@ -158,11 +159,19 @@ for (const width of [375, 1280]) {
           await expect(plan).toContainText("Ögonfärgen läggs till: Brun.");
         else await expect(plan).not.toContainText("läggs till");
         await noSideScroll(page);
-        await page
-          .getByRole("button", { name: "Intyget är fel, Stamboken stämmer" })
-          .click();
+        // #809: one answer for each row that differs
+        const paperIsWrong = async () => {
+          for (const row of ["Namn", "Födelsedatum"])
+            await answer(page, row, "Stamboken stämmer: intyget är fel");
+        };
+        await paperIsWrong();
+        // from the second time on its certificate is wrong until a corrected one is checked, also once the case is
+        // closed, and its breeder writes that (#870)
+        const whom = rabbit.paper_certificate_warning
+          ? "uppfödaren"
+          : "den som har kaninen";
         const tell = page.getByRole("button", {
-          name: "Skriv till den som har kaninen att pappret behöver rättas",
+          name: `Skriv till ${whom} att pappret behöver rättas`,
         });
         const letter = page.getByRole("textbox", {
           name: /Det här blir ett mejl till innehavaren av G1274/,
@@ -175,14 +184,13 @@ for (const width of [375, 1280]) {
           /behöver rättas[\s\S]*Födelsedatum: på intyget 2019-06-10/,
         );
         await noSideScroll(page);
-        // a changed choice takes the letter with it
-        await page.getByRole("button", { name: "Ändra", exact: true }).click();
-        await expect(letter).toHaveCount(0);
-        await page
-          .getByRole("button", { name: "Intyget är fel, Stamboken stämmer" })
-          .click();
-        await tell.click();
-        await expect(letter).toBeVisible();
+        // the letter follows the answers: the name is out of it, and in it again
+        await expect(letter).toHaveValue(/- Namn: på intyget Fel Namn/);
+        await answer(page, "Namn", /^Stamboken stämmer: fotot lästes fel/);
+        await expect(letter).not.toHaveValue(/- Namn:/);
+        await expect(letter).toHaveValue(/Födelsedatum: på intyget 2019-06-10/);
+        await paperIsWrong();
+        await expect(letter).toHaveValue(/- Namn: på intyget Fel Namn/);
         await page.getByRole("button", { name: "Avbryt" }).click();
         await expect(letter).toHaveCount(0);
         // only the certificate: the eye colour is left out, so that the next run starts the same

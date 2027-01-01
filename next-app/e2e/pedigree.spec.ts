@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Seed data: G1274-2311 "Visby Junior" has 2 generations of known ancestors:
 //   Mother: G1274-2112 "Visby Vilda" (parents: G1274-1911 + G1274-1921)

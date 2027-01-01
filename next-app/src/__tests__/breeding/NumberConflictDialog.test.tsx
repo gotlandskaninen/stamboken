@@ -66,3 +66,23 @@ describe("NumberConflictDialog position held by a kullista row (#454)", () => {
     expect(screen.getByText(/Plats 5 har ingen unge i kullistan/)).toBeTruthy();
   });
 });
+
+describe("NumberConflictDialog a number held for a wrong certificate (#870)", () => {
+  afterEach(cleanup);
+
+  it("says whose it is and where a misreading is corrected", () => {
+    const held = check("certificate_taken", {
+      number: "G9001-2511",
+      herd: "G9001",
+    });
+    show({
+      ...held,
+      conflicts: [{ ...held.conflicts[0], to_correct: true }],
+    });
+    expect(
+      screen.getByText(
+        "Intygsnummer 5 hör till G9001-2511 (G9001), vars intyg ska rättas. Är numret fel läst rättar genbanksansvarig det i inkorgen.",
+      ),
+    ).toBeTruthy();
+  });
+});

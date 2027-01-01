@@ -1,8 +1,9 @@
 "use client";
 
+import { netFailed } from "@/lib/net-failed";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useMode } from "@/lib/mode-context";
-import { Dialog } from "@mui/material";
+
 import { useDebounce } from "@/hooks/useDebounce";
 import { useSnackbar } from "@/components/SnackbarProvider";
 import { useNotifications } from "@/contexts/NotificationContext";
@@ -12,6 +13,7 @@ import type { Person } from "../types";
 import { personName, roleLabel } from "../types";
 import ds from "@/styles/ds-admin.module.css";
 import styles from "../../medlem.module.css";
+import { BackDialog } from "@/components/BackDialog";
 
 type UserHit = { id: number; username: string | null; email: string };
 type Conveys = { id: number; herd: string; herd_name: string | null }[];
@@ -109,7 +111,7 @@ export function KopplaKontoDialog({
         selected.id,
         env,
         conveys ? conveys.map((h) => h.id) : undefined,
-      );
+      ).catch(netFailed);
       if (result.ok) {
         showSnackbar("Konto kopplat", "success");
         addNotification({
@@ -149,9 +151,11 @@ export function KopplaKontoDialog({
     .join(", ");
 
   return (
-    <Dialog
+    <BackDialog
       open={open}
-      onClose={pending ? undefined : close}
+      busy={pending}
+      dirty={!!selected}
+      onClose={close}
       fullWidth
       maxWidth="sm"
       aria-labelledby="koppla-title"
@@ -246,6 +250,6 @@ export function KopplaKontoDialog({
           </button>
         </div>
       </div>
-    </Dialog>
+    </BackDialog>
   );
 }

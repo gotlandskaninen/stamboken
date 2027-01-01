@@ -1,5 +1,6 @@
 "use client";
 
+import type { Photo } from "@/components/individual/photo-actions";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -77,6 +78,8 @@ interface Values {
   show_phone: boolean;
   show_email: boolean;
   show_number: boolean;
+  /** What the seller has said about photos, by id; one not named here starts as `in_ad_from_start` (#841). */
+  photos: Record<string, boolean>;
 }
 
 /** Kept text, with the `updated_at` of the ad it was written on. */
@@ -102,6 +105,7 @@ const EMPTY: Values = {
   show_phone: false,
   show_email: false,
   show_number: false,
+  photos: {},
 };
 
 const valuesOf = (fields: ListingFields): Values => ({
@@ -122,6 +126,7 @@ const valuesOf = (fields: ListingFields): Values => ({
               show_number: fields.show_number,
             }),
         price: fields.price === null ? "" : String(fields.price),
+        photos: fields.photos ?? {},
         // none stored: the seller has not chosen, and the form preselects as for a new ad
         audience: fields.audience ?? undefined,
       }),
@@ -189,6 +194,8 @@ export function ListingForm({
   const [stale, setStale] = useState(false);
   const latest = useRef(initial);
   const [refused, setRefused] = useState<Refusal | null>(null);
+  /** What the form itself sees is left out, all at once; `refused` is the first of them. */
+  const [missing, setMissing] = useState<Record<string, string>>({});
   /** Kept text on the screen: "changed" when the ad is another one than it was written on. */
   const [restored, setRestored] = useState<"unsaved" | "changed" | null>(null);
   const writtenOn = useRef<string | undefined>(undefined);
@@ -238,6 +245,7 @@ export function ListingForm({
       ...kept,
       individuals: individuals?.length ? individuals : initial.individuals,
       kits: kept.kits ?? initial.kits,
+      photos: { ...initial.photos, ...kept.photos },
     };
     latest.current = next;
     setValues(next);
@@ -257,11 +265,22 @@ export function ListingForm({
   }, [host]);
 
   const change = (patch: Partial<Values>) => {
-    const next = { ...values, ...patch };
+    // the latest, as an upload answers long after the render that started it
+    const next = { ...latest.current, ...patch };
     latest.current = next;
     setValues(next);
     keepDraft(key, { ...next, base: writtenOn.current ?? saved?.updatedAt });
-    if (refused?.field && refused.field in patch) setRefused(null);
+    // the way to be reached is Koharen's requirement too
+    const answered =
+      "show_phone" in patch || "show_email" in patch
+        ? { ...patch, koharen: true }
+        : patch;
+    if (refused?.field && refused.field in answered) setRefused(null);
+    setMissing((left) =>
+      Object.fromEntries(
+        Object.entries(left).filter(([k]) => !(k in answered)),
+      ),
+    );
   };
 
   /** `sent` is saved on the server: only what was typed after it is still kept. */
@@ -283,6 +302,7 @@ export function ListingForm({
     writtenOn.current = undefined;
     setRestored(null);
     setRefused(null);
+    setMissing({});
     top.current?.focus();
   };
 
@@ -324,6 +344,7 @@ export function ListingForm({
       ...shared,
       price: !price ? null : /^\d+$/.test(price) ? Number(price) : values.price,
       audience,
+      photos: values.photos,
     };
     return litter
       ? { ...sale, litter: litter.id, kits }
@@ -333,6 +354,27 @@ export function ListingForm({
           show_number: values.show_number,
         };
   };
+
+  // `inAd`: the saved ad already has this rabbit or litter, so a photo it has no answer for came later
+  const photoChoice = (inAd: boolean) => ({
+    chosen: (photo: Photo) =>
+      latest.current.photos[photo.id] ?? (!inAd && photo.in_ad_from_start),
+    onListed: (photos: Photo[]) => {
+      const added = photos.filter((p) => !(p.id in latest.current.photos));
+      if (!added.length) return;
+      const next = { ...latest.current.photos };
+      for (const p of added) next[p.id] = !inAd && p.in_ad_from_start;
+      latest.current = { ...latest.current, photos: next };
+      setValues(latest.current); // not a change: no draft is kept for it
+    },
+    onChoose: (ids: string[], on: boolean) =>
+      change({
+        photos: {
+          ...latest.current.photos,
+          ...Object.fromEntries(ids.map((id) => [id, on])),
+        },
+      }),
+  });
 
   function refuseSave(answer: Refusal, current = saved) {
     setRefused(answer);
@@ -353,15 +395,31 @@ export function ListingForm({
     });
   }
 
-  const see = () =>
+  const see = () => {
+    // with a tick the server decides: the number or the address may have been added in another tab
+    const ticked = values.show_phone || values.show_email;
+    const left = {
+      ...(wanted && !values.title.trim() && { title: t("ads.form.noTitle") }),
+      ...(wanted && !values.breed && { breed: t("ads.form.noBreed") }),
+      ...(wanted && !values.town.trim() && { town: t("ads.form.noTown") }),
+      ...(wanted &&
+        !underlag.email &&
+        !ticked && { show_phone: t("ads.form.noContact") }),
+      ...(wanted &&
+        values.koharen &&
+        !ticked && { koharen: t("ads.form.noKoharenContact") }),
+      ...(litter && !kits.length && { kits: t("ads.litter.chooseKits") }),
+    };
+    setMissing(left);
+    const [first] = Object.entries(left);
+    if (first)
+      return setRefused({
+        ok: false,
+        status: 0,
+        field: first[0],
+        error: first[1],
+      });
     act(async () => {
-      if (litter && !kits.length)
-        return setRefused({
-          ok: false,
-          status: 0,
-          field: "kits",
-          error: t("ads.litter.chooseKits"),
-        });
       const fields = toFields();
       // a preselection is not stored as the seller's choice; publishing stores it
       const draft =
@@ -402,6 +460,7 @@ export function ListingForm({
       if (!answer.ok) return refuseSave(answer, current);
       setPreview({ answers: answer, fields, values });
     });
+  };
 
   const finish = () =>
     act(async () => {
@@ -453,7 +512,7 @@ export function ListingForm({
   }, [step, refused]);
 
   const errorOf = (field: string) =>
-    refused?.field === field ? refused.error : undefined;
+    missing[field] ?? (refused?.field === field ? refused.error : undefined);
   const alert = (error?: string, id?: string) =>
     error && (
       <p id={id} role="alert" className={styles.error}>
@@ -639,9 +698,11 @@ export function ListingForm({
               litterId={litter.id}
               mayEdit
               title={t("ads.litter.photos")}
+              choice={photoChoice(!!ad)}
             />
             <p>{t("ads.form.photosDirect")}</p>
             <p>{t("ads.litter.photosShown")}</p>
+            <p>{t("ads.form.photosChoose")}</p>
           </section>
         </>
       )}
@@ -769,6 +830,11 @@ export function ListingForm({
                 individualId={rabbit.id}
                 mayEdit
                 title={t("ads.form.photosOf", { name: nameOf(rabbit) })}
+                choice={photoChoice(
+                  !!ad &&
+                    "individuals" in ad.fields &&
+                    ad.fields.individuals.includes(rabbit.id),
+                )}
               />
               {rabbit.certificate === "papper" && !rabbit.badge && (
                 <Link href={rabbitPage(rabbit)} className={styles.link}>
@@ -779,6 +845,7 @@ export function ListingForm({
           ))}
           <p>{t("ads.form.photosDirect")}</p>
           <p>{t("ads.form.photosShown")}</p>
+          <p>{t("ads.form.photosChoose")}</p>
         </section>
       )}
 

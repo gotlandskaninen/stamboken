@@ -30,8 +30,17 @@ const outcomeKey = (env: string, item: number, document: number) =>
   `${env}:${item}:${document}`;
 const told = (key: string) =>
   done?.key === key && Date.now() - done.at < 10_000 ? done.text : null;
+/** Has the document's OutcomeHeading take the focus, and so come into view, after an action outside this box. */
+export const announce = (
+  env: string,
+  item: number,
+  document: number,
+  text: string,
+) => {
+  done = { key: outcomeKey(env, item, document), text, at: Date.now() };
+};
 /** Focus `target` only when nothing else has it: the replaced button's focus fell away, never the handler's next. */
-const takeFocus = (target: HTMLElement | null) => {
+export const takeFocus = (target: HTMLElement | null) => {
   const now = document.activeElement;
   if (!target || (now && now !== document.body && !target.contains(now)))
     return false;
@@ -92,6 +101,7 @@ export function SaleRequestFromItem({
   search: searchable = true,
   blocked = null,
   waiting = false,
+  saveFirst,
   extra,
   onFound,
   onRefused,
@@ -113,12 +123,14 @@ export function SaleRequestFromItem({
   blocked?: string | null;
   /** #617: the table's answer for the values now is not in yet: nothing is sent, and no reason is given. */
   waiting?: boolean;
+  /** #870: the certificate is wrong, so it is saved on the rabbit before the sale: opens that view. */
+  saveFirst?: () => void;
   /** The request or registration was refused: the table beside it is asked again. */
   onRefused?: () => void;
   /** #617: the table's `compared` and `registry_kept`, sent with the request. */
   extra?: Record<string, unknown>;
-  /** The rabbit the box found, so that the table beside it compares with that one. */
-  onFound?: (number: string | null) => void;
+  /** The rabbit the box shows, as it is now: the table beside it compares with that one, and a letter goes to its herd. */
+  onFound?: (found: HeldElsewhere | null) => void;
 }) {
   const env = useMode();
   const router = useRouter();
@@ -126,11 +138,10 @@ export function SaleRequestFromItem({
   const signedId = useId();
   const [query, setQuery] = useState(held?.number ?? read);
   const [found, setFound] = useState<HeldElsewhere | null>(held);
-  const foundNumber = found?.number ?? null;
   useEffect(() => {
-    onFound?.(foundNumber);
+    onFound?.(found);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [foundNumber]);
+  }, [found]);
   const [date, setDate] = useState("");
   const [signed, setSigned] = useState<boolean | null>(null); // null: not answered yet
   const asksSigned =
@@ -309,6 +320,18 @@ export function SaleRequestFromItem({
       if (!found) return;
       setError(null);
       setStatus(null);
+      // the rows were answered for the rabbit the table compared
+      const compared = extra?.compared_rabbit;
+      if (compared != null && compared !== found.id) {
+        setError(
+          "Numret har gått till en annan kanin sedan raderna jämfördes. Se över raderna och försök igen.",
+        );
+        onRefused?.();
+        const again = await findSaleRabbit(itemId, found.number, env);
+        setSigned(null);
+        if (again.ok) setFound(again.data);
+        return;
+      }
       const res = await createSaleRequest(
         itemId,
         documentId,
@@ -367,6 +390,7 @@ export function SaleRequestFromItem({
         if (
           found &&
           !uncertified &&
+          !saveFirst &&
           !blocked &&
           !waiting &&
           !(asksSigned && signed === null)
@@ -409,7 +433,22 @@ export function SaleRequestFromItem({
       )}
       {where}
       {found && uncertified && noCertificate}
-      {found && !uncertified && (
+      {found && !uncertified && saveFirst && (
+        <>
+          <p className={styles.muted}>
+            Intyget är fel. Spara det på kaninen först, så väntar ärendet på ett
+            rättat intyg. Registrera sedan försäljningen här i ärendet.
+          </p>
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary"
+            onClick={saveFirst}
+          >
+            Spara intyget på kaninen först
+          </button>
+        </>
+      )}
+      {found && !uncertified && !saveFirst && (
         <>
           {asksSigned && (
             <fieldset className={styles.noteAbout} disabled={pending}>

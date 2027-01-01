@@ -145,6 +145,11 @@ def _replace_link(herd, round_, user, now):
         code = report_code.issue_code(herd, round_, member, now=now)
         if code.member_id != member.id:  # the main member changed under us: nothing goes to the wrong person
             raise ArsrapportError(409, "Huvudmedlemmen har just ändrats. Försök igen.")
+        # The mail's own check (_ny_lank), before the old link is lost: raising here keeps it
+        if report_code.refusal(code, Herd.get_by_id(herd.id), today=arsrapport.today(), for_read=True) is not None:
+            raise ArsrapportError(
+                409, "Ingen ny länk kan skickas: besättningen är avaktiverad eller nästa runda har börjat."
+            )
         enqueue_mail(
             "arsrapport.ny_lank",
             "member",
@@ -190,13 +195,17 @@ def _common(herd, round_):
     }
 
 
-def _valid_code(params):
-    """The mail's code with its herd and round, or None when the link is revoked, expired or no longer the herd's."""
+def _valid_code(params, *, for_read=False):
+    """
+    The mail's code with its herd and round, or None when the link is revoked, expired or no longer the herd's.
+    `for_read`: also one whose closed round is still read (report_code.refusal).
+    """
     code = ReportAccessCode.get_or_none(ReportAccessCode.id == params["code_id"])
     if code is None:
         return None
     herd = Herd.get_by_id(code.herd_id)
-    return None if report_code.refusal(code, herd, today=arsrapport.today()) else (code, herd, code.round)
+    refused = report_code.refusal(code, herd, today=arsrapport.today(), for_read=for_read)
+    return None if refused else (code, herd, code.round)
 
 
 def _link_address(params):
@@ -256,8 +265,10 @@ def _inbjudan(params):
 
 @mail_kind("arsrapport.ny_lank", priority=1, category="T", login_address=_link_address)
 def _ny_lank(params):
-    valid = _valid_code(params)  # R8: a report already sent does not cancel it; changing or withdrawing needs the link
+    # R8: a report already sent does not cancel it; changing, withdrawing or, once closed, reading needs the link
+    valid = _valid_code(params, for_read=True)
     if valid is None:
         return None
     code, herd, round_ = valid
-    return {**_common(herd, round_), "link": report_code.code_url(code)}
+    closed = arsrapport.today() > round_.end_date
+    return {**_common(herd, round_), "link": report_code.code_url(code), "closed": closed}

@@ -4,6 +4,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -13,7 +14,7 @@ import { useMode } from "@/lib/mode-context";
 import {
   degrees,
   enhancePencil,
-  MIN_FRAME,
+  minFrame,
   moveRect,
   resizeRect,
   turnedSize,
@@ -27,6 +28,10 @@ const MAX_SIDE = 2400;
 const ZOOMS = [1, 1.5, 2, 3, 4, 6];
 const MIN_ZOOM = ZOOMS[0];
 const MAX_ZOOM = ZOOMS[ZOOMS.length - 1];
+const CLICK_ZOOM = 2; // a click on the whole photo: larger cuts off most of a certificate's line
+const CLICK_SLACK = 5; // px a press may slide and still be a click
+const DOUBLE_CLICK = 400; // ms: the second click of a double-click does not undo the first
+const PAN_STEP = 60; // px per arrow key
 /** The next step from z, in (1) or out (-1): after a pinch, z can lie between two. */
 const stepZoom = (z: number, dir: number) =>
   dir > 0
@@ -38,14 +43,17 @@ const fitZoom = (z: number) =>
 
 type Anchor = { cx: number; cy: number; fx: number; fy: number };
 
-/** Scrolls the photo's point (fx, fy), in fractions of the photo, under the screen point (cx, cy). */
+/** Moves the photo's point (fx, fy), in fractions of the photo, under the screen point (cx, cy). */
 function place(vp: HTMLElement, stage: HTMLElement, at: Anchor) {
-  // Measured now, so a scroll the browser already cut back at the edge counts.
+  // The box has no scrollbars (overflow: hidden) but holds the photo's position as its scroll, cut back at the edges.
   const photo = stage.getBoundingClientRect();
   vp.scrollLeft += photo.left + at.fx * photo.width - at.cx;
   vp.scrollTop += photo.top + at.fy * photo.height - at.cy;
 }
 const STEP = 0.01;
+const PINCH_PX = 100; // px of a trackpad's pinch (a wheel with ctrlKey) for e times the zoom
+/** The page itself is pinched larger (not the browser's per cent): the pinch must be able to take it back (#853). */
+const pageZoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
 const WHEEL_STEP = 50; // px of wheel per zoom step: one notch of a mouse wheel, several flicks of a trackpad
 const KEYS: Record<string, [number, number]> = {
   ArrowLeft: [-STEP, 0],
@@ -64,6 +72,8 @@ export type MaskLayer = {
   onSelect: (i: number) => void;
   onChange: (i: number, r: Rect) => void;
   onRemove: (i: number) => void;
+  /** The drag that began with this layer never was one: all as before it. */
+  onUndo: () => void;
 };
 
 /** "Svart ruta 2 av 3", counting the black boxes only, not the frame around the copy. */
@@ -90,8 +100,11 @@ export function PhotoViewer({
   onFindPaper,
   busy = false,
   mask,
+  mark,
   onReady,
   note,
+  onOpen,
+  trips = 0,
 }: {
   src: string;
   rotation: number;
@@ -99,56 +112,116 @@ export function PhotoViewer({
   onRotate?: (quarterTurns: number) => void;
   /** "Räta upp": the angle in degrees, -15 to 15. */
   onStraighten?: (degrees: number) => void;
-  /** The angle cannot change (the masking step). */
+  /** The angle cannot change. */
   straightenLocked?: boolean;
   /** "Hitta pappret", for the item's handler. */
   onFindPaper?: () => void;
   busy?: boolean;
   mask?: MaskLayer;
-  /** The original is drawn (true) or could not be fetched (false): a masking is confirmed on a drawn photo only. */
-  onReady?: (drawn: boolean) => void;
+  /** #834: the row being worked on, and its field's corners in fractions of the turned image when they are known. */
+  mark?: { field: string; corners?: [number, number][] } | null;
+  /** The original is drawn (its size, not turned) or could not be fetched (null): a masking is confirmed on a drawn photo only. */
+  onReady?: (photo: { width: number; height: number } | null) => void;
   /** Said between the controls and the photo (#726). */
   note?: React.ReactNode;
+  /** The case pane's (#868): a click shows the whole case instead, where it says it did. */
+  onOpen?: () => boolean;
+  /** How many times the case has gone back from the whole of it: the photo is small again (#868). */
+  trips?: number;
 }) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  // The one pointer that moves the photo: a mouse and a finger are both the first of their kind (isPrimary).
   const pan = useRef<{
+    id: number;
     x: number;
     y: number;
     left: number;
     top: number;
+    moved: boolean;
   } | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(MIN_ZOOM);
-  // A wheel zoom's aim: the pointer on screen, and the photo's point under it as fractions of the photo.
+  const [trip, setTrip] = useState(trips);
+  if (trip !== trips) {
+    setTrip(trips);
+    setZoom(MIN_ZOOM);
+  }
+  // A zoom's aim: a point on screen, and the photo's point under it as fractions of the photo.
   const anchor = useRef<Anchor | null>(null);
   const shown = useRef(MIN_ZOOM); // the zoom last laid out, for the wheel's and the pinch's listeners
   const spun = useRef(0); // wheel travel not yet a whole step
-  const dragging = useRef(false); // a masking rectangle follows one finger at a time
+  const clicked = useRef(-DOUBLE_CLICK); // when the photo was last clicked
+  const pinch = useRef<{
+    spread: number;
+    zoom: number;
+    fx: number;
+    fy: number;
+  } | null>(null); // two fingers on the photo
+  // What ends the drag of a masking rectangle: it follows one finger at a time
+  const dragging = useRef<(() => void) | null>(null);
   const [contrast, setContrast] = useState(100);
   const [pencil, setPencil] = useState(false);
 
-  const ready = useEffectEvent((drawn: boolean) => onReady?.(drawn));
+  /** Zooms about the screen point (cx, cy), or the middle of the box. */
+  const zoomTo = (
+    next: number | ((z: number) => number),
+    cx?: number,
+    cy?: number,
+  ) => {
+    const box = viewportRef.current?.getBoundingClientRect();
+    const photo = stageRef.current?.getBoundingClientRect();
+    if (!box || !photo?.width || !photo.height) return;
+    const x = cx ?? box.left + box.width / 2;
+    const y = cy ?? box.top + box.height / 2;
+    anchor.current = {
+      cx: x,
+      cy: y,
+      fx: (x - photo.left) / photo.width,
+      fy: (y - photo.top) / photo.height,
+    };
+    setZoom(next);
+  };
+  const wheelTo = useEffectEvent(zoomTo);
+
+  const ready = useEffectEvent(
+    (photo: Parameters<NonNullable<typeof onReady>>[0]) => onReady?.(photo),
+  );
   // One fetch per document: every fetch of an original is logged by the API.
   useEffect(() => {
     const img = new Image();
     img.onload = () => {
       setImage(img);
-      ready(true);
+      ready({ width: img.naturalWidth, height: img.naturalHeight });
     };
     img.onerror = () => {
       setFailed(true);
-      ready(false);
+      ready(null);
     };
     img.src = src;
+    // An answer that comes when another photo is shown is not that one's.
+    return () => {
+      img.onload = img.onerror = null;
+    };
   }, [src]);
 
+  // F's size, from the original's: the overlays are fractions of it.
+  const size = useMemo(
+    () =>
+      image &&
+      turnedSize(
+        image.naturalWidth,
+        image.naturalHeight,
+        rotation + straighten,
+      ),
+    [image, rotation, straighten],
+  );
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!image || !canvas) return;
+    if (!image || !size || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const scale = Math.min(
@@ -157,12 +230,6 @@ export function PhotoViewer({
     );
     const w = Math.round(image.naturalWidth * scale);
     const h = Math.round(image.naturalHeight * scale);
-    // F's size, from the original's: the overlays are fractions of it.
-    const size = turnedSize(
-      image.naturalWidth,
-      image.naturalHeight,
-      rotation + straighten,
-    );
     canvas.width = Math.round(size.width * scale);
     canvas.height = Math.round(size.height * scale);
     ctx.fillStyle = "white";
@@ -176,10 +243,11 @@ export function PhotoViewer({
       enhancePencil(pixels.data);
       ctx.putImageData(pixels, 0, 0);
     }
-  }, [image, rotation, straighten, pencil]);
+  }, [image, size, rotation, straighten, pencil]);
 
   // The wheel zooms a step at a time. A wheel past the last step (down at 100 %, up at 600 %),
-  // a sideways swipe and a pinch (ctrlKey) are the page's. Our own listener: React's onWheel is passive.
+  // and a sideways swipe on the whole photo are the page's. A pinch on a trackpad comes as a wheel with ctrlKey: the
+  // photo's, unless the page is pinched larger. Our own listener: React's onWheel is passive.
   const viewer = Boolean(onRotate);
   useEffect(() => {
     const vp = viewportRef.current;
@@ -189,13 +257,33 @@ export function PhotoViewer({
     const held = new Set<number>();
     const press = (e: PointerEvent) => held.add(e.pointerId);
     const release = (e: PointerEvent) => held.delete(e.pointerId);
+    let pinched = 0; // of a trackpad's pinch, not yet a whole per cent
     const onWheel = (e: WheelEvent) => {
       const mode = e.deltaMode; // first: Firefox turns lines into pixels once a delta is read
-      if (e.ctrlKey) return;
+      if (e.ctrlKey) {
+        if (pageZoomed()) return;
+        e.preventDefault();
+        if (held.size || e.buttons) return;
+        // a mouse's notch with Ctrl is a step, not three
+        const px = mode ? Math.sign(e.deltaY) * WHEEL_STEP : e.deltaY;
+        pinched += Math.min(WHEEL_STEP, Math.max(-WHEEL_STEP, px));
+        const factor = Math.exp(-pinched / PINCH_PX);
+        const last = pinched > 0 ? MIN_ZOOM : MAX_ZOOM;
+        if (shown.current === last) return void (pinched = 0);
+        const next = fitZoom(shown.current * factor);
+        if (next === shown.current) return;
+        pinched = PINCH_PX * Math.log(next / (shown.current * factor)); // what the rounding took or gave
+        return wheelTo((z) => fitZoom(z * factor), e.clientX, e.clientY);
+      }
       if (held.size || e.buttons) return e.preventDefault();
       const stage = stageRef.current;
       const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
       const last = e.deltaY > 0 ? MIN_ZOOM : MAX_ZOOM;
+      if (sideways && shown.current > MIN_ZOOM) {
+        e.preventDefault();
+        vp.scrollLeft += mode ? Math.sign(e.deltaX) * WHEEL_STEP : e.deltaX;
+        return;
+      }
       if (sideways || !stage || shown.current === last) return;
       e.preventDefault();
       // A line or a page (deltaMode 1, 2) is a notch.
@@ -204,20 +292,11 @@ export function PhotoViewer({
       // One step per event: a mouse notch is one step whatever its size; a trackpad's flicks add up.
       const step = spun.current < 0 ? 1 : -1;
       spun.current %= WHEEL_STEP;
-      const photo = stage.getBoundingClientRect();
-      if (!photo.width || !photo.height) return;
-      anchor.current = {
-        cx: e.clientX,
-        cy: e.clientY,
-        fx: (e.clientX - photo.left) / photo.width,
-        fy: (e.clientY - photo.top) / photo.height,
-      };
-      setZoom((z) => stepZoom(z, step));
+      wheelTo((z) => stepZoom(z, step), e.clientX, e.clientY);
     };
-    // Two fingers zoom about the point between them and move the photo with them; one finger scrolls natively
-    // (touch-action: pan-x pan-y). Touch events, not pointer events: the browser cancels a pointer it scrolls with.
-    let pinch: { spread: number; zoom: number; fx: number; fy: number } | null =
-      null;
+    // Two fingers zoom about the point between them and move the photo with them; one finger scrolls the page past the
+    // whole photo (touch-action: pan-x pan-y). Touch events, not pointer events: the browser cancels a pointer it
+    // scrolls with.
     const fingers = (e: TouchEvent) => {
       const [a, b] = Array.from(e.touches);
       return {
@@ -227,7 +306,7 @@ export function PhotoViewer({
       };
     };
     const onTouchStart = (e: TouchEvent) => {
-      pinch = null;
+      pinch.current = null;
       const stage = stageRef.current;
       // Both fingers on the photo (touches counts the whole screen's), and neither on a masking rectangle: its drag
       // measures the photo once, at the press.
@@ -236,11 +315,13 @@ export function PhotoViewer({
           vp.contains(t.target as Node) &&
           !(t.target as Element).closest("button"),
       );
+      if (e.touches.length > 1) pan.current = null; // two fingers neither drag nor click
       if (e.touches.length !== 2 || !onPhoto || !stage) return;
+      if (pageZoomed()) return; // the page's, so that it can be zoomed out where the photo fills the screen
       const { spread, x, y } = fingers(e);
       const photo = stage.getBoundingClientRect();
       if (!spread || !photo.width || !photo.height) return;
-      pinch = {
+      pinch.current = {
         spread,
         zoom: shown.current,
         fx: (x - photo.left) / photo.width,
@@ -249,22 +330,29 @@ export function PhotoViewer({
     };
     const onTouchMove = (e: TouchEvent) => {
       const stage = stageRef.current;
-      if (!pinch || e.touches.length !== 2 || !stage) return;
+      if (!pinch.current || e.touches.length !== 2 || !stage) return;
       // Not while a rectangle is dragged (a mouse, on a touch screen): its drag needs the photo's size still.
-      if (dragging.current) return void (pinch = null);
+      if (dragging.current) return void (pinch.current = null);
       // The browser already scrolls with a finger that landed first: the move is its own. Not the whole pinch,
       // as Chrome also sends uncancelable moves while the photo still glides after a flick.
       if (!e.cancelable) return;
       e.preventDefault();
       const { spread, x, y } = fingers(e);
-      const next = fitZoom((pinch.zoom * spread) / pinch.spread);
+      const next = fitZoom(
+        (pinch.current.zoom * spread) / pinch.current.spread,
+      );
       // Laid out at once, so the photo is placed at the zoom it shows, however fast the fingers turn.
       if (next !== shown.current) flushSync(() => setZoom(next));
-      place(vp, stage, { cx: x, cy: y, fx: pinch.fx, fy: pinch.fy });
+      place(vp, stage, {
+        cx: x,
+        cy: y,
+        fx: pinch.current.fx,
+        fy: pinch.current.fy,
+      });
     };
     // Any finger lifting ends it: two left can include one that landed outside the photo.
     const onTouchEnd = () => {
-      pinch = null;
+      pinch.current = null;
     };
     vp.addEventListener("wheel", onWheel, { passive: false });
     vp.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -296,35 +384,132 @@ export function PhotoViewer({
     if (vp && stage && at) place(vp, stage, at);
   }, [zoom]);
 
-  // Mouse drag pans; touch scrolls natively and the keyboard scrolls the focused viewport.
+  // An enlarged photo moves to the next row's field, once, unless it shows already or is being moved.
+  const field = mark?.field;
+  const corners = mark?.corners;
+  const aimed = useRef<{ field?: string; done: boolean }>({ done: true });
+  const showMark = useEffectEvent(() => {
+    const vp = viewportRef.current;
+    const stage = stageRef.current;
+    if (!vp || !stage || !corners || shown.current === MIN_ZOOM) return;
+    if (pan.current || pinch.current) return;
+    const box = vp.getBoundingClientRect();
+    const photo = stage.getBoundingClientRect();
+    const [x, y] = [0, 1].map((axis) => {
+      const at = corners.map((corner) => corner[axis]);
+      return { from: Math.min(...at), to: Math.max(...at) };
+    });
+    const left = photo.left + x.from * photo.width;
+    const top = photo.top + y.from * photo.height;
+    const w = (x.to - x.from) * photo.width;
+    const h = (y.to - y.from) * photo.height;
+    if (
+      left >= box.left &&
+      top >= box.top &&
+      left + w <= box.right &&
+      top + h <= box.bottom
+    )
+      return;
+    // in the middle, or from its start when it is larger than the box
+    place(vp, stage, {
+      cx: box.left + Math.max(12, (box.width - w) / 2),
+      cy: box.top + Math.max(12, (box.height - h) / 2),
+      fx: x.from,
+      fy: y.from,
+    });
+  });
+  const known = Boolean(corners);
+  useEffect(() => {
+    if (aimed.current.field !== field) aimed.current = { field, done: false };
+    if (!known || aimed.current.done) return;
+    aimed.current.done = true;
+    showMark();
+  }, [field, known]);
+
+  // One finger scrolls the page along an axis where the whole photo fits, also enlarged: there is nothing to move.
+  // Two are the page's while it is pinched larger, on a masking rectangle too (--pinch).
+  useEffect(() => {
+    const vp = viewportRef.current;
+    const stage = stageRef.current;
+    if (!vp || !stage) return;
+    const allow = () => {
+      const pinch = pageZoomed() && "pinch-zoom";
+      const fits = [
+        stage.offsetWidth <= vp.clientWidth && "pan-x",
+        stage.offsetHeight <= vp.clientHeight && "pan-y",
+        pinch,
+      ].filter(Boolean);
+      vp.style.touchAction = fits.join(" ") || "none";
+      vp.style.setProperty("--pinch", pinch || "none");
+    };
+    const seen = new ResizeObserver(allow);
+    window.visualViewport?.addEventListener("resize", allow);
+    seen.observe(vp);
+    seen.observe(stage);
+    return () => {
+      seen.disconnect();
+      window.visualViewport?.removeEventListener("resize", allow);
+    };
+  }, [viewer, failed]);
+
+  // A drag moves the enlarged photo, by mouse, pen or one finger; a click enlarges the photo there, or shows all of it.
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const vp = viewportRef.current;
-    if (e.pointerType !== "mouse" || e.target !== canvasRef.current || !vp)
+    if (e.button || !e.isPrimary || e.target !== canvasRef.current || !vp)
       return;
+    if (dragging.current || pan.current) return; // a rectangle's drag needs the photo still
+    vp.setPointerCapture(e.pointerId); // first: it throws when the pointer is gone already
     pan.current = {
+      id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       left: vp.scrollLeft,
       top: vp.scrollTop,
+      moved: false,
     };
-    vp.setPointerCapture(e.pointerId);
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const vp = viewportRef.current;
-    if (!pan.current || !vp) return;
-    vp.scrollLeft = pan.current.left - (e.clientX - pan.current.x);
-    vp.scrollTop = pan.current.top - (e.clientY - pan.current.y);
+    if (!vp || pan.current?.id !== e.pointerId) return;
+    const dx = e.clientX - pan.current.x;
+    const dy = e.clientY - pan.current.y;
+    if (Math.hypot(dx, dy) > CLICK_SLACK) pan.current.moved = true;
+    if (!pan.current.moved) return;
+    vp.scrollLeft = pan.current.left - dx;
+    vp.scrollTop = pan.current.top - dy;
+  };
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pan.current?.id !== e.pointerId) return;
+    const click = !pan.current.moved;
+    pan.current = null;
+    if (!click || e.timeStamp - clicked.current < DOUBLE_CLICK) return;
+    clicked.current = e.timeStamp;
+    if (zoom > MIN_ZOOM) zoomTo(MIN_ZOOM);
+    else zoomTo(CLICK_ZOOM, e.clientX, e.clientY);
+  };
+  const onPanKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const vp = viewportRef.current;
+    const d = KEYS[e.key];
+    // A masking rectangle in the photo has its own arrow keys; past the whole photo they scroll the page.
+    if (!vp || !d || e.target !== vp || zoom <= MIN_ZOOM) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return; // the browser's own, as Alt+Left
+    e.preventDefault();
+    vp.scrollLeft += Math.sign(d[0]) * PAN_STEP;
+    vp.scrollTop += Math.sign(d[1]) * PAN_STEP;
   };
 
   // The frame around the copy keeps a tenth each way (the API refuses less); boxes the default minimum.
-  const smallest = (i: number) => (i === mask?.frameAt ? MIN_FRAME : undefined);
+  const smallest = (i: number) =>
+    size && i === mask?.frameAt ? minFrame(size) : undefined;
 
   const drag = (e: React.PointerEvent, i: number, kind: "move" | "resize") => {
     const stage = stageRef.current;
     if (!mask || !stage) return;
     e.preventDefault();
     e.stopPropagation();
-    if (dragging.current) return; // a second finger, on this rectangle or another
+    // A second finger, on this rectangle or another, or while the photo is moved: the rectangle would follow a photo
+    // that is not still, and uncover what it hides.
+    if (!e.isPrimary || dragging.current || pan.current) return;
     mask.onSelect(i);
     const { width, height } = stage.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY, rect: mask.rects[i] };
@@ -334,7 +519,6 @@ export function PhotoViewer({
     } catch {
       return; // the pointer is gone already (NotFoundError): no drag
     }
-    dragging.current = true;
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== e.pointerId) return;
       const dx = (ev.clientX - start.x) / width;
@@ -346,17 +530,33 @@ export function PhotoViewer({
           : resizeRect(start.rect, dx, dy, smallest(i)),
       );
     };
-    const end = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return;
-      dragging.current = false;
+    const stop = () => {
+      dragging.current = null;
       target.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("pointercancel", undo);
+      window.removeEventListener("pointerdown", second, true);
     };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId === e.pointerId) stop();
+    };
+    // It was the first finger of a pinch, or the browser took it over: the rectangle is back where it was.
+    const undo = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      stop();
+      mask.onUndo();
+    };
+    const second = (ev: PointerEvent) => {
+      if (ev.pointerType !== "touch" || e.pointerType !== "touch") return;
+      stop();
+      mask.onUndo();
+    };
+    dragging.current = stop;
     target.addEventListener("pointermove", move);
     // On the window: a rectangle removed mid-drag (Delete) no longer gets its finger's release.
     window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
+    window.addEventListener("pointercancel", undo);
+    window.addEventListener("pointerdown", second, true);
   };
 
   const onRectKey = (e: React.KeyboardEvent, i: number) => {
@@ -373,6 +573,7 @@ export function PhotoViewer({
       );
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
+      dragging.current?.(); // the next rectangle takes its number: the drag must not go on with that one
       mask.onRemove(i);
     }
   };
@@ -410,7 +611,9 @@ export function PhotoViewer({
               zoom > MIN_ZOOM ? "queueDetail.zoomOut" : "queueDetail.zoomIn",
             )}
             aria-pressed={zoom > MIN_ZOOM}
-            onClick={() => setZoom(zoom > MIN_ZOOM ? MIN_ZOOM : ZOOMS[1])}
+            onClick={() => {
+              if (!onOpen?.()) setZoom(zoom > MIN_ZOOM ? MIN_ZOOM : ZOOMS[1]);
+            }}
           >
             {canvas}
           </button>
@@ -440,7 +643,7 @@ export function PhotoViewer({
           className="sb-btn sb-btn-secondary sb-btn-sm"
           aria-label="Zooma ut"
           disabled={zoom <= MIN_ZOOM}
-          onClick={() => setZoom((z) => stepZoom(z, -1))}
+          onClick={() => zoomTo((z) => stepZoom(z, -1))}
         >
           −
         </button>
@@ -450,7 +653,7 @@ export function PhotoViewer({
           className="sb-btn sb-btn-secondary sb-btn-sm"
           aria-label="Zooma in"
           disabled={zoom >= MAX_ZOOM}
-          onClick={() => setZoom((z) => stepZoom(z, 1))}
+          onClick={() => zoomTo((z) => stepZoom(z, 1))}
         >
           +
         </button>
@@ -494,6 +697,7 @@ export function PhotoViewer({
           Kontrast
           <input
             type="range"
+            className={styles.contrast}
             min={50}
             max={300}
             step={10}
@@ -511,16 +715,43 @@ export function PhotoViewer({
         </label>
       </div>
       {note}
+      {!failed && (
+        <div className={styles.photoHint}>
+          <span>
+            {!image
+              ? "Fotot hämtas."
+              : zoom > MIN_ZOOM
+                ? "Dra för att flytta fotot."
+                : "Klicka på fotot där du vill förstora."}
+          </span>
+          {zoom > MIN_ZOOM && (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => {
+                zoomTo(MIN_ZOOM);
+                viewportRef.current?.focus({ preventScroll: true }); // the button goes
+              }}
+            >
+              Visa hela fotot
+            </button>
+          )}
+        </div>
+      )}
       <div
         ref={viewportRef}
         className={styles.viewport}
+        data-zoomed={zoom > MIN_ZOOM}
         tabIndex={0}
         role="region"
         aria-label="Fotot. Piltangenterna flyttar bilden när den är inzoomad."
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={() => (pan.current = null)}
-        onPointerCancel={() => (pan.current = null)}
+        onPointerUp={onPointerUp}
+        onPointerCancel={(e) => {
+          if (pan.current?.id === e.pointerId) pan.current = null;
+        }}
+        onKeyDown={onPanKey}
       >
         {failed ? (
           <p className={styles.error}>Fotot kunde inte hämtas.</p>
@@ -528,9 +759,26 @@ export function PhotoViewer({
           <div
             ref={stageRef}
             className={styles.stage}
-            style={{ width: `${zoom * 100}%` }}
+            style={
+              {
+                "--zoom": zoom,
+                "--ratio": size ? size.width / size.height : 1,
+              } as React.CSSProperties
+            }
           >
             {canvas}
+            {image && mark && corners && (
+              <svg
+                aria-hidden
+                className={styles.mark}
+                data-field={mark.field}
+                viewBox="0 0 1 1"
+                preserveAspectRatio="none"
+              >
+                <polygon points={corners.join(" ")} />
+                <polygon points={corners.join(" ")} />
+              </svg>
+            )}
             {image &&
               mask?.rects.map((r, i) => (
                 <button
@@ -571,9 +819,13 @@ export function PhotoViewer({
 export function CasePhotos({
   itemId,
   documents,
+  onOpen,
+  trips,
 }: {
   itemId: number;
   documents: InboxDocument[];
+  onOpen?: () => boolean;
+  trips?: number;
 }) {
   const mode = useMode();
   const { t } = useTranslation();
@@ -600,6 +852,8 @@ export function CasePhotos({
           src={`${apiBase}/v2/inkorg/${itemId}/dokument/${photo.id}/original`}
           rotation={photo.rotation}
           straighten={photo.straighten}
+          onOpen={onOpen}
+          trips={trips}
         />
       )}
       <div className={styles.photoNav}>
@@ -609,6 +863,9 @@ export function CasePhotos({
             total: documents.length,
           })}
         </span>
+        {photo.has_original !== false && (
+          <span>{t("queueDetail.enlarge")}</span>
+        )}
         {documents.length > 1 && (
           <div role="group" aria-label={t("queueDetail.selectPhoto")}>
             {documents.map((d, i) => (

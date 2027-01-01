@@ -58,6 +58,10 @@ describe("RabbitHeader: vad kaninen är", () => {
       ["♀Hona", "Aktiv", "Intyg 12", "Intyget kontrollerat"],
     ],
     [
+      { paper_certificate_warning: "vantar" },
+      ["♀Hona", "Aktiv", "Intyget behöver rättas"],
+    ],
+    [
       { origin_herd: { herd: "G2", herd_name: null, id: 2 } },
       ["♀Hona", "Aktiv", "Köpt · G2"],
     ],

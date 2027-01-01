@@ -209,6 +209,231 @@
     grid-column: 3;
   }
 }
+/* The photo stays in view beside the form, as tall as the window leaves. In a low window its card is taller than
+   that and sticks by its bottom: the tools above the photo (at least 160px) go under the top bar, never the photo. */
+@media (min-width: 1200px) and (min-height: 560px) {
+  .work[data-documents="true"] > .photoCard {
+    --top: calc(var(--shell-top) + var(--new-version-height, 0px) + 12px);
+    --height: max(
+      100dvh - var(--top) - 12px,
+      min(720px, 100dvh - var(--top) + 160px)
+    );
+    position: sticky;
+    top: min(var(--top), 100dvh - var(--height) - 12px);
+    height: var(--height);
+    min-height: min-content;
+  }
+  .work[data-documents="true"] > .photoCard > * {
+    flex-shrink: 0;
+  }
+  .work[data-documents="true"] > .photoCard > .viewport {
+    flex: 1 0 0;
+    height: auto;
+    min-height: 180px; /* with a note about the angle or the reading above or below it */
+  }
+}
+/* ---- While a certificate is worked on (#787) ---- */
+/* The case's head is one line, and green while its certificate is worked on. */
+.caseHead > div {
+  padding: 8px 0;
+}
+.caseHead > div > div > div {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.caseHead > div > div > div > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+}
+.caseHead h1 {
+  margin: 0;
+  font-size: 24px;
+}
+.caseHead:has(~ .container > .work[data-registering="true"]) > div {
+  background: var(--sb-skog);
+  border-color: var(--sb-skog);
+}
+.caseHead:has(~ .container > .work[data-registering="true"]) :is(h1, div) {
+  color: #fff;
+}
+.caseHead:has(~ .container > .work[data-registering="true"]) a {
+  --bg: transparent;
+  --bd: #fff;
+  --fg: #fff;
+}
+.caseHead:has(~ .container > .work[data-registering="true"]) a:hover {
+  background: var(--sb-skog-deep);
+}
+.caseHead:has(~ .container > .work[data-registering="true"]) :focus-visible {
+  outline-color: #fff;
+}
+.foldLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.foldLine p,
+.mailThread .foldLine p {
+  flex: 1 1 8rem;
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+.foldLine button,
+.foldFacts {
+  flex: none;
+  margin-left: auto;
+}
+.mailThread[data-folded="true"],
+.work > aside[data-folded="true"] {
+  padding: 6px 12px;
+  gap: 6px;
+}
+/* what is being written stays in view */
+.mailThread[data-folded="true"] > .messageActions:not(:has(textarea)) {
+  display: none;
+}
+.work > aside[data-folded="true"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+}
+/* Ångra lies over the page and is never folded away */
+.work
+  > aside[data-folded="true"]
+  > :not(.docList, .foldFacts, .foldWarning, .undoBar) {
+  display: none;
+}
+.work > aside[data-folded="true"] .docList {
+  flex: 1;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.work > aside[data-folded="true"] .docButton {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 6px;
+}
+dl.foldWarning:empty {
+  display: none;
+}
+.foldWarning dt {
+  font-weight: 600;
+}
+.foldWarning dd {
+  margin: 0;
+}
+.foldWarning {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.formHead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.formHead .note p {
+  margin: 0;
+}
+.formHead .note :is(p + p, ul) {
+  margin-block: 6px 0;
+}
+.registration {
+  container: registration / inline-size;
+  scroll-margin-top: calc(var(--shell-top) + 12px);
+}
+.decide,
+.sheetPart {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+@media (min-width: 960px) {
+  .work[data-working="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: none;
+    gap: 12px var(--sb-s-5);
+  }
+  .work[data-working="true"] > aside {
+    grid-area: 1 / 1;
+  }
+  .work[data-working="true"] > .mailThread {
+    grid-area: 1 / 2;
+  }
+  .work[data-working="true"] > .mailThread:not([data-folded="true"]),
+  .work[data-working="true"] > .mailThread:has(textarea) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  /* open, or written in: a row of its own, and the photo stays beside the form */
+  .work[data-working="true"]:has(
+      > .mailThread:is(:not([data-folded="true"]), :has(textarea))
+    )
+    > aside {
+    grid-column: 1 / -1;
+  }
+  .work[data-working="true"] > .photoCard {
+    grid-column: 1;
+  }
+  .work[data-working="true"] > .registration {
+    grid-column: 2;
+  }
+}
+/* in a low window the photo ends with the form: room below the last button keeps it whole beside it */
+@media (min-width: 1200px) and (max-height: 799px) {
+  .work[data-working="true"] > .registration {
+    padding-bottom: 120px;
+  }
+}
+@media (min-width: 1700px) {
+  .work[data-working="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+  }
+}
+/* The row to settle, and beside it the rest of the certificate with Spara */
+@container registration (min-width: 900px) {
+  .registration > form:has(.reconcile .raised) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    /* what the left column is taller than the right goes under the right, not between its parts */
+    grid-template-rows: repeat(19, auto) 1fr;
+    gap: 0 28px;
+    align-items: start;
+  }
+  .registration > form:has(.reconcile .raised) > .formHead {
+    grid-column: 1 / -1;
+  }
+  .registration > form:has(.reconcile .raised) > .reconcile {
+    display: contents;
+  }
+  .registration > form:has(.reconcile .raised) .decide {
+    grid-area: 2 / 1 / 21 / 2;
+  }
+  .registration > form:has(.reconcile .raised) > :not(.formHead, .reconcile),
+  .registration > form:has(.reconcile .raised) .sheetPart {
+    grid-column: 2;
+  }
+  .registration
+    > form:has(.reconcile .raised)
+    > :not(.formHead, .reconcile, :empty),
+  .registration > form:has(.reconcile .raised) :is(.decide, .sheetPart) {
+    margin-top: 12px;
+  }
+}
 .mailThread {
   padding: clamp(var(--sb-s-4), 2.5vw, var(--sb-s-6));
   overflow-wrap: anywhere;
@@ -402,6 +627,10 @@
   color: color-mix(in srgb, var(--sb-danger) 70%, var(--sb-ink));
   background: var(--sb-danger-soft);
 }
+/* only the cut pane (#868) makes it a box */
+.messages {
+  display: contents;
+}
 .messageActions {
   display: flex;
   flex-wrap: wrap;
@@ -494,6 +723,13 @@
   font-size: 13px;
   min-height: 44px;
 }
+.toolbar input {
+  accent-color: var(--sb-skog);
+}
+/* set by eye: narrow, so that the tools take three rows beside the form and leave the height to the photo */
+.toolbar .contrast {
+  width: 72px;
+}
 .toolbar input[type="checkbox"] {
   width: 20px;
   height: 20px;
@@ -510,15 +746,30 @@
   width: 20px;
   height: 20px;
 }
+/* The whole photo shows at 100 %; enlarged it is moved by dragging, never by a scrollbar. */
 .viewport {
+  --edge: 0px;
+  container-type: size;
+  display: grid;
   height: 60vh;
   min-height: 320px;
-  overflow: auto;
+  overflow: hidden;
   border: 1px solid var(--sb-line);
   border-radius: var(--sb-r-3);
   background: var(--sb-paper-2);
-  cursor: grab;
+  cursor: zoom-in;
   touch-action: pan-x pan-y;
+  user-select: none;
+}
+/* room for the half of a rectangle's handle that is outside the photo */
+.viewport:has(.rect) {
+  --edge: 12px;
+}
+.viewport[data-zoomed="true"] {
+  cursor: grab;
+}
+.viewport[data-zoomed="true"]:active {
+  cursor: grabbing;
 }
 @media (min-width: 1100px) {
   .viewport {
@@ -527,12 +778,47 @@
 }
 .stage {
   position: relative;
-  margin: 0 auto;
+  /* centred while it fits, from the top left corner once it does not */
+  margin: auto;
+  width: calc(
+    min(100cqw - 2 * var(--edge), (100cqh - 2 * var(--edge)) * var(--ratio)) *
+      var(--zoom)
+  );
+}
+.photoHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  color: var(--sb-ink-2);
+  font-size: 14px;
 }
 .stage canvas {
   display: block;
   width: 100%;
   height: auto;
+}
+/* #834: round the field of the row being worked on: a line that shows on the paper and on ink */
+.mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.mark polygon {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 7px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.mark polygon + polygon {
+  stroke: var(--sb-lera);
+  stroke-width: 3px;
 }
 .rect {
   position: absolute;
@@ -540,7 +826,7 @@
   border: 2px solid transparent;
   background: rgba(0, 0, 0, 0.78);
   cursor: move;
-  touch-action: none;
+  touch-action: var(--pinch, none);
 }
 .rect[aria-pressed="true"] {
   border-color: var(--sb-lera);
@@ -556,7 +842,12 @@
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.35);
   pointer-events: none;
 }
-/* Only the frame's edge and corner take the pointer: inside it, a drag pans the photo as anywhere else. */
+.viewport[data-zoomed="true"] .rect.frame {
+  pointer-events: none;
+}
+/* Only the frame's edge and corner take the pointer: inside it, a drag pans the photo as anywhere else. The frame to
+   send with a message is dragged from its inside too, until the photo is enlarged. */
+.viewport[data-zoomed="true"] .rect.frame::before,
 .rect.copyFrame::before {
   content: "";
   position: absolute;
@@ -576,6 +867,7 @@
     18px 18px
   );
 }
+.rect.frame .handle,
 .rect.copyFrame .handle {
   pointer-events: auto;
 }
@@ -589,9 +881,12 @@
   background: var(--sb-lera);
   border: 2px solid #fff;
   cursor: nwse-resize;
-  touch-action: none;
+  touch-action: var(--pinch, none);
 }
 @media (pointer: coarse) {
+  .viewport:has(.rect) {
+    --edge: 22px;
+  }
   .handle {
     right: -22px;
     bottom: -22px;
@@ -690,6 +985,27 @@
 .saleWith p {
   margin: 0;
 }
+/* #809: the rows where the paper and Stamboken differ, asked about one by one. */
+.differs {
+  display: grid;
+  gap: 16px;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+  background: var(--sb-card);
+  padding: 12px;
+}
+.differs h3,
+.differs p {
+  margin: 0;
+}
+.differs h3 {
+  font-size: 18px;
+}
+.differsNext {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
 .plan {
   border: 1px solid var(--sb-line);
   border-left: 3px solid var(--sb-skog);
@@ -766,11 +1082,8 @@
   flex: 1;
   justify-content: center;
 }
-/* The reconciliation table: Inläst, Pappret, Registret and a status in words
-   per row. A pane under 680px (the phone, or the form beside the photo) shows
-   each row as a card with labels. */
+/* The certificate's rows (#787): those that differ first, one open at a time, then the rest as a sheet. */
 .reconcile {
-  container-type: inline-size;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -782,66 +1095,23 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.reconcileFrame {
-  border: 1px solid var(--sb-line);
-  border-radius: var(--sb-r-3);
-  background: var(--sb-card);
-  overflow: hidden;
-}
-.reconcileFrame table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 15px;
-}
-.reconcileFrame th,
-.reconcileFrame td {
-  text-align: left;
-  vertical-align: middle;
-  padding: 6px 10px;
-  border-top: 1px solid var(--sb-line-faint);
-}
-.reconcileFrame thead th {
-  font-size: 13px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--sb-ink-3);
-  font-weight: 600;
-  border-top: 0;
-  background: var(--sb-paper-2);
-  white-space: nowrap;
-}
-.reconcileFrame tbody th {
-  font-weight: 600;
-  line-height: 1.3;
-}
-.reconcileFrame tr[data-grandparent] > th {
-  padding-left: 28px;
-  font-weight: 500;
-  color: var(--sb-ink-2);
-}
 .requiredMark {
   margin-left: 2px;
   color: var(--sb-ink-3);
 }
 /* A mandatory row still empty: Spara waits for it. */
-.reconcileFrame tr[data-missing] > th {
+.cell[data-missing] .cellLabel,
+.openRow[data-missing] h4,
+.closedRow[data-missing] > strong,
+.cell[data-missing] .requiredMark,
+.openRow[data-missing] .requiredMark {
   color: color-mix(in srgb, var(--sb-lera) 70%, var(--sb-ink));
 }
-.reconcileFrame tr[data-missing] .requiredMark {
-  color: inherit;
-}
-.reconcileFrame tr[data-missing] .reconcilePaper fieldset,
-.reconcileFrame tr[data-missing] .reconcileInput {
+.cell[data-missing] .reconcileInput,
+.cell[data-missing] fieldset,
+.openRow[data-missing] .reconcileInput,
+.openRow[data-missing] fieldset {
   border-color: var(--sb-lera);
-}
-.reconcileRead {
-  font-family: var(--sb-mono);
-  font-size: 14px;
-  color: var(--sb-ink-2);
-  white-space: nowrap;
-}
-.reconcilePaper {
-  min-width: 150px;
 }
 .reconcileInput {
   width: 100%;
@@ -868,25 +1138,11 @@
   color: var(--sb-ink-3);
   margin-top: 2px;
 }
-.reconcileRegistry {
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.reconcileStatus {
-  min-width: 140px;
-}
 .rowButtons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
-}
-.reconcileStatus > * + * {
-  margin-left: 6px;
-}
-/* The note says what was compared ("skiljer sig från registret"): it may wrap. */
-.reconcileStatus .chip {
-  white-space: normal;
 }
 /* The status in a word, coloured as well: never by colour alone. */
 .chip {
@@ -919,13 +1175,6 @@
   color: var(--sb-ink-2);
   border-color: var(--sb-line);
 }
-.reconcileFrame .nearRow td {
-  border-top: 0;
-  padding-top: 0;
-}
-.reconcileFrame .nearRow[data-grandparent] td {
-  padding-left: 28px;
-}
 .near {
   display: flex;
   flex-wrap: wrap;
@@ -934,78 +1183,235 @@
   font-size: 14px;
   color: var(--sb-ink-2);
 }
-@container (max-width: 679px) {
-  .reconcileFrame table,
-  .reconcileFrame tbody,
-  .reconcileFrame tr,
-  .reconcileFrame th,
-  .reconcileFrame td {
-    display: block;
+.reconcile h3,
+.openRow h4,
+.openRow p,
+.bulk p {
+  margin: 0;
+}
+.reconcile h3 {
+  font-size: 18px;
+}
+.raised,
+.bulk,
+.openRow {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.raised button,
+.bulk button {
+  min-height: 44px;
+  /* the focus never under the header */
+  scroll-margin-top: calc(var(--shell-top) + 12px);
+}
+.openRow {
+  border: 2px solid var(--sb-skog);
+  border-radius: var(--sb-r-3);
+  background: var(--sb-card);
+  padding: 12px;
+  scroll-margin-top: calc(var(--shell-top) + 12px);
+}
+.openRow h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-size: 17px;
+}
+.openRow h4 span:not(.requiredMark) {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--sb-ink-2);
+}
+.closedRow > .chip,
+.openRow > .chip,
+.openRow > .done {
+  justify-self: start;
+}
+.closedRow > .chip,
+.openRow > .chip {
+  white-space: normal;
+}
+.openRow .requiredMark {
+  margin-left: -8px;
+}
+.source mark {
+  border-radius: 3px;
+  background: var(--sb-warning-soft);
+  color: inherit;
+}
+.sources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.source {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--sb-paper-2);
+  color: var(--sb-ink);
+  font: inherit;
+  text-align: left;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+.source small,
+.settled small {
+  font-size: 13px;
+  color: var(--sb-ink-3);
+}
+.source strong,
+.settled strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.source span,
+.source em,
+.settled span {
+  font-size: 14px;
+  font-style: normal;
+  color: var(--sb-ink-2);
+}
+button.source {
+  background: #fff;
+  border-color: var(--sb-line-strong);
+  cursor: pointer;
+}
+button.source:hover {
+  border-color: var(--sb-ink);
+}
+button.source em {
+  text-decoration: underline;
+}
+button.source[aria-pressed="true"],
+.answers button[aria-pressed="true"] {
+  background: var(--sb-skog-soft);
+  border-color: var(--sb-skog);
+  box-shadow: inset 0 0 0 1px var(--sb-skog);
+}
+.answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.answers button {
+  white-space: normal;
+  text-align: left;
+}
+.answers button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.linkButton {
+  justify-self: start;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--sb-ink);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.closedRow {
+  display: grid;
+  border: 1px solid var(--sb-line);
+  border-radius: var(--sb-r-3);
+  background: none;
+  color: var(--sb-ink-2);
+  font: inherit;
+  text-align: left;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.closedRow:hover {
+  border-color: var(--sb-line-strong);
+  background: var(--sb-card);
+}
+.closedRow > strong {
+  color: var(--sb-ink);
+}
+.settled {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--sb-r-3);
+  background: var(--sb-skog-soft);
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
+}
+.settled[data-unsure="true"] {
+  background: var(--sb-warning-soft);
+}
+.settled > div {
+  display: flex;
+  flex-direction: column;
+}
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 16px;
+}
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px;
+}
+.cell[data-wide] {
+  grid-column: 1 / -1;
+}
+.cellLabel,
+.cellLine {
+  font-size: 13px;
+  color: var(--sb-ink-3);
+}
+.cellLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+  /* the status goes while the next answer is awaited: the fields stay where they are */
+  min-height: 26px;
+}
+.cellLine .chip {
+  white-space: normal;
+}
+/* The field is drawn quietly until it is pointed at or used. */
+.cell .reconcileInput:not(:hover, :focus, [aria-invalid="true"]) {
+  background: transparent;
+  border-color: transparent;
+  border-bottom-color: var(--sb-line-strong);
+  border-radius: 0;
+}
+.cell :global(.MuiInputBase-root:not(:hover, .Mui-focused, .Mui-error)) {
+  background: transparent;
+}
+.cell
+  :global(.MuiInputBase-root:not(:hover, .Mui-focused, .Mui-error) fieldset) {
+  border-color: transparent;
+  border-bottom-color: var(--sb-line-strong);
+  border-radius: 0;
+}
+.cell[data-missing] .reconcileInput {
+  border-bottom-color: var(--sb-lera);
+}
+@container (max-width: 439px) {
+  .sources,
+  .answers {
+    grid-template-columns: 1fr;
   }
-  .reconcileFrame thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .reconcileFrame tr.reconcileRow {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "name status" "paper paper" "read registry";
-    gap: 6px 12px;
-    padding: 10px 12px;
-    border-top: 1px solid var(--sb-line-faint);
-  }
-  .reconcileFrame tr.reconcileRow:first-child {
-    border-top: 0;
-  }
-  .reconcileFrame tr.reconcileRow > * {
-    padding: 0;
-    border: 0;
-    min-width: 0;
-  }
-  .reconcileFrame tr.reconcileRow > th {
-    grid-area: name;
-  }
-  .reconcileFrame tr.reconcileRow > .reconcileStatus {
-    grid-area: status;
-    justify-self: end;
-    text-align: right;
-  }
-  .reconcileFrame tr.reconcileRow > .reconcilePaper {
-    grid-area: paper;
-  }
-  .reconcileFrame tr.reconcileRow > .reconcileRead {
-    grid-area: read;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .reconcileFrame tr.reconcileRow > .reconcileRegistry {
-    grid-area: registry;
-  }
-  .reconcileFrame td[data-label]::before {
-    content: attr(data-label);
-    display: block;
-    font: 600 12px var(--sb-body);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--sb-ink-3);
-  }
-  .reconcileFrame tr.reconcileRow[data-bare] > .reconcileRead,
-  .reconcileFrame tr.reconcileRow[data-bare] > .reconcileRegistry {
-    display: none;
-  }
-  .reconcileFrame tr[data-grandparent] {
-    margin-left: 14px;
-    border-left: 2px solid var(--sb-line);
-  }
-  .reconcileFrame tr[data-grandparent] > th {
-    padding-left: 0;
-  }
-  .reconcileFrame .nearRow td,
-  .reconcileFrame .nearRow[data-grandparent] td {
-    padding: 0 12px 10px;
+}
+@container (max-width: 419px) {
+  .sheet {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 /* A column with nothing to show (a purchase notice's right column): no empty card */
@@ -1122,17 +1528,11 @@
   align-items: start;
   margin-top: var(--sb-s-5);
 }
+/* only the page scrolls (#868) */
 .detailPane,
 .queueList {
-  position: sticky;
-  top: var(--sticky-top);
-  max-height: calc(100dvh - var(--sticky-top) - 12px);
-  overflow: auto;
-  overscroll-behavior: contain;
   min-width: 0;
   padding: 4px;
-  scrollbar-color: var(--sb-line) transparent;
-  scroll-padding: 5px;
 }
 .detailPane {
   scroll-margin-top: var(--sticky-top);
@@ -1255,9 +1655,6 @@
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 36px;
   align-items: start;
-  position: static;
-  max-height: none;
-  overflow: visible;
 }
 .group,
 .rest > * + *,
@@ -1571,7 +1968,8 @@
 .casePane h2 .caseNumber {
   font-size: 16px;
 }
-.inbox .caseBack {
+.inbox .caseBack,
+.inbox .wholeCase {
   display: none;
 }
 .caseStatus,
@@ -1802,10 +2200,237 @@
   overflow-wrap: anywhere;
 }
 
+/* #868: the row on top stays, and the case stands beside the list, cut to the window, the photo beside the text.
+   QueueBrowser.tsx says when it is full instead: the list away and the page's scroll. */
 @media (width >= 1100px) {
+  .queueGrid {
+    --sticky-top: calc(
+      var(--shell-top) + var(--new-version-height, 0px) +
+        var(--inbox-head, 55px) + 12px + env(safe-area-inset-top, 0px)
+    );
+    margin-top: 12px;
+  }
+  .inbox .inboxHeader {
+    position: sticky;
+    z-index: 30;
+    top: calc(
+      var(--shell-top) + var(--new-version-height, 0px) +
+        env(safe-area-inset-top, 0px)
+    );
+    justify-content: flex-start;
+    min-height: 55px;
+    padding-block: 4px;
+    background: var(--sb-paper);
+  }
+  .inbox .inboxHeader h1 {
+    font-size: 24px;
+  }
+  .inboxHeader .jump {
+    flex: 1 1 400px;
+    min-width: 0;
+  }
+  .jump p {
+    font-size: 17px;
+  }
+  /* the root's scroll-padding (QueueBrowser.tsx) stops them under the row */
+  .queueGrid .group,
+  .queueGrid .rest,
+  .queueGrid .rest > *,
+  .queueGrid .detailPane {
+    scroll-margin-top: 0;
+  }
+  .detailPane {
+    position: sticky;
+    top: var(--sticky-top);
+  }
+  /* The case stays below the row on top also where the page ends: it may stand past the end of the list, beside the
+     footer, whose text keeps to the list's column. */
+  .queueGrid[data-view="cut"] {
+    min-height: calc(100dvh - var(--sticky-top) - 12px);
+  }
+  .queueGrid[data-view="cut"] .detailPane {
+    z-index: 1;
+    margin-bottom: -400px;
+  }
+  :global(body):has(.queueGrid[data-view="cut"]) :global(footer) {
+    padding-right: 57vw;
+  }
+  .queueGrid[data-view="cut"] .casePane {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - var(--sticky-top) - 12px);
+    overflow: hidden;
+  }
+  .queueGrid[data-view="cut"] .casePane:has(> .caseBody[data-photo]) {
+    height: calc(100dvh - var(--sticky-top) - 12px);
+  }
+  .queueGrid[data-view="cut"] .casePane > * {
+    flex: none;
+  }
+  .queueGrid[data-view="cut"] .casePane > .caseBody {
+    flex: 0 1 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 8px 20px;
+    min-height: 96px;
+    margin-top: var(--sb-s-3);
+  }
+  .queueGrid[data-view="cut"] .casePane > .caseBody[data-photo] {
+    flex: 1 1 0;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    min-height: 240px;
+  }
+  .queueGrid[data-view="cut"] .caseBody > section {
+    grid-area: 1 / 1 / -1 / 2;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+  }
+  .queueGrid[data-view="cut"] .caseViewport {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow: hidden;
+  }
+  .queueGrid[data-view="cut"] .caseViewport .casePhoto {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: zoom-in;
+  }
+  .queueGrid[data-view="cut"] .caseViewport .casePhoto canvas {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    max-height: none;
+  }
+  /* What does not fit is cut from the facts about the case first, then from the messages; the buttons between them
+     stay. clip, not hidden: focus must not scroll it. */
+  .queueGrid[data-view="cut"] :is(.caseText, .caseText > .thread) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .queueGrid[data-view="cut"] .caseText {
+    grid-area: 1 / -2;
+    overflow: clip;
+  }
+  .queueGrid[data-view="cut"] .caseText > *,
+  .queueGrid[data-view="cut"] .caseText > .thread > * {
+    flex: none;
+  }
+  .queueGrid[data-view="cut"] .caseText > .thread {
+    flex: 0 1 auto;
+  }
+  .queueGrid[data-view="cut"] .caseText [data-cuts] {
+    flex: 0 1000 auto;
+    min-height: 0;
+    overflow: clip;
+  }
+  .queueGrid[data-view="cut"] .caseText .messages {
+    display: flow-root;
+    flex-shrink: 1;
+  }
+  .queueGrid[data-view="cut"] .caseText .messages > :first-child {
+    margin-top: calc(-1 * var(--skip, 0px));
+  }
+  .queueGrid[data-view="cut"] .caseText .messages:not(:empty) {
+    min-height: 96px;
+  }
+  .queueGrid[data-view="cut"]
+    .caseText
+    :is([data-cut="true"], [data-skipped="true"]) {
+    mask-image: linear-gradient(
+      var(--fade-top, #000),
+      #000 32px calc(100% - 32px),
+      var(--fade-end, #000)
+    );
+  }
+  .queueGrid[data-view="cut"] .caseText [data-skipped="true"] {
+    --fade-top: transparent;
+  }
+  .queueGrid[data-view="cut"] .caseText [data-cut="true"] {
+    --fade-end: transparent;
+  }
+  /* still there for the keyboard, which opens the whole case */
+  .queueGrid[data-view="cut"] .caseText [data-cut="all"] {
+    opacity: 0;
+  }
+  .queueGrid[data-view="cut"] .caseText > :first-child {
+    margin-top: 0;
+  }
+  /* there until it is measured that nothing is cut */
+  .queueGrid[data-view="cut"] .casePane:not([data-whole]) .wholeCase {
+    display: inline-flex;
+    grid-area: 2 / -2;
+    justify-self: start;
+  }
+
+  .queueGrid[data-view="full"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* not display: none, for Ångra (.undoBar), which lies over the page, is in it */
+  .queueGrid[data-view="full"] .queueList {
+    position: absolute;
+    height: 0;
+    padding: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .queueGrid[data-view="full"] .queueList .undoBar {
+    visibility: visible;
+  }
+  .queueGrid[data-view="full"] .detailPane {
+    position: static;
+  }
+  .queueGrid[data-view="full"] .caseBack {
+    position: sticky;
+    z-index: 1;
+    top: var(--sticky-top);
+    display: inline-flex;
+    background: var(--sb-card);
+    margin-bottom: var(--sb-s-4);
+  }
+  .queueGrid[data-view="full"] .caseBody[data-photo] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+    margin-top: 20px;
+  }
+  .queueGrid[data-view="full"] .caseBody[data-photo] > section,
+  .queueGrid[data-view="full"] .caseBody[data-photo] .caseText > :first-child {
+    margin-top: 0;
+  }
+  .queueGrid[data-view="full"] :is(.caseViewport, .casePhoto canvas) {
+    max-height: none;
+  }
+  /* the enlarged photo gets the whole width, and no scroll of its own */
+  .queueGrid[data-view="full"] .caseBody:has(.casePhoto[aria-pressed="true"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queueGrid[data-view="full"] .casePhoto[aria-pressed="true"] {
+    width: 100%;
+  }
+
+  /* the list is away, so the way into it is too */
+  .inboxHeader:has(~ [data-view="full"]) .jump a {
+    display: none;
+  }
+
   /* every group is in view already */
   .inboxHeader:has(~ [data-show-item="false"]) .jump a {
     display: none;
+  }
+}
+@media (width >= 1700px) {
+  /* room for an ordinary photo (3:4) at the height it has */
+  .queueGrid[data-view="cut"] .casePane > .caseBody[data-photo] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (width < 1100px) {
@@ -1829,12 +2454,6 @@
   .queueGrid {
     gap: 14px;
     margin-top: var(--sb-s-4);
-  }
-  .queueList,
-  .detailPane {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
   .inboxHeader {
     flex-wrap: wrap;

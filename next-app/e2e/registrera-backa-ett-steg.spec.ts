@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "../e2e-shared/test";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // drift #165: on a phone, Back while registering a rabbit lost everything typed. Back now steps back inside the

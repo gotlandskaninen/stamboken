@@ -131,6 +131,8 @@ type Message = {
   /** An answer moved in from a case of its own (#412), whose text is still there to move back. */
   moved?: boolean;
   movedFrom?: number;
+  /** Nobody has checked who wrote it. */
+  unverified?: boolean;
 };
 
 function messagesOf(
@@ -266,6 +268,7 @@ function messagesOf(
           moved && e.detail?.forwarded ? t("queueDetail.forwarded") : null,
         ],
         moved: moved && typeof e.detail?.text === "string",
+        unverified: moved && Boolean(e.detail?.unverified),
         movedFrom: e.detail?.moved_from as number | undefined,
         subject: e.detail?.subject,
         text: e.detail?.text,
@@ -327,7 +330,7 @@ function messagesOf(
 /** #406: the replies that could not be put on this case, beside what it waits for: read them before asking again. */
 function MaybeReplies({ item, t }: { item: InboxDetail; t: TFunction }) {
   return item.maybe_replies?.map((r) => (
-    <p key={r.id}>
+    <p key={r.id} data-keep={r.unverified || undefined}>
       <strong>{t("queueDetail.maybeReply")}:</strong>{" "}
       <Link
         prefetch={false}
@@ -352,12 +355,17 @@ export function MailThread({
   t,
   lang,
   pane,
+  folded,
+  onFold,
   children,
 }: {
   item: InboxDetail;
   userId: number;
   /** In the pane beside the list, whose heading is the subject. */
   pane?: boolean;
+  /** #787: while the certificate is worked on the latest message is one line, and `onFold` shows them all. */
+  folded?: boolean;
+  onFold?: () => void;
   children?: ReactNode;
 } & Reader) {
   const messages = messagesOf(item, userId, { t, lang });
@@ -367,13 +375,16 @@ export function MailThread({
   if (!messages.length && !wait && !children && !replies && movedTo === null)
     return null;
   const Heading = pane ? "h3" : "h2";
+  const latest = messages.at(-1);
+  const lostMail = messages.findLast((m) => m.badge?.tone === "lost");
   return (
     <section
       aria-label={t("queueDetail.messages")}
+      data-folded={folded}
       className={`${styles.thread} ${pane ? styles.caseMail : `sb-card ${styles.card} ${styles.mailThread}`}`}
     >
       {wait && (
-        <p className={styles.waitLine}>
+        <p className={styles.waitLine} data-keep={!!wait.note || undefined}>
           <span className="sb-badge" data-tone="waits">
             {wait.badge}
           </span>{" "}
@@ -389,56 +400,103 @@ export function MailThread({
         </p>
       )}
       <MaybeReplies item={item} t={t} />
-      {messages.map((m) => {
-        const Icon = ICON[m.way];
-        return (
-          <article key={m.id} data-way={m.way} data-tyck-till="dolj">
-            <Heading className={styles.messageTitle}>
-              <Icon aria-hidden="true" fontSize="small" />
-              {m.title}
-            </Heading>
-            <p className={styles.messageAbout}>
-              {m.movedFrom !== undefined && (
-                <>
-                  {t("queueDetail.move.movedFrom")}{" "}
-                  <Link
-                    prefetch={false}
-                    href={`/stamboken/inkorg/${m.movedFrom}`}
-                    className="sb-link"
-                  >
-                    {t("queueDetail.move.case", { id: m.movedFrom })}
-                  </Link>
-                  {" · "}
-                </>
+      {onFold && (
+        <div className={styles.foldLine}>
+          {folded &&
+            (latest ? (
+              <p data-tyck-till="dolj">
+                <strong>{latest.title}</strong>{" "}
+                {
+                  [latest.text, latest.subject].find(
+                    (said) => typeof said === "string" && said,
+                  ) as string | undefined
+                }
+              </p>
+            ) : (
+              <p>{t("queueDetail.noMessages")}</p>
+            ))}
+          {folded && lostMail && (
+            <span data-tyck-till="dolj">
+              {lostMail !== latest && `${lostMail.title}: `}
+              <span className="sb-badge" data-tone="lost">
+                {lostMail.badge?.text}
+              </span>
+            </span>
+          )}
+          <button
+            type="button"
+            className="sb-btn sb-btn-secondary sb-btn-sm"
+            aria-expanded={!folded}
+            onClick={onFold}
+          >
+            {t(`queueDetail.fold.${folded ? "showMessages" : "hideMessages"}`)}
+          </button>
+        </div>
+      )}
+      {/* #868: in the pane it is the messages that are cut, not the buttons under them */}
+      <div
+        className={styles.messages}
+        data-cuts={pane && !item.answer_to ? "latest" : undefined}
+      >
+        {(folded ? [] : messages).map((m) => {
+          const Icon = ICON[m.way];
+          return (
+            <article key={m.id} data-way={m.way} data-tyck-till="dolj">
+              <Heading className={styles.messageTitle}>
+                <Icon aria-hidden="true" fontSize="small" />
+                {m.title}
+              </Heading>
+              <p
+                className={styles.messageAbout}
+                data-keep={m.unverified || undefined}
+              >
+                {m.movedFrom !== undefined && (
+                  <>
+                    {t("queueDetail.move.movedFrom")}{" "}
+                    <Link
+                      prefetch={false}
+                      href={`/stamboken/inkorg/${m.movedFrom}`}
+                      className="sb-link"
+                    >
+                      {t("queueDetail.move.case", { id: m.movedFrom })}
+                    </Link>
+                    {" · "}
+                  </>
+                )}
+                {[...m.about, m.at && formatDayTime(m.at, lang)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {!(pane && m.id === 0) && typeof m.subject === "string" && (
+                <p>
+                  {t("queueDetail.subject")}: {m.subject}
+                </p>
               )}
-              {[...m.about, m.at && formatDayTime(m.at, lang)]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-            {!(pane && m.id === 0) && typeof m.subject === "string" && (
-              <p>
-                {t("queueDetail.subject")}: {m.subject}
-              </p>
-            )}
-            {typeof m.text === "string" && m.text && (
-              <p className={styles.messageText}>{m.text}</p>
-            )}
-            {m.badge && (
-              <p className={styles.messageState}>
-                <span className="sb-badge" data-tone={m.badge.tone}>
-                  {m.badge.text}
-                </span>{" "}
-                {m.badge.why}
-              </p>
-            )}
-            {m.moved && item.note_choices && (
-              <p className={styles.messageState}>
-                <UndoMove itemId={item.id} eventId={m.id} />
-              </p>
-            )}
-          </article>
-        );
-      })}
+              {typeof m.text === "string" && m.text && (
+                <p className={styles.messageText}>{m.text}</p>
+              )}
+              {m.badge && (
+                <p
+                  className={styles.messageState}
+                  data-keep={
+                    m.badge.tone === "lost" || !!m.badge.why || undefined
+                  }
+                >
+                  <span className="sb-badge" data-tone={m.badge.tone}>
+                    {m.badge.text}
+                  </span>{" "}
+                  {m.badge.why}
+                </p>
+              )}
+              {m.moved && item.note_choices && (
+                <p className={styles.messageState} data-keep>
+                  <UndoMove itemId={item.id} eventId={m.id} />
+                </p>
+              )}
+            </article>
+          );
+        })}
+      </div>
       {movedTo !== null && (
         <p>
           {t("queueDetail.move.moved")}{" "}
@@ -452,10 +510,14 @@ export function MailThread({
           . {t("queueDetail.move.undoThere")}
         </p>
       )}
-      {!messages.length && movedTo === null && (
+      {!messages.length && !folded && movedTo === null && (
         <p className={styles.muted}>{t("queueDetail.noMessages")}</p>
       )}
-      {children && <div className={styles.messageActions}>{children}</div>}
+      {children && (
+        <div className={styles.messageActions} data-keep>
+          {children}
+        </div>
+      )}
     </section>
   );
 }

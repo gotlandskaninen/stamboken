@@ -42,6 +42,14 @@ export function answerDrafts(account: number, host: Mode, item: number) {
 export const askKey = (account: number, host: Mode, item: number) =>
   `inkorg:${account}:${host}:${item}:mejl`;
 
+/** What is written to the sender about a missing file, or on a request to change the sex (#868). */
+export const caseKey = (
+  account: number,
+  host: Mode,
+  item: number,
+  form: "bilaga" | "kon",
+) => `inkorg:${account}:${host}:${item}:${form}`;
+
 /** What is typed in the inbox is about other people: it goes when one signs out. */
 export function forgetInboxDrafts() {
   try {

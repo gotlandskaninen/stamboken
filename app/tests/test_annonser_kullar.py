@@ -22,6 +22,7 @@ from utils import mail, matrikel, registration_undo
 
 from tests.annonser_fixtures import AdTest
 from tests.concurrency import in_thread, run_all
+from tests.ht_helpers import count_queries
 from tests.test_bunny_v2_api import paper_number_for
 
 BORN = date(2026, 2, 1)
@@ -438,6 +439,20 @@ class TestOverTime(LitterTest):
         self.assertEqual(annonser.on_litters(self.buyer(), self.herd.id), {})
         self.assertEqual(annonser.on_litters(self.owner, 999999), {})
 
+    def test_the_old_role_is_asked_about_once_for_all_litters(self):
+        user = self.user("gammal", ("owner", self.herd.id))
+
+        def queries():
+            with count_queries() as counter:
+                listed = annonser.on_litters(user, self.herd.id)
+            self.assertEqual({entry["state"] for entry in listed.values()}, {"ej_kopplad"})
+            return counter["n"]
+
+        before = queries()
+        for day in (1, 2, 3):
+            self.new_litter(born=date(2026, 3, day))
+        self.assertEqual(queries(), before)
+
 
 class TestPictures(LitterTest):
     def add(self, **owner):
@@ -451,7 +466,7 @@ class TestPictures(LitterTest):
         other = self.new_litter(born=date(2026, 3, 1))
         theirs = self.add(litter=other)
         first, second = self.add(rabbit=self.mother), self.add(rabbit=self.mother)
-        ad = self.published()
+        ad = self.published()  # the parents are in the seller's herd
         self.assertEqual(annonser.public_view(ad)["litter"]["photos"], [{"id": str(mine.id), "photographer": None}])
         self.assertEqual(annonser.public_view(ad)["litter"]["mother"]["photo"]["id"], str(first.id))
         stranger = None
@@ -461,6 +476,13 @@ class TestPictures(LitterTest):
         db.Bunny.update(fate="died").execute()  # resting
         self.assertIsNone(annonser.picture(stranger, ad.id, mine.id, "stor"))
         self.assertIsNotNone(annonser.picture(self.owner, ad.id, mine.id, "stor"))
+
+    def test_a_photo_the_form_did_not_list_is_hidden_at_the_first_publication(self):
+        listed = self.add(litter=self.litter)
+        later = self.add(litter=self.litter)  # uploaded after the form listed the photos, before its first save
+        ad = self.publish(self.draft(photos={str(listed.id): True}))
+        self.assertEqual([p["id"] for p in annonser.public_view(ad)["litter"]["photos"]], [str(listed.id)])
+        self.assertIsNone(annonser.picture(None, ad.id, later.id, "stor"))
 
     def test_a_litters_picture_is_not_a_rabbit_ads(self):
         # a rabbit without a litter has no mother or father: nothing may match the photo's missing rabbit
@@ -570,5 +592,5 @@ class TestAsForARabbit(LitterTest):
         self.assertEqual((db.Ad.select().count(), db.AdKit.select().count()), (0, 0))
         self.published()
         with db.DB_PROXY.atomic():
-            annonser.erase_member(self.main.id)
+            annonser.erase_member(self.main.id, ())
         self.assertEqual((db.Ad.select().count(), db.AdKit.select().count()), (0, 0))

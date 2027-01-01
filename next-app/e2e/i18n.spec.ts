@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "../e2e-shared/test";
 
 // Helper: land on the dashboard and wait for the topbar nav to render.
 async function waitForTopbar(page: import("@playwright/test").Page) {

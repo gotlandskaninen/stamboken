@@ -5,6 +5,7 @@ import { hasReportFilm } from "@/lib/films-server";
 import { codeLoginEnabled } from "@/lib/code-login-enabled";
 import { buildId } from "@/lib/buildId";
 import { NewVersion } from "@/components/shell/NewVersion.client";
+import { contactList } from "./contacts";
 import { LinkGate, type Missing } from "./LinkGate";
 import {
   addLitter,
@@ -71,6 +72,7 @@ export default async function RapportPage({
     return <LinkGate missing={mine.problem.status === 401 ? "ute" : "fel"} />;
 
   const entries = mine.data;
+  if (!entries.length) return <LinkGate missing="ingen" />;
   const entry =
     wanted !== null
       ? entries.find((m) => m.code_id === wanted)
@@ -98,7 +100,7 @@ export default async function RapportPage({
         </div>
       </LinkGate>
     );
-  if (!entry) return <LinkGate missing="ute" />;
+  if (!entry) return <LinkGate missing="ingen" />;
 
   const report = await getReport(entry.herd, entry.year);
   if (!report.ok) {
@@ -116,7 +118,7 @@ export default async function RapportPage({
   const accountOffer = !testHost && (await codeLoginEnabled());
   const film = await hasReportFilm();
   return (
-    <LinkGate>
+    <LinkGate chosen={wanted !== null}>
       {/* Only beside the form: elsewhere under /rapport the link's token may still be in memory, and a reload drops it. */}
       <main style={{ "--new-version-top": "0px" } as React.CSSProperties}>
         <NewVersion version={buildId()} />
@@ -137,6 +139,7 @@ export default async function RapportPage({
             ),
           }}
           stickyTop={0}
+          contact={report.data.read_only ? await contactList() : undefined}
         />
       </main>
     </LinkGate>

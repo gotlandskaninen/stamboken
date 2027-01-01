@@ -226,6 +226,25 @@ class MemberReplyTest(ContactTest):
             },
         )
         self.assertEqual(shown(None), {"lines": NOT_A_MEMBER, "reply_to": None})
+        # nothing about a code before there is one
+        self.assertEqual(
+            shown(self.user("utan")),
+            {"lines": [], "reply_to": None, "note": "Ditt konto hör inte till ett aktivt medlemskap."},
+        )
+        self.assertEqual(shown(self.manager), {"lines": ["Genbanksansvarig för gotlandskanin."], "reply_to": None})
+        self.assertEqual(shown(self.admin), {"lines": ["Administratör."], "reply_to": None})
+
+    def test_the_form_says_that_three_messages_are_sent(self):
+        def refused(user, ad):
+            return self.ok(self.client_of(user).get(f"{BASE}/{ad.id}/avsandare")).get("refused")
+
+        for n in range(3):
+            self.assertIsNone(refused(self.buyer, self.listing))
+            self.reply(self.listing, self.buyer, f"Fråga {n}")
+        said = self.reply(self.listing, self.buyer, "En till", status=429)["detail"]
+        self.assertEqual(refused(self.buyer, self.listing), said)
+        self.assertIsNone(refused(self.buyer, self.ad()))
+        self.assertIsNone(refused(self.manager, self.listing))
 
     def test_a_lost_membership_claims_no_code(self):
         answer = self.reply(self.listing, self.buyer)
@@ -750,7 +769,9 @@ class ReportTest(ContactTest):
         self.assertEqual((row.recipient_kind, row.priority, row.category), ("ad_message_manager", 1, "T"))
         db.Ad.update(genebank=self.genebanks[1]).where(db.Ad.id == self.listing.id).execute()
         self.report()
-        self.assertEqual(self.send_all()[0]["To"], "mellerudskanin@gotlandskaninen.se")
+        sent = self.send_all()[0]
+        self.assertEqual(sent["To"], "mellerudskanin@gotlandskaninen.se")
+        self.assertIn("Radera det här mejlet senast 90 dagar efter att anmälan är avgjord.", str(sent.get_content()))
 
     def test_what_is_refused_and_the_trap(self):
         empty = self.report(body=" ", status=400)
