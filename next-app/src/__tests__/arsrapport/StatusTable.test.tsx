@@ -346,7 +346,7 @@ describe("StatusTable", () => {
       screen.queryByText("Nytt bankkonto för stödet, medlemmen ska bekräfta"),
     ).toBeNull();
     for (const text of [
-      /^Stödet går till det gamla bankkontot\./,
+      /^Ändringen sparades inte\. Kontrollera att rätt bankkonto står i matrikeln\.$/,
       /^Medlemmen kan nu logga in i Stamboken\./,
     ])
       expect(screen.getByText(text)).toBeTruthy();
@@ -361,22 +361,51 @@ describe("StatusTable", () => {
       expect(undoAccountLink).toHaveBeenCalledWith("G9002", 2026, 41, "demo"),
     );
   });
-  it("explains a bank account that waits for the member (#899)", () => {
-    const waiting = {
-      ...sent,
-      flags: { ...sent.flags, kontobyte_vantar: true },
-    };
+  it.each([
+    ["avslutar", /Medlemmen ska bekräfta innan medlemskapet avslutas\.$/],
+    ["inskickad", /Du behöver inte göra något\.$/],
+  ] as const)(
+    "says what a waiting bank account needs: %s (#899)",
+    (state, end) => {
+      const waiting = {
+        ...sent,
+        state,
+        flags: { ...sent.flags, kontobyte_vantar: true },
+      };
+      render(
+        <StatusTable
+          view={view([waiting])}
+          year={2026}
+          genebankId={1}
+          filter="alla"
+          env="demo"
+          canEdit
+        />,
+      );
+      expect(
+        screen.getByText(/via länken i sitt kvittomejl/),
+      ).toHaveTextContent(end);
+    },
+  );
+
+  it.each([
+    [true, /klicka på Koppla bort inloggningen\.$/],
+    [false, /säg till genbanksansvarig\.$/],
+  ])("tells whoever can unlink (%s) what to do (#899)", (canEdit, end) => {
+    const linked = { ...sent, flags: { ...sent.flags, nytt_konto: 41 } };
     render(
       <StatusTable
-        view={view([waiting])}
+        view={view([linked])}
         year={2026}
         genebankId={1}
         filter="alla"
         env="demo"
-        canEdit
+        canEdit={canEdit}
       />,
     );
-    expect(screen.getByText(/via länken i sitt kvittomejl/)).toBeTruthy();
+    expect(screen.getByText(/^Medlemmen kan nu logga in/)).toHaveTextContent(
+      end,
+    );
   });
 
   it("offers Ny länk only to a manager", () => {

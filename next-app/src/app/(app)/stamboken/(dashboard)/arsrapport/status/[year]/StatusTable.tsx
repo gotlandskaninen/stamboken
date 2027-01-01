@@ -522,14 +522,18 @@ function Row({
               <Explained
                 warn
                 label="Nytt bankkonto för stödet, medlemmen ska bekräfta"
-                text="Medlemmen har skrivit in ett nytt bankkonto och ska bekräfta det via länken i sitt kvittomejl. Du behöver inte göra något."
+                text={`Medlemmen har skrivit in ett nytt bankkonto och ska bekräfta det via länken i sitt kvittomejl. ${
+                  row.state === "avslutar"
+                    ? "Medlemmen ska bekräfta innan medlemskapet avslutas."
+                    : "Du behöver inte göra något."
+                }`}
               />
             )}
             {f.kontobyte_forfoll && (
               <Explained
                 warn
                 label="Nytt bankkonto för stödet bekräftades inte"
-                text="Stödet går till det gamla bankkontot. Hör av dig till medlemmen om det är fel."
+                text="Ändringen sparades inte. Kontrollera att rätt bankkonto står i matrikeln."
               />
             )}
             {f.inte_jag && (
@@ -540,7 +544,11 @@ function Row({
             {!!f.nytt_konto && (
               <Explained
                 label="Medlemmen har skapat en inloggning"
-                text="Medlemmen kan nu logga in i Stamboken. Du behöver inte göra något. Är det fel person: klicka på Koppla bort inloggningen."
+                text={`Medlemmen kan nu logga in i Stamboken. Du behöver inte göra något. Är det fel person: ${
+                  canEdit
+                    ? "klicka på Koppla bort inloggningen."
+                    : "säg till genbanksansvarig."
+                }`}
               />
             )}
           </div>
