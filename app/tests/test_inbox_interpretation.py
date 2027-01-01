@@ -604,7 +604,7 @@ class TestSaleReading(InterpretationTest):
         self.login("hjalp")
         resp = self.client.post(f"/api/v2/inkorg/{item.id}/dokument/{document.id}/tolka-igen")
         self.assertEqual(resp.status_code, 200, resp.get_json())
-        self.assertIsNone(self.doc(document).interpretation)
+        self.assertNotIn(interpreter.SALE_READING, self.doc(document).interpretation)
         self.sale = {**SALE, "kopare_namn": "Andra Testsson"}
         interpreter.interpret_next()
         self.assertEqual((len(self.calls), len(self.sale_calls)), (2, 2))
