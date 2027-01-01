@@ -116,6 +116,12 @@ def _one_off(a, b):
     return len(long) - len(short) == 1 and any(long[:i] + long[i + 1 :] == short for i in range(len(long)))
 
 
+def _swapped(a, b):
+    """a and b are the same but for two characters side by side that have changed places (#874)."""
+    at = [i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y]
+    return len(a) == len(b) and len(at) == 2 and at[1] == at[0] + 1 and a[at[0]] == b[at[1]] and a[at[1]] == b[at[0]]
+
+
 def _digits(text):
     """(digits, swapped) without spaces, dots and dashes; letters read as digits (S, O, l) only as swapped."""
     clean = re.sub(r"[\s.,\-–]", "", text)
@@ -200,6 +206,18 @@ def _words(name):
 def _same_name(a, b):
     a, b = ("".join(_words(s)) for s in (a, b))
     return bool(a and b) and (a in b or b in a or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
+
+
+def _name_agrees(read, own):
+    """
+    #874: each word of the shorter name is in the other ("Grundare", "Fårö Grundare"), one letter of a long word
+    aside. Stricter than _same_name, which takes "Ekuddens Sam" for "Ekuddens Max": here the name picks the littermate.
+    """
+    short, long = sorted(([w for w in _words(name) if w not in _PARTICLES] for name in (read, own)), key=len)
+    return bool(short) and all(
+        any(word == other or (min(len(word), len(other)) >= 5 and _one_off(word, other)) for other in long)
+        for word in short
+    )
 
 
 def _has_certificate(rabbit):
@@ -424,6 +442,15 @@ class _Registry:
     def _near(number, herd, ind):
         match = re.fullmatch(r"[A-Z](\d+)-(\d+)", number)
         return match is not None and match[2] == ind and _one_off(match[1], herd)
+
+    def close(self, number):
+        """
+        #874: the rabbits whose number is `number`, one character from it, or it with two digits that have changed
+        places: in the herd's part, as `near`, or in the rabbit's own.
+        """
+        herd, ind = number.split("-")
+        where = Individual.number.startswith(f"{herd}-") | Individual.number.endswith(f"-{ind}")
+        return [r for r in self._rabbits(where) if _one_off(r.number, number) or _swapped(r.number, number)]
 
     def compare(self, parsed, expected, hidden=False):
         """
