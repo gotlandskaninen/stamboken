@@ -47,6 +47,7 @@ export interface RabbitView {
   later: { kind: string; date: string; day_known?: boolean } | null;
   undo?: number | null; // a sale after 31 December the viewer may Ångra (the `later` move)
   undo_to?: string; // that sale's buyer herd, for Ångra's question
+  sale_locked?: boolean; // the link only: the sale was not reported through it, so no Ändra (FB5)
   buyer_removed?: boolean;
   removed_buyer_dates?: string[];
   registered_buyer_date?: string;
@@ -656,7 +657,7 @@ export const CONFLICT_DRAFT_TEXT =
 // The paper form keeps what was entered as a local copy, offered once the report is open again.
 export const CONFLICT_KEPT_TEXT =
   "Det du fyllde i här är inte skickat. Klicka Ändra rapporten och välj om du vill använda det.";
-// A sale through the link is a proposal (5.9).
+// A sale sent through the link before #897 is a proposal (5.9).
 export const ENDS_MEMBERSHIP_MAIN_ONLY =
   "Bara huvudmedlemmen väljer vad som händer med medlemskapet.";
 export const PENDING_SALE_TEXT =
@@ -945,16 +946,13 @@ export const storedSale = (
   submitted: BodyEntry["sald"] | null | undefined,
 ): boolean => s.till === "utanfor" && sameSale(s, submitted);
 
-// 5.9: the row's sale is, or becomes on Skicka, a proposal. A pending proposal stands only for the sale it was made
-// for, with no buyer typed (the server's _keeps); otherwise Skicka takes it back, and a role that may sell registers
-// the sale (_split_sale). A role that may not sell proposes every sale the report does not already hold (FB5).
+// 5.9: the row's sale is a proposal that still waits. A pending proposal stands only for the sale it was made
+// for, with no buyer typed (the server's _keeps); otherwise Skicka takes it back and registers the sale (_split_sale).
 export function saleIsProposal(
-  canSell: boolean,
   pending: boolean,
   sale: SaldState | null | undefined,
   submitted: BodyEntry | undefined,
 ): boolean {
-  if (!canSell) return pending || submitted?.val !== "sald";
   // the sent answer "Nej", read back from the report, is no new buyer
   const sent = submitted?.sald as { not_recorded?: boolean } | null | undefined;
   return (

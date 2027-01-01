@@ -13,6 +13,7 @@ from unittest import mock
 import utils.arsrapport as arsrapport
 import utils.database as db
 import utils.report_code as report_code
+import utils.sale_proposal as sale_proposal
 import utils.settings as settings
 from herdbook import APP
 from utils.individual_commands import RecordAttestation, RecordDeath, SetMeasurements, TransferIndividual, execute
@@ -98,7 +99,7 @@ class ArsrapportTest(InboxTest):
         )
 
     def link_submit(self, herd, body, year=2025):
-        """The report link's Skicka for `herd`, by its main member's code: its sales become proposals (step 4)."""
+        """The report link's Skicka for `herd`, by its main member's code."""
         member = db.Member.get(db.Member.membership == herd.membership_id, db.Member.role == "huvudmedlem")
         round_ = db.YearlyReportRound.get(db.YearlyReportRound.report_year == year)
         with APP.app_context(), mock.patch.multiple(settings.mail, link_secret="test-link-secret", link_hosts=[]):
@@ -106,6 +107,38 @@ class ArsrapportTest(InboxTest):
             access = arsrapport.code_access(herd, round_, [code.id])
             sub = arsrapport.parse_submission(body, paper=False)
             return arsrapport.submit(herd, round_, access, CodeActor(code), sub)
+
+    def old_link_sales(self):
+        """
+        For the rest of the test the link's Skicka makes a proposal of each sale, as before #897: for the
+        proposals that were waiting then, which are still approved, rejected and taken back.
+        """
+        write, follow, sold = arsrapport._write, arsrapport._follow_proposals, []
+
+        def without_sale(user, rabbit, effects, herd, report, transfer, grant, last):
+            if grant.code is not None and any(e.kind == "transfer" for e in effects):
+                sold.append((rabbit, transfer))
+                effects = [e for e in effects if e.kind != "transfer"]
+            return write(user, rabbit, effects, herd, report, transfer, grant, last)
+
+        def propose(report, submission):
+            while sold:
+                rabbit, transfer = sold.pop(0)
+                outside = transfer.herd in db.OUTSIDE_GENEBANK_HERDS
+                sale_proposal.propose(
+                    report,
+                    submission,
+                    db.Individual(id=rabbit),
+                    to_herd=None if outside else db.Herd.get(db.Herd.herd == transfer.herd),
+                    buyer=transfer.buyer,
+                    sale_date=date.fromisoformat(transfer.date),
+                    buyer_removed=transfer.buyer_removed,
+                    locks_held=True,
+                )
+            follow(report, submission)
+
+        patcher = mock.patch.multiple(arsrapport, _write=without_sale, _follow_proposals=propose)
+        self.enterContext(patcher)
 
     def at(self, when):
         """Sets utils.arsrapport.now to `when`; a date means noon that day in Stockholm."""

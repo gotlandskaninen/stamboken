@@ -94,6 +94,7 @@ POLICY: tuple[Allow, ...] = (
     # these rows are what a report writes (FA1). Never GX1/MX1, and no other command.
     Allow("Entry", Role.RAPPORT, outside_genebank=False),
     *[Allow(c, Role.RAPPORT) for c in ("RecordAttestation", "RecordDeath", "SetMeasurements")],
+    Allow("TransferIndividual", Role.RAPPORT, outside_genebank=False),  # #897
     # #507: the buyer who is a member moves a rabbit waiting in GX1/MX1 to the membership's herd. The grant checks
     # the herd (BoughtGrant.record); no other command has a row.
     Allow("Entry", Role.BUYER_MEMBER, outside_genebank=True),

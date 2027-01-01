@@ -80,7 +80,8 @@ class PurchaseNoticeTest(ArsrapportTest):
         return response.get_json()
 
     def seller_proposes(self, month=5, day=10, year=2025):
-        """G9002's link reports a sold to G9001: a sale proposal (5.9)."""
+        """G9002's link reported a sold to G9001 before #897: a sale proposal (5.9)."""
+        self.old_link_sales()
         access = arsrapport.code_access(self.seller, self.round_, [self.seller_code.id])
         body = self.body(self.sald(self.a, "G9001", year, month, day), self.kvar(self.b, vikt=2.8))
         arsrapport.submit(

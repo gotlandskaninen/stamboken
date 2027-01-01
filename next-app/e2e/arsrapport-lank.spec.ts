@@ -604,6 +604,66 @@ test("11. Få hjälp sends a question to the genebank's manager, also after the 
   await context.close();
 });
 
+// #897: the link's sale is registered by Skicka, and the link may change it and take it back.
+test("11b. A sale through the link is registered, changed and taken back", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(links["M9201"]);
+  await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
+  const sold = rows(page).filter({ hasText: "M9201-2413" });
+  const dialog = page.getByRole("dialog");
+  const waits = page.getByText(/^Försäljningen väntar på genbanksansvarig/);
+  const send = async () => {
+    await page.getByRole("button", { name: SEND }).click();
+    await expect(page.getByText(/^Inskickad/)).toBeVisible({ timeout: 30_000 });
+  };
+
+  await changeReport(page);
+  await sold.getByRole("radio", { name: "Såld" }).click();
+  await dialog
+    .getByRole("combobox", { name: "Köparens besättning" })
+    .fill("M9202");
+  await page.getByRole("option", { name: /^M9202 / }).click();
+  await dialog.getByLabel(/^År/).selectOption("2025");
+  await dialog.getByLabel(/^Månad/).selectOption("9");
+  await dialog.getByRole("button", { name: "Spara försäljningen" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(sold.getByText(/^Såld till M9202/)).toBeVisible();
+  await expect(waits).toHaveCount(0);
+  await send();
+  await page.reload();
+  await expect(page.locator("#rapport-salda ~ div")).toContainText(
+    "Registrerad",
+  );
+  await expect(waits).toHaveCount(0);
+
+  // taken back with the rest of the report only after the question, which says what goes
+  await page.getByRole("button", { name: "Dra tillbaka", exact: true }).click();
+  await expect(dialog).toContainText(
+    "Försäljningar som rapporterades via länken ångras, och de som väntar tas bort. Övriga försäljningar står kvar.",
+  );
+  await dialog.getByRole("button", { name: "Avbryt" }).click();
+
+  await changeReport(page);
+  await sold.getByRole("button", { name: "Ändra" }).click();
+  await dialog.getByLabel(/^Månad/).selectOption("10");
+  await dialog.getByRole("button", { name: "Spara försäljningen" }).click();
+  await send();
+  await page.reload();
+  await expect(page.locator("#rapport-salda ~ div")).toContainText("oktober");
+
+  await changeReport(page);
+  await kvar(sold).check();
+  await weight(sold).fill("2,8");
+  await send();
+  await page.reload();
+  await expect(page.getByText(/^Inskickad/)).toBeVisible();
+  await expect(page.locator("#rapport-salda")).toHaveCount(0);
+  await context.close();
+});
+
 // #686: the open page after a deploy. CI has one build, so the server's answer about its version and its refusal of an
 // older page's calls are mocked, as in ny-version.spec.ts.
 test("12. The open report gets the new version and keeps the answers", async ({

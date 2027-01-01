@@ -256,6 +256,7 @@ class TestReportRequest(ReportRequestTest):
         self.assertEqual((refused.status_code, refused.get_json()["detail"]), (409, sale_request.OTHER_SELLER))
 
     def test_a_sale_the_seller_reported_needs_nothing_more(self):
+        self.old_link_sales()
         access = arsrapport.code_access(self.seller, self.round_, [self.seller_code.id])
         body = self.body(self.sald(self.a, "G9001", 2025, 5, 10), self.kvar(self.b, vikt=2.8))
         submission = arsrapport.parse_submission(body, paper=False)
@@ -266,6 +267,7 @@ class TestReportRequest(ReportRequestTest):
         self.assertEqual(refused.get_json()["detail"], sale_request.PROPOSED)
 
     def test_a_sale_the_seller_reported_to_another_herd_is_for_genbanksansvarig(self):
+        self.old_link_sales()
         db.Herd.create(genebank=self.gotland, herd="G9003", is_active=True)
         access = arsrapport.code_access(self.seller, self.round_, [self.seller_code.id])
         body = self.body(self.sald(self.a, "G9003", 2025, 5, 10), self.kvar(self.b, vikt=2.8))
@@ -288,6 +290,7 @@ class TestReportRequest(ReportRequestTest):
         self.assertEqual(notice.status_code, 200, notice.get_json())
 
     def test_a_sale_the_seller_reported_on_another_date_is_for_genbanksansvarig(self):
+        self.old_link_sales()
         access = arsrapport.code_access(self.seller, self.round_, [self.seller_code.id])
         body = self.body(self.sald(self.a, "G9001", 2025, 5, 10), self.kvar(self.b, vikt=2.8))
         arsrapport.submit(
