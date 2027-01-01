@@ -8278,7 +8278,13 @@ describe("#787: a new rabbit whose paper has another number or count than Stambo
       screen.getByText(/Svara på individnumret först/),
     ).toBeInTheDocument();
     await say(NUMBER, PAPER);
-    expect(write()).toBeEnabled();
+    fireEvent.click(write()!);
+    await wait(600);
+    const { value } = screen.getByTestId("ask") as HTMLTextAreaElement;
+    expect(value).toContain(`pappersintyget för ${OURS} i Stamboken`);
+    expect(value).toContain(
+      `- Individnummer: på intyget ${PAPERS}, rätt är ${OURS}\n- Antal födda: på intyget 4, i Stamboken 5\nVilket är rätt för antal födda?`,
+    );
   });
 
   it("a wrong count born says nothing of how many were alive", async () => {

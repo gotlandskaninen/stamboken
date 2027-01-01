@@ -2051,11 +2051,12 @@ def _hand_typed(document, number):
     same = {number_key(text, genebank) for text in (read.get("value"), read.get("read"), sender)}
     if not isinstance(number, str) or number_key(number, genebank) in same:
         return []
+    if seen := read.get("read"):  # typed, or Stamboken's put in with "Fotot lästes fel" (#787)
+        return [f"Bildtolkningen läste {seen}, inte {number}. Kontrollera numret mot intyget."]
     line = f"Numret {number} är inskrivet för hand. Kontrollera det mot intyget."
     if fields is None:  # no reading, or none yet: nothing to say about what it read
         return [line]
-    seen = read.get("read")
-    return [f"{line} Bildtolkningen läste {seen}." if seen else f"{line} Bildtolkningen läste inget nummer."]
+    return [f"{line} Bildtolkningen läste inget nummer."]
 
 
 def _sell_rabbit(

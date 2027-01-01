@@ -1420,7 +1420,13 @@ function NewCertificateForm({
   const askWho = askRows.filter(mayBeAnother);
   const askWhat = askRows.filter((r) => !mayBeAnother(r));
   const draft = [
-    `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
+    // the rabbit's right number, and what its paper has instead (#787)
+    `Hej! Vi lägger in pappersintyget för ${wrongNumber?.registry ?? subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
+    ...(wrongNumber
+      ? [
+          `- ${wrongNumber.label}: ${quoted(wrongNumber)}, rätt är ${wrongNumber.registry}`,
+        ]
+      : []),
     ...askRows.map((r) =>
       r.askWho
         ? `- ${r.label}: på intyget står ${r.typed}. Det stämmer inte med Stamboken.`
@@ -1442,7 +1448,7 @@ function NewCertificateForm({
       : []),
     ...(askWhat.length
       ? [
-          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
+          `Vilket är rätt${askWho.length || wrongNumber ? ` för ${named(askWhat)}` : ""}? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
         ]
       : []),
   ].join("\n");
@@ -1505,7 +1511,7 @@ function NewCertificateForm({
       setLetterNow({ text, herd });
   }
   const blockedBy = locked.length
-    ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
+    ? `Vad som gäller för ${listed(locked.map((r) => r.label.toLowerCase()))}`
     : null;
   const questions = differs.map((r) => ({
     ...r,

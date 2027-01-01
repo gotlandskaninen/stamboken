@@ -967,7 +967,7 @@ sina egna kaniner blir du alltså avsändare.
 
      **Titta först på fotot.** Tolkningen kan ha läst fel. Står det något annat på fotot klickar du
      **Står det något annat på fotot? Skriv själv**, skriver det som står på intyget och klickar
-     **Klar**. Frågan, mejlen och historiken använder det du har skrivit.
+     **Klar**. Skiljer det sig också från Stamboken finns ingen **Klar**: svara på frågan i stället. Frågan, mejlen och historiken använder det du har skrivit.
      Ändrar du rutan efter att ha svarat svarar du en gång till. Står det samma sak som i Stamboken
      försvinner frågan. En far- eller morförälder får en ruta när den skiljer, eller när
      tolkningen inte kunde läsa numret: skriv då av det från fotot. Är rutan tom kan du inte svara att
@@ -1205,6 +1205,7 @@ sina egna kaniner blir du alltså avsändare.
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
    avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det varken är det
    bildtolkningen läste eller det insändaren skrev, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
+   Läste bildtolkningen ett annat nummer står det vilket.
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.
    Har köparen skickat in intyget på en ny kanin, alltså när kaninen är född i en annan besättning
