@@ -2649,7 +2649,8 @@ Kopplingen kan bygga på bara ärendenumret i ämnesraden, så gränssnittet vis
 
 - Ett foto av ett rättat intyg kan flyttas på samma sätt till ärendet som väntar på det (`answer_to.corrects`), också när det
   kom som en `upload`. `detail` har då `corrects`, kaninens id. Det avslutar väntan på svar på brevet om den kaninens
-  intyg, vem som än skickade fotot, men aldrig väntan på svar på ett brev om en annan kanins intyg. Från kaninens sida sker flytten av sig själv, utan `moved_by`.
+  intyg, vem som än skickade fotot, men inte när ärendet bara väntar på svar om en annan kanins intyg. Väntar det på båda
+  gäller samma som för andra svar: det första avslutar väntan. Från kaninens sida sker flytten av sig själv, utan `moved_by`.
 - Annars bara till postens egen `maybe_item`, i samma genbank eller från en post utan genbank, och bara när båda är öppna.
 - 409 när ett foto i mejlet är sparat eller avfärdat eller väntar på en försäljning, när mejlets post har fått egna svar
   eller själv väntar på något (bara `ny` och `tagen` går att flytta), och när posten 12 är en könsändring eller en

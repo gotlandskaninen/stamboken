@@ -1633,7 +1633,7 @@ def change_state(item, user, state, *, note=None, duplicate_of=None, without_sal
         for manager in queue_workers(item.genebank_id, managers_only=True):
             if manager.id != user.id:
                 notify(manager, "lamnad", item)
-    if state == "klar" and item.documents.exists() and not told_by_answers(item):
+    if state == "klar" and item.documents.exists():
         tell_closed(item)  # as close_if_done would have, also for a message a reply brought a document to (#599)
     release_sender(item)
 
@@ -1826,8 +1826,7 @@ def close_if_done(item, user):
     _set_state(item, "klar")
     item.save()
     log_event(item, user, "lage", **{"from": previous, "to": "klar"})
-    if not told_by_answers(item):
-        tell_closed(item)
+    tell_closed(item)
     release_sender(item)
 
 
@@ -1870,7 +1869,7 @@ def _dismissed(document):
 def tell_closed(item):
     """
     "Ditt inskick är klart" to the uploader (a notice) and the sender (inlasning.klar), once per item: a reopened and
-    closed item does not tell its sender again (a cancelled mail did not tell).
+    closed item does not tell its sender again (a cancelled mail did not tell), nor one whom the answers have told.
     """
     told = MailMessage.select().where(
         (MailMessage.kind == "inlasning.klar")
@@ -1878,7 +1877,7 @@ def tell_closed(item):
         & (MailMessage.ref_id == item.id)
         & (MailMessage.status != "cancelled")
     )
-    if not told.exists():
+    if not told_by_answers(item) and not told.exists():
         if (
             item.sender_user_id is not None
             and not Notice.select().where((Notice.item == item.id) & (Notice.kind == "klar")).exists()
@@ -1886,8 +1885,11 @@ def tell_closed(item):
             notify(item.sender_user_id, "klar", item, mailed=True)
         mail_sender(item, "inlasning.klar", {"item_id": item.id})
     # #878: a photo put in this one by itself is its own sender's upload, and is done with it
-    for upload in InboxItem.select().where(InboxItem.id.in_(came_as([item.id])), InboxItem.kind == "upload"):
-        tell_closed(upload)
+    uploads = list(InboxItem.select().where(InboxItem.duplicate_of == item.id, InboxItem.kind == "upload"))
+    moved = moved_documents(uploads)
+    for upload in uploads:
+        if upload.id in moved:
+            tell_closed(upload)
 
 
 def retention_start(item):
@@ -2417,13 +2419,12 @@ def letters_about(questions, rabbit_id):
     (those of the questions that are letters about this rabbit's wrong certificate, whether any is about another's).
     """
     papers = {question.id: (question.detail or {}).get("new_paper_for") for question in questions}
-    of = dict(
-        InboxDocument.select(InboxDocument.id, InboxDocument.individual)
-        .where(InboxDocument.id.in_([paper for paper in papers.values() if paper] or [0]))
-        .tuples()
-    )
+    asked = InboxDocument.select(InboxDocument, InboxItem).join(InboxItem)
+    asked = asked.where(InboxDocument.id.in_([paper for paper in papers.values() if paper] or [0]))
+    # a photo may be asked about before it is saved on a rabbit
+    of = {document.id: document.individual_id or sent_from(document.item, document) for document in asked}
     about = [question for question in questions if of.get(papers[question.id]) == rabbit_id]
-    return about, any(paper and of.get(paper) != rabbit_id for paper in papers.values())
+    return about, any(of.get(paper) not in (None, rabbit_id) for paper in papers.values())
 
 
 def rabbits_waiting_for_paper(ids):
@@ -2712,11 +2713,12 @@ def photo_waiting(individual_id):
     put_in = InboxEvent.select(SQL("1")).where(
         InboxEvent.item == InboxDocument.item,
         InboxEvent.kind == "svar",
-        InboxEvent.detail.contains({RABBIT_PAGE: individual_id}),
+        InboxEvent.detail.has_key(RABBIT_PAGE),
         Expression(fn.jsonb_extract_path(InboxEvent.detail, "documents"), "@>", fn.to_jsonb(InboxDocument.id)),
     )
     sent = InboxDocument.individual.is_null() & (
-        InboxItem.ref_data.contains({RABBIT_PAGE: individual_id}) | fn.EXISTS(put_in)
+        fn.EXISTS(put_in.where(InboxEvent.detail.contains({RABBIT_PAGE: individual_id})))
+        | (InboxItem.ref_data.contains({RABBIT_PAGE: individual_id}) & ~fn.EXISTS(put_in))  # as sent_from
     )
     photos = list(
         InboxDocument.select()
@@ -3981,14 +3983,15 @@ def ends_wait(item, detail):
     Whether the answer is what the item waits for. The sender's own text answers only a question to the sender; one to
     someone else keeps waiting for them, unless it replies to that very mail: the sender is then also the holder asked
     (#832). A follow-up from the worker who forwarded the mail (#601) answers nothing. A corrected certificate
-    (`corrects`, #878) answers the letter about it, whoever was asked, and never one about another rabbit's.
+    (`corrects`, #878) answers the letter about it, whoever was asked; when only another rabbit's is asked for, none.
     """
     if item.state not in ("vantar_uppfodare", "ofullstandig") or detail.get("forwarder"):
         return False
-    if detail.get("corrects") is not None:
+    if detail.get("corrects") is not None and item.state == "vantar_uppfodare":
         about, others = letters_about(waited_for([item.id]).get(item.id) or [], detail["corrects"])
         if about or others:
-            return bool(about)
+            came = datetime.fromisoformat(detail["received_at"])  # as _late: not what was asked after it came
+            return any(question.at <= came for question in about)
     return not _late(item, detail) and bool(
         not detail.get("uploader") or detail.get("question") or item.id in _waiting_for_sender([item])
     )
@@ -4549,12 +4552,9 @@ def _name_parties(document, individual):
 
 def sent_from(item, document):
     """The rabbit from whose page the photo was sent (queue_photo), also when it was put in this item since (#878)."""
-    page = (item.ref_data or {}).get(RABBIT_PAGE)
-    if page is None:
-        put_in = InboxEvent.detail.contains({"documents": [document.id]})
-        answer = item.events.where(InboxEvent.kind == "svar", put_in).first()
-        page = answer.detail.get(RABBIT_PAGE) if answer else None
-    return page
+    put_in = InboxEvent.detail.contains({"documents": [document.id]})
+    answer = item.events.where(InboxEvent.kind == "svar", put_in, InboxEvent.detail.has_key(RABBIT_PAGE)).first()
+    return (answer.detail if answer else item.ref_data or {}).get(RABBIT_PAGE)
 
 
 def saved(
@@ -5080,16 +5080,19 @@ def wake_waiting():
 
 @mail_kind("inlasning.klar", priority=1, category="T")
 def _item_done_mail(params):
-    """To the uploader when the item is "klar"; stopped if it was reopened before the mail went. The rabbits are
-    those registered from the uploader's own documents, as in Mina inskick."""
+    """To the uploader when the item is "klar", or the one its photos were put in (#878); stopped if it was reopened
+    before the mail went. The rabbits are those registered from the uploader's own documents, as in Mina inskick."""
     item = InboxItem.get_or_none(InboxItem.id == params["item_id"])
-    if item is None or item.state != "klar":
+    if item is None:
         return None
-    others = _others_documents([item])
+    case, own = moved_documents([item]).get(item.id, (item, None))
+    if case.state != "klar":
+        return None
+    theirs = InboxDocument.id.not_in(_others_documents([item]) or [0]) if own is None else InboxDocument.id.in_(own)
     query = (
         InboxDocument.select(Individual.number)
         .join(Individual)
-        .where(InboxDocument.item == item.id, InboxDocument.id.not_in(others or [0]), not_voided())
+        .where(InboxDocument.item == case.id, theirs, not_voided())
         .order_by(InboxDocument.id)
     )
     numbers = list(dict.fromkeys(number for (number,) in query.tuples()))

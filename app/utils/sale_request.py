@@ -899,8 +899,7 @@ def _ended(request, state, user, told, note):
         if item.assigned_to_id not in (None, user and user.id):  # not the handler who took it back
             inbox.notify(item.assigned_to_id, "svar", item)
         return
-    if not inbox.told_by_answers(item):  # as close_if_done: the same mail whichever closes it (Codex 2026-12-18)
-        inbox.tell_closed(item)
+    inbox.tell_closed(item)  # as close_if_done: the same mail whichever closes it (Codex 2026-12-18)
     inbox.release_sender(item)
 
 

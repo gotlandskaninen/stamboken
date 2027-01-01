@@ -151,14 +151,16 @@ def _give(document_ids, item):
 
 def _lock_both(item_id, target_id):
     """
-    Both items, locked in the order of their ids, as every other lock of several. The mail's sender first, as an
-    erasure does: it would otherwise look for the text in the one item while it goes to the other.
+    Both items, locked in the order of their ids, as every other lock of several. The mail's sender first, and the
+    account that sent the upload, as an erasure does: it would otherwise look for the text and the photos in the one
+    item while they go to the other.
     """
-    member_id = InboxItem.select(InboxItem.member).where(InboxItem.id == item_id).tuples().first()
-    if member_id and member_id[0]:
-        Member.select(Member.id).where(Member.id == member_id[0]).for_update("FOR SHARE").first()
+    sender = InboxItem.select(InboxItem.sender_user, InboxItem.member).where(InboxItem.id == item_id).tuples().first()
+    for model, sender_id in zip((User, Member), sender or ()):
+        if sender_id:
+            model.select(model.id).where(model.id == sender_id).for_update("FOR SHARE").first()
     locked = {each: inbox.lock_item(each) for each in sorted({item_id, target_id})}
-    if member_id != (locked[item_id].member_id,):
+    if sender != (locked[item_id].sender_user_id, locked[item_id].member_id):
         raise inbox.InboxError(409, CHANGED)
     return locked[item_id], locked[target_id]
 

@@ -4,11 +4,13 @@ page, by the handler's click when only the number on the photo says which rabbit
 """
 
 import io
+import threading
 from datetime import timedelta
 from unittest.mock import patch
 
 import utils.database as db
 import utils.inbox as inbox
+import utils.inbox_move_answer as move_answer
 import utils.inbox_purge as inbox_purge
 import utils.sale_request as sale_request
 from peewee import OperationalError
@@ -301,3 +303,129 @@ class TestCorrectedPhoto(Table):
         _, document = self.sent(rabbit, "kopare")
         asked = {"herd": "G1", "text": "Rätta farfar.", "new_paper_for": document.id}
         self.assertEqual(self.post(f"/{self.queue_item.id}/fraga-besattning", **asked).status_code, 409)
+
+    # The second round
+
+    def last_letter(self):
+        return inbox.waited_for([self.queue_item.id])[self.queue_item.id][-1]
+
+    def test_the_mail_that_it_is_done_goes_to_who_sent_the_photo(self):
+        rabbit = self.arrange("sald")
+        item, document = self.sent(rabbit, "kopare")
+        params = {"item_id": item.id}
+        self.assertIsNone(inbox._item_done_mail(params))  # not before the case it lies in is done
+        path = f"/{self.queue_item.id}/dokument/{document.id}"
+        self.assertEqual(self.saves(path, rabbit), "sparas")
+        self.ok(self.masks(path))
+        self.state("klar")
+        queued = db.MailMessage.select().where(db.MailMessage.kind == "inlasning.klar")
+        self.assertIn(item.id, [mail.ref_id for mail in queued])
+        done = inbox._item_done_mail(params)
+        self.assertEqual((done["item_id"], done["numbers"], done["dismissed"]), (item.id, [rabbit.number], []))
+        self.state("tagen")
+        self.assertIsNone(inbox._item_done_mail(params))
+
+    def test_a_second_photo_answers_the_letter_about_the_first_one(self):
+        rabbit = self.arrange("vantar")
+        self.holders(G9001="Uppfödare")
+        _, first = self.sent(rabbit)
+        letter = {"herd": "G9001", "text": "Hej! Fotot är suddigt.", "new_paper_for": first.id}
+        self.ok(self.post(f"/{self.queue_item.id}/fraga-besattning", **letter))
+        self.assertEqual(self.case().state, "vantar_uppfodare")
+        self.ok(self.client.patch(f"/api/v2/inkorg/{self.queue_item.id}/dokument/{first.id}", json={"dismissed": True}))
+        asked = self.last_letter().id
+        self.sent(rabbit)
+        self.assertEqual(self.case().state, "tagen")
+        answers = self.case().events.where(db.InboxEvent.kind == "svar").order_by(db.InboxEvent.id)
+        self.assertEqual(answers[-1].detail["question"], asked)
+
+    def test_an_incomplete_case_goes_by_its_own_day_and_not_by_an_old_letter(self):
+        rabbit = self.arrange("vantar")
+        self.holders(G9001="Uppfödare")
+        self.asks()
+        other, _ = self.new_photo(self.case())
+        db.InboxDocument.update(individual=self.other_rabbit()).where(db.InboxDocument.id == other.id).execute()
+        letter = self.last_letter()
+        letter.detail = {**letter.detail, "new_paper_for": other.id}
+        letter.save()
+        db.InboxItem.update(state="ofullstandig", state_changed_at=inbox.now()).where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.sent(rabbit)
+        self.assertEqual(self.case().state, "tagen")
+
+    def test_a_photo_from_before_the_letter_does_not_answer_it(self):
+        rabbit = self.arrange("vantar")
+        self.holders(G9001="Uppfödare")
+        item, document, _ = self.other_case()
+        self.reads(document, rabbit.number)
+        before = inbox.now() - timedelta(days=2)
+        db.InboxItem.update(received_at=before).where(db.InboxItem.id == item.id).execute()
+        self.asks()
+        self.ok(self.moves(item))
+        self.assertEqual(self.case().state, "vantar_uppfodare")
+
+    def test_the_photos_own_rabbit_goes_before_the_one_of_the_case(self):
+        rabbit = self.arrange("vantar")
+        other = self.other_rabbit()
+        db.InboxItem.update(ref_data={inbox.RABBIT_PAGE: other.id}).where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        _, document = self.sent(rabbit)
+        self.assertEqual(document.item_id, self.queue_item.id)
+        self.assertEqual(inbox.sent_from(self.case(), document), rabbit.id)
+        self.assertEqual((inbox.photo_waiting(rabbit.id), inbox.photo_waiting(other.id)), (True, False))
+
+    def test_the_sender_is_told_also_when_an_answer_has_told_the_cases_own(self):
+        rabbit = self.arrange("sald")
+        item, _ = self.sent(rabbit, "kopare")
+        case = self.case()
+        with patch("utils.inbox.told_by_answers", side_effect=lambda one: one.id == case.id):
+            inbox.tell_closed(case)
+        told = db.Notice.select().where(db.Notice.kind == "klar")
+        self.assertEqual([notice.item_id for notice in told], [item.id])
+
+    def test_a_photo_taken_back_and_closed_by_hand_is_not_told_of(self):
+        rabbit = self.arrange("sald")
+        item, _ = self.sent(rabbit, "kopare")
+        self.ok(self.undoes())
+        inbox.take(db.InboxItem.get_by_id(item.id), self.manager, over=False)
+        body = {"state": "dubblett", "duplicate_of": self.queue_item.id}
+        self.ok(self.client.post(f"/api/v2/inkorg/{item.id}/lage", json=body))
+        inbox.tell_closed(self.case())
+        self.assertFalse(db.Notice.select().where(db.Notice.kind == "klar", db.Notice.item == item.id).exists())
+
+    def test_a_move_waits_for_an_erasure_of_the_account_that_sent_the_photo(self):
+        rabbit = self.arrange("vantar")
+        with patch("blueprints.individual_v2_create.bring_to_waiting_case"):
+            item, document = self.sent(rabbit)
+        self.assertEqual(document.item_id, item.id)
+        results, locked, release = {}, threading.Event(), threading.Event()
+
+        def run(name, work):
+            try:
+                with db.DATABASE.atomic():
+                    results[name] = work()
+            except Exception as exc:  # pylint: disable=broad-except
+                results[name] = exc
+            finally:
+                db.DATABASE.close()
+
+        def erase():
+            db.User.select().where(db.User.id == self.breeder.id).for_update().get()  # as erase_unlinked_account
+            locked.set()
+            assert release.wait(timeout=10)
+            return inbox_purge.erase_user_from_inbox(self.breeder.id)
+
+        erasure = threading.Thread(target=run, args=("erase", erase))
+        erasure.start()
+        self.assertTrue(locked.wait(timeout=10))
+        move = threading.Thread(target=run, args=("move", lambda: move_answer.move(item.id, self.queue_item.id, None)))
+        move.start()
+        move.join(timeout=1.5)
+        waited = move.is_alive()
+        release.set()
+        erasure.join(timeout=15)
+        move.join(timeout=15)
+        self.assertTrue(waited, "the move did not wait for the erasure")
+        self.assertEqual((len(results["erase"]), results["move"].status), (1, 404))
