@@ -112,11 +112,12 @@ Gissa aldrig på det här. Fråga i stället:
    **Fortsätt**) och sedan på **Lägg tillbaka**.
 4. Är allt gjort: klicka **Stäng ärendet** under **Klart när**. Ser du inte rutan, klicka
    **Visa uppgifter och åtgärder**.
-5. Ett meddelande utan foto stänger du med **Besvarat** när du har svarat.
+5. Ett meddelande utan bilaga stänger du med **Besvarat** när du har svarat. Finns ingen sådan
+   knapp, klicka **Stäng ärendet**.
 6. Reklam och tomma mejl: ta ärendet, klicka **Visa uppgifter och åtgärder** om knappen finns,
    öppna **Fler åtgärder** och klicka **Skräp**, och sedan **Skräp** en gång till.
-7. Samma sak två gånger: klicka **Dubblett**, skriv numret på det andra ärendet och klicka
-   **Dubblett** igen.
+7. Samma sak två gånger: öppna **Fler åtgärder** på samma sätt, klicka **Dubblett**, skriv
+   numret på det andra ärendet och klicka **Dubblett** igen.
 
 **Klart när:** ärendet står under **Klara**, eller ligger tillbaka under **Nya att ta**.
 
@@ -130,7 +131,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **Gör så här**:
 
-1. Öppna ärendet och klicka **Börja registrera**.
+1. Öppna ärendet. Syns **Börja registrera**, klicka den.
 2. Vrid fotot med **Vrid vänster** eller **Vrid höger** tills det står rätt. Klicka **Ny kanin**.
 3. Under **Att avgöra** står **Insändaren**, **Bildtolkningen** och **Stamboken** bredvid
    varandra. Titta på fotot och klicka det som stämmer. Stämmer inget, klicka **Ingen stämmer,
@@ -185,7 +186,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 ### Intyget och Stamboken skiljer sig
 
 **När:** en rad visar en annan uppgift i Stamboken än på fotot. Klicka på raden, så står det
-**Vad gäller?**. Du kan inte spara förrän du har svarat.
+**Vad gäller?**. Svara på alla sådana rader, annars kan du inte spara.
 
 **Gör så här**:
 
@@ -216,7 +217,10 @@ fotot.
 
 **Gör så här**:
 
-1. Klicka **Stamboken stämmer: intyget är fel** vid raden.
+1. Fyll i ärendet som vanligt, se
+   [Lägga ett pappersintyg på en kanin som finns](#lägga-ett-pappersintyg-på-en-kanin-som-finns) eller
+   [Registrera en ny kanin](#registrera-en-ny-kanin-från-ett-pappersintyg). Klicka sedan på raden
+   som är fel och **Stamboken stämmer: intyget är fel**.
 2. Står det att du ska kontrollera vem som är far eller mor, gör det först. Klicka sedan
    **Spara och nästa**. Kaninen sparas utan intyget.
 3. Under **Väntar på ett rättat intyg**: klicka **Skriv till uppfödaren om ett rättat intyg**.
