@@ -977,6 +977,7 @@ class TestPurchaseItemLitters(ReportRequestTest):
         self.login("man")
         self.assertNotIn(kept.id, self.queue_ids())
         self.assertEqual(self.post(f"/{kept.id}/ta").status_code, 409)
+        db.YearlyReportRound.update(end_date=date.today()).execute()  # kept for a year after the round
         inbox_purge.purge_originals(inbox.now() + timedelta(days=400))
         self.assertTrue(kept.documents.get().original_path)
         sara = self.register_from(
