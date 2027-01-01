@@ -381,8 +381,9 @@ rättelser, ändringshistorik, genetiksidan och delar av adminpanelen.
 Samma knappar som uppfödaren har: du kan klicka **Rapportera död** och
 **Sälj eller flytta** för alla kaniner i din genbank, även de i GX1/MX1. En kanin i GX1/MX1
 kan du också sälja vidare till GX1/MX1, när en köpare utanför föreningen säljer den till
-en annan. När du säljer till GX1/MX1 räcker **Köparens namn** och **Postort**, till exempel
-för gamla papper utan adress. Ett postnummer du skriver måste ha fem siffror.
+en annan. När du säljer till GX1/MX1 och köparen har fått försäljningsbeviset räcker **Köparens namn** och
+**Postort**. Är kaninen såld före 2026, eller utan bevis, behövs också adress och e-post. Saknas de
+väljer du att kaninen är såld utanför genbanken, och då sparas inget om köparen. Ett postnummer du skriver måste ha fem siffror.
 
 **Köpare utomlands:** en uppfödare kan inte själv registrera en utländsk adress.
 Uppfödaren hör av sig till dig, och du registrerar försäljningen: skriv gata, utländskt
@@ -410,7 +411,8 @@ Besättningens sida med fliken **Kaniner** når du också från
 ### Ångra eller rätta som genbanksansvarig eller handläggare
 
 Som genbanksansvarig kan du ångra och rätta registreringar i din genbank utan
-tidsgräns. Öppna **Registreringen** på kaninens sida. Välj **Ångra** eller
+tidsgräns, så länge inget annat hindrar det, till exempel att kaninen är såld, är förälder eller
+finns i en årsrapport. Rutan **Registreringen** säger vad som hindrar. Öppna **Registreringen** på kaninens sida. Välj **Ångra** eller
 **Rätta** och ange skälet under **Anledning**. I din egen besättning
 kan du göra det utan skäl de första sju dagarna. Administratören har samma
 möjlighet. Rättar du ett digitalt intyg åt en annan besättning står
@@ -454,7 +456,8 @@ kull eller föräldrar**.
    numret. Klicka **Fortsätt**.
 3. **Kontrollera och spara** visar under **Så här blir det** vilka nummer som ändras och
    under **Att göra efteråt** vad som behöver göras: ett digitalt intyg rättas med
-   **Rätta intyget** på kaninens sida, på ett pappersintyg stryker du det som är fel och
+   **Rätta intyget** på kaninens sida (är det utfärdat i gamla Stamboken kontaktar du
+   administratören), på ett pappersintyg stryker du det som är fel och
    skriver det rätta bredvid, och finns kaninen i en annan besättning behöver den som har
    kaninen få veta.
 4. Skriv **Anledning**. Den krävs när du rättar en kanin i en besättning du inte själv har.
@@ -476,7 +479,9 @@ kullar numreras om med den kullen med. Dialogen visar vilka kaniner som får nya
 **Öppna Kullar och parningar** öppnar [Numrera om](#numrera-om-kullar-med-registrerade-kaniner)
 för året med kullen med. Kom sedan tillbaka till kaninen och rätta den.
 
-Efter en rättelse kan uppfödaren inte längre ångra eller rätta registreringen själv.
+Efter en rättelse av nummer, kull eller föräldrar kan ingen längre ångra eller rätta
+registreringen, inte heller du. Blev det fel rättar du igen med **Rätta nummer, kull eller
+föräldrar**.
 Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
 
 #### Flytta kaninen till rätt kull
@@ -487,8 +492,8 @@ Under **Registreringen** står det "Kaninen är rättad av genbanksansvarig."
 2. Stamboken letar i kaninens besättning:
    - Finns kullen står det till exempel "Kull 2 finns, född 2025-06-20. 5 födda, 1 kanin i
      Stamboken." Passar flera kullar väljer du en under **Vilken kull?**.
-   - Har modern en parning utan födsel får parningen födseln, och finns ingen kull skapas
-     den. Skriv då **Antal födda**; **Antal vid 6 veckor (om du vet)** är frivilligt.
+   - Har modern en parning utan födsel får parningen födseln, och finns ingen kull skapas den
+     (bara när både mor och far är valda). Skriv då **Antal födda**; **Antal vid 6 veckor (om du vet)** är frivilligt.
      Ändrar du sedan mor, far, datum eller kull töms antalen, och du skriver dem för den
      nya kullen.
    - Har modern en annan kull för nära i tid sparas inget. Är fadern densamma visar
@@ -554,19 +559,21 @@ sparas inget, och dialogen visar raden som den blir nu.
 När en flytt registrerats fel eller saknas rättar du historiken på kaninens sida.
 
 1. Öppna kaninens sida och klicka **Visa alla händelser** under **Besättningshistorik**.
-   Kryssrutan **Visa ångrade** visar även ångrade händelser.
-2. **Ångra en händelse**: klicka **Ångra** på raden, skriv **Anledning** och bekräfta
-   med **Ångra**. Hör raden till en större åtgärd finns **Ångra hela åtgärden**.
+   Ångrade händelser visas från början. Kryssa ur **Visa ångrade** för
+   att dölja dem.
+2. **Ångra en händelse**: klicka **Ångra** på raden, skriv **Anledning** och bekräfta med **Ångra**, eller **Ångra försäljning** när raden
+   är en försäljning. Hör raden till en större åtgärd finns **Ångra hela åtgärden**.
    En födelserad kan inte ångras; genbanksbyten ångras bara av administratör.
 3. **Lägg till eller ersätt händelser**: klicka **Rätta historiken**. Kryssa i
    **Händelser att ångra**, lägg till **Nya händelser (i tidsordning)** med
    **Lägg till händelse** (**Datum**, **Besättning**, **Typ**: Flytt, Korrigering,
-   Årsrapport, Född, och **Anteckning**), skriv **Anledning** (obligatorisk när något ångras) och
-   klicka **Spara**. En ny händelse tar du bort med **Ta bort**. Saknas något visar
+   Årsrapport, Född, och **Anteckning**), och klicka **Spara**. Kryssar du i en händelse att ångra visas
+   **Anledning**, som är obligatorisk. En ny händelse tar du bort med **Ta bort**. Saknas något visar
    dialogen det vid fältet. Bekräftelsen "Historiken är rättad." visas.
    Klick utanför dialogen stänger den inte; **Esc** frågar först om du vill slänga ändringarna.
-   En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen med samma fält
-   som när du säljer (**Köparens namn**, **Gatuadress**, **Postnummer**, **Postort** och de två rutorna).
+   En ny händelse av typen Flytt till GX1 eller MX1 frågar efter köparen på samma sätt
+   som när du säljer. Vilka fält som visas beror på datumet och på om köparen fick
+   försäljningsbeviset.
    Ångrar du samtidigt en försäljning till samma besättning följer köparen med, och då
    frågar dialogen inte.
 
@@ -575,7 +582,7 @@ text som innehåller e-postadress eller telefonnummer.
 
 ### Läsa och ångra i ändringshistoriken
 
-Längst ned på kaninens sida finns **Ändringshistorik**. Klicka på raden för att öppna den. Där står varje ändring med tidpunkt,
+Längst ned på kaninens sida finns **Ändringshistorik**. Klicka på raden för att öppna den. Där står de 25 senaste ändringarna med tidpunkt,
 vem som gjorde den och vilka fält som ändrades. Klicka posten för att se **Före** och
 **Efter**: det borttagna är överstruket och det nya understruket. Poster från gamla Stamboken är märkta "Gamla Stamboken". En kanin som
 registrerats med **Registrera utan foto** har posten "Registrerad utan foto" med anledningen,
@@ -586,13 +593,16 @@ till exempel "kull 1 född 2026-06-10", och fältet **Nummer** med det gamla och
 
 Ändras kullens mor, far, födelsedatum eller besättning visas det också i kaninens historik, märkt
 **Kullen**, så länge kaninen fanns i kullen. En post har **Anledning:** under sig när
-den som ändrade angav en. Anledningen gallras efter 13 månader. En post märkt **Kullen**
-eller **Gamla Stamboken** har inga knappar för Ångra och Återställ.
+den som ändrade angav en. Anledningen gallras efter 13 månader. Bara
+poster om ändringar har knapparna för Ångra och Återställ, och inte de som är märkta **Kullen**
+eller **Gamla Stamboken**.
 
 - **Ångra** på en post tar tillbaka just de fält som ändrades då. Bekräfta i rutan
   "Ångra ändring?".
 - **Återställ** sätter hela posten till läget före ändringen. Bekräfta i rutan
   "Återställ till före denna ändring?".
+- Nummer, kull, kön och intyg går inte att ta tillbaka här. **Ångra** nekas då, och **Återställ**
+  hoppar över de fälten. Rätta dem på kaninens sida i stället.
 
 Ungarnas ändringar ser du på samma sätt i dialogen **Redigera unge** under
 **Ändringshistorik (N)**.
@@ -666,8 +676,8 @@ första anropet och kan ta upp till en minut.
 5. **Inavelsgränser** – gränserna för omdömet i Provparning, se
    [Ändra inavelsgränserna i Provparning](#ändra-inavelsgränserna-i-provparning).
 
-Panelen **Förklaringar** på varje flik förklarar förkortningarna och vilka kaniner som är
-med i beräkningen. Regeln för vilka kaniner som räknas är preliminär tills styrelsen har
+Panelen **Förklaringar** på de tre första flikarna förklarar förkortningarna. På
+Översikt och Avelsprioritet står också vilka kaniner som är med i beräkningen. Regeln för vilka kaniner som räknas är preliminär tills styrelsen har
 beslutat. Frågetecknen vid rubrikerna ger samma text som verktygstips; du når
 dem också med tabbtangenten. Står det under Genetiska trender att värdena för Ne räknas
 fram, laddar du om sidan om en stund.
@@ -741,7 +751,7 @@ För en kull står mor och far, när ungarna föddes, hur många de var och hur 
 med namn/märkning, kön och färg. Listan görs när du hämtar den. Sålda kaniner och annonser som har gått ut eller tagits bort
 är inte med. I testmiljön går filen inte att hämta.
 
-En medlem utan besättning kan skriva en **sökes-annons** om vad hen söker, för en ras eller
+Alla medlemmar, även de utan besättning, kan skriva en **sökes-annons** om vad hen söker, för en ras eller
 båda. Bara medlemmar kan svara på den.
 
 ### Ta hand om en anmäld annons
