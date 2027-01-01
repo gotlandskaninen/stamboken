@@ -118,7 +118,16 @@ class TestCompletion(CompletionTest):
         self.answer(self.dod(self.doe, 2025, 6), self.kvar(self.doe2, vikt=2.5))
         self.assertFalse(self.api("GET", PATH).get_json()["report"]["can_complete_missing"])
 
-    def test_completion_keeps_a_pending_sale_and_writes_a_link_sale_as_a_proposal(self):
+    def test_completion_registers_a_link_sale(self):  # #897
+        self.open_link()
+        response, _ = self.answer(self.sald(self.doe, "G9002", 2025, 8, 3))
+        self.assertEqual(response.status_code, 200, response.get_json())
+        sale = db.HerdTracking.get(db.HerdTracking.individual == self.doe.id, db.HerdTracking.kind == "TRANSFER")
+        self.assertEqual((sale.herd.herd, sale.access_code_id), ("G9002", self.code.id))
+        self.assertFalse(db.SaleProposal.select().exists())
+
+    def test_completion_keeps_a_pending_sale(self):
+        self.old_link_sales()
         self.open_link()
         response, _ = self.answer(self.sald(self.doe, "G9002", 2025, 8, 3))
         self.assertEqual(response.status_code, 200, response.get_json())
@@ -129,6 +138,7 @@ class TestCompletion(CompletionTest):
         self.assertEqual(self.data()["not_stated"], [self.doe2.id])
 
     def test_completion_keeps_a_rabbit_left_to_choose_again(self):  # review 1: "välj igen" is val null
+        self.old_link_sales()
         import utils.sale_proposal as sale_proposal  # pylint: disable=import-outside-toplevel
 
         self.open_link()
@@ -319,6 +329,7 @@ class TestRaces(CompletionTest):
         return arsrapport.submit(self.h, self.round_, access, report_code.CodeActor(self.code), sub, completion=True)
 
     def test_completion_races_approval_of_another_sale(self):
+        self.old_link_sales()
         import utils.sale_proposal as sale_proposal  # pylint: disable=import-outside-toplevel
 
         self.open_link()

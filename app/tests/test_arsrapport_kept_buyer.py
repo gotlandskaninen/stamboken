@@ -625,7 +625,7 @@ class KeptBuyerTest(ArsrapportTest):
         self.assertNotEqual(new.holder_contact_id, contact.id)
         self.assertEqual([(c.name, c.town) for c in db.BuyerContact.select()], [(OTHER["name"], OTHER["town"])])
 
-    def test_kept_buyer_not_taken_by_a_proposal(self):  # F1: a link's sale is a proposal, whose buyer is typed
+    def test_kept_buyer_not_taken_by_the_link(self):  # F1: the link types the buyer
         contact, _ = self.sold_and_withdrawn()
         code = report_code.issue_code(self.h, self.round_, self.member, now=arsrapport.now())
         access, actor = arsrapport.code_access(self.h, self.round_, [code.id]), CodeActor(code)
@@ -638,9 +638,9 @@ class KeptBuyerTest(ArsrapportTest):
         refusals = [(r["individual_id"], r["code"]) for r in caught.exception.extra["refusals"]]
         self.assertEqual(refusals, [(self.a.id, "kopare_saknas")])
         send(self.resent(kopare=OTHER))
-        (proposal,) = db.SaleProposal.select()
-        self.assertEqual((proposal.state, proposal.buyer["name"]), ("foreslagen", OTHER["name"]))
-        self.assertEqual(contacts(), {})  # the kept buyer went with the draft
+        (sale,) = sales(self.a, active=True)
+        self.assertEqual((sale.holder_contact.name, sale.access_code_id), (OTHER["name"], code.id))
+        self.assertEqual(list(contacts()), [sale.holder_contact_id])  # the kept buyer went with the draft
 
     def buyer_member(self):
         household = db.Membership.create(member_number=5001, membership_status="active")

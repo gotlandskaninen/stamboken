@@ -57,6 +57,7 @@ class TestReportReview(ArsrapportTest):
         )
 
     def propose(self, buyer):
+        self.old_link_sales()
         self.link_submit(self.herd, self.sale_body(buyer))
         self.login("man")
         (listed,) = self.ok(self.api("GET", f"{self.report_path}/forslag"))["forslag"]

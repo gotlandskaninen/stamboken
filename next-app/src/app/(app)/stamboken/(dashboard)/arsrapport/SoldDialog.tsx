@@ -64,7 +64,7 @@ interface Props {
   >;
   addressRequired: boolean;
   isPaper?: boolean;
-  canSell: boolean; // a proposal takes no kept buyer (F1, K1)
+  canSell: boolean; // a link takes no kept buyer (F1, K1)
   // Registered at once (Jonas 2026-11-26): ticked as in Sälj, then `onRegister`, whose error stays in the dialog.
   onRegister?: (s: SaldState) => Promise<React.ReactNode>;
   undoable?: boolean; // the seller may Ångra it for 7 days, as on the rabbit page
@@ -235,7 +235,7 @@ function Body({
   // the buttons ask only about the buyer, as before
   const close = () => (buyerChanged ? setAsking(true) : onClose());
   // K1: a buyer kept across Dra tillbaka, which the seller never reads back. A
-  // proposal cannot take it (F1), so a role that may not sell types the buyer.
+  // link cannot take it (F1), so its holder types the buyer.
   const keptId = existing?.kopare_id != null && !existing.kopare;
   const chosen = { till: "utanfor", ar, manad, dag: dag ? Number(dag) : null };
   const date = eventDate(chosen);

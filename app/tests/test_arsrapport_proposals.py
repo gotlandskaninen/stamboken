@@ -66,6 +66,7 @@ class ProposalsTest(ArsrapportTest):
         self.code = report_code.issue_code(self.h, self.round_, self.member, now=arsrapport.now())
         self.a, self.b, self.c = self.rabbits(self.h, 3)
         self.decider = db.User.get_by_id(self.manager.id)
+        self.old_link_sales()
 
     def day(self, n):
         self.at(DAY0 + timedelta(days=n))
