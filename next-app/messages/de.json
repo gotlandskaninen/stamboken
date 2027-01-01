@@ -1224,6 +1224,7 @@
     "nothingSaved": "Nichts wird gespeichert, bevor Sie wählen.",
     "useStamboken": "Das Papier wird korrigiert",
     "useStambokenHelp": "Das Kaninchen wird als {{number}} registriert. Streichen Sie die Nummer auf dem Papier und schreiben Sie die richtige.",
+    "useStambokenHelpInbox": "Das Kaninchen wird als {{number}} registriert. Die Bescheinigung und das Foto werden erst hinzugefügt, wenn eine korrigierte Bescheinigung eingegangen ist.",
     "paperIsRight": "Das Papier stimmt",
     "paperIsRightHelp": "Nichts wird gespeichert. Stamboken zeigt, was Sie tun müssen, damit das Register stimmt.",
     "nothingWritten": "Nichts wurde gespeichert. Das müssen Sie tun:",
