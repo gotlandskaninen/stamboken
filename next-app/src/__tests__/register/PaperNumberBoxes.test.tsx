@@ -12,8 +12,11 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-const box = (name: string) =>
-  screen.getByLabelText(new RegExp(`numberConflict.${name}Box`));
+const BOXES: Record<string, RegExp> = {
+  litter: /numberConflict\.litterBox/,
+  kit: /numberConflict\.kitBox/,
+};
+const box = (name: string) => screen.getByLabelText(BOXES[name]);
 const type = (name: string, value: string) =>
   fireEvent.change(box(name), { target: { value } });
 const paste = (text: string) =>
