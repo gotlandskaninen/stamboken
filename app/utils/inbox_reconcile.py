@@ -813,6 +813,7 @@ def _advise(view, others, typed, numbers, found, grand, rows):
     """
     #869: `advice` on each grandparent's row that differs, {"kind", "text"}: "skrivfel" when no other rabbit could be
     the parent, "foralder" when one could, "oklart" when Stamboken cannot tell. Advice only: nothing is chosen by it.
+    `same_as` (#880): the box the slip was copied from, "morfar", which the letter to the breeder says too.
     """
     label = "far" if others.role == "father" else "mor"
     for gp in others.keys:
@@ -826,14 +827,14 @@ def _advise(view, others, typed, numbers, found, grand, rows):
             kind, text = "skrivfel", ONE_OFF
         elif others.named or others.hidden:
             kind, text = "foralder", f"Kan vara fel {label}. {_who_fits(others)}"
-        elif why := _cannot_tell(view, others, gp, copied, typed, numbers, found, grand):
-            also = f" {number} står också som {_LABELS[same[0]].lower()}." if same else ""
+        elif why := _cannot_tell(view, others, gp, copied, typed, numbers, found, grand, rows):
+            also = f" {number} står också som {_LABELS[same[0]].lower()}." if same and gp not in others.shifted else ""
             kind, text = "oklart", f"Det går inte att avgöra om det är ett skrivfel eller fel {label}. {why}{also}"
         elif copied:
-            kind, text = (
-                "skrivfel",
-                f"Troligen avskriven från fel ruta: {number} står också som {_LABELS[copied].lower()}.",
-            )
+            box, other = _LABELS[gp], _LABELS[copied].lower()
+            text = f"Samma kanin står som {box.lower()} och {other}. {box} är troligen avskriven från fel ruta."
+            rows[gp]["advice"] = {"kind": "skrivfel", "text": text, "same_as": other}
+            continue
         elif slip:
             kind, text = "skrivfel", ONE_OFF
         else:
@@ -843,7 +844,7 @@ def _advise(view, others, typed, numbers, found, grand, rows):
         rows[gp]["advice"] = {"kind": kind, "text": text}
 
 
-def _cannot_tell(view, others, gp, copied, typed, numbers, found, grand):
+def _cannot_tell(view, others, gp, copied, typed, numbers, found, grand, rows):
     """Why it says nothing of the box `gp` that no rabbit fits: what there is not to search or compare with, or None."""
     father = others.role == "father"
     partner = next(key for key in others.keys if key != gp)
@@ -851,7 +852,9 @@ def _cannot_tell(view, others, gp, copied, typed, numbers, found, grand):
         return f"Stamboken har {grand[gp].number}, men det numret är makulerat."
     if others.shifted:  # the box with the wrong number is the sign itself, for that box
         box, whose = next(iter(others.shifted.items()))
-        return None if copied else f"{_LABELS[box]} har samma nummer som {_LABELS[whose].lower()}."
+        # #880: farfar's number in the box for far too, and farmor differs as well: far may be the box that is wrong
+        either = copied == others.role and partner not in others.shifted and rows[partner]["status"] == DIFFERS
+        return None if copied and not either else f"{_LABELS[box]} har samma nummer som {_LABELS[whose].lower()}."
     if others.why:
         return others.why
     for key in (gp, partner):

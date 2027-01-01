@@ -2898,6 +2898,11 @@ def _still_wrong(document, said, user):
     answer = reconcile(document.item, document, {**body, **grandparents, **wrong, "misread": misread}, user)
     status = {key: answer["rows"].get(key, {}).get("status") for key in wrong}
     rows = {key: answer["rows"][key] for key in wrong if status[key] == DIFFERS}
+    # #880: the mother and father are the litter's here; of a box nobody read on the paper nothing is said
+    unread = [box for key, box in (("mother", "mor"), ("father", "far")) if key not in typed]
+    for row in rows.values():
+        if row.get("advice", {}).get("same_as") in unread:
+            del row["advice"]
     settled = all(s == MATCH for s in status.values())
     on_paper = {**{k: v for k, v in typed.items() if k != "digital_certificate"}, **wrong}
     if printed := other_number(document, rabbit):  # the corrected one must have Stamboken's (_same_number)

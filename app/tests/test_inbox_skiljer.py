@@ -440,6 +440,24 @@ class TestNewRabbit(NewRabbitCase):
         self.assertIsNone(rabbit.certificate_date)
         self.assertEqual(rabbit.breeding.father_id, self.father.id)  # Stamboken's parents
 
+    def farfar_as_far(self, **read):
+        """The box the waiting case says farfar was copied from, of a paper with the father's number as farfar."""
+        rabbit, _ = self.register_without()
+        _, path = self.new_photo()
+        wrong = {**self.paper_of(rabbit), **self.answers("farfar", TYPED["father"])}
+        wrong["compared"] = {"farfar": TYPED["father"], "farmor": TYPED["farmor"], **read}
+        resp = self.post(f"{path}/spara", **wrong)
+        self.assertEqual(resp.status_code, 200, resp.get_json())
+        row = resp.get_json()["document"]["paper_waits"]["rows"]["farfar"]
+        self.assertEqual(row["status"], "skiljer")
+        return row.get("advice", {}).get("same_as")
+
+    def test_a_box_read_on_the_paper_is_said_to_have_the_same_rabbit(self):  # #880
+        self.assertEqual(self.farfar_as_far(father=TYPED["father"]), "far")
+
+    def test_a_box_nobody_read_is_never_said_to_have_the_same_rabbit(self):  # #880, Codex 2027-01-01
+        self.assertIsNone(self.farfar_as_far())
+
     def test_the_case_waits_and_the_photo_never_goes_on_the_rabbit(self):  # #870
         rabbit, shown = self.register_without()
         self.assertEqual((shown["status"], shown["done_at"]), ("sparad", None))

@@ -1749,7 +1749,12 @@ export type ReconciledRow = {
   /** #763: the birth date row, when the typed year is not the one the number carries. */
   tip?: string;
   /** #869: a grandparent that differs: what is likeliest, a slip on the paper or another father or mother. */
-  advice?: { kind: "skrivfel" | "foralder" | "oklart"; text: string };
+  advice?: {
+    kind: "skrivfel" | "foralder" | "oklart";
+    text: string;
+    /** #880: the box the number was copied from, "morfar". */
+    same_as?: string;
+  };
   /** #701: the name row of a rabbit in Stamboken: whether this handler may change its name. */
   may_change?: boolean;
   /** That rabbit's id, sent back with a change of its name. */

@@ -92,7 +92,7 @@ import {
 } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
-import { SEND_CORRECTED, parentsOf, whoIs } from "./letter";
+import { SEND_CORRECTED, copiedLine, parentsOf, whoIs } from "./letter";
 import styles from "../inkorg.module.css";
 
 const RECOMPUTE_MS = 250; // after the last keystroke
@@ -1220,8 +1220,24 @@ function NewCertificateForm({
           registry_kept: Object.fromEntries(keptNow.map((r) => [r.key, r.raw])),
           ...paperWrong,
         };
+  const SAYS = {
+    paper: "på intyget",
+    written: "i avskriften står",
+    read: "tolkningen av fotot läste",
+  };
   const quoted = (r: (typeof differs)[number]) =>
-    `${{ paper: "på intyget", written: "i avskriften står", read: "tolkningen av fotot läste" }[r.source]} ${r.typed}`;
+    `${SAYS[r.source]} ${r.typed}`;
+  // #880: the same rabbit in two boxes, once it is settled what the other box says
+  const copied = (r: (typeof differs)[number]) => {
+    const sameAs = last?.rows[r.key]?.advice?.same_as;
+    return sameAs &&
+      !unchosen.some((s) => labelOf(s.key).toLowerCase() === sameAs)
+      ? copiedLine(
+          { ...r, paper: r.typed, sameAs },
+          r.source === "paper" ? undefined : SAYS[r.source],
+        )
+      : null;
+  };
   // the year the number carries (#763), under the birth date
   const tipOf = (key: RowKey) => last?.rows[key]?.tip;
   const withTip = (line: string, key: RowKey) =>
@@ -1235,13 +1251,15 @@ function NewCertificateForm({
   const askWhat = askRows.filter((r) => !mayBeAnother(r));
   const draft = [
     `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
-    ...askRows.map((r) =>
-      withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
+    ...askRows.map(
+      (r) =>
+        copied(r) ??
+        withTip(`- ${r.label}: ${quoted(r)}, i Stamboken ${r.registry}`, r.key),
     ),
-    ...(askWho.length ? [whoIs(askWho)] : []),
+    ...(askWho.length ? [whoIs(askWho, askWhat.length > 0)] : []),
     ...(askWhat.length
       ? [
-          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Är intyget fel: rätta det och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
+          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
         ]
       : []),
   ].join("\n");
@@ -1258,9 +1276,12 @@ function NewCertificateForm({
       (r) => {
         const right = NUMBER_FIELDS.includes(r.key) || GRANDPARENTS.has(r.key);
         const known = right ? !!last?.rows[r.key]?.link : r.raw !== "";
-        return withTip(
-          `- ${r.label}: ${quoted(r)}${known ? `, rätt är ${r.registry}` : ""}`,
-          r.key,
+        return (
+          copied(r) ??
+          withTip(
+            `- ${r.label}: ${quoted(r)}${known ? `, rätt är ${r.registry}` : ""}`,
+            r.key,
+          )
         );
       },
     )
