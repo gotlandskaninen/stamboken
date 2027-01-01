@@ -20,6 +20,7 @@ class TestStalled(PurgeTest):
         db.InboxItem.update(state_changed_at=changed_at, assigned_to=self.helper).where(
             db.InboxItem.id == item.id
         ).execute()
+        db.InboxEvent.update(at=changed_at).where(db.InboxEvent.item == item.id).execute()  # not the real time
         return item
 
     def notices(self):
