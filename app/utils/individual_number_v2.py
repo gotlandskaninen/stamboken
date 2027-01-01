@@ -1311,6 +1311,7 @@ def litter_number_range(breeding):
 # ---------------------------------------------------------------------------
 
 # Herd, two year digits, the litter number, one position digit: G1274-2512, G1274-25102.
+# shortcut: litter 100's 261001 reads as litter 10, kit 1; a herd has nowhere near 100 litters a year
 NUMBER_PATTERN = re.compile(r"([A-Za-z]+\d+)-(\d{2})(\d+)(\d)")
 # As a certificate may write it, year, litter and kit in pairs (#927): 260101 or 26 01 01 is 2611.
 PAIRED_DIGITS = re.compile(r"(?:(?<=-)|^)(\d{2}) ?(\d{2}) ?0(\d)$")
@@ -1366,7 +1367,8 @@ def paper_number_problem(paper_number, paper_certificate):
 
 def refuse_certificate_number(check, paper_number, paper_certificate):
     """In place of "the numbers differ" (number_check) when what differs is the certificate number typed there."""
-    if check["status"] != "match" and is_certificate_number(paper_number, paper_certificate):
+    differs = check["stamboken_number"] != check["paper_number"]  # another conflict keeps its own dialog
+    if check["status"] != "match" and differs and is_certificate_number(paper_number, paper_certificate):
         raise RosterActionError(400, "Bad Request", CERTIFICATE_AS_NUMBER, field="paper_number")
 
 
@@ -1572,9 +1574,10 @@ def birth_litter_number(herd, birth_date, *, lock, mating=None, wanted=None):
 def number_from_certificate(breeding, paper_number):
     """
     The litter number an unnumbered litter takes from its first paper certificate (spec 5.8, L4): the paper's own
-    when it is of the litter's herd and year and is free and keeps the year in birth order, else the lowest that does (new_litter_number), which the
-    number check then shows against the paper. Returns (number, None), or (None, the numbered litter born next
-    after it) when no number fits: a renumber, so nothing is written. A number below 1 (G1-2501) is no litter
+    when it is of the litter's herd and year and is free and keeps the year in birth order, else the lowest that
+    does (new_litter_number), which the number check then
+    shows against the paper. Returns (number, None), or (None, the numbered litter born next after it) when no
+    number fits: a renumber, so nothing is written. A number below 1 (G1-2501) is no litter
     number: (None, None). Call under the herd/year lock (lock_litter) when writing.
     """
     herd, birth_date = breeding.breeding_herd_id, breeding.birth_date
@@ -1622,7 +1625,15 @@ EXISTING_LITTER_BEFORE_NUMBERED = (
 
 
 def number_unnumbered_litter(
-    user, breeding, certificate_type, paper_number, paper_certificate, resolution, row_position=None, wanted=None
+    user,
+    breeding,
+    certificate_type,
+    paper_number,
+    paper_certificate,
+    resolution,
+    row_position=None,
+    wanted=None,
+    typed_certificate=None,
 ):
     """
     The first certificate of a litter added without one numbers it (spec 5.8, L4), under lock_litter and in the
@@ -1639,7 +1650,7 @@ def number_unnumbered_litter(
         check = number_check(
             user, paper_number, breeding=breeding, paper_certificate=paper_certificate, position=row_position
         )
-        refuse_certificate_number(check, paper_number, paper_certificate)
+        refuse_certificate_number(check, paper_number, typed_certificate or paper_certificate)
         _, number, position = parse_number(number_to_register(check, resolution))[1:]
     else:
         # the litter's own row, ordered among same-day litters by id as check_litter_order

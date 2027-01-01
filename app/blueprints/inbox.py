@@ -82,6 +82,8 @@ from utils.individual_number_v2 import (
     LITTER_SIZE6W_ABOVE_BORN,
     RosterActionError,
     digital_holder,
+    CERTIFICATE_AS_NUMBER,
+    is_certificate_number,
     parse_number,
     paper_number_problem,
 )
@@ -1443,6 +1445,8 @@ def _assign_certificate(body, user, grant, document, change=None, texts=None):
         raise inbox.InboxError(400, "Ange intygsnumret (paper_certificate), högst 20 tecken.")
     if parse_number(paper_number) is None:
         raise inbox.InboxError(400, paper_number_problem(paper_number, certificate))
+    if is_certificate_number(paper_number, certificate) and not _same_number(paper_number, individual):
+        raise inbox.InboxError(400, CERTIFICATE_AS_NUMBER)
     if (individual.certificate or individual.digital_certificate) and not _same_number(paper_number, individual):
         # A certified rabbit's number is never checked by the command (_verify_number): the paper must be its own.
         raise inbox.InboxError(409, f"Intyget gäller {individual.number}, men numret på intyget är {paper_number}.")

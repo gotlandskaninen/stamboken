@@ -513,7 +513,9 @@ def paper_number_check(form, actor, may, genebank=None):
     if breeding is not None:
         check_registered_litter_herd(breeding)
         require_paper_herd(paper_number, herd, breeding.birth_date)
-    check = number_check(actor, paper_number, paper_certificate=paper_certificate, released=released, **litter)
+    # the report looks no certificate number up (it reaches every genebank)
+    lookup = paper_certificate if genebank is None else None
+    check = number_check(actor, paper_number, paper_certificate=lookup, released=released, **litter)
     refuse_certificate_number(check, paper_number, paper_certificate)
     return jsonify(check), 200
 

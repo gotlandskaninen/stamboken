@@ -58,7 +58,7 @@ from utils.herd_tracking import HerdTrackingError, _buyer_key
 from utils.inbox_paper import MAX_STRAIGHTEN, turned
 from utils.inbox_proposal import HERD_NUMBER, SALE_READING, _genebank_of_letter, build_proposal, sale_part
 from utils.individual_commands import litter_birth_herd, lock_individual_for_edit
-from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
+from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number, unpaired
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.mail import (
@@ -3922,7 +3922,8 @@ def saved(
     through the document records the sale's own seller and buyer instead, and they stay.
     """
     document.individual = individual
-    shown = re.sub(r"\s", "", paper_number).upper() if isinstance(paper_number, str) else None
+    # as registration writes it: the tick and the copy compare it with the rabbit's number (#927)
+    shown = re.sub(r"\s", "", unpaired(paper_number.strip())).upper() if isinstance(paper_number, str) else None
     document.saved_certificate, document.saved_number = individual.certificate, shown
     if document.herd_tracking_id is None:
         document.seller_member = herd_holder(individual.origin_herd_id) or document.seller_member
