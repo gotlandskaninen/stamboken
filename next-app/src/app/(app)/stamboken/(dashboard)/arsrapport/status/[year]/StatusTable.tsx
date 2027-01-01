@@ -51,6 +51,26 @@ const CONDITIONS = [
 ] as const;
 const ON_TIME = { "": null, ja: true, nej: false } as const;
 
+// #899: a flag with what has happened, in plain text so that a phone shows it too.
+function Explained({
+  label,
+  text,
+  warn,
+}: {
+  label: string;
+  text: string;
+  warn?: boolean;
+}) {
+  return (
+    <div className={styles.explained}>
+      <span className={`sb-badge ${warn ? inkorg.badgeWarn : ""}`}>
+        {label}
+      </span>
+      <p className={inkorg.muted}>{text}</p>
+    </div>
+  );
+}
+
 function reminderText(reminder: StatusRow["last_reminder"]) {
   switch (reminder?.status) {
     case "queued":
@@ -231,8 +251,8 @@ export function StatusTable({
     <>
       <ConfirmDialog
         open={unlink !== null}
-        title="Koppla bort kontot"
-        body="Koppla bort kontot från medlemskapet? Åtkomsten som medlemskapskopplingen gav försvinner för medlemskapets besättningar. Andra behörigheter påverkas inte."
+        title="Koppla bort inloggningen"
+        body="Koppla bort inloggningen från medlemskapet? Åtkomsten som medlemskapskopplingen gav försvinner för medlemskapets besättningar. Andra behörigheter påverkas inte."
         confirmLabel="Koppla bort"
         busy={busy}
         onConfirm={() => unlink !== null && undoLink(unlink)}
@@ -499,21 +519,38 @@ function Row({
               <span className="sb-badge">Ändring väntar på bekräftelse</span>
             )}
             {f.kontobyte_vantar && (
-              <span className={`sb-badge ${inkorg.badgeWarn}`}>
-                Kontobyte väntar på bekräftelse
-              </span>
+              <Explained
+                warn
+                label="Nytt bankkonto för stödet, medlemmen ska bekräfta"
+                text={`Medlemmen har skrivit in ett nytt bankkonto och ska bekräfta det via länken i sitt kvittomejl. ${
+                  row.state === "avslutar"
+                    ? "Medlemmen ska bekräfta innan medlemskapet avslutas."
+                    : "Du behöver inte göra något."
+                }`}
+              />
             )}
             {f.kontobyte_forfoll && (
-              <span className={`sb-badge ${inkorg.badgeWarn}`}>
-                Kontobyte förföll
-              </span>
+              <Explained
+                warn
+                label="Nytt bankkonto för stödet bekräftades inte"
+                text="Ändringen sparades inte. Kontrollera att rätt bankkonto står i matrikeln."
+              />
             )}
             {f.inte_jag && (
               <span className={`sb-badge ${inkorg.badgeWarn}`}>
                 Det var inte jag
               </span>
             )}
-            {!!f.nytt_konto && <span className="sb-badge">Nytt konto</span>}
+            {!!f.nytt_konto && (
+              <Explained
+                label="Medlemmen har skapat en inloggning"
+                text={`Medlemmen kan nu logga in i Stamboken. Du behöver inte göra något. Är det fel person: ${
+                  canEdit
+                    ? "klicka på Koppla bort inloggningen."
+                    : "säg till genbanksansvarig."
+                }`}
+              />
+            )}
           </div>
         ) : (
           "–"
@@ -561,7 +598,7 @@ function Row({
                 onUnlink({ herd: row.herd, id: row.flags.nytt_konto! })
               }
             >
-              Koppla bort kontot
+              Koppla bort inloggningen
             </button>
           )}
           {canEdit && row.flags.forsaljning_vantar > 0 && (

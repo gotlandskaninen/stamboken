@@ -1395,11 +1395,12 @@ begäran skickats från. En begäran som köparen själv har gjort och som vänt
 urvalet. Besättningen står kvar i sökrutan; töm den för att se alla.
 Flaggorna är **Ingen e-post**, **Preliminärt antal**, **Oskickad ändring**, till exempel **3 ej angivna** (med
 "(påverkar stödet)" när det gäller), **Försäljning väntar**, **Försäljning avvisad,
-medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Kontobyte väntar
-på bekräftelse**, **Kontobyte förföll** (stödet går då till det gamla kontot), **Det var inte
-jag** och **Nytt konto**. **Nytt konto** betyder att huvudmedlemmen har skapat ett konto med
-inloggning med kod sedan rundan öppnade. Genbanksansvarig och administratör kan **Koppla bort
-kontot**; kontot finns kvar, men kopplingen till medlemskapet och dess besättningar tas bort.
+medlemmen väljer igen**, **Köpt efter inskick**, **Köp anmält**, **Ändring väntar på bekräftelse**, **Nytt
+bankkonto för stödet, medlemmen ska bekräfta**, **Nytt bankkonto för stödet bekräftades inte**, **Det var inte
+jag** och **Medlemmen har skapat en inloggning**. Under de två om bankkontot och den om inloggningen står vad
+som har hänt och om du behöver göra något. **Medlemmen har skapat en inloggning** betyder att huvudmedlemmen har
+skapat en inloggning med kod sedan rundan öppnade. Genbanksansvarig och administratör kan **Koppla bort
+inloggningen**; inloggningen finns kvar, men kopplingen till medlemskapet och dess besättningar tas bort.
 Under läget står
 inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyckades** eller
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills
@@ -1586,7 +1587,7 @@ Gör så här för varje aktiv besättning som medlemskapet har, även en utan k
    [Status för årsrapporten](#status-för-årsrapporten).
 3. Genbanksansvarig går igenom besättningen: väntande försäljningar godkänns eller avvisas
    (får medlemmen välja igen ska det vara klart före nästa steg), och kaniner som är kvar får
-   rätt uppgift. Står det **Kontobyte väntar på bekräftelse** ska huvudmedlemmen bekräfta eller
+   rätt uppgift. Står det **Nytt bankkonto för stödet, medlemmen ska bekräfta** ska huvudmedlemmen bekräfta eller
    avböja bytet före steg 5; efter avslutet går det inte.
 4. Genbanksansvarig slår av **Besättningen är aktiv** (se
    [Besättning – redigera](#besättning--redigera)) och meddelar matrikeladministratören att
