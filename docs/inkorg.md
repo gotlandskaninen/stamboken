@@ -409,7 +409,8 @@ dokumentet. Andra poster har inte nyckeln.
   registreringsdialogen. En årsblankett blir aldrig en kopia på en kanin: bara `intyg` maskas.
   Har dokumentet redan en kopia svarar `PATCH` 409 på ett digitalt format. Genbanksansvarig tar då
   bort kopian med "Ta bort kopian" i arbetsvyn (`DELETE …/kopia` med formatet), och dokumentet räknas
-  som avfärdat.
+  som avfärdat. Svaret har `now_shown`, kopian som kaninens sida visar nu (`item_id`, `document_id`) eller
+  `null`. Talar det lästa namnet emot kaninen (#842, `name_against`) är den inte förvald i Köpt kanin.
 - `rotation`: 0, 90, 180 eller 270 grader medurs, så att intyget står rätt.
 - `straighten`: grader medurs som fotot rätas upp med efter `rotation`, från −15 till 15 med en
   decimal; 0 för ett foto som inte rätats upp. Kopian, tolkningen och utsnittet till uppfödaren
