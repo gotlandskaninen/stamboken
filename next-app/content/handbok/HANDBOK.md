@@ -1585,7 +1585,7 @@ bara för administratör.
 <!-- route: /stamboken/inkorg -->
 
 Överst står hur många ärenden som behöver dig, och **Sök besättning**. Samma siffra står vid **Inkorg**
-i menyn. På telefon står den på menyknappen, och när inget ärende behöver dig står antalet olästa
+i menyn. **Rutiner och hjälp** öppnar handboken i en ny flik. På telefon står siffran på menyknappen, och när inget ärende behöver dig står antalet olästa
 notiser där. Under sökrutan ligger de öppna ärendena i grupper efter vad de kräver av dig. När du öppnar ett ärende visas det till höger och
 listan ligger kvar till vänster, med raden du klickade på kvar på samma ställe. På en mindre skärm ser du listan eller ärendet, och **Tillbaka
 till listan** går tillbaka. Den som inte arbetar i inkorgen får "Sidan kunde inte hittas".
@@ -1687,7 +1687,8 @@ Se [Arbeta i inkorgen](#arbeta-i-inkorgen).
 
 När du registrerar ett intyg eller ett bevis som är ditt är sidhuvudet grönt, och fotot får platsen. Meddelandena och
 ärendets uppgifter är då en rad var. **Visa meddelandena** och **Visa uppgifter och åtgärder** öppnar dem. Varningar, till
-exempel att avsändaren inte är bekräftad, syns ändå. Fotot står till
+exempel att avsändaren inte är bekräftad, syns ändå. **Så här gör du** öppnar i en ny flik rutinen som
+passar det du gör. Fotot står till
 vänster och raderna du avgör bredvid. På en bred skärm står resten av intyget med **Spara och nästa** i en egen
 kolumn till höger, annars under raderna. På en telefon står allt under varandra.
 

@@ -1301,11 +1301,16 @@ export function WorkView({
         routine={
           formRoutine ??
           // the same order as the cards below: a comparison or an undone save is not a masking
-          (maskStep && !purchase && doc && !undoneKept(doc)
+          (maskStep &&
+          !purchase &&
+          doc &&
+          !undoneKept(doc) &&
+          correction?.docId !== doc.id
             ? "maskera"
             : doc?.paper_waits
               ? "fel"
-              : boughtCard && !doc?.from_colleague
+              : boughtCard &&
+                  (!doc?.from_colleague || doc.held_elsewhere?.waiting)
                 ? "kopt"
                 : "arende")
         }

@@ -228,9 +228,6 @@ export function CasePane({
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
-      <HandbookLink
-        routine={item.documents.some((d) => d.paper_waits) ? "fel" : "arende"}
-      />
       <div className={styles.caseActions}>
         <ItemControls
           item={item}
@@ -252,6 +249,9 @@ export function CasePane({
           <Step href={nextHref} label={t("queueDetail.next")} />
           <Step href={freeHref} label={t("queueDetail.nextFree")} />
         </div>
+        <HandbookLink
+          routine={item.documents.some((d) => d.paper_waits) ? "fel" : "arende"}
+        />
       </div>
       {/* maybe an answer to another case (#412): what it says and where it belongs come before its photos */}
       {item.answer_to && thread}

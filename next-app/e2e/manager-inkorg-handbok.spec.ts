@@ -53,6 +53,7 @@ for (const [role, width] of [
       page.waitForEvent("popup"),
       page.getByRole("link", { name: "Rutiner och hjälp" }).click(),
     ]);
+    await expect(start).toHaveURL(/#fragor-ny-i-inkorgen$/);
     await expect(
       start.getByRole("heading", { name: "Ny i inkorgen" }),
     ).toBeVisible();
@@ -98,7 +99,11 @@ const MISREAD =
 // one save each: a right paper goes on to the masking, a wrong one waits
 for (const [end, date, slug] of [
   ["the masking", MISREAD, "maskera-och"],
-  ["a corrected paper", "Stamboken stämmer: intyget är fel", "intyget-"],
+  [
+    "a corrected paper",
+    "Stamboken stämmer: intyget är fel",
+    "intyget-(%C3%A4|ä)r-fel",
+  ],
 ] as const) {
   test(`the link follows the case to ${end}`, async ({ page, baseURL }) => {
     const made = fixture(TEST_USERS.helper.username);
