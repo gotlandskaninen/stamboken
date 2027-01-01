@@ -649,7 +649,7 @@ for (const width of [375, 1280]) {
     );
   });
 
-  // #851: the corrected certificate came by post, as a case of its own
+  // #919
   test(`a rabbit whose paper certificate is wrong gets no digital one, at ${width} px`, async ({
     page,
     baseURL,
@@ -690,16 +690,9 @@ for (const width of [375, 1280]) {
       path: info.outputPath("uppfodaren.png"),
       fullPage: true,
     });
-    // a tab from before, or the API: refused all the same
-    const asked = await page.request.post(
-      `/api/v2/certificates/issue/${rabbit}`,
-      { data: {} },
-    );
-    expect(asked.status()).toBe(400);
-    expect((await asked.json()).detail).toBe("Kaninen har ett pappersintyg.");
-    expect((await rabbitOf(page, rabbit)).digital_certificate).toBeNull();
   });
 
+  // #851: the corrected certificate came by post, as a case of its own
   test(`a photo is put in the case that waits for it, and back, at ${width} px`, async ({
     page,
     baseURL,

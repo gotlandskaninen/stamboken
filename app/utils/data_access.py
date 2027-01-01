@@ -5403,7 +5403,7 @@ def _audit_history(table_name, record_id, page, per_page, changed_by, from_date,
 #   whose snapshot holds another link skips fate along with it.
 # - individual: origin_herd_id and breeding_id (the BIRTH herd_tracking row, the litter's pedigree
 #   check), number (certificate PDF and photo keys), digital_certificate and certificate (digital
-#   is issued only with a signed PDF and clears the paper one; clearing either opens unpromote's
+#   is issued only with a signed PDF, never beside a paper one; clearing either opens unpromote's
 #   certificate guard), voided, voided_at, is_active, sex (#368: ChangeSex's rules, the
 #   certificate's and the litters', and a sex request's approval).
 # - breeding: birth_date and breeding_herd_id (the kits' BIRTH rows and numbers), litter_number

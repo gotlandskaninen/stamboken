@@ -601,10 +601,13 @@ class TestCertificateV2Update(CertV2Mixin, FlaskTest):
         }
         with self.app as context:
             context.post("/api/login", json={"username": self.owner.email, "password": "pass"})
-            # issue: uncertified G1-2112; update: the certificate it then has
-            context.post(f"/api/v2/certificates/issue/{self.individuals[3].number}", json=body)
+            # issue: uncertified G1-2112, refused; update: the digital certificate it then gets
+            mine = self.individuals[3].number
+            self.assertEqual(context.post(f"/api/v2/certificates/issue/{mine}", json=body).status_code, 409)
             self.assertIsNone(db.Individual.get_by_id(other.id).digital_certificate)
-            context.patch(f"/api/v2/certificates/update/{self.individuals[3].number}", json=body)
+            self.assertEqual(context.post(f"/api/v2/certificates/issue/{mine}", json={}).status_code, 201)
+            updated = context.patch(f"/api/v2/certificates/update/{mine}", json=body)
+            self.assertEqual((updated.status_code, updated.get_json()["individual_number"]), (200, mine))
             self.assertIsNone(db.Individual.get_by_id(other.id).digital_certificate)
 
     def test_update_sets_old_not_current(self):

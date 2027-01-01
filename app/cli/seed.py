@@ -591,6 +591,9 @@ def create_seed_data(verbose):
                 death_note=death_note,
             )
 
+            if i == 15:  # gets its first certificate in manager-ratta-intyget.spec.ts, which needs the litter's counts
+                Breeding.update(litter_size=5, litter_size6w=5).where(Breeding.id == ind.breeding_id).execute()
+
             # Add HerdTracking for active individuals (cert + tracking = active)
             if i < 15:
                 _track(ind, gk1, None, gk_mgr, recent_tracking, "ATTESTATION", log)

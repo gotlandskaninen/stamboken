@@ -18,6 +18,7 @@ import utils.inbox_purge as inbox_purge
 import utils.matrikel as matrikel
 import utils.sale_request as sale_request
 import utils.wrong_certificate as wrong_certificate
+from utils.individual_commands import HAS_PAPER
 from utils.individual_number_v2 import RosterActionError, number_check
 from utils.registration_undo import correct_registration, registration_status
 
@@ -449,8 +450,8 @@ class Table(NewRabbitCase):
             with mock.patch("blueprints.certificates._cert_entity", return_value={}):
                 resp = issue(f"/api/v2/certificates/{verb}/{rabbit.number}", json={})
         self.login("man")
-        self.assertIn(resp.status_code, (200, 201, 400), resp.get_json())
-        return "utfärdat" if resp.status_code != 400 else "nekas", self.warning(self.born())
+        self.assertEqual((resp.status_code, resp.get_json()["detail"]), (400, HAS_PAPER))
+        return "nekas", self.warning(self.born())
 
 
 SAVED = ("sparas", PAPER, "kontrolleras")
@@ -736,8 +737,8 @@ class TestTable(Table):
 # {where Individual.certificate is written: what stops a number that is held, or another on the rabbit}
 WRITERS = {
     ("utils/individual_commands.py", "AssignPaperCertificate.apply"): "check_cert_unique",
-    ("utils/individual_commands.py", "IssueDigitalCertificate.apply"): "cleared; the rows end",
-    ("utils/individual_commands.py", "assign_certificate_number"): "cleared; the rows end",
+    ("utils/individual_commands.py", "IssueDigitalCertificate.apply"): "a blank one cleared; refused over a paper one",
+    ("utils/individual_commands.py", "assign_certificate_number"): "a blank one cleared; refused over a paper one",
     ("utils/individual_number_v2.py", "_create_individual_record"): "number_check, or register_rabbit for the report",
     ("utils/registration_undo.py", "release_rabbit"): "cleared; an undo forgets the rows, a correction is checked",
     ("utils/individual_commands.py", "execute"): "the descriptions a change of genebank clears",

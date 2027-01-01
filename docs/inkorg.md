@@ -1731,8 +1731,7 @@ Det sparas på händelsen `sparad`, och bara när det rättade intyget sparas.
 På kaninens sida är `paper_certificate_told` `true` när den som har kaninen nu har fått brevet `ratta` och mejlet inte studsade. Då står där vad
 köparen ska göra, med knappen Ladda upp intyg.
 
-Registreringen kan ångras medan ärendet väntar. Uppfödaren kan under tiden utfärda ett
-digitalt intyg på kaninens sida. Ladda upp intyg (#532) finns där för en kanin som har ett pappersintyg, eller som har ett
+Registreringen kan ångras medan ärendet väntar. Kaninen får inget digitalt intyg under tiden (#919). Ladda upp intyg (#532) finns där för en kanin som har ett pappersintyg, eller som har ett
 felaktigt som ska rättas.
 
 Ett nummer ett tecken från registrets blir `härlett` med registrets nummer som `value`. För en ny kanin jämför formuläret
