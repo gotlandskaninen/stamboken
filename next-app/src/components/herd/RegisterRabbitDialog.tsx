@@ -414,6 +414,8 @@ function NewRegistrationDialog({
   // The server answers a retry with its rabbit, or refuses it: also when the numbers say the litter is full
   const pendingKey = storage.get(storeName) !== null;
   const paperNumberReady = PAPER_NUMBER.test(paperNumber.trim());
+  const bareCertificateNumber =
+    !!paperNumber.trim() && paperNumber.trim() === paperCertificate.trim();
 
   // Number suggestion state
   const [suggestion, setSuggestion] =
@@ -2115,13 +2117,14 @@ function NewRegistrationDialog({
                   setNumberCheck(null); // the check of the previous text
                   setNumberRefusal(null);
                 }}
-                error={!!numberRefusal}
+                error={!!numberRefusal || bareCertificateNumber}
                 helperText={
                   numberRefusal ??
-                  (paperNumber.trim() &&
-                  paperNumber.trim() === paperCertificate.trim()
-                    ? t("numberConflict.isCertificateNumber")
-                    : t("numberConflict.paperNumberHelp"))
+                  t(
+                    bareCertificateNumber
+                      ? "numberConflict.isCertificateNumber"
+                      : "numberConflict.paperNumberHelp",
+                  )
                 }
                 placeholder={numberForm(herdId)}
                 size="small"
