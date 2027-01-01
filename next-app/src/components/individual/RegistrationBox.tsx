@@ -68,6 +68,7 @@ export function RegistrationBox({
   const [busy, startTransition] = useTransition();
   const { id, number } = individual;
   const { blocked, until, needs_reason } = status;
+  const undoOnly = status.can_correct ? "" : "Undo"; // #870: its certificate is being corrected
   if (id == null || !number || blocked?.title === "window_closed") return null;
   if (!blocked && !status.can_undo && !status.can_correct) return null;
   if (
@@ -111,8 +112,8 @@ export function RegistrationBox({
         <>
           <p>
             {until && !needs_reason
-              ? t("individual.registration.until", { datum: until })
-              : t("individual.registration.withReason")}
+              ? t(`individual.registration.until${undoOnly}`, { datum: until })
+              : t(`individual.registration.withReason${undoOnly}`)}
           </p>
           <div
             style={{ display: "flex", flexWrap: "wrap", gap: "var(--sb-s-2)" }}

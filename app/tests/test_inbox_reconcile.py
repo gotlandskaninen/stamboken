@@ -698,14 +698,16 @@ class TestTheYearTheNumberCarries(ReconcileTest):
             with self.subTest(number, birth=birth):
                 self.assertIsNone(self.tip(number, birth))
 
-    def test_no_holder_outside_the_genebank(self):
+    def test_the_letter_is_the_breeders_whoever_has_the_rabbit(self):  # #870
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2412", "female", "Elsa")])
         outside = db.Herd.get_or_create(herd="GX1", defaults={"genebank": self.h["G9001"].genebank_id})[0]
         rabbit = db.Individual.get(db.Individual.number == "G9001-2412")
         db.HerdTracking.create(
             individual=rabbit, herd=outside, herd_tracking_date=date(2025, 1, 1), kind="TRANSFER", operation_id=uuid4()
         )
-        self.assertNotIn("holder", self.answer(mode="pappersintyg", individual="G9001-2412"))
+        asked = {"mode": "pappersintyg", "individual": "G9001-2412"}
+        self.assertEqual(self.answer(**asked)["holder"], "G9001")
+        self.assertNotIn("holder", self.answer(**asked, buying=True))  # it is asked who has it, and nobody does
 
     def test_no_tip_against_the_rabbits_own_litter(self):
         self.litter("G9001", "G9001-2211", "G9003-2311", date(2024, 4, 20), [("G9001-2277", "female", "Elsa")])
@@ -818,7 +820,11 @@ class TestWhatTheUserMayRead(ReconcileTest):
         self.assertEqual(
             answer["checks"],
             [
-                {"ok": False, "text": "Årssiffrorna i individnumret stämmer inte med födelsedatumet."},
+                {
+                    "ok": False,
+                    "text": "Årssiffrorna i individnumret stämmer inte med födelsedatumet.",
+                    "about": ["birth_date"],
+                },
                 {"ok": False, "text": "Far G9013-2311 finns inte i Stamboken."},
                 {"ok": False, "text": "G9003-2311 finns redan i Stamboken. Välj Pappersintyg på en kanin som finns."},
                 {"ok": False, "text": "Intygsnumret 55311 används redan."},
@@ -1158,11 +1164,13 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
                     "ok": None,
                     "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max. Menar du G9002-2311?",
                     "fill": {"key": "father", "value": "G9002-2311"},
+                    "about": ["farfar", "farmor"],
                 },
                 {
                     "ok": None,
                     "text": "Farfar och farmor på pappret är föräldrar till G9004-2711 Mio. Menar du G9004-2711?",
                     "fill": {"key": "father", "value": "G9004-2711"},
+                    "about": ["farfar", "farmor"],
                 },
             ],
         )
@@ -1174,11 +1182,13 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
                     "ok": None,
                     "text": "Farfar: kanske felskrivet eller felläst. Stamboken har G9003-2011.",
                     "fill": {"key": "farfar", "value": "G9003-2011"},
+                    "about": ["farfar", "farmor"],
                 },
                 {
                     "ok": None,
                     "text": "Farmor: kanske felskrivet eller felläst. Stamboken har G9003-2112.",
                     "fill": {"key": "farmor", "value": "G9003-2112"},
+                    "about": ["farfar", "farmor"],
                 },
             ],
         )
@@ -1195,7 +1205,13 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
         self.assertEqual(self.row(answer, "father"), ("stammer", "G9003-2311 Max"))
         self.assertEqual(
             self.checks(answer, "Farfar och farmor på pappret är föräldrar till"),
-            [{"ok": None, "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max."}],
+            [
+                {
+                    "ok": None,
+                    "text": "Farfar och farmor på pappret är föräldrar till G9002-2311 Max.",
+                    "about": ["farfar", "farmor"],
+                }
+            ],
         )
 
     def test_no_parent_is_offered_before_the_rabbits_birth_is_known(self):
@@ -1294,7 +1310,8 @@ class TestWhyAGrandparentDiffers(ReconcileTest):
 
     def test_a_voided_grandparent_in_the_registry_is_said_and_never_filled_in(self):
         db.Individual.update(voided=True).where(db.Individual.number == "G9003-2011").execute()
-        line = {"ok": None, "text": "Farfar: Stamboken har G9003-2011, men det numret är makulerat."}
+        text = "Farfar: Stamboken har G9003-2011, men det numret är makulerat."
+        line = {"ok": None, "text": text, "about": ["farfar"]}
         for typed in ("G9003-2011", "G9003-2012"):  # the registry's own number, and one character off
             with self.subTest(typed):
                 answer = self.answer(farfar=typed)

@@ -551,22 +551,20 @@
       "askBreeder": "Write the question to the breeder",
       "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
       "tell": {
-        "holder": "Write to whoever has the rabbit that the paper needs correcting",
         "breeder": "Write to the breeder that the paper needs correcting",
-        "who": "Ask the breeder who is {{parents}}",
-        "seller": "Write to the seller that the paper needs correcting"
+        "holder": "Write to whoever has the rabbit that the paper needs correcting",
+        "who": "Ask the breeder who is {{parents}}"
       },
       "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
-      "tellNoteSale": "Optional. If you send it, the case waits for an answer: take the case again to register the sale.",
-      "paperFirst": {
-        "why": "The certificate is wrong for {{rows}}. The rabbit cannot be saved until a corrected certificate has come in.",
-        "next": "Next step: ask the breeder for a corrected certificate and a new photo.",
-        "who": "Next step: ask the breeder who is {{parents}}."
-      },
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",
       "naming": "The name becomes {{name}} when you save.",
-      "undoName": "Do not change the name"
+      "undoName": "Do not change the name",
+      "registered": {
+        "why": "The rabbit is registered. The certificate is added when it has been corrected.",
+        "sold": "The sale is registered too. If the buyer or the sale date is uncertain, ask the seller before you save.",
+        "who": "Check who the {{parents}} is: it may be another rabbit."
+      }
     },
     "move": {
       "label": "Maybe an answer in another case",
@@ -583,6 +581,30 @@
       "question": "The question was",
       "movedFrom": "Moved from",
       "undoThere": "You can undo the move there."
+    },
+    "paperWaits": {
+      "title": {
+        "wrong": "Waiting for a corrected certificate",
+        "settled": "The certificate is right now",
+        "got": "The rabbit has got a certificate"
+      },
+      "why": {
+        "wrong": "is saved. The certificate is wrong, so its number and photo are added when the breeder has sent a corrected one.",
+        "settled": "has been corrected in Stamboken, so the certificate and Stamboken agree. Compare the certificate again and save it.",
+        "got": "has certificate {{certificate}} in Stamboken. The wrong certificate is no longer needed: dismiss the photo."
+      },
+      "asked": {
+        "breeder": "The breeder has been asked to correct the certificate. The new photo is added to the case as a document of its own.",
+        "holder": "Whoever has the rabbit has been asked to have the certificate corrected. The new photo is added to the case as a document of its own."
+      },
+      "write": {
+        "breeder": "Write to the breeder for a corrected certificate",
+        "holder": "Write to whoever has the rabbit for a corrected certificate"
+      },
+      "refused": "Your save was not made. The certificate has already been saved as wrong. Read this first.",
+      "compare": "Compare the certificate again",
+      "compareWhen": "Was Stamboken wrong? Correct the rabbit there first. Then compare the certificate again.",
+      "dismiss": "Dismiss the photo"
     }
   },
   "common": {
@@ -791,6 +813,8 @@
       "title": "Registration",
       "until": "Made a mistake? You can undo or correct the registration up to and including {{datum}}.",
       "withReason": "You can undo or correct the registration if you give a reason.",
+      "untilUndo": "Made a mistake? You can undo the registration up to and including {{datum}}.",
+      "withReasonUndo": "You can undo the registration if you give a reason.",
       "undo": "Undo",
       "correct": "Correct",
       "correctRegistration": "Correct registration",
@@ -1086,6 +1110,8 @@
       },
       "certificateBadge": "Certificate {{number}}",
       "checked": "Certificate checked",
+      "paperWrong": "Certificate needs correcting",
+      "paperChecking": "Certificate being checked",
       "bought": "Bought · {{herd}}",
       "castrated": "Castrated {{date}}",
       "unknownSex": "Unknown sex",
@@ -1096,6 +1122,15 @@
       "digitalNoNumber": "Digital certificate, number missing",
       "paper": "Paper certificate {{number}}",
       "paperChecked": "Checked {{date}}",
+      "paperWarning": {
+        "kontrolleras": "A corrected certificate has come in. We are checking it.",
+        "vantar": "The paper certificate is wrong. We are waiting for a corrected certificate from the breeder.",
+        "fel": "The paper certificate was wrong and has not been corrected.",
+        "sold": "The sale is registered, but not verified until the certificate is corrected.",
+        "breeder": "The paper certificate is wrong. Correct it and send in a new photo.",
+        "breederSold": "The buyer may have the paper. Agree on how to correct it.",
+        "upload": "Upload certificate"
+      },
       "noCertificate": "No certificate",
       "weight": "Weight",
       "bodyfat": "Body condition",
@@ -1586,6 +1621,7 @@
       "prefix": "The herd differs: the paper says {{paper}}, the litter is in {{stamboken}}.",
       "number_taken": "The number {{paper}} is already on {{holder}}.",
       "certificate_taken": "Certificate number {{paper}} is already on {{holder}}.",
+      "certificateToCorrect": "Certificate number {{paper}} belongs to {{holder}}, whose certificate is to be corrected. If the number was misread, the genebank manager corrects it in the inbox.",
       "duplicate_rabbit": "{{holder}} has the same parents and birth date but no certificate. Is it the same rabbit?",
       "duplicate_rabbit_certificate": "Certificate number {{paper}} is already on {{holder}}, with the same parents and birth date. Is it the same rabbit?",
       "duplicate_litter": "The mother already has a litter born {{stamboken}}. Do you mean that litter?"

@@ -57,6 +57,8 @@ const DOCUMENT_FIELDS = [
   "dismissed",
   // the format the view showed as stored: changed since, the API changes nothing (409)
   "seen_cert_format",
+  // #870: likewise the save that said the certificate is wrong
+  "seen_wrong",
 ];
 
 const refused = (detail: string): ActionResult<never> => ({

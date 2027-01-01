@@ -551,22 +551,20 @@
       "askBreeder": "Skriv frågan till uppfödaren",
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
       "tell": {
-        "holder": "Skriv till den som har kaninen att pappret behöver rättas",
         "breeder": "Skriv till uppfödaren att pappret behöver rättas",
-        "who": "Fråga uppfödaren vem som är {{parents}}",
-        "seller": "Skriv till säljaren att pappret behöver rättas"
+        "holder": "Skriv till den som har kaninen att pappret behöver rättas",
+        "who": "Fråga uppfödaren vem som är {{parents}}"
       },
       "tellNote": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att spara.",
-      "tellNoteSale": "Frivilligt. Skickar du väntar ärendet på svar: gör det till tagen igen för att registrera försäljningen.",
-      "paperFirst": {
-        "why": "Intyget är fel för {{rows}}. Kaninen går inte att spara förrän ett rättat intyg har kommit in.",
-        "next": "Nästa steg: fråga uppfödaren om ett rättat intyg och ett nytt foto.",
-        "who": "Nästa steg: fråga uppfödaren vem som är {{parents}}."
-      },
       "noName": "Stamboken har inget namn på kaninen.",
       "addName": "Lägg in namnet {{name}} i Stamboken",
       "naming": "Namnet blir {{name}} när du sparar.",
-      "undoName": "Ändra inte namnet"
+      "undoName": "Ändra inte namnet",
+      "registered": {
+        "why": "Kaninen registreras. Intyget läggs in när det är rättat.",
+        "sold": "Försäljningen registreras också. Är köparen eller säljdatumet osäkert: fråga säljaren innan du sparar.",
+        "who": "Kontrollera vem som är {{parents}}: det kan vara en annan kanin."
+      }
     },
     "move": {
       "label": "Kanske ett svar i ett annat ärende",
@@ -583,6 +581,30 @@
       "question": "Frågan var",
       "movedFrom": "Flyttat från",
       "undoThere": "Där kan du ångra flytten."
+    },
+    "paperWaits": {
+      "title": {
+        "wrong": "Väntar på ett rättat intyg",
+        "settled": "Intyget stämmer nu",
+        "got": "Kaninen har fått ett intyg"
+      },
+      "why": {
+        "wrong": "är sparad. Intyget är fel, så numret och fotot läggs in när uppfödaren har skickat ett rättat intyg.",
+        "settled": "är rättad i Stamboken, så intyget och Stamboken säger samma sak. Jämför intyget igen och spara det.",
+        "got": "har {{kind}} {{certificate}} i Stamboken. Det felaktiga intyget behövs inte längre: avfärda fotot."
+      },
+      "asked": {
+        "breeder": "Uppfödaren är ombedd att rätta intyget. Det nya fotot läggs som ett eget dokument i ärendet.",
+        "holder": "Den som har kaninen är ombedd att få intyget rättat. Det nya fotot läggs som ett eget dokument i ärendet."
+      },
+      "write": {
+        "breeder": "Skriv till uppfödaren om ett rättat intyg",
+        "holder": "Skriv till den som har kaninen om ett rättat intyg"
+      },
+      "refused": "Det du sparade gick inte igenom. Intyget är redan sparat som fel. Läs det här först.",
+      "compare": "Jämför intyget igen",
+      "compareWhen": "Var det Stamboken som var fel? Rätta kaninen där först. Jämför sedan intyget igen.",
+      "dismiss": "Avfärda fotot"
     }
   },
   "common": {
@@ -929,6 +951,8 @@
       "title": "Registreringen",
       "until": "Registrerade du fel? Du kan ångra eller rätta till och med {{datum}}.",
       "withReason": "Du kan ångra eller rätta registreringen om du anger en anledning.",
+      "untilUndo": "Registrerade du fel? Du kan ångra till och med {{datum}}.",
+      "withReasonUndo": "Du kan ångra registreringen om du anger en anledning.",
       "undo": "Ångra",
       "correct": "Rätta",
       "correctRegistration": "Rätta registreringen",
@@ -1224,6 +1248,8 @@
       },
       "certificateBadge": "Intyg {{number}}",
       "checked": "Intyget kontrollerat",
+      "paperWrong": "Intyget behöver rättas",
+      "paperChecking": "Intyget kontrolleras",
       "bought": "Köpt · {{herd}}",
       "castrated": "Kastrerad {{date}}",
       "unknownSex": "Okänt kön",
@@ -1234,6 +1260,15 @@
       "digitalNoNumber": "Digitalt intyg, numret saknas",
       "paper": "Pappersintyg {{number}}",
       "paperChecked": "Kontrollerat {{date}}",
+      "paperWarning": {
+        "kontrolleras": "Ett rättat intyg har kommit in. Vi kontrollerar det.",
+        "vantar": "Pappersintyget är fel. Vi väntar på ett rättat intyg från uppfödaren.",
+        "fel": "Pappersintyget var fel och är inte rättat.",
+        "sold": "Försäljningen är registrerad, men inte verifierad förrän intyget är rättat.",
+        "breeder": "Pappersintyget är fel. Rätta det och skicka in ett nytt foto.",
+        "breederSold": "Köparen har kanske pappret. Kom överens om hur det ska rättas.",
+        "upload": "Ladda upp intyg"
+      },
       "noCertificate": "Inget intyg",
       "weight": "Vikt",
       "bodyfat": "Hull",
@@ -1728,6 +1763,7 @@
       "prefix": "Besättningen skiljer: pappret säger {{paper}}, kullen ligger i {{stamboken}}.",
       "number_taken": "Numret {{paper}} finns redan på {{holder}}.",
       "certificate_taken": "Intygsnummer {{paper}} finns redan på {{holder}}.",
+      "certificateToCorrect": "Intygsnummer {{paper}} hör till {{holder}}, vars intyg ska rättas. Är numret fel läst rättar genbanksansvarig det i inkorgen.",
       "duplicate_rabbit": "{{holder}} har samma föräldrar och födelsedatum men inget intyg. Är det samma kanin?",
       "duplicate_rabbit_certificate": "Intygsnummer {{paper}} finns redan på {{holder}}, med samma föräldrar och födelsedatum. Är det samma kanin?",
       "duplicate_litter": "Modern har redan en kull född {{stamboken}}. Menar du den kullen?"

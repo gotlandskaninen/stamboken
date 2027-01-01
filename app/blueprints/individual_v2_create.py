@@ -11,6 +11,7 @@ from functools import wraps
 
 import utils.data_access as da
 import utils.inbox as inbox
+import utils.wrong_certificate as wrong_certificate
 from extensions import limiter
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
@@ -126,6 +127,7 @@ def upload_rabbit_certificate_photo(number):
     """
     Ladda upp intyg on the rabbit's page (#532): a photo of a registered rabbit's paper certificate, bound to it at
     once as the registration dialog's is, for the queue to check (Stämmer or Rättat) and mask: the copy and the badge.
+    While its certificate is to be corrected (#870) the photo is not bound, but compared as one sent in.
     """
     from .inbox import _Refused, certificate_upload_refusal, hold_photo  # inbox imports this module
 
@@ -174,6 +176,9 @@ def upload_rabbit_certificate_photo(number):
 
     def bind(item, document):
         rabbit = locked["rabbit"]
+        if wrong_certificate.is_wrong(rabbit):
+            inbox.queue_photo(item, document, current_user, rabbit, note)
+            return
         document.transcription = note  # saved with the binding: the one who checks the photo reads it there
         # The paper is checked against the rows the page showed: the rabbit's number, as the badge needs
         inbox.bind_report_photo(
