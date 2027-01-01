@@ -79,7 +79,7 @@ Gör ett ärende i taget. Be gärna en kollega sitta med första gången.
 Gissa aldrig på det här. Fråga i stället:
 
 - individnummer och intygsnummer;
-- mor och far;
+- far och mor;
 - säljdatum och vem som har köpt;
 - kön och färg.
 
@@ -103,7 +103,7 @@ Gissa aldrig på det här. Fråga i stället:
 
 **När:** du ska börja, pausa eller avsluta ett ärende.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Klicka **Inkorg** och sedan på ärendet i listan. Syns det inte, klicka **Visa alla**.
 2. Klicka **Börja registrera** eller **Jag tar den**. Står det **Ta över från** och ett namn
@@ -128,16 +128,19 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** intyget gäller en kanin som inte finns i Stamboken.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Vrid fotot med **Vrid vänster** eller **Vrid höger** tills det står rätt. Klicka **Ny kanin**.
-3. Finns rubriken **Att avgöra**: titta på fotot och klicka det som står där. **Ta inläst**
-   väljer det som bildtolkningen har läst.
+3. Under **Att avgöra** står **Insändaren**, **Bildtolkningen** och **Stamboken** bredvid
+   varandra. Titta på fotot och klicka det som stämmer. Stämmer inget, klicka **Ingen stämmer,
+   skriv själv** (för kön och färg ”välj själv”). Stämmer allt från en av dem, kan du klicka **Använd
+   insändarens uppgifter** eller **Fyll i det inlästa**.
 4. Fyll i alla fält med stjärna under **Resten av intyget** (ibland heter det **Hela intyget**).
    Jämför varje rad med fotot.
-5. Står det inte på pappret, till exempel färgen: gissa inte. Fråga medlemmen, se
-   [Fråga medlemmen och ta hand om svaret](#fråga-medlemmen-och-ta-hand-om-svaret).
+5. Finns pappersintygets färg inte i listan **Färg**: välj den närmaste, eller **Allt annat**,
+   och skriv intygets ord i **Färganteckning**. Står en uppgift inte alls på pappret: gissa inte,
+   [fråga medlemmen](#fråga-medlemmen-och-ta-hand-om-svaret).
 6. Står det **Vad gäller?** vid en rad, se
    [Intyget och Stamboken skiljer sig](#intyget-och-stamboken-skiljer-sig).
 7. Klicka **Spara och nästa**. Står det **Försäljningen till** i formuläret är kaninen köpt:
@@ -148,7 +151,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **Klart när:** under **Klart när** är allt bockat och ärendet är stängt.
 
-**Lämna över när:** mor eller far inte finns i Stamboken och du inte har deras intyg. Välj då
+**Lämna över när:** far eller mor inte finns i Stamboken och du inte har deras intyg. Välj då
 **Väntar på förälder** under **Fler åtgärder** om förälderns intyg är på väg.
 
 Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
@@ -157,7 +160,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** kaninen står i Stamboken men saknar sitt intyg.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Klicka **Pappersintyg på en kanin som finns**.
@@ -184,7 +187,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 **När:** en rad visar en annan uppgift i Stamboken än på fotot. Klicka på raden, så står det
 **Vad gäller?**. Du kan inte spara förrän du har svarat.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Titta på fotot en gång till.
 2. Står det något annat på fotot än i rutan: klicka **Står det något annat på fotot? Skriv själv**.
@@ -211,17 +214,18 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 **När:** pappret har fel uppgift. Ett fel intyg läggs aldrig på kaninen, varken numret eller
 fotot.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Klicka **Stamboken stämmer: intyget är fel** vid raden.
-2. Står det att du ska kontrollera vem som är mor eller far, gör det först. Klicka sedan
+2. Står det att du ska kontrollera vem som är far eller mor, gör det först. Klicka sedan
    **Spara och nästa**. Kaninen sparas utan intyget.
 3. Under **Väntar på ett rättat intyg**: klicka **Skriv till uppfödaren om ett rättat intyg**.
-   Står det **Skriv till den som har kaninen om ett rättat intyg** klickar du den.
    Gäller felet far eller mor heter knappen **Fråga uppfödaren vem som är far** (eller mor).
 4. Läs mejlet och klicka **Skicka mejlet**. Uppfödaren säger vad som är rätt. Den som har
    originalet rättar det. Är originalet borta rättas en kopia med samma nummer.
-5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna.
+5. När svaret kommer: välj det nya fotot under **Dokument** och jämför raderna. Skickar
+   uppfödaren fotot från kaninens sida blir det ett eget ärende, ”Från kaninens sida” och
+   numret. Spara det först och klicka sedan **Avfärda fotot** i det gamla ärendet.
 6. Kontrollera att intygsnumret är samma som förut. Klicka **Spara och nästa**.
 7. Lägg bilden av det rättade intyget på kaninens sida, se
    [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida).
@@ -238,7 +242,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 **När:** kaninen står i Stamboken hos en annan besättning än den som skickade in. Är det en ny
 kanin, se [Registrera en ny kanin från ett pappersintyg](#registrera-en-ny-kanin-från-ett-pappersintyg).
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Klicka **Köpt kanin** och gå längst ned. Hittas inte kaninen: skriv numret och klicka **Sök**.
 2. Titta på fotot. Har säljaren skrivit under försäljningen till just den här köparen, och står
@@ -263,7 +267,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** något saknas eller är oklart.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Öppna ärendet som är ditt. I registreringen: klicka **Visa meddelandena**.
 2. Klicka **Svara** och namnet. Ska du fråga någon annan: klicka **Fråga någon annan**.
@@ -286,7 +290,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** du inte kan läsa intyget, eller det som är ifyllt inte stämmer med fotot.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Öppna ärendet och klicka **Börja registrera**.
 2. Klicka på fotot för att förstora. Prova **Förstärk blyerts**, och klicka ur rutan om fotot blir
@@ -309,7 +313,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** du har sparat kaninen och rubriken är **Dölj säljare och köpare**.
 
-**Gör så här:** i den här ordningen.
+**Gör så här**:
 
 1. Titta var säljarens och köparens uppgifter står.
 2. Dra i ramen så att de hamnar utanför. Det innanför ramen blir bilden.
@@ -332,14 +336,14 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
 **När:** något i Stamboken ska rättas, eller ett beslut behövs.
 
-**Gör så här:** som genbankshjälpare.
+**Gör så här, som genbankshjälpare:**
 
 1. Öppna ärendet. I registreringen: klicka **Visa uppgifter och åtgärder**.
 2. Öppna **Fler åtgärder**.
 3. Klicka knappen som börjar med **Lämna till**.
 4. Skriv under **Varför? (frivilligt)** vad som ska göras, och klicka **Lämna till** igen.
 
-**Gör så här:** som genbanksansvarig.
+**Gör så här, som genbanksansvarig:**
 
 1. Ärendet står under **Du ska besluta**. Öppna det.
 2. Byte av kön: klicka **Godkänn**, eller **Avslå** och **Skicka avslaget**.
@@ -348,6 +352,7 @@ Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 4. Fel nummer, kull eller förälder: öppna kaninens sida, **Mer** och
    **Rätta nummer, kull eller föräldrar**.
 5. Andra fel: klicka **Ändra uppgifter** på kaninens sida.
+6. Ska ett stängt ärende öppnas igen: öppna det under **Klara** och klicka **Öppna igen**.
 
 **Klart när:** det är rättat eller beslutat, och den som frågade har fått svar.
 
