@@ -1331,6 +1331,9 @@ andra ärendet väntar på: frågan och vem den gick till. Hör de ihop klickar 
 under svaret. Det går så länge inget foto i svaret är sparat, avfärdat eller väntar på en
 försäljning. Bara ett ärende som är nytt eller taget går att flytta.
 
+I ett uppladdat köp säger den gula rutan vad insändaren skrev, och var Stamboken eller fotot säger
+något annat.
+
 **Köpt kanin.** Gäller intyget en kanin som redan står i Stamboken hos en annan besättning än
 ärendets, behöver avsändaren en försäljning. Välj då **Köpt kanin** under **Det intyget visar**,
 bredvid **Ny kanin** och **Pappersintyg på en kanin som finns**. Valet är redan gjort när

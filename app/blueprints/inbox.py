@@ -719,6 +719,10 @@ def _shown(item):
             document["held_elsewhere"] = held.get(document["id"])
             # #602: the rabbit sold or asked for through a document saved as none (a digital certificate, …/overlat)
             document["sold_individual"] = numbers.get(bound.get(document["id"]))
+        refused = {d.id for d in item.documents if sale_request.name_refused(item, d)}
+        for document in detail["documents"]:
+            document["name_refused"] = document["id"] in refused
+        detail["purchase_holder"] = sale_request.purchase_holder(item)
         colleagues = sale_request.from_colleague(item)  # #701: nothing bought is assumed
         for document in detail["documents"]:
             document["from_colleague"] = document["id"] in colleagues

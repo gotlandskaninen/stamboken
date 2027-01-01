@@ -1490,6 +1490,56 @@ def _read_rabbit(item, document):
     return None
 
 
+def name_refused(item, document):
+    """
+    Whether the name read speaks against the rabbit the number read off `document` is (#842): no rabbit is chosen,
+    whoever holds that one, and the handler is still told that a sale may be missing.
+    """
+    if item.herd_id is None or document.individual_id is not None or not _askable(item, document):
+        return False
+    if document.id in from_colleague(item):  # #701: nothing bought is assumed
+        return False
+    for key in ("individual", "paper_certificate"):
+        rabbit = _rabbit_by(_read(document, key), item.genebank_id)
+        if rabbit is not None:
+            return inbox_proposal.name_against(rabbit, _read(document, "name"))
+    return False
+
+
+def purchase_holder(item):
+    """
+    #911: what Stamboken has of the rabbit the sender of an uploaded purchase named: the herd holding it and since
+    when, and whether the number written is its certificate's. None for another item, and a rabbit Stamboken lacks.
+    """
+    if not purchase_notice.sent(item) or item.state in inbox.CLOSED_STATES:
+        return None
+    written = item.ref_data["number"]
+    rabbit = _rabbit_by(written, item.genebank_id)
+    holder = rabbit.current_herd if rabbit is not None else None
+    if holder is None:
+        return None
+    # the buyer has had it, so the sale is done with; or the case's certificate is of another rabbit
+    had = (HerdTracking.individual == rabbit.id) & (HerdTracking.herd == item.herd_id) & ht_not_voided()
+    bound = {b for document in item.documents if (b := inbox.bound_rabbit(document)) is not None}
+    if holder.id != item.herd_id and HerdTracking.select().where(had).exists() or bound - {rabbit.id}:
+        return None
+    since = None  # None: in the herd it was born in
+    rows = HerdTracking.select().where(HerdTracking.individual == rabbit.id, ht_not_voided())
+    for row in rows.order_by(*ht_order_desc()):  # back to when the holding began: an attestation is no transfer
+        if row.herd_id != holder.id:
+            break
+        since = row.herd_tracking_date
+    written = re.sub(r"\s", "", written).upper()
+    certificates = (re.sub(r"\s", "", rabbit.certificate or "").upper(), str(rabbit.digital_certificate))
+    return {
+        "number": rabbit.number,
+        "herd": holder.herd,
+        "since": since.isoformat() if since is not None else None,
+        "certificate_number": written in certificates,
+        "askable": _unreachable(holder, inbox.herd_holder(holder.id)) is None,
+    }
+
+
 def _held(item, document):
     """
     (the rabbit `document`'s certificate is of, the herd holding it) when that is not the item's herd; None otherwise,
