@@ -37,7 +37,7 @@ describe("a rabbit that waits for a corrected certificate (#870)", () => {
     render(
       <ModeProvider mode="prod">
         <PaperWaits
-          itemId={12}
+          item={{ id: 12, state: "tagen", events: [], assigned_to: null }}
           doc={
             { id: 31, individual: "G9001-2511", paper_waits: waits } as never
           }

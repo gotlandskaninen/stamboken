@@ -115,6 +115,7 @@ import {
 } from "./MailFacts";
 import { OtherCases } from "./OtherCases";
 import { RabbitCards } from "./RabbitCards";
+import { seenPaper, TellItWasRight, type WriteLetter } from "./PaperLetters";
 import { PaperWaits } from "./PaperWaits";
 import { ReportPhotoCheck } from "./ReportPhotoCheck";
 import { PhotoViewer } from "./PhotoViewer";
@@ -202,7 +203,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}${d.original_gone ? ". Originalet är borta, så en rättad kopia gäller" : ""}`;
   if (e.kind === "paminnelse")
     return d.on ? `${label}: ${formatDay(d.on)}` : "Påminnelsen borttagen";
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
@@ -228,7 +229,7 @@ function eventText(e: InboxEvent): string {
       ? "Säljaren avvisade begäran"
       : "Säljaren kunde inte godkänna: kaninen har en händelse på säljdatumet eller senare";
   if (e.kind === "fraga")
-    return `${QUESTION_TO[d.to as string] ?? label}${d.text ? `: ${d.text}` : ""}`;
+    return `${d.paper_letter ? "Brev till den som har kaninen" : (QUESTION_TO[d.to as string] ?? label)}${d.text ? `: ${d.text}` : ""}`;
   if (e.kind === "kontrollerad")
     return `${label}: ${d.outcome === "rattat" ? "Rättat" : "Stämmer"}`;
   // The personal link has no account: the history names it instead (a purchase notice).
@@ -321,6 +322,49 @@ const MORE_ACTIONS: ItemAction[] = [
   "skrap",
 ];
 
+/** After "Ta bort kopian": what the rabbit's page shows now. An older copy may be as wrong as the one removed. */
+function CopyRemoved({
+  rabbit,
+  shown,
+  itemId,
+  onShow,
+}: {
+  rabbit: string | null | undefined;
+  shown: { item_id: number; document_id: number } | null | undefined;
+  itemId: number;
+  onShow: (documentId: number) => void;
+}) {
+  return (
+    <>
+      Kopian är borttagen från {rabbit}.
+      {shown === null && " Ingen kopia visas nu på kaninens sida."}
+      {shown && (
+        <>
+          {" Kaninens sida visar nu en äldre kopia. "}
+          {shown.item_id === itemId ? (
+            <button
+              type="button"
+              className="sb-btn sb-btn-secondary sb-btn-sm"
+              onClick={() => onShow(shown.document_id)}
+            >
+              Visa dokumentet med den kopian
+            </button>
+          ) : (
+            <Link
+              prefetch={false}
+              href={`/stamboken/inkorg/${shown.item_id}`}
+              target="_blank"
+              rel="noopener"
+            >
+              Öppna ärende {shown.item_id}
+            </Link>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export function WorkView({
   item,
   user,
@@ -406,7 +450,7 @@ export function WorkView({
   const actions = allActions.filter((a) => a !== "tilldela");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<React.ReactNode>(null);
   const [asking, setAsking] = useState<ItemAction | null>(null);
   // Read before anything is saved, so the messages are open: an answer moved in, which can be moved back only until then
   // (#412), and the letter that asked for a new paper (#832). Folded by the reader they open again when there is more.
@@ -640,6 +684,49 @@ export function WorkView({
         />
       </details>
     );
+  const soldPaper = !!doc?.paper_waits?.sold;
+  const writeLetter: WriteLetter | undefined =
+    asks && doc
+      ? (text, herd, onDone, letter) => {
+          // the names of the breeder and the buyer may be on the photo, and neither letter goes to both (#879)
+          const mayAttach = !letter && !soldPaper;
+          return (
+            <AskBreeder
+              itemId={item.id}
+              replyTo={item.reply_to ?? null}
+              breederHerd={herd}
+              managers={mayAttach && item.can_ask_managers === true}
+              documentId={mayAttach && !unsavedAngle ? doc.id : null}
+              crop={
+                mayAttach && crop && cropFor === "differs"
+                  ? toApiRects([
+                      rotateRect(crop, (doc.rotation - rotation) / 90),
+                    ])[0]
+                  : null
+              }
+              turn={{ rotation: doc.rotation, straighten }}
+              onFrame={frameFor("differs")}
+              draft={text}
+              about="tell"
+              // a refusal is said in the letter when nothing else here follows who has the rabbit
+              held={
+                mayAttach && doc.individual_id != null
+                  ? { rabbit: doc.individual_id, onRefused: setError }
+                  : null
+              }
+              newPaperFor={doc.id}
+              paperLetter={letter}
+              seenPaper={seenPaper(doc.paper_waits)}
+              onClose={onDone}
+            />
+          );
+        }
+      : undefined;
+  // #879: saved as right after all, before the one told to wait with it has heard
+  const rightAfterAll = doc?.individual &&
+    !doc.paper_wrong &&
+    !doc.paper_waits &&
+    writeLetter && <TellItWasRight item={item} doc={doc} write={writeLetter} />;
   // The format the masking card names: the stored one until the card changes it, then sent with the copy
   const [formatChoice, setFormatChoice] = useState<string | null | undefined>(
     undefined,
@@ -2152,6 +2239,7 @@ export function WorkView({
                   </button>
                 )}
               </div>
+              {rightAfterAll}
             </div>
           ) : masking ? (
             <>
@@ -2392,13 +2480,26 @@ export function WorkView({
                                         mode,
                                         doc.cert_format,
                                       ),
-                                    () => {
+                                    ({ now_shown }) => {
                                       setRemoving(false);
                                       setRedo(false);
                                       setNotice(
-                                        other
-                                          ? "Kopian är borttagen."
-                                          : `Kopian är borttagen från ${doc.individual}.`,
+                                        other &&
+                                          now_shown?.document_id ===
+                                            other.document_id ? (
+                                          "Kopian är borttagen."
+                                        ) : (
+                                          <CopyRemoved
+                                            rabbit={doc.individual}
+                                            shown={
+                                              doc.doc_type === "intyg"
+                                                ? now_shown
+                                                : undefined
+                                            }
+                                            itemId={item.id}
+                                            onShow={setSelectedId}
+                                          />
+                                        ),
                                       );
                                     },
                                   )
@@ -2492,48 +2593,16 @@ export function WorkView({
                   </p>
                 )}
               </div>
+              {rightAfterAll}
               {saleOnPaper}
             </>
           ) : doc.paper_waits && comparing !== waitsSince ? (
             <PaperWaits
               key={doc.id}
-              itemId={item.id}
+              item={item}
               doc={{ ...doc, paper_waits: doc.paper_waits }}
               asked={doc.new_paper_asked != null}
-              ask={
-                asks
-                  ? (text, herd, onDone) => (
-                      <AskBreeder
-                        itemId={item.id}
-                        replyTo={item.reply_to ?? null}
-                        breederHerd={herd}
-                        managers={item.can_ask_managers === true}
-                        documentId={unsavedAngle ? null : doc.id}
-                        crop={
-                          crop && cropFor === "differs"
-                            ? toApiRects([
-                                rotateRect(
-                                  crop,
-                                  (doc.rotation - rotation) / 90,
-                                ),
-                              ])[0]
-                            : null
-                        }
-                        turn={{ rotation: doc.rotation, straighten }}
-                        onFrame={frameFor("differs")}
-                        draft={text}
-                        about="tell"
-                        held={
-                          doc.individual_id != null
-                            ? { rabbit: doc.individual_id, onRefused: setError }
-                            : null
-                        }
-                        newPaperFor={doc.id}
-                        onClose={onDone}
-                      />
-                    )
-                  : undefined
-              }
+              ask={writeLetter}
               refused={refusedSave === doc.id}
               onCompare={
                 saving

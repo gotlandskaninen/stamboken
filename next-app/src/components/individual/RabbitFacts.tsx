@@ -63,15 +63,15 @@ export function RabbitFacts({
   rabbit,
   certificate,
   onFillIn,
-  breederHerd,
+  myHerds = [],
 }: {
   rabbit: Individual;
   /** The certificate's picture and actions */
   certificate: React.ReactNode;
   /** Opens the form at the first field that is missing; undefined for someone who may not edit */
   onFillIn?: (field: FormField) => void;
-  /** The herd the rabbit was born in, when it is the reader's: only they can correct the certificate (#870) */
-  breederHerd?: string;
+  /** The reader's herds: the breeder knows what is right, the one who has the rabbit corrects it (#870, #879) */
+  myHerds?: string[];
 }) {
   const { t } = useTranslation();
   const missing = EXPECTED.filter((field) => !rabbit[field]);
@@ -83,13 +83,27 @@ export function RabbitFacts({
   // sold within the genebank although it has no certificate yet (#870); outside it needs none
   const soldWithout =
     !rabbit.certificate && sold && !isOutsideGenebankHerd(holder);
-  // nothing left for the breeder to do once the corrected one is in, or its photo waits for the queue
-  const toCorrect =
-    rabbit.paper_certificate_warning === "kontrolleras" ||
-    (rabbit.paper_certificate_warning === "fel" &&
-      rabbit.paper_certificate_photo === "vantar")
-      ? null
-      : breederHerd;
+  const bred = myHerds.find((herd) => herd === rabbit.origin_herd?.herd);
+  const has = myHerds.find((herd) => herd === holder);
+  // what the reader is to do; nothing once the corrected one is in, or its photo waits for the queue
+  const warning = rabbit.paper_certificate_warning;
+  const nothingLeft =
+    warning === "kontrolleras" ||
+    (warning === "fel" && rabbit.paper_certificate_photo === "vantar");
+  const mine = nothingLeft
+    ? null
+    : !sold
+      ? bred && "breeder"
+      : has
+        ? rabbit.paper_certificate_told
+          ? "correct"
+          : warning === "vantar" && "wait"
+        : // told: the breeder has answered
+          bred &&
+          warning === "vantar" &&
+          !rabbit.paper_certificate_told &&
+          "breederSold";
+  const uploads = mine === "breeder" ? bred : mine === "correct" ? has : null;
   const measured = (value: string, date: string) =>
     t("individual.view.measurement", { value, date });
   const text = (label: string, value: string | null | undefined) =>
@@ -119,18 +133,15 @@ export function RabbitFacts({
           {rabbit.paper_certificate_warning && (
             <div>
               {t(
-                `individual.view.paperWarning.${toCorrect ? "breeder" : rabbit.paper_certificate_warning}`,
+                `individual.view.paperWarning.${mine || rabbit.paper_certificate_warning}`,
               )}
-              {toCorrect &&
-                sold &&
-                ` ${t("individual.view.paperWarning.breederSold")}`}
               {soldWithout && ` ${t("individual.view.paperWarning.sold")}`}
-              {toCorrect && (
+              {uploads && (
                 <>
                   <br />
                   <NextLink
                     className={`${styles.textButton} ${styles.paperLink}`}
-                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(toCorrect)}`}
+                    href={`/stamboken/inskick/ny?herd=${encodeURIComponent(uploads)}`}
                   >
                     {t("individual.view.paperWarning.upload")}
                   </NextLink>

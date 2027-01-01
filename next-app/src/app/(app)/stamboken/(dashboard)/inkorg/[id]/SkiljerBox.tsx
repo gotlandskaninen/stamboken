@@ -53,6 +53,7 @@ export function SkiljerBox({
   telling,
   onTell,
   tellTo,
+  sold = false,
   numbers,
   onNumber,
   newName,
@@ -71,6 +72,8 @@ export function SkiljerBox({
   /** Write to who has the rabbit that the paper needs correcting; left out when this handler may not ask. */
   onTell?: () => void;
   tellTo: "breeder" | "holder";
+  /** #879: the rabbit is sold: two letters, written once the certificate is saved as wrong. */
+  sold?: boolean;
   /**
    * The rabbit's number has to be chosen before a letter: the ones read off the photo and by the sender, none when
    * neither is a number. Null when the number is known.
@@ -88,7 +91,9 @@ export function SkiljerBox({
   const chooseNumber =
     !!numbers && ((has("ask") && !!onAsk) || (has("wrong") && !!onTell));
   const tells = has("wrong") && !!onTell && !numbers;
-  if (!chooseNumber && !has("ask") && !tells && !newName) return null;
+  const soldNote = sold && has("wrong");
+  if (!chooseNumber && !has("ask") && !tells && !newName && !soldNote)
+    return null;
   return (
     <section
       className={styles.differs}
@@ -149,6 +154,7 @@ export function SkiljerBox({
           <p>{t("queueDetail.differs.tellNote")}</p>
         </div>
       )}
+      {soldNote && <p>{t("queueDetail.differs.tellSold")}</p>}
       {newName && (
         <div className={styles.differsNext}>
           <p>

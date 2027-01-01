@@ -2666,7 +2666,7 @@ function ReportFormBody({
           Rapporterar du åt någon annan? Fortsätt då här utan att logga in.
         </p>
       )}
-      {(link || helpButton) && (
+      {!isPaper && (
         <p
           className={styles.lead}
           style={{
@@ -2684,6 +2684,23 @@ function ReportFormBody({
             >
               Registerutdraget (PDF)
             </a>
+          )}
+          {link || view.source === "link" ? (
+            <a
+              href={reportLinkPath(
+                `${linkApi}/v2/arsrapport/besattning/${herd.herd}/${year}/blankett.pdf`,
+              )}
+              download
+            >
+              Blanketten på papper (PDF)
+            </a>
+          ) : (
+            <span>
+              <a href="/stamboken/blanketter" target="_blank" rel="noopener">
+                Blanketten på papper
+              </a>{" "}
+              (öppnas i ny flik)
+            </span>
           )}
           {helpButton}
         </p>

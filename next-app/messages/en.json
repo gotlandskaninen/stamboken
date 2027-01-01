@@ -413,6 +413,7 @@
       "arrived": "{{name}} wrote to your team",
       "arrivedUnknown": "A message came in",
       "sent": "{{name}} wrote to {{to}}",
+      "byHand": "{{name}} phoned or posted a letter to {{to}}",
       "answer": "{{name}} answered {{to}}",
       "answerUnknown": "An answer came in",
       "note": "{{name}} wrote a note",
@@ -564,6 +565,7 @@
         "holder": "Write to whoever has the rabbit that the paper needs correcting",
         "who": "Ask the breeder who is {{parents}}"
       },
+      "tellSold": "The rabbit is sold. Save first; then you can write to the breeder and to the one who has the rabbit.",
       "tellNote": "Optional. If you send it, the case waits for an answer: set it to taken again to save.",
       "noName": "Stamboken has no name for the rabbit.",
       "addName": "Add the name {{name}} in Stamboken",
@@ -599,6 +601,7 @@
       },
       "why": {
         "wrong": "is saved. The certificate is wrong, so its number and photo are added when the breeder has sent a corrected one.",
+        "sold": "is saved. The certificate is wrong. The rabbit is sold, so the buyer has the original.",
         "settled": "has been corrected in Stamboken, so the certificate and Stamboken agree. Compare the certificate again and save it.",
         "got": "has certificate {{certificate}} in Stamboken. The wrong certificate is no longer needed: dismiss the photo."
       },
@@ -611,6 +614,45 @@
         "holder": "Write to whoever has the rabbit for a corrected certificate"
       },
       "refused": "Your save was not made. The certificate has already been saved as wrong. Read this first.",
+      "breeder": {
+        "title": "1. The breeder, {{herd}}",
+        "why": "Knows what is right.",
+        "asked": "Was asked on {{date}}.",
+        "write": "Ask the breeder what is right"
+      },
+      "has": {
+        "title": "2. The one who has the rabbit, {{herd}}",
+        "title2": "The one who has the rabbit, {{herd}}",
+        "outside": "2. The one who has the rabbit",
+        "why": "Has the original and is to correct it.",
+        "told": "Was told on {{date}} that the certificate is wrong.",
+        "corrects": "Was told on {{date}} what to correct.",
+        "writeWait": "Write that the certificate is wrong",
+        "writeCorrect": "Write what to correct",
+        "byBreeder": "The rabbit is sold outside the association, so we cannot e-mail the buyer from here. The letter to the breeder, who sold it, asks the breeder to have the buyer correct the original.",
+        "bySeller": "The rabbit is sold outside the association, so we cannot e-mail the buyer from here. Ask the one who sold it last, {{herd}}, to contact the buyer.",
+        "gone": "Is the original gone? Then a corrected copy with the same number is enough, such as the breeder's own sheet or a saved photo."
+      },
+      "right": {
+        "why": "The certificate was right. The one who has the rabbit is waiting to hear from us.",
+        "write": "Write that the certificate is right",
+        "told": "Was told on {{date}} that the certificate is right."
+      },
+      "answered": "Answered on {{date}}. Read the answer above.",
+      "noMail": "Has no e-mail address in the member register. Phone, or print the letter and post it.",
+      "print": "Print the letter",
+      "noted": "Note that you have been in touch",
+      "noteLost": "The connection was lost. Reload the page and see if the note is there.",
+      "printText": "The letter",
+      "printTitle": "Letter about a paper certificate",
+      "contact": "Your phone number or address",
+      "printProblem": {
+        "contact": "Write your phone number or address, so that the recipient can answer.",
+        "popup": "The browser stopped the print-out. Allow pop-up windows for the page and try again."
+      },
+      "thenNote": "Then click Note that you have been in touch, so that the case waits for an answer.",
+      "printNow": "Print",
+      "originalGone": "The original is gone. The photo shows a corrected copy with the same number.",
       "compare": "Compare the certificate again",
       "compareWhen": "Was Stamboken wrong? Correct the rabbit there first. Then compare the certificate again.",
       "dismiss": "Dismiss the photo"
@@ -1133,11 +1175,13 @@
       "paperChecked": "Checked {{date}}",
       "paperWarning": {
         "kontrolleras": "A corrected certificate has come in. We are checking it.",
-        "vantar": "The paper certificate is wrong. We are waiting for a corrected certificate from the breeder.",
+        "vantar": "The paper certificate is wrong. We are waiting for a corrected certificate.",
         "fel": "The paper certificate was wrong and has not been corrected.",
         "sold": "The sale is registered, but not verified until the certificate is corrected.",
         "breeder": "The paper certificate is wrong. Correct it and send in a new photo.",
-        "breederSold": "The buyer may have the paper. Agree on how to correct it.",
+        "breederSold": "Something on the paper certificate is wrong. The buyer has the original. Answer when we ask you what is right.",
+        "wait": "Something on the paper certificate is wrong. We are asking the breeder what is right. Do not correct it yet: wait until you hear from us.",
+        "correct": "Correct the original as we have written to you. Then upload a photo of it.",
         "upload": "Upload certificate"
       },
       "noCertificate": "No certificate",

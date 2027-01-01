@@ -203,6 +203,14 @@ def warning(individual):
     return "vantar" if waits else "fel"
 
 
+def told_what_is_right(individual):
+    """#879: the one who has the sold rabbit now has the letter that says what to correct, sent since it was wrong."""
+    from utils.inbox import holder_told  # pylint: disable=import-outside-toplevel  # it imports us
+
+    letters = [holder_told(row.document, individual, since=row.event_id) for row in open_rows(individual.id)]
+    return any(letter and letter.detail["paper_letter"] == "ratta" for letter in letters)
+
+
 def last_marks(item_ids):
     """(item, rabbit, the last save in any case that said its certificate is wrong) of the rabbits in these cases."""
     return (
