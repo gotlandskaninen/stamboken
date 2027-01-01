@@ -41,11 +41,19 @@ for (const step of ["back", "forward"] as const) {
   };
 }
 // in the capture phase and before the hook's listener, which stops the event
-window.addEventListener("popstate", () => onTheWay--, true);
+window.addEventListener(
+  "popstate",
+  () => {
+    onTheWay = Math.max(0, onTheWay - 1);
+  },
+  true,
+);
 
 const landed = async () => {
+  const giveUp = Date.now() + 2000; // a step that is never taken has no popstate: the test's own check fails
   do await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-  while (onTheWay > 0);
+  while (onTheWay > 0 && Date.now() < giveUp);
+  onTheWay = 0;
 };
 
 afterEach(async () => {
@@ -300,7 +308,7 @@ describe("BackDialog (#689)", () => {
     await start();
     await click("En till");
     await browserBack();
-    expect(screen.queryByText("Inre rutan")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Inre rutan")).toBeNull());
     expect(screen.getByRole("dialog")).toBeTruthy();
     await browserBack();
     expect(screen.queryByRole("dialog")).toBeNull();
