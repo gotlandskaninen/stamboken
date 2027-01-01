@@ -522,6 +522,36 @@ describe("Utfärda digitalt intyg (#391)", () => {
     },
   );
 
+  it("säger vilka ungar som markeras som döda och utfärdar vid nästa tryck (#931)", async () => {
+    const text = "1 unge i kullistan markeras som död …";
+    issueCertificate
+      .mockResolvedValueOnce({
+        success: false,
+        error: "roster_alive_exceeds_6w",
+        markDead: { count: 1, alive: 4, rows: null, text },
+      })
+      .mockResolvedValueOnce({ success: true });
+    renderFor(NONE);
+    fireEvent.click(button()!);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `${text}Inget är sparat än. Stämmer det trycker du på Utfärda digitalt intyg igen.`,
+    );
+    await waitFor(() => expect(button()).toHaveProperty("disabled", false));
+    fireEvent.click(button()!);
+    await waitFor(() =>
+      expect(issueCertificate).toHaveBeenLastCalledWith(
+        "G1274-2301",
+        7,
+        "prod",
+        { count: 1, alive: 4 },
+      ),
+    );
+    expect(showSnackbar).toHaveBeenCalledWith(
+      "Intyget är utfärdat.",
+      "success",
+    );
+  });
+
   it.each(["litter_size6w_required", "litter_size6w_preliminary"])(
     "frågar efter 6-veckorsantalet på kortet: %s",
     async (rule) => {

@@ -7,7 +7,7 @@ import type {
   NumberCheck,
   SaleRequest,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
-import type { MarkDeadOffer } from "@/components/herd/MarkDead";
+import type { MarkDeadOffer } from "@/lib/markDead";
 import { OUTSIDE_GENEBANK_HERDS } from "@/utils/saleRules";
 
 export type ItemState =

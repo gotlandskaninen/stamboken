@@ -232,6 +232,44 @@ describe("the photo", () => {
     expect(screen.getByRole("button", { name: "Spara" })).toBeEnabled();
   });
 
+  it("the kits too many in the kullista are told at the first Spara, and marked with the next (#931)", async () => {
+    const text = "1 unge i kullistan markeras som död …";
+    upload.mockResolvedValueOnce(uploaded(7));
+    register.mockResolvedValue({
+      ok: false,
+      problem: {
+        status: 422,
+        title: "roster_alive_exceeds_6w",
+        detail: "Kullen har 5 levande i kullistan …",
+        extensions: { mark_dead: { count: 1, alive: 4, rows: null, text } },
+      },
+    });
+    await opened();
+    choosePhoto();
+    await screen.findByText("Fotot är uppladdat.");
+    type(/^Individnummer på pappret/, "G9001-2511");
+    type(/^Intygsnummer/, "P-2511");
+    type(/^Födelsedatum/, "2025-05-10");
+    type(/^Mor/, "G9001-2411");
+    type(/^Far(?!-)/, "G9001-2412");
+    fireEvent.click(screen.getByLabelText("Hona"));
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    const told = await screen.findByText(text);
+    expect(told.parentElement).toHaveTextContent(
+      "Inget är sparat än. Stämmer det trycker du på Spara igen.",
+    );
+    expect(screen.queryByText(/^Kullen har 5 levande/)).toBeNull(); // once, in the box
+    expect(register.mock.lastCall?.[2]).not.toHaveProperty("mark_dead");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Spara" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Spara" }));
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(2));
+    expect(register.mock.lastCall?.[2]).toMatchObject({
+      mark_dead: { count: 1, alive: 4 },
+    });
+  });
+
   it("a photo refused at Spara (purged after a day) is asked for again at the photo field", async () => {
     const gone = "Fotot kan inte användas längre. Ladda upp det igen.";
     upload.mockResolvedValueOnce(uploaded(7));

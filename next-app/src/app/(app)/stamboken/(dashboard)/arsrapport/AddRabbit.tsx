@@ -12,6 +12,8 @@ import {
   useTheme,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
+import { MarkDead, useMarkDead } from "@/components/herd/MarkDead";
+import { markDeadOf } from "@/lib/markDead";
 import type { Mode } from "@/lib/mode";
 import type { IndividualSearch } from "@/components/herd/IndividualAutocomplete";
 import {
@@ -362,6 +364,9 @@ export function AddRabbitDialog({
     [herd, year, env],
   );
 
+  const markDead = useMarkDead(); // #931
+  const [markFor, setMarkFor] = React.useState<number | null>(null); // the draft it was told in
+  const marks = markFor === top.id && markDead.offer ? markDead : null;
   const save = async (
     payload: Record<string, unknown>,
   ): Promise<SaveResult> => {
@@ -374,7 +379,11 @@ export function AddRabbitDialog({
         await registerRabbit(
           herd,
           year,
-          { ...payload, item_id: draft.photo.item_id ?? null },
+          {
+            ...payload,
+            item_id: draft.photo.item_id ?? null,
+            ...marks?.body,
+          },
           env,
         ),
       );
@@ -399,6 +408,13 @@ export function AddRabbitDialog({
       updateDraft(draft.id, (d) => ({ ...d, photo }));
       setPhotoFocus((n) => n + 1);
       return { ok: false, problem: null };
+    }
+    const told = res.ok ? null : markDeadOf(res.problem);
+    if (told && !res.ok) {
+      markDead.setOffer(told);
+      setMarkFor(draft.id);
+      const changed = res.problem.status === 409; // since it was told
+      return { ok: false, problem: changed ? res.problem : null };
     }
     if (!res.ok) {
       const error = reportError("Kaninen", "sparas", res.problem);
@@ -606,7 +622,18 @@ export function AddRabbitDialog({
               searchParents={searchParents}
               suggest={suggest}
               onSave={save}
-              canSave
+              // Spara is not greyed out here: the browser asks for one kit, as for the other required fields
+              canSave={!marks || marks.ready || marks.offer?.count === 1}
+              afterFields={
+                marks?.offer && (
+                  <MarkDead
+                    offer={marks.offer}
+                    chosen={marks.chosen}
+                    onChange={marks.setChosen}
+                    button="Spara"
+                  />
+                )
+              }
               beforeSubmit={photoReady}
               submitLabel="Spara"
               conflictHint="Kontrollera att du har skrivit av numret rätt. Stämmer det med intyget, kontakta genbanksansvarig, så reder vi ut det."

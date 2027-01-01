@@ -18,7 +18,8 @@ import {
 import type { CorrectionBody } from "../../min-besattning/actions";
 import { useMode } from "@/lib/mode-context";
 import { CoatChoice } from "@/components/herd/CoatChoice";
-import { MarkDead, markDeadOf, useMarkDead } from "@/components/herd/MarkDead";
+import { MarkDead, useMarkDead } from "@/components/herd/MarkDead";
+import { markDeadOf } from "@/lib/markDead";
 import {
   ProposalChecks,
   RegisterFromCertificate,
@@ -94,7 +95,13 @@ import {
 } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
-import { SEND_CORRECTED, copiedLine, parentsOf, whoIs } from "./letter";
+import {
+  SEND_CORRECTED,
+  copiedLine,
+  parentsOf,
+  whichIsDead,
+  whoIs,
+} from "./letter";
 import { FormRoutine, type Routine } from "../HandbookLink";
 import styles from "../inkorg.module.css";
 
@@ -552,6 +559,7 @@ function NewCertificateForm({
   };
   const markDead = useMarkDead(); // #931
   const { setOffer } = markDead;
+  const [deadUnsure, setDeadUnsure] = useState(false); // Vet inte
   const [answer, setAnswer] = useState<{
     version: string;
     misread?: string;
@@ -1058,11 +1066,11 @@ function NewCertificateForm({
     ? subject
     : `${subject}#${last?.rows.eye_color?.rabbit ?? last?.rows.name?.rabbit ?? ""}`;
   // the open letter: the question about the rows with Vet inte, or that the paper needs correcting
-  const [asking, setAsking] = useState<"ask" | "tell" | null>(null);
+  const [asking, setAsking] = useState<"ask" | "tell" | "kits" | null>(null);
   const [letterGone, setLetterGone] = useState(false);
   // why the letter was not sent: the rabbit has moved, so the rows are compared again
   const [notSent, setNotSent] = useState<string | null>(null);
-  const openLetter = (kind: "ask" | "tell") => {
+  const openLetter = (kind: "ask" | "tell" | "kits") => {
     setAsking(kind);
     setLetterGone(false);
     setNotSent(null);
@@ -1423,10 +1431,17 @@ function NewCertificateForm({
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
-        : [
-            wrongNow.length && tellHerd && !last?.sold ? fixDraft : null, // #879: written once it is saved
-            tellHerd,
-          ];
+        : asking === "kits"
+          ? [
+              deadUnsure && markDead.offer?.rows
+                ? whichIsDead(subject, markDead.offer)
+                : null,
+              breederHerd,
+            ]
+          : [
+              wrongNow.length && tellHerd && !last?.sold ? fixDraft : null, // #879: written once it is saved
+              tellHerd,
+            ];
     // it opens at once, held until the advice is there, and closes at once with nothing left to ask
     if (
       (advised || text === null || !letterNow) &&
@@ -2014,7 +2029,7 @@ function NewCertificateForm({
           needsNumber
             ? t("queueDetail.ask.numberFirst")
             : !advised && (!failed || t("queueDetail.ask.notCompared")),
-          asking,
+          asking === "kits" ? "ask" : asking,
           setLetterOwn,
           asking === "tell" && heldRabbit != null
             ? {
@@ -2328,13 +2343,41 @@ function NewCertificateForm({
               />
             )}
             {skiljer}
-            {complete && markDead.offer?.rows && (
+            {/* a letter written in it locks Spara, and the question stays */}
+            {(complete || asking === "kits") && markDead.offer?.rows && (
               <MarkDead
                 offer={markDead.offer}
                 chosen={markDead.chosen}
                 onChange={(ids) => {
                   setVersion((v) => v + 1); // the trial save tells what it marks
                   markDead.setChosen(ids);
+                  setDeadUnsure(false);
+                }}
+                ask={{
+                  label: t(
+                    `queueDetail.differs.answer.${askBreeder ? "ask" : "unsure"}`,
+                  ),
+                  chosen: deadUnsure,
+                  onChoose: (on) => {
+                    setVersion((v) => v + 1);
+                    markDead.setChosen([]);
+                    setDeadUnsure(on);
+                  },
+                  more: (
+                    <div className={styles.differsNext}>
+                      {askBreeder && (
+                        <button
+                          type="button"
+                          className="sb-btn sb-btn-secondary"
+                          aria-expanded={asking === "kits"}
+                          onClick={() => openLetter("kits")}
+                        >
+                          {t("queueDetail.differs.askBreeder")}
+                        </button>
+                      )}
+                      <p>{t("markDead.askNote")}</p>
+                    </div>
+                  ),
                 }}
               />
             )}
@@ -2367,7 +2410,9 @@ function NewCertificateForm({
                 <h3>När du sparar</h3>
                 <ul>
                   {(
-                    trialLines(trial) ?? [
+                    (deadUnsure && trial?.refused && trial.mark_dead?.rows
+                      ? [t("markDead.unsure", { count: trial.mark_dead.count })]
+                      : trialLines(trial)) ?? [
                       "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
                     ]
                   ).map((line, i) => (

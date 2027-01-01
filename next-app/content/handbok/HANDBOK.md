@@ -16,7 +16,7 @@ administratör gör du det också. Här står det som bara du gör. Delarna för
 - [Ny i inkorgen](#ny-i-inkorgen)
   - [Det här gör du i inkorgen](#det-här-gör-du-i-inkorgen), [Din första dag](#din-första-dag), [Regler som alltid gäller](#regler-som-alltid-gäller)
 - [Rutiner](#rutiner)
-  - [Ta ett ärende, lägga tillbaka det och stänga det](#ta-ett-ärende-lägga-tillbaka-det-och-stänga-det), [Registrera en ny kanin från ett pappersintyg](#registrera-en-ny-kanin-från-ett-pappersintyg), [Lägga ett pappersintyg på en kanin som finns](#lägga-ett-pappersintyg-på-en-kanin-som-finns), [Intyget och Stamboken skiljer sig](#intyget-och-stamboken-skiljer-sig), [Intyget är fel](#intyget-är-fel), [Köpt kanin och försäljning på intyget](#köpt-kanin-och-försäljning-på-intyget), [Fråga medlemmen och ta hand om svaret](#fråga-medlemmen-och-ta-hand-om-svaret), [Suddigt, snett eller felläst foto](#suddigt-snett-eller-felläst-foto), [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida), [Det här gör genbanksansvarig](#det-här-gör-genbanksansvarig)
+  - [Ta ett ärende, lägga tillbaka det och stänga det](#ta-ett-ärende-lägga-tillbaka-det-och-stänga-det), [Registrera en ny kanin från ett pappersintyg](#registrera-en-ny-kanin-från-ett-pappersintyg), [Lägga ett pappersintyg på en kanin som finns](#lägga-ett-pappersintyg-på-en-kanin-som-finns), [Intyget och Stamboken skiljer sig](#intyget-och-stamboken-skiljer-sig), [Intyget är fel](#intyget-är-fel), [Vilken unge är död?](#vilken-unge-är-död), [Köpt kanin och försäljning på intyget](#köpt-kanin-och-försäljning-på-intyget), [Fråga medlemmen och ta hand om svaret](#fråga-medlemmen-och-ta-hand-om-svaret), [Suddigt, snett eller felläst foto](#suddigt-snett-eller-felläst-foto), [Maskera och lägga bilden på kaninens sida](#maskera-och-lägga-bilden-på-kaninens-sida), [Det här gör genbanksansvarig](#det-här-gör-genbanksansvarig)
 - [Genbanksansvarig](#genbanksansvarig)
   - Så gör du: [rätta en kanin](#rätta-en-kanin-i-en-annan-besättning),
     [registrera en kanin](#registrera-en-kanin-i-en-annan-besättning),
@@ -263,6 +263,27 @@ klickar du den och **Skicka mejlet**, så att den som har kaninen inte väntar e
 
 **Lämna över när:** det nya pappret har ett annat nummer, uppfödaren inte håller med eller Stamboken
 har fel.
+
+Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
+
+### Vilken unge är död?
+
+**När:** kullistan har fler levande ungar än kullen hade efter 6 veckor, och ungarna går att skilja
+åt. Rutan **Vilken unge är död?** står då ovanför **När du sparar**. Går de inte att skilja åt
+kommer ingen fråga. Då säger **När du sparar** hur många som markeras som döda.
+
+**Gör så här**:
+
+1. Kontrollera antalet efter 6 veckor mot fotot. Är det fel i Stamboken: lämna över.
+2. Vet du vilken unge som dog: välj den.
+3. Vet du inte: välj **Vet inte: fråga uppfödaren** och klicka **Skriv frågan till uppfödaren**.
+   Mejlet räknar upp ungarna med nummer, kön och färg. Klicka **Skicka mejlet**.
+4. **Spara och nästa** är grå tills du har valt en unge. När svaret har kommit: välj ungen och
+   klicka **Spara och nästa**.
+
+**Klart när:** intyget är sparat, eller frågan är skickad och ärendet väntar.
+
+**Lämna över när:** uppfödaren svarar att alla lever. Då är antalet efter 6 veckor fel.
 
 Mer: [Arbeta i inkorgen](#arbeta-i-inkorgen)
 
@@ -1189,7 +1210,10 @@ sina egna kaniner blir du alltså avsändare.
    allt. För en ny kanin står det vilket nummer den får, om den läggs i en kull som redan finns
    eller om en ny kull skapas, och vilka antal kullen får. För ett pappersintyg står det om
    kaninen får intyget, om det ersätter ett annat, eller om inget ändras. Skulle sparandet
-   avvisas står skälet där, i orange. Har du skrivit in individnumret själv, och det varken är det
+   avvisas står skälet där, i orange. Har kullistan fler levande ungar än antalet efter 6 veckor
+   markeras de som är för många som döda när du sparar, och raden säger hur många. Går ungarna att
+   skilja åt står frågan **Vilken unge är död?** ovanför, se
+   [Vilken unge är död?](#vilken-unge-är-död). Har du skrivit in individnumret själv, och det varken är det
    bildtolkningen läste eller det insändaren skrev, står "Numret … är inskrivet för hand. Kontrollera det mot intyget."
    Jämför numret med fotot en gång till innan du sparar. Efter sparandet står du kvar på intyget
    för kopian och försäljningen.

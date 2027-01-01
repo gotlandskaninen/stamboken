@@ -1746,6 +1746,27 @@ Svarets foto blir ett nytt dokument i samma ärende och jämförs för sig. Det 
 felaktiga dokumenten för kaninen i ärendet blir då klara. Är det Stamboken som är fel rättas den först, och sedan
 sparas samma dokument en gång till med `pappersintyg`.
 
+#### Fler ungar än efter 6 veckor
+
+Ett första intyg får inte ge kullen fler levande än `litter_size6w`. Har kullistan fler levande ungar markerar
+sparandet de som är för många som döda, i samma transaktion (#931, `app/utils/roster_deaths.py`). Det gäller `…/spara`
+här och på samma sätt `POST /api/v2/individual`, kullistans `…/promote`, årsrapportens registrering (inloggad
+och via länken) och `POST /api/v2/certificates/issue/…`. Gamla appen och Rätta registreringen skickar inte fältet och
+nekas som förut.
+
+- **Tomma rader** (inget namn, kön, färg eller anteckning, `fate` `undecided` och ingen annons) går inte att skilja
+  åt. Räcker de tas de sista av dem. Annars väljer handläggaren bland alla levande oregistrerade rader. Raden kaninen
+  själv tar markeras aldrig.
+- **`mark_dead` i svaret:** `{"count": 1, "alive": 4, "rows": null, "text": "1 unge i kullistan markeras som död, …"}`.
+  `rows` är `[{id, name, text}]` när någon ska väljas. Det står i `…/provspara`, och på det nekade sparandet (422
+  `roster_alive_exceeds_6w`).
+- **`mark_dead` i kroppen:** `{count, alive, rows?: [id]}`, det formuläret visade och det som valdes. Stämmer det inte
+  längre svarar sparandet 409 `mark_dead_changed` med det som gäller nu. Utan fältet nekas sparandet, så en gammal flik
+  markerar inget.
+- **Är de registrerade ensamma för många** finns inget att markera: 422 som förut, med `must_mark_dead`.
+- **Ångra registreringen** ger raderna det öde de hade. En rad som har ändrats eller registrerats sedan dess lämnas.
+  Kommandologgen har `MarkKitsDead` och `UnmarkKitsDead`, och inkorgens händelse `sparad` har antalet i `marked_dead`.
+
 #### Breven när kaninen är såld
 
 Köparen har originalet och uppfödaren vet vad som är rätt (#879). `paper_waits` har då `sold`:
@@ -1864,6 +1885,9 @@ byggs om.
   individnummer öppnas. För `pappersintyg` öppnas ingen ruta, och svaret är ett avslag som ovan.
 - **`busy`** är `true` när provet fick vänta mer än 2 sekunder på ett lås, alltså när någon annan skriver
   i samma besättning just då. Inget visas förrän handläggaren ändrar något.
+
+- **`mark_dead`** (#931): kullistan har fler levande ungar än kullens antal efter 6 veckor, så sparandet markerar de
+  som är för många som döda. Se [Fler ungar än efter 6 veckor](#fler-ungar-än-efter-6-veckor).
 
 Anropet tar samma lås som sparandet och förbrukar id:n i databasen. Ett intygsnummer som redan finns
 loggas som vid sparandet. Gränssnittet frågar bara när inget obligatoriskt fält saknas och handläggaren

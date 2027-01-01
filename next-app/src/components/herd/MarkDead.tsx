@@ -1,23 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { MarkDeadBody, MarkDeadOffer } from "@/lib/markDead";
 import styles from "./MarkDead.module.css";
-
-/** The kits too many in the kullista, as the API tells them (roster_deaths.settle, #931). */
-export type MarkDeadOffer = {
-  count: number;
-  alive: number;
-  /** The kits to choose from; null when they cannot be told apart. */
-  rows: { id: number; name: string; text: string }[] | null;
-  /** What the save does, or what to choose. */
-  text: string;
-};
-
-/** The offer in a refused save, or null. */
-export const markDeadOf = (problem?: {
-  extensions?: Record<string, unknown>;
-}) => (problem?.extensions?.mark_dead as MarkDeadOffer | undefined) ?? null;
 
 /** What the form has told and the kits chosen in it; `body` is the field the save sends, so that the API marks them. */
 export function useMarkDead() {
@@ -30,7 +16,7 @@ export function useMarkDead() {
     chosen,
     setChosen: setPicked,
     ready: !offer?.rows || chosen.length === offer.count,
-    body: offer
+    body: (offer
       ? {
           mark_dead: {
             count: offer.count,
@@ -38,7 +24,7 @@ export function useMarkDead() {
             ...(offer.rows ? { rows: chosen } : {}),
           },
         }
-      : {},
+      : {}) as { mark_dead?: MarkDeadBody },
   };
 }
 
@@ -48,23 +34,42 @@ export function MarkDead({
   chosen,
   onChange,
   disabled,
+  button,
+  ask,
 }: {
   offer: MarkDeadOffer;
   chosen: number[];
   onChange: (ids: number[]) => void;
   disabled?: boolean;
+  /** The button that was refused and is pressed again: this form has no "När du sparar" to tell it beforehand. */
+  button?: string;
+  /** The queue's last choice: the handler does not know, and asks the breeder (`more`, once it is chosen). */
+  ask?: {
+    label: string;
+    chosen: boolean;
+    onChoose: (on: boolean) => void;
+    more: ReactNode;
+  };
 }) {
   const { t } = useTranslation();
   const name = useId();
   const { count, alive, rows } = offer;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (button) box.current?.scrollIntoView?.({ block: "nearest" });
+  }, [button, offer]);
+  const again = button && (
+    <p>{t(rows ? "markDead.chooseAgain" : "markDead.again", { button })}</p>
+  );
   if (!rows)
     return (
-      <p className={styles.box} role="status">
-        {offer.text}
-      </p>
+      <div className={styles.box} role="alert" ref={box}>
+        <p>{offer.text}</p>
+        {again}
+      </div>
     );
   const one = count === 1;
-  return (
+  const choice = (
     <fieldset className={styles.box} disabled={disabled}>
       <legend>{t("markDead.which", { count })}</legend>
       <p>{t("markDead.why", { listed: alive + count, alive })}</p>
@@ -73,6 +78,7 @@ export function MarkDead({
           <input
             type={one ? "radio" : "checkbox"}
             name={name}
+            required={one}
             checked={chosen.includes(row.id)}
             onChange={(e) =>
               onChange(
@@ -87,6 +93,24 @@ export function MarkDead({
           {row.text}
         </label>
       ))}
+      {ask && (
+        <label>
+          <input
+            type={one ? "radio" : "checkbox"}
+            name={name}
+            checked={ask.chosen}
+            onChange={(e) => ask.onChoose(e.target.checked)}
+          />
+          {ask.label}
+        </label>
+      )}
+      {ask?.chosen && ask.more}
+      {again}
     </fieldset>
+  );
+  return (
+    <div ref={box} role={button ? "alert" : undefined}>
+      {choice}
+    </div>
   );
 }

@@ -747,6 +747,64 @@ describe("CertificateForm's table for a new rabbit", () => {
     expect(vi.mocked(saveCertificate).mock.lastCall?.[2]).toMatchObject(chosen);
   });
 
+  it("writes to the breeder when the handler does not know which kit is dead (#931)", async () => {
+    const rows = [
+      { id: 72, name: "Unge 2", text: "Unge 2 (G9001-2512): hona, gul" },
+      { id: 73, name: "Unge 3", text: "Unge 3 (G9001-2513): hane, svart" },
+    ];
+    vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
+    vi.mocked(trySave).mockResolvedValue({
+      plan: [],
+      refused: true,
+      mark_dead: { ...MARKS, rows, text: "Välj vilken unge som är död." },
+    });
+    const asked = vi.fn((text: string | null, herd: string | null) => (
+      <p>{`${herd}: ${text}`}</p>
+    ));
+    render(
+      <CertificateForm
+        itemId={12}
+        doc={doc()}
+        colors={["viltgrå"]}
+        canSave
+        askBreeder={asked}
+        onSaved={() => undefined}
+        onSkip={() => undefined}
+      />,
+    );
+    complete();
+    await wait(250);
+    const box = screen.getByRole("group", { name: "Vilken unge är död?" });
+    const unsure = within(box).getByRole("radio", {
+      name: "Vet inte: fråga uppfödaren",
+    });
+    fireEvent.click(unsure);
+    await wait(250);
+    expect(
+      screen.getByRole("button", { name: "Spara och nästa" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("region", { name: "När du sparar" }),
+    ).toHaveTextContent("Du har svarat Vet inte om vilken unge som är död.");
+    fireEvent.click(
+      within(box).getByRole("button", { name: "Skriv frågan till uppfödaren" }),
+    );
+    await wait(0);
+    const [text, herd, , , about] = asked.mock.lastCall as unknown[];
+    expect([herd, about]).toEqual(["G9001", "ask"]);
+    expect(text).toBe(
+      `Hej! Vi lägger in pappersintyget för G9001-2511 i Stamboken. Kullen hade 4 levande efter 6 veckor, men kullistan har 5 levande ungar.
+Vilken av de här ungarna är död?
+- Unge 2 (G9001-2512): hona, gul
+- Unge 3 (G9001-2513): hane, svart
+Svara på det här mejlet med ungens nummer. Lever alla: skriv det, så rättar vi antalet efter 6 veckor.`,
+    );
+    fireEvent.click(within(box).getByRole("radio", { name: /^Unge 3/ }));
+    await wait(250);
+    expect(unsure).not.toBeChecked();
+    expect(asked.mock.lastCall?.[0]).toBeNull(); // the letter closes
+  });
+
   it("words a refusal as Spara words it, and says when the trial failed", async () => {
     vi.mocked(reconcileDocument).mockResolvedValue({ rows: {}, checks: [] });
     vi.mocked(trySave).mockResolvedValueOnce({

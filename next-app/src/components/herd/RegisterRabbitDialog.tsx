@@ -60,6 +60,7 @@ import { useUser } from "@/lib/user-context";
 import { afterBackStep, BackStep, useBackStep } from "@/hooks/useBackStep";
 import type { PaginatedIndividualItem } from "@/redux/api/apiSlice";
 import { IndividualAutocomplete } from "@/components/herd/IndividualAutocomplete";
+import { MarkDead, useMarkDead } from "@/components/herd/MarkDead";
 import {
   NumberConflictDialog,
   PAPER_NUMBER,
@@ -390,6 +391,7 @@ function NewRegistrationDialog({
   const [numberCheck, setNumberCheck] = useState<NumberCheck | null>(null);
   // Row mode: the number the dialog shows and sends; a number_changed refusal brings the row's current one
   const [rowNumber, setRowNumber] = useState(bunny?.provisional_number ?? null);
+  const markDead = useMarkDead(); // #931
   const [conflict, setConflict] = useState<NumberCheck | null>(null);
   const [litterSize6w, setLitterSize6w] = useState("");
   const paper = certificateType === "paper";
@@ -885,6 +887,7 @@ function NewRegistrationDialog({
       resolution,
       litter_size6w: litterSize6w ? parseInt(litterSize6w, 10) : undefined,
       registration_key,
+      ...markDead.body,
       photo_item_id: needsPhoto ? photo.item_id : undefined,
       // the box as it is now: the conflict dialogs send again without asking (the server refuses an unticked one)
       attested:
@@ -977,6 +980,7 @@ function NewRegistrationDialog({
           (!status || status >= 500)));
 
     if (result.success) {
+      markDead.setOffer(null);
       setError(null); // the one above is in the transition, which can end after the receipt is shown
       setConflict(null);
       const ind = result.data.individual;
@@ -999,6 +1003,12 @@ function NewRegistrationDialog({
       return false;
     }
     setConflict(null);
+    if (result.markDead) {
+      // told now, and marked when the breeder registers again; only a change since is an error
+      markDead.setOffer(result.markDead);
+      setError(result.errorStatus === 409 ? result.error : null);
+      return false;
+    }
     // the mating changed since it was named: show the current one before the user saves again
     if (result.errorTitle === "mating_changed") await fetchSuggestion();
     if (
@@ -2225,6 +2235,19 @@ function NewRegistrationDialog({
                 />
               </Box>
             )}
+            {markDead.offer && (
+              <Box sx={{ mt: 2 }}>
+                <MarkDead
+                  offer={markDead.offer}
+                  chosen={markDead.chosen}
+                  onChange={markDead.setChosen}
+                  disabled={isPending}
+                  button={t(
+                    openMating ? "addRabbit.saveWithBirth" : "addRabbit.save",
+                  )}
+                />
+              </Box>
+            )}
           </Box>
         )}
       </DialogContent>
@@ -2264,6 +2287,7 @@ function NewRegistrationDialog({
               isPending ||
               (!unread &&
                 (firstLitter.waiting ||
+                  !markDead.ready ||
                   !color ||
                   !sex ||
                   (!rowMode &&

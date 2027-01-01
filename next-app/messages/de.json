@@ -870,6 +870,11 @@
     "footerLogoAlt": "Föreningen Gotlandskaninen Logo"
   },
   "markDead": {
+    "askNote": "Sie können speichern, sobald Sie Weiß nicht durch eine andere Antwort ersetzt haben.",
+    "unsure_one": "Sie haben bei der Frage, welches Jungtier tot ist, Weiß nicht geantwortet. Ändern Sie die Antwort, sobald Sie es wissen.",
+    "unsure_other": "Sie haben bei der Frage, welche Jungtiere tot sind, Weiß nicht geantwortet. Ändern Sie die Antwort, sobald Sie es wissen.",
+    "again": "Noch ist nichts gespeichert. Stimmt das, drücken Sie erneut auf {{button}}.",
+    "chooseAgain": "Noch ist nichts gespeichert. Wählen Sie und drücken Sie erneut auf {{button}}.",
     "which_one": "Welches Jungtier ist tot?",
     "which_other": "Welche {{count}} Jungtiere sind tot?",
     "why": "Die Wurfliste hat {{listed}} lebende Jungtiere, aber der Wurf hatte {{alive}} lebende nach 6 Wochen."

@@ -1460,6 +1460,11 @@
     "footerLogoAlt": "Föreningen Gotlandskaninen logotype"
   },
   "markDead": {
+    "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar.",
+    "unsure_one": "Du har svarat Vet inte om vilken unge som är död. Byt svar när du vet.",
+    "unsure_other": "Du har svarat Vet inte om vilka ungar som är döda. Byt svar när du vet.",
+    "again": "Inget är sparat än. Stämmer det trycker du på {{button}} igen.",
+    "chooseAgain": "Inget är sparat än. Välj och tryck på {{button}} igen.",
     "which_one": "Vilken unge är död?",
     "which_other": "Vilka {{count}} ungar är döda?",
     "why": "Kullistan har {{listed}} levande ungar, men kullen hade {{alive}} levande efter 6 veckor."

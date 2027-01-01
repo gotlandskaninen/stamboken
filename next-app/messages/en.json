@@ -1276,6 +1276,11 @@
     "zoom": "Zoom"
   },
   "markDead": {
+    "askNote": "You can save once you have changed Do not know to another answer.",
+    "unsure_one": "You answered Do not know about which kit is dead. Change the answer when you know.",
+    "unsure_other": "You answered Do not know about which kits are dead. Change the answer when you know.",
+    "again": "Nothing is saved yet. If this is right, press {{button}} again.",
+    "chooseAgain": "Nothing is saved yet. Choose and press {{button}} again.",
     "which_one": "Which kit is dead?",
     "which_other": "Which {{count}} kits are dead?",
     "why": "The litter list has {{listed}} kits alive, but the litter had {{alive}} alive at 6 weeks."

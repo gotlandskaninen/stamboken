@@ -20,6 +20,7 @@ en egen handbok inne i Stamboken, se [Handböcker](#handböcker).
 - [Del 1 – Uppfödare](#del-1--uppfödare)
   - Så gör du: [parning](#registrera-en-parning), [kull](#registrera-en-kull), [årets första kull](#är-det-årets-första-kull),
     [kullistan](#föra-kullistan), [registrera unge och utfärda intyg](#registrera-en-unge-och-utfärda-intyg),
+    [fler ungar än efter 6 veckor](#fler-ungar-i-kullistan-än-efter-6-veckor),
     [ångra eller rätta en registrering](#ångra-eller-rätta-en-registrering),
     [kanin utan kull](#lägga-till-en-kanin-utan-registrerad-kull), [pappersintygets nummer](#när-pappret-och-stamboken-har-olika-individnummer),
     [kullnummer](#när-kullnumren-inte-stämmer), [bilder](#lägg-till-bilder-på-en-kanin), [pappersintyget för en kanin](#ladda-upp-pappersintyget-för-en-kanin-i-stamboken), [ladda upp intyg](#ladda-upp-intyg),
@@ -632,12 +633,29 @@ Meddelanden som stoppar registreringen:
 | --- | --- |
 | Kan registreras om N dag(ar) | Kullen är yngre än 42 dagar. |
 | Fyll i hur många kaniner som var levande efter 6 veckor innan du kan utfärda intyg. | Fyll i fältet i steg 5 eller **Antal vid 6 veckor** på kullen. |
-| Kullen har … levande i kullistan men … levande vid 6 veckor. … | Markera de ungar som dog med öde **Död** först. Knappen **Välj kaniner att markera som döda** hjälper till. |
+| 1 unge i kullistan markeras som död, så att kullen har 4 levande efter 6 veckor. | Kullistan har fler levande ungar än antalet efter 6 veckor. Inget är sparat än. Stämmer det trycker du på **Registrera** igen. Se [Fler ungar i kullistan än efter 6 veckor](#fler-ungar-i-kullistan-än-efter-6-veckor). |
+| Kullen har … levande i kullistan men … levande vid 6 veckor. … | Fler kaniner är registrerade och levande än antalet efter 6 veckor. Rätta antalet, eller markera de kaniner som dog innan dess som döda. Knappen **Välj kaniner att markera som döda** hjälper till. |
 | Kullen har inga fler intyg kvar: … | Antalet intyg begränsas av antalet levande vid sex veckor. Är det antalet fel, rätta det under **Kullar och parningar**, **Redigera**. |
 | Kullen är full: högst 9 kaniner per kull kan få individnummer. | Fler ungar än nio kan inte registreras i samma kull. |
 | Intyget kunde inte skapas: … | Kaninen är registrerad men intyget misslyckades. Försök igen senare eller kontakta genbanksansvarig. |
 
 ![Registrera kanin](registrera-kanin-mobil.png)
+
+### Fler ungar i kullistan än efter 6 veckor
+
+Kullen fick 5 ungar och 4 levde efter 6 veckor, men i kullistan står alla 5 som levande. Då
+markerar Stamboken den som saknas som död när du registrerar en kanin i kullen, lägger till
+en i årsrapporten eller utfärdar ett digitalt intyg. Du får alltid veta det först:
+
+1. Tryck på knappen som vanligt. Inget sparas än. En ruta säger hur många ungar som
+   markeras som döda.
+2. Står frågan **Vilken unge är död?** i rutan, välj den unge som dog. Frågan kommer bara när
+   det står något om ungarna i kullistan, till exempel kön, färg eller namn. Finns det
+   tillräckligt många rader där inget är ifyllt tas de sista av dem, utan fråga.
+3. Stämmer det, tryck på knappen igen. Är antalet efter 6 veckor fel rättar du det i stället.
+
+Blev det fel unge ändrar du **Öde** på raderna i kullistan. Ångrar du registreringen blir
+ungarna som markerades levande igen.
 
 ### Ångra eller rätta en registrering
 
@@ -1875,7 +1893,10 @@ på det digitala intyget, till exempel gotlandskaninen.se/G1274-2512, leder ocks
   - **Utfärda digitalt intyg**, för en kanin utan intyg, om du får utfärda intyg för den. Saknar
     kullen ett bekräftat antal levande vid sex veckor får du skriva **Levande i kullen efter
     6 veckor**, också när ett preliminärt tal redan visas. Antalet gäller hela kullen och trycks
-    på intyget. Skriv det och klicka **Spara och utfärda intyget**. Är kaninen redan såld finns
+    på intyget. Skriv det och klicka **Spara och utfärda intyget**. Har kullistan fler levande
+    ungar än så säger en ruta hur många som markeras som döda, se
+    [Fler ungar i kullistan än efter 6 veckor](#fler-ungar-i-kullistan-än-efter-6-veckor).
+    Är kaninen redan såld finns
     ingen knapp, för intyget skapas före försäljningen. En kanin med pappersintyg
     får inget digitalt, inte heller när pappersintyget ska rättas. Knappen finns inte i testmiljön.
   - **Ladda upp intyg**, för en kanin med pappersintyg som ännu inte är kontrollerat, om du har
@@ -2161,6 +2182,8 @@ Under listan:
     med individnumret ifyllt. Ta foto av intyget och fyll i uppgifterna. I kullväljaren under
     **Mor** står **(kullen är full)** eller **(saknar kullnummer)** vid kullar som inte går att välja.
     När du sparar registreras kaninen direkt och finns kvar även om du drar tillbaka rapporten.
+    Har kullistan fler levande ungar än antalet efter 6 veckor säger en ruta det först, se
+    [Fler ungar i kullistan än efter 6 veckor](#fler-ungar-i-kullistan-än-efter-6-veckor).
   - Saknas kaninen i Stamboken och är född i en annan besättning laddar du upp ett foto av intyget.
     Under fotot av intyget kan du klicka **Skriv av intyget** (se
     [Skriv av intyget](#skriv-av-intyget)). Ange **Säljarens besättning** (**Besättning i genbanken**
