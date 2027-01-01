@@ -209,6 +209,18 @@ förut, också ett datum som inte kan stämma.
 
 ## Försäljningsförslag
 
+En försäljning via länken registreras vid Skicka, som en inloggads (#897), och ger inget nytt förslag. Förslagen
+här är de som skickades tidigare och fortfarande väntar. Länken ändrar och drar tillbaka bara försäljningar som
+rapporterats via en länk till besättningen i samma rapport; andra får `salj_via_lank`, och kaninen har då
+`sale_locked` i rapportvyn. Skickas en ändrad försäljning medan förslaget väntar tas förslaget tillbaka och
+försäljningen registreras. Köparens sparade uppgifter (`kopare_id` i utkastet) gäller aldrig via länken. Varje
+försäljning kan ge ett mejl till köparen eller köparens besättning. Därför kan varje kanin säljas två gånger per dygn
+via besättningens länkar, så att en rapport kan dras tillbaka och skickas igen, och därutöver går 20 försäljningar
+(`LINK_RESALES`). Sedan svarar Skicka 429 och ingenting skrivs. Har köparens besättning eller genbanksansvarig
+registrerat något senare på kaninen, också att den har dött, kan länken inte ändra eller dra tillbaka försäljningen.
+Detsamma gäller en försäljning som genbanksansvarig har kopplat ett försäljningsbevis till, eftersom köparen då kan
+komma från beviset. Skrivs köparen om via länken måste adressen skrivas igen: den sparade används inte.
+
 `GET …/besattning/<besättning>/<år>/forslag` svarar `{"forslag": [{id, individual_id, number, name,
 to_herd, buyer, buyer_not_recorded, sale_date, buyer_notified_at, kopanmalan}]}` med de förslag som väntar.
 En köpare utanför genbanken visas bara med namn och ort (`buyer`), och `to_herd` är då `null`. En
@@ -413,7 +425,7 @@ Svaret går till `POST …/komplettera` med `{submission_key, revision, rabbits}
 fortfarande är ej angivna och var och en Finns kvar, Död eller Såld. Servern lägger svaren över
 rapportens senaste inskick under rapportens lås och skickar in resten oförändrat: de andra ej
 angivna kaninerna, hälsosvaret, meddelandet och väntande försäljningar står kvar, och datumet då
-rapporten kom in ändras inte. Försäljning via länken blir ett förslag som vanligt. Kvittot och
+rapporten kom in ändras inte. Försäljning via länken registreras som vid Skicka. Kvittot och
 mejlet Å8 är som för Ändra. Utkastet tas inte bort (Jonas 2026-11-26): en kanin som utkastet
 fortfarande har som ej angiven får svaret, och medlemmens andra ändringar står kvar till ett
 vanligt Skicka. `ReportView.report` har `not_stated` och `can_complete_missing`, som är sann så

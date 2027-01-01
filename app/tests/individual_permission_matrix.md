@@ -157,7 +157,7 @@ Fält: `herd`, `selling_date`, `reason`
 | actor | – | – | – | – | – | – | – | – |
 | handlaggare | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | buyer_member | – | – | – | – | ✓ | ✓ | ✓ | ✓ |
-| rapport | – | – | – | – | – | – | – | – |
+| rapport | ✓ | ✓ | ✓ | ✓ | – | – | – | – |
 | corrector | – | – | – | – | – | – | – | – |
 
 ## AssignPaperCertificate

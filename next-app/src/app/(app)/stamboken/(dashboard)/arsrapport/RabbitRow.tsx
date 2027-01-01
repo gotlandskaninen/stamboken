@@ -36,7 +36,7 @@ export interface RabbitRowProps {
   ending: boolean;
   year: number;
   canSell: boolean;
-  // The row's sale is, or becomes on Skicka, a proposal for the genebank manager (5.9).
+  // The row's sale is a proposal that still waits for the genebank manager (5.9).
   proposal?: boolean;
   done: boolean;
   error?: string;

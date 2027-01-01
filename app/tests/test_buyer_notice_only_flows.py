@@ -102,6 +102,7 @@ class TestNoticeOnlyReportFlows(ArsrapportTest):
         self.assertEqual(db.BuyerContact.select().count(), 1)
 
     def test_not_recorded_proposals_can_be_listed_approved_and_rejected(self):
+        self.old_link_sales()
         self.link_submit(
             self.herd,
             self.body(

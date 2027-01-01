@@ -1326,9 +1326,10 @@ densamma som i listan, med ärendets nummer ovanför:
   **Stämmer**, eller **Rättat** när du har ändrat kaninen så att den stämmer med intyget.
   Därefter visas maskningen av fotot. Med **Kontrollera igen** ändrar du Stämmer eller Rättat
   innan du maskar. När du har bekräftat maskningen hamnar kopian på kaninen och ärendet stängs.
-- En försäljning från länken i inbjudan – ärendet säger "Avgörs i
-  årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller
-  avvisar den, se [Status för årsrapporten](#status-för-årsrapporten).
+- En försäljning från länken i inbjudan – nya försäljningar via länken registreras direkt när
+  medlemmen skickar rapporten. Några äldre kan fortfarande vänta. Då säger ärendet "Avgörs i
+  årsrapportens statusvy." med länken **Öppna statusvyn**, där du godkänner eller avvisar
+  försäljningen, se [Status för årsrapporten](#status-för-årsrapporten).
 - **Ändring av kön** på en kanin som har bytt besättning – i listan står det "Vill ändra kön: G1274-2512,
   hane till hona". Ärendet säger vem som ber om det, vad som ska ändras, varför (eller **Ingen förklaring
   lämnad**) och när det skickades. Har kaninen flyttat sedan dess står det också.
@@ -1405,7 +1406,7 @@ inbjudans läge: **Inbjudan skickad**, **Inbjudan studsade**, **Inbjudan misslyc
 **Länken öppnad**. Studsade och misslyckade inbjudningar kommer också under **Att ringa** tills
 besättningen har rapporterat. **Mata in blankett** öppnar inkorgen
 för besättningen, och genbanksansvarig kan välja **I tid** (**Räknas**, **Ja** eller **Nej**)
-på en rad med rapport. Väntar en försäljning från länken finns
+på en rad med rapport. Väntar en äldre försäljning från länken finns
 **Försäljningar**. Det öppnar **Försäljningar från** besättningen, där genbanksansvarig
 klickar **Godkänn** eller **Avvisa …**. Saknas försäljningsbeviset står skälet där. Avvisar du skriver du en **Orsak** (medlemmen får
 den i ett mejl; skriv inte köparens namn) och väljer om kaninen **Finns kvar 31
