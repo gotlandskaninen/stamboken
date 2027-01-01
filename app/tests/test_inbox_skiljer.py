@@ -317,6 +317,163 @@ class NewRabbitCase(ReconcileTest):
         return rabbit
 
 
+class TestAParentReadAsAnother(NewRabbitCase):
+    """
+    #874: the rabbit is registered with another father or mother than the number read. Either the reading or the paper
+    is wrong, and the save takes neither for granted: a wrong paper's number and photo are not put on the rabbit.
+    """
+
+    PARENT = {"father": ("far", "G9003-2331"), "mother": ("mor", "G9001-2221")}
+
+    def read(self, photo=None, sender=None, role="father"):
+        box = self.PARENT[role][0]
+        db.InboxDocument.update(
+            interpretation_status="klar",
+            interpretation=photo and {box: ancestor(*photo.rsplit("-", 1)), "overstruket": []},
+            transcription=sender and {box: ancestor(*sender.rsplit("-", 1))},
+        ).where(db.InboxDocument.id == self.document.id).execute()
+
+    def save(self, *said, verb="spara", role="father", **extra):
+        """`said`: the answer and the number it is about."""
+        compared = {key: TYPED[key] for key in self.compared}
+        answers = {"parents_read": {role: dict(zip(("answer", "read"), said, strict=True))}} if said else {}
+        body = {**self.body, "compared": compared, "registry_kept": {}, **answers, **extra}
+        return self.post(f"{self.path}/{verb}", **body)
+
+    def asks(self, role="father", **changes):
+        rows = self.post(f"{self.path}/avstamning", **{**TYPED, **changes}).get_json()["rows"]
+        self.assertEqual(rows[role]["status"], "stammer")  # the grandparents are compared through it
+        return rows[role].get("asks")
+
+    def refused(self, resp, *words):
+        self.assertEqual(resp.status_code, 409, resp.get_json())
+        for word in words:
+            self.assertIn(word, resp.get_json()["detail"])
+        self.assertIsNone(self.born())
+
+    def test_another_number_than_the_one_read_needs_an_answer(self):
+        """However it came there: typed, by "Menar du" or from a suggestion."""
+        for role, (_, read) in self.PARENT.items():
+            with self.subTest(role):
+                self.read(photo=read, role=role)
+                self.assertEqual(self.asks(role), [{"number": read, "from": "photo"}])
+                label = {"father": "far", "mother": "mor"}[role]
+                self.refused(self.save(), f"Bildtolkningen läste {label} som {read}")
+                self.assertIn(read, str(self.save(verb="provspara").get_json()))
+
+    def test_an_older_page_cannot_skip_it(self):
+        self.read(photo="G9003-2331")
+        self.refused(self.post(f"{self.path}/spara", **self.body), "G9003-2331")
+
+    def test_nor_can_a_litter_chosen_for_the_rabbit(self):
+        self.read(photo="G9003-2331")
+        litter = db.Breeding.create(
+            breeding_herd_id=self.h["G9001"],
+            mother=self.mother,
+            father=self.father,
+            birth_date=TYPED["birth_date"],
+            litter_number=1,
+            litter_size=5,
+            litter_size6w=4,
+        )
+        body = {k: v for k, v in self.body.items() if k not in ("mother", "father", "birth_date")}
+        self.refused(self.post(f"{self.path}/spara", **body, breeding_id=litter.id), "G9003-2331")
+
+    def test_the_photo_was_misread(self):
+        self.read(photo="G9003-2331")
+        resp = self.save("misread", "G9003-2331")
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(self.born().certificate, TYPED["paper_certificate"])
+        self.assertNotIn("paper_waits", resp.get_json()["document"])
+
+    def paper_wrong(self, role):
+        read = self.PARENT[role][1]
+        self.read(photo=read, role=role)
+        trial = self.save("wrong", read, verb="provspara", role=role).get_json()
+        self.assertIn("Intyget läggs in när det är rättat.", trial["plan"][0])
+        resp = self.save("wrong", read, role=role)
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        rabbit = self.born()
+        self.assertEqual((rabbit.certificate, rabbit.digital_certificate), (None, None))
+        self.assertEqual(getattr(rabbit.breeding, role).number, TYPED[role])
+        waits = resp.get_json()["document"]["paper_waits"]
+        self.assertEqual(waits["says"], {role: read})
+        self.assertEqual(waits["on_paper"][role], read)
+        self.assertFalse(waits["settled"])
+        self.assertTrue(waits["rows"][role]["registry"].startswith(TYPED[role]))
+        # the photo neither
+        self.assertEqual(self.masks(self.path).status_code, 409)
+        self.assertIsNone(db.InboxDocument.get_by_id(self.document.id).public_path)
+        self.assertEqual(inbox.wrong_before(rabbit), {role})  # and the corrected one is compared there
+
+    def test_the_paper_has_another_father(self):
+        self.paper_wrong("father")
+
+    def test_the_paper_has_another_mother(self):
+        self.paper_wrong("mother")
+
+    def test_a_grandparent_wrong_too(self):
+        self.read(photo="G9003-2331")
+        resp = self.save("wrong", "G9003-2331", **self.answers())
+        self.assertEqual(resp.status_code, 201, resp.get_json())
+        self.assertEqual(
+            resp.get_json()["document"]["paper_waits"]["says"], {"father": "G9003-2331", "farfar": "G9004-2011"}
+        )
+
+    def test_no_question_where_nothing_says_another(self):
+        number = TYPED["father"]
+        for case, read in {
+            "nothing read": {"photo": "-"},
+            "read as registered": {"photo": number},
+            "only the sender has another": {"photo": number, "sender": "G9003-2331"},
+            "without the genebank's letter": {"photo": "9003-2311"},
+            "a space for the hyphen": {"photo": "G 9003-23 11"},
+        }.items():
+            with self.subTest(case):
+                self.read(**read)
+                self.assertIsNone(self.asks())
+                trial = self.save(verb="provspara").get_json()
+                self.assertFalse(trial["refused"], trial)
+
+    def test_the_senders_number_where_the_photo_has_none(self):
+        self.read(photo="-", sender="G9003-2331")
+        self.assertEqual(self.asks(), [{"number": "G9003-2331", "from": "sender"}])
+        self.refused(self.save(), "Insändaren skrev far som G9003-2331")
+
+    def test_both_have_another(self):
+        self.read(photo="G9003-2331", sender="G9003-2113")
+        self.assertEqual([a["number"] for a in self.asks()], ["G9003-2331", "G9003-2113"])
+        resp = self.save("wrong", "G9003-2113")
+        self.assertEqual(resp.get_json()["document"]["paper_waits"]["says"], {"father": "G9003-2113"})
+
+    def test_the_other_genebanks_number_is_another(self):
+        self.read(photo="M9005-2311")
+        self.refused(self.save(), "M9005-2311")
+
+    def test_an_answer_about_another_reading_is_refused(self):
+        """Read again since: the handler has not seen it, and "the paper is wrong" is never dropped unheard."""
+        for now in ("G9003-2113", TYPED["father"], "-"):
+            for said in ("misread", "wrong"):
+                with self.subTest(now=now, said=said):
+                    self.read(photo=now)
+                    self.refused(self.save(said, "G9003-2331"), "Ladda om sidan")
+
+    def test_an_answer_of_another_shape(self):
+        self.read(photo="G9003-2331")
+        for said in (5, [], {"father": "wrong"}, {"father": {"answer": "nja", "read": "G9003-2331"}}, {"farfar": {}}):
+            with self.subTest(said):
+                self.assertEqual(self.save(parents_read=said).status_code, 400)
+
+    def test_a_suggestion_says_what_taking_it_answers(self):
+        raw = {"far": ancestor("G9003", "2331", "Max"), "farfar": ancestor("G9003", "2011")}
+        db.InboxDocument.update(
+            interpretation_status="klar", interpretation={**raw, "farmor": ancestor("G9003", "2112")}
+        ).where(db.InboxDocument.id == self.document.id).execute()
+        rows = self.post(f"{self.path}/avstamning", **{**TYPED, "father": ""}).get_json()["rows"]
+        (rabbit,) = rows["father"]["suggested"]["rabbits"]
+        self.assertEqual(rabbit["asks"], [{"number": "G9003-2331", "from": "photo"}])
+
+
 class TestNewRabbit(NewRabbitCase):
     """#809, #870: saved from a certificate that differs."""
 

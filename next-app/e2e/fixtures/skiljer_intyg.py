@@ -11,8 +11,8 @@ With {"new": true, "copied": true} the farfar's box has the morfar's number. Wit
 buck of the herd ("fits") has the farfar and farmor the paper says.
 With {"new": true, "fathers": true} the sender has written another father ("other_father") than the reading's, and
 nothing else differs. With {"new": true, "misread": true} two digits of the father's number have changed places in the
-reading ("misread"), and no rabbit has that number; with "brothers" his name is not on the paper either, and he has a
-brother ("brother").
+reading ("misread"), and no rabbit has that number; with "paper" the certificate itself says so, and with "brothers" it
+has no name of his either, and he has a brother ("brother").
 
 With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo. With {"password": …} the
 herds' holders ("logins": breeder, buyer) can log in.
@@ -159,7 +159,13 @@ def main(arg):
             reading["far"] |= {"ar_kull_individ": "2121"} | ({"namn": ""} if arg["misread"] == "brothers" else {})
         image = Image.new("RGB", (1200, 1600), (225, 238, 215))
         draw = ImageDraw.Draw(image)
-        for y, line in enumerate((shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9")):
+        lines = [shown, certificate, reading["namn"], reading["fodelsedatum"], "Hona", "9 / 9"]
+        for key in ("far", "farfar", "farmor", "mor", "morfar", "mormor"):
+            if entry := reading.get(key):
+                right = key == "far" and arg.get("misread") is True  # only the reading has it wrong
+                number = "2211" if right else entry["ar_kull_individ"]
+                lines.append(f"{key.capitalize()}: {entry['genbanksnr']}-{number} {entry['namn']}")
+        for y, line in enumerate(lines):
             draw.text((100, 100 + y * 120), line, fill=(20, 20, 30), font_size=60)
         buyer, from_herd, by = new_herd("kopare") if arg.get("bought") else (None, herd, owner)
         item, (document,) = inbox.create_upload(

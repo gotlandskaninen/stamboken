@@ -512,8 +512,12 @@ def reconcile(item, document, body, user):
         for role in ("father", "mother"):
             said = _said(role, typed, numbers, readings, elsewhere)
             if suggested := _suggest(registry, view, role, said, born, breeder):
+                for likely in suggested["rabbits"]:
+                    likely["asks"] = _read_as_another(registry, document, role, likely["number"])
                 rows[role]["suggested"] = suggested
                 rows[role].pop("near", None)  # by the number alone
+            if numbers[role] and (asks := _read_as_another(registry, document, role, numbers[role])):
+                rows[role]["asks"] = asks
     for role in ("father", "mother"):
         if rows[role]["status"] == MATCH:  # the grandparent rows were compared through this parent
             others = _Others(registry, view, role, parents[role], numbers, found, born, breeder, rows)
@@ -668,6 +672,37 @@ def paper_wrong(compared, wrong, kept, body_kept):
     if empty := [k for k in DATA_ROWS if k in wrong and not str((compared or {}).get(k, "")).strip()]:
         raise InboxError(400, f"Skriv vad som står på intyget för {_names(empty)}, eller välj ett annat svar.")
     return {k: str((compared or {}).get(k, "")).strip()[:MAX_TYPED] for k in kept if k in wrong}
+
+
+def parents_wrong(document, registered, said, genebank_id):
+    """
+    #874: {"father" and "mother": the number on the paper} where the handler says the paper is wrong. A new rabbit
+    `registered` with another father or mother than the number read needs an answer in `said` (parents_read), {role:
+    {"read": the number it is about, "answer": "misread" or "wrong"}}: taken for granted neither when it is left out
+    (409) nor when something else has been read since.
+    """
+    said = {} if said is None else said
+    if not isinstance(said, dict) or not all(
+        role in ("father", "mother") and isinstance(a, dict) and a.get("answer") in ("misread", "wrong")
+        for role, a in said.items()
+    ):
+        raise InboxError(400, 'parents_read är {"father": {"read": numret, "answer": "misread" eller "wrong"}}.')
+    registry, wrong = _Registry(genebank_id), {}
+    for role in ("father", "mother"):
+        asks = _read_as_another(registry, document, role, registered.get(role))
+        if role in said:
+            if said[role].get("read") not in [a["number"] for a in asks]:
+                text = f"Det som lästes som {LABELS[role].lower()} har ändrats sedan du valde. Ladda om sidan."
+                raise InboxError(409, text)
+            if said[role]["answer"] == "wrong":
+                wrong[role] = said[role]["read"]
+        elif asks:
+            by = {"photo": "Bildtolkningen läste", "sender": "Insändaren skrev"}[asks[0]["from"]]
+            text = (
+                f"{by} {LABELS[role].lower()} som {asks[0]['number']}. Välj om det är fel läst eller om intyget är fel."
+            )
+            raise InboxError(409, text)
+    return wrong
 
 
 def held_back(body):
@@ -875,6 +910,30 @@ def _as_read(registry, raw):
     return found
 
 
+def _read_as_another(registry, document, role, number):
+    """
+    #874: [{"number", "from"}] of those read as the `role`'s that are not `number`, as it is written anywhere: the
+    photo's first, then what the sender wrote. [] where the photo, or the sender when nothing was read off it, has it.
+    """
+    key, found = {"father": "far", "mother": "mor"}[role], []
+    for source, raw in (("photo", document.interpretation), ("sender", document.transcription)):
+        raw = raw if isinstance(raw, dict) else {}
+        entry, struck = _entry(raw, key), raw.get("overstruket")
+        if (parsed := registry.parse(entry)) and not (isinstance(struck, list) and key in struck):
+            letter = re.match(r"\s*([A-Za-z]?)", _number_text(entry))[1].upper() or registry.letter
+            found.append({"number": as_registered(f"{letter}{parsed[0]}-{parsed[1]}"), "from": source})
+    registered = number_key(as_registered(str(number or "").strip().upper()), registry.genebank_id)
+
+    def another(read):  # the letter aside: one misread as the other genebank's has the same digits
+        return number_key(read["number"], registry.genebank_id)[1:] != registered[1:]
+
+    if not found or not another(found[0]):
+        return []
+    if found[0]["number"] == found[-1]["number"]:  # both say the same: the photo's
+        return found[:1]
+    return [read for read in found if another(read)]
+
+
 def _said(role, typed, numbers, readings, elsewhere=()):
     """
     What the paper says of the `role`, for _suggest: {"names", role: numbers, and each grandparent: numbers}. The
@@ -948,7 +1007,7 @@ def _suggest(registry, view, role, said, birth, breeder):
             text += " Ett tecken i numret skiljer."
         elif _close(rabbit.number, said[role]):
             text += " Två siffror i numret har bytt plats."
-        rabbits.append({"number": rabbit.number, "text": text})
+        rabbits.append({"number": rabbit.number, "name": rabbit.name, "text": text})
     return {"rabbits": rabbits, "more": len(likely) - len(rabbits)}
 
 

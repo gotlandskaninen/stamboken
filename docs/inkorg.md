@@ -1464,13 +1464,18 @@ Svarar handläggaren "fotot lästes fel" på en rad skickar formuläret raden i 
 emellan). Rådet på de andra raderna, och kontrollerna, blir då som om Stambokens värde stod där. Raden jämförs som förut.
 
 **Trolig far eller mor (#874).** Vid `ny_kanin` kan raderna `father` och `mother` ha `suggested`: vem föräldern troligen
-är när numret lästes eller skrevs fel. Inget fylls i. Handläggaren klickar "Fyll i …", och raden jämförs sedan som
-vanligt. Modellen som läser fotot får aldrig något ur Stamboken; sökningen görs efteråt, lika för det
+är när numret lästes eller skrevs fel. Inget fylls i. Handläggaren klickar, och raden jämförs sedan som vanligt.
+Modellen som läser fotot får aldrig något ur Stamboken; sökningen görs efteråt, lika för det
 bildtolkningen läste och det insändaren skrev.
 
 ```json
 "suggested": {
-  "rabbits": [{"number": "G2-1711", "text": "Troligen G2-1711 Olle. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer."}],
+  "rabbits": [{
+    "number": "G2-1711",
+    "name": "Olle",
+    "text": "Troligen G2-1711 Olle. Farfar, farmor och namnet stämmer. Ett tecken i numret skiljer.",
+    "asks": [{"number": "G2-1171", "from": "photo"}]
+  }],
   "more": 0
 }
 ```
@@ -1488,6 +1493,26 @@ bildtolkningen läste och det insändaren skrev.
   bara åt av namnet.
 - Har en kanin numret som redan står där, och säger ingen far- eller morförälder emot den, kommer inget förslag. Undantag:
   bara den andra har namnet.
+- När flera passar lika bra och intyget är fel väljer handläggaren ingen av dem. Frågan till uppfödaren räknar då upp dem
+  ("Det kan vara G2-1711 Olle, G2-1712 Ove eller någon annan."). Det är det enda mejl som föreslår vem en förälder är.
+
+**Ett annat nummer än det lästa (#874).** Registreras kaninen med en annan far eller mor än den som lästes är antingen
+läsningen eller intyget fel, och är det intyget ska det inte läggas på kaninen. `father` och `mother` har därför `asks`: de
+nummer som lästes och inte är det som står i rutan, bildtolkningens först (`from`: `photo` eller `sender`). `asks` på ett
+förslag är detsamma för den kaninen. Raden är `stammer` som förut. `asks` saknas när inget nummer lästes, när
+bildtolkningen läste det som står i rutan (vad insändaren än skrev), när bara skrivsättet eller genbankens bokstav
+skiljer, och i en ruta som är överstruken. Har bildtolkningen inget nummer gäller insändarens.
+
+`…/spara` och `…/provspara` kräver ett svar för varje rad med `asks`, räknat om på servern mot den far och mor som kaninen
+registreras med, också när de kommer från `breeding_id` och när `compared` saknas:
+
+```json
+"parents_read": {"father": {"read": "G2-1171", "answer": "misread"}}
+```
+
+- `misread`: fotot (eller insändaren) hade fel. Intyget sparas som vanligt.
+- `wrong`: intyget är fel. `read` går in i `paper_wrong`, och kaninen registreras utan intygsnummer och foto (#870).
+- Inget svar: 409 med vad som lästes. Ett svar om ett nummer som inte längre är läst: 409, ladda om. Annan form: 400.
 
 Passar ingen står "Pappret och registret anger olika föräldrar till far. Fråga uppfödaren eller lämna
 ärendet till genbanksansvarig." Har förälderns eget pappersintyg en kopia på dess sida, och får

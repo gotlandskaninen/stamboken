@@ -21,6 +21,7 @@ import {
   type CertForm,
   type Grandparents,
   type Proposal,
+  type ReadAs,
   type ReconciledRow,
   type Reconciliation,
   type RowKey,
@@ -352,9 +353,9 @@ function RabbitField({
  * The queue's certificate form, row by row (#787): first the rows that differ, one open at a time, with what the
  * sender wrote, what the image reading read and what Stamboken has beside each other; then the rest of the
  * certificate as fields. The checks are recomputed by the caller as the handler types. A number not in the registry
- * offers those one character off, a new rabbit's father or mother who it may be (#874), an osäker row offers to take what was read, and a row the registry has a value
- * for offers "Samma som Stamboken" (#706). A grandparent has a field only in `typedGrandparents`. A new rabbit's
- * number already in the registry offers to switch to that rabbit.
+ * offers those one character off, a new rabbit's father or mother who it may be (#874), an osäker row offers to take
+ * what was read, and a row the registry has a value for offers "Samma som Stamboken" (#706). A grandparent has a field
+ * only in `typedGrandparents`. A new rabbit's number already in the registry offers to switch to that rabbit.
  */
 export function ReconcileTable({
   mode,
@@ -375,6 +376,7 @@ export function ReconcileTable({
   typedGrandparents = [],
   questions,
   onAnswer,
+  onSuggested,
   locked,
   canEdit,
   canAsk,
@@ -417,7 +419,15 @@ export function ReconcileTable({
   typedGrandparents?: RowKey[];
   /** #617, #809: the rows that differ from Stamboken and need the handler's answer. */
   questions: Question[];
-  onAnswer: (row: Question, answer: Answer) => void;
+  /** `paper`: the number read that the answer is about (#874). */
+  onAnswer: (row: Question, answer: Answer, paper?: string) => void;
+  /** #874: a suggested father or mother is taken with its answer, or with "ask" the breeder is asked who it is. */
+  onSuggested?: (
+    key: "father" | "mother",
+    answer: "misread" | "wrong" | "ask",
+    number?: string,
+    paper?: string,
+  ) => void;
   /** A sale waits for its answer: the answers are not changed now. */
   locked: "sent" | "waiting" | null;
   canEdit: (key: RowKey) => boolean;
@@ -456,8 +466,6 @@ export function ReconcileTable({
   const [typing, setTyping] = useState<RowKey[]>([]);
   // Rows the handler is done with, and the value then: closed also where the registry has a remark.
   const [passed, setPassed] = useState<Partial<Record<RowKey, string>>>({});
-  // #874: the suggestion clicked, which the row says as long as the field has it.
-  const [took, setTook] = useState<Partial<Record<RowKey, string>>>({});
   const [errorsAt, setErrorsAt] = useState(errors);
   const [picked, setPicked] = useState<RowKey | null>(null);
   const [reopened, setReopened] = useState<RowKey | null>(null);
@@ -638,7 +646,7 @@ export function ReconcileTable({
       typing.includes(key) ||
       sidesOf(key)?.pending ||
       (q && !q.answer) ||
-      lacks(mode, key, values, colors) ||
+      (!q?.oneOf && lacks(mode, key, values, colors)) ||
       (doubtful(key) && !isPassed(key)) ||
       errorOf(key)
     );
@@ -782,6 +790,41 @@ export function ReconcileTable({
     )
       change(key, "");
   };
+  /** #874: why a new rabbit's father or mother (`number`) is not what was read: a button for each answer. */
+  const answerButtons = (
+    number: string,
+    asks: ReadAs[],
+    say: (answer: "misread" | "wrong", paper: string) => void,
+    given?: Question,
+    photoOnly = false,
+  ) => (
+    <>
+      <button
+        type="button"
+        className="sb-btn sb-btn-secondary"
+        aria-pressed={given && given.answer === "misread"}
+        onClick={() => say("misread", asks[0].number)}
+      >
+        {t(`queueDetail.differs.parent.misread.${asks[0].from}`, { number })}
+      </button>
+      {(photoOnly ? [] : asks).map((a) => (
+        <button
+          key={a.number}
+          type="button"
+          className="sb-btn sb-btn-secondary"
+          aria-pressed={
+            given && given.answer === "wrong" && given.typed === a.number
+          }
+          onClick={() => say("wrong", a.number)}
+        >
+          {t(
+            `queueDetail.differs.parent.${asks.length > 1 ? "wrongOf" : "wrong"}`,
+            { number, paper: a.number },
+          )}
+        </button>
+      ))}
+    </>
+  );
   /** What the registry offers for a row. `after` keeps the focus when the button clicked goes away. */
   const offers = (key: RowKey, after: () => void) => {
     const row = answer?.rows[key];
@@ -811,6 +854,10 @@ export function ReconcileTable({
     const button = "sb-btn sb-btn-secondary sb-btn-sm";
     const near = gp ? [] : (row?.near ?? []);
     const suggested = row?.suggested;
+    // as likely: who of them a wrong paper should name is the breeder's to say
+    const several =
+      !!suggested && suggested.rabbits.length + suggested.more > 1;
+    const parent = key === "mother" ? "mother" : "father";
     const existing = mode === "ny_kanin" ? row?.existing : undefined;
     return (
       <>
@@ -849,25 +896,50 @@ export function ReconcileTable({
         {suggested && (
           <ul
             className={styles.suggested}
-            aria-label={`Förslag: ${labelOf(key)}`}
+            aria-label={`${labelOf(key)} kan vara`}
             data-tyck-till="dolj"
           >
             {suggested.rabbits.map((r) => (
               <li key={r.number}>
                 <span>{r.text}</span>
-                <button
-                  type="button"
-                  className={button}
-                  onClick={() => {
-                    setTook((all) => ({ ...all, [key]: r.number }));
-                    put(r.number);
-                  }}
-                >
-                  Fyll i {r.number}
-                </button>
+                {r.asks?.length ? (
+                  answerButtons(
+                    r.number,
+                    r.asks,
+                    (answer, paper) => {
+                      onSuggested?.(parent, answer, r.number, paper);
+                      after();
+                    },
+                    undefined,
+                    several,
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={() => put(r.number)}
+                  >
+                    Fyll i {r.number}
+                  </button>
+                )}
               </li>
             ))}
             {suggested.more > 0 && <li>{suggested.more} till kan passa.</li>}
+            {several && canAsk && !!suggested.rabbits[0]?.asks?.length && (
+              <li>
+                <button
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  aria-pressed={questionOf(key)?.answer === "ask"}
+                  onClick={() => {
+                    onSuggested?.(parent, "ask");
+                    after();
+                  }}
+                >
+                  {t(`queueDetail.differs.parent.ask.${parent}`)}
+                </button>
+              </li>
+            )}
           </ul>
         )}
         {near.length > 0 && (
@@ -898,6 +970,16 @@ export function ReconcileTable({
   /** A settled row's line: the result, and where it is from. */
   const result = (key: RowKey): [string, string] => {
     const q = questionOf(key);
+    if (q?.asks && q.answer === "misread")
+      return [
+        q.registry,
+        q.asks
+          .map(
+            (a) =>
+              `${a.from === "photo" ? "Fotot lästes" : "Insändaren skrev"} fel: ${a.number}.`,
+          )
+          .join(" "),
+      ];
     if (q?.answer === "wrong")
       return [q.registry, `Intyget är fel: där står ${q.typed}.`];
     if (q?.answer === "misread")
@@ -907,7 +989,9 @@ export function ReconcileTable({
     if (q?.answer === "ask")
       return [
         t(`queueDetail.differs.answer.${canAsk ? "ask" : "unsure"}`),
-        `På intyget står ${q.typed}, i Stamboken ${q.registry}.`,
+        q.oneOf
+          ? `På intyget står ${q.typed}.`
+          : `På intyget står ${q.typed}, i Stamboken ${q.registry}.`,
       ];
     const value = values[key].trim();
     const both = sidesOf(key);
@@ -923,17 +1007,6 @@ export function ReconcileTable({
     const theirs = seen?.rows[key];
     const note = doubtful(key) ? (theirs?.note ?? WORD[theirs!.status]) : "";
     const remark = note && ` ${note[0].toUpperCase()}${note.slice(1)}.`;
-    if (value && took[key] === value && !from.length)
-      return [
-        value,
-        [
-          "Du tog förslaget.",
-          sender && `Insändaren skrev ${word(key, sender)}.`,
-          reading && `Bildtolkningen läste ${word(key, reading)}.`,
-        ]
-          .filter(Boolean)
-          .join(" ") + remark,
-      ];
     return [
       shown(key, value || null),
       from.length
@@ -1061,7 +1134,7 @@ export function ReconcileTable({
               ? registry(row, key)
               : afterName(shown(key, row.registry))
             : (q?.registry ?? "") // kept while the next answer is awaited
-          : source
+          : source && !q!.asks && !q!.oneOf
             ? q!.typed
             : word(
                 key,
@@ -1245,7 +1318,20 @@ export function ReconcileTable({
         )}
         {field_ && <div onBlur={dropLetter(key)}>{field(key, label)}</div>}
         {offers(key, () => done(key))}
-        {q && !both?.pending && (
+        {q?.asks && !both?.pending && (
+          <div className={styles.answers}>
+            {answerButtons(
+              q.registry,
+              q.asks,
+              (answer, paper) => {
+                onAnswer(q, answer, paper);
+                done(key);
+              },
+              q,
+            )}
+          </div>
+        )}
+        {q && !q.asks && !q.oneOf && !both?.pending && (
           <>
             {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
             <div className={styles.answers}>

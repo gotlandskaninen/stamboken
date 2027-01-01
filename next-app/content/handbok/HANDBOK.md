@@ -643,11 +643,22 @@ sina egna kaniner blir du alltså avsändare.
 
      **Är faderns eller moderns nummer fel läst eller skrivet** söker Stamboken efter vem det kan vara. Hittas
      någon står det i raden, till exempel "Troligen G1398-2011 Fårö Grundare. Farfar, farmor och namnet
-     stämmer. Två siffror i numret har bytt plats." Jämför med fotot. Är det rätt kanin klickar du **Fyll i
-     G1398-2011**. Inget fylls i av sig självt, och raden säger sedan vad som lästes. Kan det vara flera
-     står högst tre, och hur många till som passar. Syskon går bara att skilja åt på namnet: står inget namn på
-     intyget frågar du uppfödaren. Förslaget kan komma också när numret finns i Stamboken, om resten av
-     intyget pekar på en annan kanin.
+     stämmer. Två siffror i numret har bytt plats." Inget fylls i av sig självt. Titta på fotot och svara:
+     - **Fotot lästes fel: på intyget står G1398-2011**. Numret fylls i, och intyget sparas som vanligt.
+     - **Intyget är fel: rätt är G1398-2011**. Numret fylls i. Kaninen registreras utan intyget, och ärendet
+       väntar på ett rättat intyg.
+
+     Kan det vara flera står högst tre, och hur många till som passar. Syskon går bara att skilja åt på
+     namnet. Är det intyget som är fel väljer du då ingen av dem: klicka **Intyget är fel: fråga uppfödaren
+     vem som är far** och sedan **Skriv frågan till uppfödaren**. Mejlet räknar upp kaninerna och säger att det
+     också kan vara någon annan. Förslaget kan komma också när numret finns i Stamboken, om resten av intyget
+     pekar på en annan kanin.
+
+     **Skriver du ett annat nummer för fadern eller modern än det som lästes** väljer du mellan samma två svar,
+     också när du klickar på ett nummer efter "Menar du:". Läste bildtolkningen inget gäller frågan det som
+     insändaren skrev. Klickar du på insändarens nummer under "Klicka på det som står på fotot" räknas det som
+     att fotot lästes fel. Raden säger sedan vad du svarade: "Fotot lästes fel: G1398-2101." eller "Intyget är
+     fel: där står G1398-2101."
 
      **Under en far- eller morförälder som skiljer sig** står ett råd. Det väljer ingenting åt dig:
      - **Troligen ett skrivfel**: ingen annan kanin i Stamboken med föräldrarna på intyget kan vara
