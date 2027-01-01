@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useMode } from "@/lib/mode-context";
+import { CaseSale, decidesSale } from "./CaseSale";
 import {
   caseSort,
   lacksRole,
@@ -23,8 +24,9 @@ type Props = {
 export function CaseTask(props: Props) {
   const { item, user, myGenebanks } = props;
   const sort = caseSort(item);
-  if (!sort || item.closed_at || lacksRole(user, item.genebank_id, myGenebanks))
-    return null;
+  if (!sort || lacksRole(user, item.genebank_id, myGenebanks)) return null;
+  if (decidesSale(item, user)) return <CaseSale key={item.id} item={item} />;
+  if (item.closed_at) return null;
   return <Task {...props} sort={sort} />;
 }
 
@@ -56,12 +58,8 @@ function Task({ item, user, sort }: Props & { sort: string }) {
       step = ["sell", sale.href];
     }
   } else if (sort === "sale_proposal") {
-    if (item.report_year && manages(user, item.genebank_id))
-      step = [
-        "status",
-        `/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}`,
-      ];
-    else text = "sale_proposalOther";
+    // who decides it has CaseSale instead
+    text = "sale_proposalOther";
   } else if (item.sale_request?.decides) {
     step = ["open", page];
   } else {

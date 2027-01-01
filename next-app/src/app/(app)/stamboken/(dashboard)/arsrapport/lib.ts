@@ -1824,10 +1824,18 @@ export interface SaleProposalRow {
   kopanmalan_avviker: PurchaseNotice | null; // its notice dated too far off or across 31/12 (M1)
 }
 
-export type StatusFilter = "att_ringa" | "ej_svarat" | "alla" | RowState;
+export type StatusFilter =
+  | "forsaljningar" // herds with a sale to approve (#896)
+  | "att_ringa"
+  | "ej_svarat"
+  | "alla"
+  | RowState;
 
 export const parseFilter = (v: string | undefined): StatusFilter =>
-  v === "att_ringa" || v === "ej_svarat" || ROW_STATES.includes(v as RowState)
+  v === "forsaljningar" ||
+  v === "att_ringa" ||
+  v === "ej_svarat" ||
+  ROW_STATES.includes(v as RowState)
     ? (v as StatusFilter)
     : "alla";
 
@@ -1867,6 +1875,8 @@ export function filterRows(
   today: string = todayStockholm(),
 ): StatusRow[] {
   if (filter === "alla") return rows;
+  if (filter === "forsaljningar")
+    return rows.filter((r) => r.flags.forsaljning_vantar > 0);
   if (filter === "ej_svarat") return rows.filter((r) => r.needs_report);
   if (filter === "att_ringa")
     return rows.filter((r) => toCall(r, deadline, today));

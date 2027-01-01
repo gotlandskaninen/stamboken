@@ -26,6 +26,11 @@ const actions = vi.hoisted(() => ({
   waitForParent: vi.fn(),
 }));
 vi.mock("@/app/(app)/stamboken/(dashboard)/inkorg/actions", () => actions);
+vi.mock("@/app/(app)/stamboken/(dashboard)/arsrapport/actions", () => ({
+  saleProposals: async () => ({ ok: true, data: { forslag: [] } }),
+  approveSale: vi.fn(),
+  rejectSale: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The canvas needs a browser: a stub that shows the rotation and the angle and
 // can turn and straighten, and a button per rectangle on the photo that selects
@@ -2763,21 +2768,16 @@ describe("WorkView: a sale proposal", () => {
     report_year: 2025,
   });
 
-  it("links to its own round's status view, not the newest round's", () => {
-    render(view(proposal, boss, false, [2026])); // 2026 is the newest round the genebank activated
-    expect(screen.getByText(/Avgörs i årsrapportens statusvy/)).toBeTruthy();
+  it("decides it in the case for who may (#896)", async () => {
+    render(view({ ...proposal, herd: "G9001" }, boss, false, [2026]));
     expect(
-      screen.getByRole("link", { name: "Öppna statusvyn" }),
-    ).toHaveAttribute(
-      "href",
-      "/stamboken/arsrapport/status/2025?genebank_id=1",
-    );
+      await screen.findByText(/Försäljningen väntar inte längre/),
+    ).toBeTruthy();
   });
 
-  it("keeps the text without a year", () => {
-    render(view({ ...proposal, report_year: null }, boss, false, [2026]));
-    expect(screen.getByText(/Avgörs i årsrapportens statusvy/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Öppna statusvyn" })).toBeNull();
+  it("leaves a helper's to genbanksansvarig", () => {
+    render(view({ ...proposal, herd: "G9001" }, helper, false, [2026]));
+    expect(screen.getByText(/Genbanksansvarig godkänner/)).toBeTruthy();
   });
 });
 
@@ -3284,7 +3284,7 @@ describe("WorkView: a purchase notice (4a Task 5)", () => {
       screen.getByRole("link", { name: "Öppna statusvyn" }),
     ).toHaveAttribute(
       "href",
-      "/stamboken/arsrapport/status/2025?genebank_id=1",
+      "/stamboken/arsrapport/status/2025?genebank_id=1&filter=forsaljningar",
     );
   });
 });

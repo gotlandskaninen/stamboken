@@ -121,6 +121,7 @@ import { JustOpened } from "../JustOpened";
 import { WriteNote } from "../WriteNote";
 import { MoveAnswer } from "../MoveAnswer";
 import { OneMoreRabbit, SalePanel } from "./SalePanel";
+import { CaseSale, decidesSale } from "../CaseSale";
 import { readsMatrikel } from "@/components/individual/BuyerFields";
 import styles from "../inkorg.module.css";
 
@@ -1777,21 +1778,14 @@ export function WorkView({
             !(doc || saleProposal || purchaseUpload || escalatedSale)
           }
         >
-          {saleProposal && (
-            <p className={styles.note}>
-              Avgörs i årsrapportens statusvy.
-              {item.report_year && item.genebank_id && (
-                <>
-                  {" "}
-                  <Link
-                    href={`/stamboken/arsrapport/status/${item.report_year}?genebank_id=${item.genebank_id}`}
-                  >
-                    Öppna statusvyn
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
+          {saleProposal &&
+            (!noRole && decidesSale(item, user) ? (
+              <CaseSale key={item.id} item={item} />
+            ) : (
+              <p className={styles.note}>
+                {t("queue.tasks.sale_proposalOther")}
+              </p>
+            ))}
           {escalatedSale && <EscalatedSaleCard sale={escalatedSale} />}
           {kit && (
             <p className={styles.note}>

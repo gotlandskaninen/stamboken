@@ -17,6 +17,8 @@ import {
   saleIsProposal,
   todayStockholm,
   parentLabel,
+  filterRows,
+  parseFilter,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/lib";
 import { rabbit } from "./fixtures";
 
@@ -742,5 +744,20 @@ describe("unreadable weight (#562)", () => {
       dod: { ar: 2026, manad: null, dag: null, slaktad: false, anteckning: "" },
     });
     expect(incompleteText(dead)).toBeNull();
+  });
+});
+
+describe("filterRows: försäljningar att godkänna (#896)", () => {
+  it("keeps the herds with a pending sale", () => {
+    const row = (herd: string, forsaljning_vantar: number) =>
+      ({ herd, flags: { forsaljning_vantar } }) as Parameters<
+        typeof filterRows
+      >[0][number];
+    expect(
+      filterRows([row("G1", 0), row("G2", 2)], "forsaljningar", null).map(
+        (r) => r.herd,
+      ),
+    ).toEqual(["G2"]);
+    expect(parseFilter("forsaljningar")).toBe("forsaljningar");
   });
 });
