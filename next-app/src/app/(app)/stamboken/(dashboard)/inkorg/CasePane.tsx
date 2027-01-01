@@ -43,6 +43,7 @@ import styles from "./inkorg.module.css";
 import { CaseView } from "./caseView";
 import { SexCase } from "./SexCase";
 import { CaseTask } from "./CaseTask";
+import { HandbookLink } from "./HandbookLink";
 import { WriteNote } from "./WriteNote";
 import { MoveAnswer } from "./MoveAnswer";
 
@@ -227,6 +228,9 @@ export function CasePane({
       <JustOpened item={item} className={styles.opened} />
       <AskedToLook key={`asked-${item.id}`} item={item} userId={user.id} />
       <CaseTask item={item} user={user} myGenebanks={myGenebanks} />
+      <HandbookLink
+        routine={item.documents.some((d) => d.paper_waits) ? "fel" : "arende"}
+      />
       <div className={styles.caseActions}>
         <ItemControls
           item={item}

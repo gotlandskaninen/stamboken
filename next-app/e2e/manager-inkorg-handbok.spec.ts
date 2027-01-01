@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test, expect } from "../e2e-shared/test";
 import { loginInline, TEST_USERS } from "../e2e-shared/auth";
+import { writable } from "./inkorg-rows";
 
 // #916: from the queue and from a case to the right page of the handbook.
 // For a local run, name the test API in E2E_API_CONTAINER.
@@ -46,12 +47,19 @@ for (const [role, width] of [
       page.getByRole("heading", { name: "Ny i inkorgen" }),
     ).toBeVisible();
 
+    // the case as the list shows it
+    await page.goto(`/stamboken/inkorg?arende=${made.item}`);
+    await expect(
+      page.getByRole("link", { name: "Så här gör du" }),
+    ).toHaveAttribute("href", /ta-ett-%C3%A4rende|ta-ett-ärende/);
+
     await page.goto(`/stamboken/inkorg/${made.item}`);
+    await page.waitForLoadState("networkidle"); // typed before the page is hydrated is lost
     const link = page.getByRole("link", { name: "Så här gör du" });
     await page
       .getByRole("button", { name: "Pappersintyg på en kanin som finns" })
       .click();
-    const field = page.getByLabel("Individnummer i Stamboken", { exact: true });
+    const field = await writable(page, "Individnummer i Stamboken");
     await field.fill(made.rabbit);
 
     const [handbook] = await Promise.all([
