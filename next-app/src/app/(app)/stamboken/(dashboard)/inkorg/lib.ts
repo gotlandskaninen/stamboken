@@ -2077,11 +2077,15 @@ const DETAIL_FIELDS: [RegExp, FieldKey][] = [
   [/antal födda/i, "litter_size"],
   [/^Födelsedatum/, "birth_date"],
   [/^name must/, "name"],
+  // before the certificate's: these name the certificate number too
+  [
+    /^Individnumret börjar med besättningen|^Det här är intygsnumret|^Individnumret ska skrivas/,
+    "paper_number",
+  ],
   [
     /intygsnumret|Intygsnummer krävs|paper_certificate|certificate already exists/i,
     "paper_certificate",
   ],
-  [/som det står på pappersintyget|^Individnumret ska skrivas/, "paper_number"],
   [/färg|color/i, "color"],
   [/^Kaninen finns inte/, "individual"],
   [/köparens besättning/, "herd"],

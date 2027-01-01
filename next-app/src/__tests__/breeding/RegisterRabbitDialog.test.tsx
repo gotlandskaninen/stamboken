@@ -1733,6 +1733,7 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
         {
           breeding_id: 4,
           paper_number: "G1-2512",
+          paper_certificate: "P-77",
         },
         "prod",
       ),
@@ -1756,6 +1757,28 @@ describe("RegisterRabbitDialog with a paper certificate", () => {
     );
     return conflict;
   }
+
+  it("says at the field that it holds the certificate number (#927)", async () => {
+    await fillPaper(vi.fn());
+    fireEvent.click(screen.getByRole("button", { name: "Tillbaka" }));
+    checkIndividualNumber.mockResolvedValue({
+      success: false,
+      error: "Det här är intygsnumret. Skriv individnumret här.",
+    });
+    const field = screen.getByRole("textbox", {
+      name: /^Individnummer på pappret/,
+    });
+    fireEvent.change(field, { target: { value: "G1-23999" } });
+    expect(
+      await screen.findByText(
+        "Det här är intygsnumret. Skriv individnumret här.",
+      ),
+    ).toBeDefined();
+    fireEvent.change(field, { target: { value: "P-77" } });
+    expect(
+      screen.getByText(/^Det här är intygsnumret\. Skriv individnumret här, /),
+    ).toBeDefined();
+  }, 20000);
 
   // drift #165: a mistyped paper number is corrected in the form, not by starting over
   const typed = () => [

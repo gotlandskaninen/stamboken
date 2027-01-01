@@ -25,7 +25,6 @@ from utils.individual_number_v2 import (
     LITTER_BORN_BEFORE_NUMBERED,
     NO_LITTER_NUMBER,
     NO_RELEASE,
-    PAPER_NUMBER_REQUIRED,
     ReleasedRabbit,
     RosterActionError,
     birth_litter_number,
@@ -39,6 +38,8 @@ from utils.individual_number_v2 import (
     released_place,
     row_positions,
     suggest_individual_number,
+    paper_number_problem,
+    refuse_certificate_number,
 )
 from utils.inbox_move_answer import bring_to_waiting_case
 from utils.matrikel import resolve_own_membership
@@ -477,7 +478,7 @@ def paper_number_check(form, actor, may, genebank=None):
     """
     paper_number, paper_certificate = form.get("paper_number"), form.get("paper_certificate")
     if parse_number(paper_number) is None:
-        return problem(400, "Bad Request", PAPER_NUMBER_REQUIRED)
+        return problem(400, "Bad Request", paper_number_problem(paper_number, paper_certificate), field="paper_number")
     paper_outside(paper_number, genebank)
     if paper_certificate is not None and not isinstance(paper_certificate, str):
         return problem(400, "Bad Request", "paper_certificate must be a string")
@@ -519,9 +520,11 @@ def paper_number_check(form, actor, may, genebank=None):
     if breeding is not None:
         check_registered_litter_herd(breeding)
         require_paper_herd(paper_number, herd, breeding.birth_date)
-    return jsonify(
-        number_check(actor, paper_number, paper_certificate=paper_certificate, released=released, **litter)
-    ), 200
+    # the report looks no certificate number up (it reaches every genebank)
+    lookup = paper_certificate if genebank is None else None
+    check = number_check(actor, paper_number, paper_certificate=lookup, released=released, **litter)
+    refuse_certificate_number(check, paper_number, paper_certificate)
+    return jsonify(check), 200
 
 
 def _new_litter_suggestion(herd, birth_date, mating=None, wanted=None, released=NO_RELEASE):
