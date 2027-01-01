@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import annonser, number_assets, rabbit_photo, wrong_certificate
+from utils import annonser, number_assets, rabbit_photo, roster_deaths, wrong_certificate
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -453,6 +453,7 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
         old_number = individual.number
         rabbit_photo.remove_all(individual)
         release_rabbit(individual, last, user)
+        roster_deaths.take_back(individual.id, litter_id, user)
         released = release_litter(litter_id, user)
         freed = litter_id if released.released else None
         IndividualCommand.create(
@@ -581,9 +582,10 @@ def correct_registration(
             def after_registration(row):
                 if check is not None:
                     check(row)
-                if old_id != row.breeding_id and release_litter(old_id, user).released:
-                    return old_id
-                return None
+                if old_id == row.breeding_id:
+                    return None
+                roster_deaths.take_back(row.id, old_id, user)
+                return old_id if release_litter(old_id, user).released else None
 
             active = individual.is_active
             left = Bunny.get_or_none(Bunny.individual == individual.id)

@@ -38,6 +38,7 @@ from utils.registration import (
     unlisted_individuals,
 )
 from utils.registration_photo import registration_photo
+from utils.roster_deaths import take_back
 from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
@@ -82,8 +83,7 @@ MAX_ADD_COUNT = 20
 
 
 UNKNOWN_ROSTER_COLOR = (
-    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i "
-    "Färganteckning."
+    "Färgen finns inte i genbankens färglista. Ladda om sidan, välj färgen ur listan och skriv resten i Färganteckning."
 )
 
 
@@ -94,7 +94,11 @@ def _listed_colour(breeding, fields, stored=None):
         return
     name = fields["observed_color"] or None
     genebank = breeding.breeding_herd_id.genebank_id
-    if name and name != stored and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists():
+    if (
+        name
+        and name != stored
+        and not Color.select().where((Color.name == name) & (Color.genebank == genebank)).exists()
+    ):
         raise RosterActionError(422, "unknown_color", UNKNOWN_ROSTER_COLOR, field="observed_color")
     fields["observed_color"] = name
 
@@ -259,6 +263,7 @@ def promote_registered(
     photo_body=None,
     expected_number=None,
     litter_number=None,
+    mark_dead=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
@@ -293,6 +298,7 @@ def promote_registered(
             created=created,
             expected_number=expected_number,
             litter_number=litter_number,
+            mark_dead=mark_dead,
         )
     certificate_filename, certificate_error = finish_registration(
         registered.individual, certificate_type, user_id, registered.replayed
@@ -388,6 +394,7 @@ def unpromote_bunny(bunny_id):
         last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == bunny.breeding_id).scalar() or 0
         bunny.slot_order = last + 1
         bunny.save()
+        take_back(individual.id, bunny.breeding_id, current_user)
 
     remove_originals(files)
     return individual, bunny
@@ -631,6 +638,7 @@ def promote_bunny_route(id):
             photo_body=dict(body),  # a copy: the helper pops the photo's fields
             expected_number=expected_number,
             litter_number=litter_number,
+            mark_dead=body.get("mark_dead"),
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

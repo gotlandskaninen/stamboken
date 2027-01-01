@@ -4596,6 +4596,7 @@ def saved(
     texts_written=(),
     on_paper=None,
     original_gone=False,
+    marked_dead=0,
 ):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
@@ -4631,6 +4632,8 @@ def saved(
         extra["texts_written"] = list(texts_written)
     if original_gone:  # #879: the handler said so: a corrected copy, with the same number, counts instead
         extra["original_gone"] = True
+    if marked_dead:  # #931: how many kits of the kullista the save marked as dead
+        extra["marked_dead"] = marked_dead
     event = log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
     if paper_wrong:
         wrong_certificate.mark(document, individual, on_paper["paper_certificate"], event)
