@@ -707,25 +707,6 @@ def status(year):
     return jsonify(arsrapport.status_view(round_, genebank_id, with_phone=with_phone))
 
 
-# [Next.js] "Koppla bort" in the status view (5.1): the genebank's manager, or admin, undoes the account link a main
-# member made with a code to the matrikel's e-mail ("nytt konto"), from the herd's row in the round's status: only
-# the link that row offers (`link_id`, its audit row), for an active herd of the manager's genebank.
-@arsrapport_bp.route("/v2/arsrapport/besattning/<herd>/<int:year>/kontokoppling/<int:link_id>/hav", methods=["POST"])
-@json_login_required
-@manager_required
-def undo_account_link(herd, year, link_id):
-    target, round_ = Herd.get_or_none(Herd.herd == herd), arsrapport.get_round(year)
-    if target is None or not target.is_active or target.herd in OUTSIDE_GENEBANK_HERDS or round_ is None:
-        return problem(404, "Hittades inte", "Kopplingen finns inte.")
-    if not (current_user.is_admin or target.genebank_id in (current_user.is_manager or ())):
-        return problem(403, "Åtkomst nekad", "Du saknar behörighet för denna genbank.")
-    try:
-        member_changes.undo_self_link(target, round_, link_id, actor=current_user)
-    except LinkError as exc:
-        return problem(exc.status, exc.title, exc.detail)
-    return jsonify({"ok": True})
-
-
 # [Next.js] The blank årsblankett as a PDF, put on the private volume by ops (docs/arsrapport.md).
 @arsrapport_bp.route("/v2/arsrapport/blankett.pdf", methods=["GET"])
 @json_login_required

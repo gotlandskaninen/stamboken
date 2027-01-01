@@ -2329,7 +2329,7 @@ def status_view(round_, genebank_id, with_phone=False):
                     # #563: Ändra without a new Skicka; the draft is all there is of it
                     "oskickad_andring": report is not None and herd.id in drafts,
                     **changes.get(herd.id, member_changes.NO_CHANGES),
-                    "nytt_konto": new_accounts.get(herd.id),  # the link's audit id, for Koppla bort (5.1)
+                    "nytt_konto": new_accounts.get(herd.id),  # the link's audit id (5.1)
                 },
                 "villkor": villkor,
                 "statistik": {

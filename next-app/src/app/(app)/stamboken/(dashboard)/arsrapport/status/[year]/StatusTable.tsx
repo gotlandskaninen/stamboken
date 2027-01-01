@@ -6,12 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Mode } from "@/lib/mode";
 import { useMode } from "@/lib/mode-context";
 import { ConfirmDialog } from "../../../admin/_components/ConfirmDialog";
-import {
-  newLink,
-  sendReminder,
-  setOnTime,
-  undoAccountLink,
-} from "../../actions";
+import { newLink, sendReminder, setOnTime } from "../../actions";
 import {
   INVITATION_TEXT,
   ROW_STATES,
@@ -134,10 +129,6 @@ export function StatusTable({
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<string | null>(null); // the herd whose "Ny länk" awaits its confirmation
   const [sales, setSales] = useState<string | null>(null); // the herd whose "Försäljningar" is open
-  // the herd and account link whose "Koppla bort" awaits its yes
-  const [unlink, setUnlink] = useState<{ herd: string; id: number } | null>(
-    null,
-  );
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -231,33 +222,8 @@ export function StatusTable({
     }
   }
 
-  async function undoLink(link: { herd: string; id: number }) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await undoAccountLink(link.herd, year, link.id, env);
-      if (!res.ok) setError(res.problem.detail || res.problem.title);
-      else startTransition(() => router.refresh());
-    } catch {
-      setError("Det gick inte att nå servern. Försök igen.");
-    } finally {
-      setBusy(false);
-      setUnlink(null);
-    }
-  }
-
   return (
     <>
-      <ConfirmDialog
-        open={unlink !== null}
-        title="Koppla bort inloggningen"
-        body="Koppla bort inloggningen från medlemskapet? Åtkomsten som medlemskapskopplingen gav försvinner för medlemskapets besättningar. Andra behörigheter påverkas inte."
-        confirmLabel="Koppla bort"
-        busy={busy}
-        onConfirm={() => unlink !== null && undoLink(unlink)}
-        onClose={() => setUnlink(null)}
-      />
       <ConfirmDialog
         open={ask !== null}
         title={`Ny länk till ${ask ?? ""}`}
@@ -341,7 +307,6 @@ export function StatusTable({
                   onNewLink={setAsk}
                   onReminder={remind}
                   onSales={setSales}
-                  onUnlink={setUnlink}
                 />
               ))}
             </tbody>
@@ -361,7 +326,6 @@ function Row({
   onNewLink,
   onReminder,
   onSales,
-  onUnlink,
 }: {
   row: StatusRow;
   year: number;
@@ -371,7 +335,6 @@ function Row({
   onNewLink: (herd: string) => void;
   onReminder: (herd: string) => void;
   onSales: (herd: string) => void;
-  onUnlink: (link: { herd: string; id: number }) => void;
 }) {
   const reported = row.received_at !== null;
   const canSendLink = canEdit && !row.ingen_epost && !!row.report_link;
@@ -544,11 +507,7 @@ function Row({
             {!!f.nytt_konto && (
               <Explained
                 label="Medlemmen har skapat en inloggning"
-                text={`Medlemmen kan nu logga in i Stamboken. Du behöver inte göra något. Är det fel person: ${
-                  canEdit
-                    ? "klicka på Koppla bort inloggningen."
-                    : "säg till genbanksansvarig."
-                }`}
+                text="Medlemmen kan nu logga in i Stamboken. Du behöver inte göra något. Är det fel person kopplas inloggningen bort i matrikeln."
               />
             )}
           </div>
@@ -587,18 +546,6 @@ function Row({
               onClick={() => onReminder(row.herd)}
             >
               Skicka påminnelse
-            </button>
-          )}
-          {canEdit && !!row.flags.nytt_konto && (
-            <button
-              type="button"
-              className={`sb-btn sb-btn-secondary ${styles.btn} ${styles.secondary}`}
-              disabled={locked}
-              onClick={() =>
-                onUnlink({ herd: row.herd, id: row.flags.nytt_konto! })
-              }
-            >
-              Koppla bort inloggningen
             </button>
           )}
           {canEdit && row.flags.forsaljning_vantar > 0 && (
