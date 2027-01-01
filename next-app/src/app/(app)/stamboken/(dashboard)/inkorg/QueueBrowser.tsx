@@ -51,6 +51,7 @@ import { AssignItem } from "./QueueControls";
 import { QueueUndoStatus } from "./QueueUndo";
 import { JustOpened } from "./JustOpened";
 import { CaseView, fitCase, hasForm, isCutAway } from "./caseView";
+import { HandbookStart } from "./HandbookLink";
 import styles from "./inkorg.module.css";
 
 const WIDE_LAYOUT = "(min-width: 1100px)";
@@ -836,6 +837,7 @@ export function QueueBrowser({
     >
       <header ref={header} className={styles.inboxHeader}>
         <h1>{t("sidebar.inkorg")}</h1>
+        <HandbookStart />
         <form
           className={styles.herdSearch}
           role="search"

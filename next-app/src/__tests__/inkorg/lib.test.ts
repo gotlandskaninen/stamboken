@@ -857,6 +857,10 @@ describe("klarLeft (#599)", () => {
     expect(klarLeft({ documents: [d("ny", "intyg", "digitalt_v2")] })).toEqual([
       "avfärda fotot av det digitala intyget",
     ]);
+    const refused = { ...d("ny", "intyg", "digitalt_v2"), name_refused: true };
+    expect(klarLeft({ documents: [refused] })).toEqual([
+      "sök upp kaninen under Köpt kanin och registrera köpet, eller avfärda fotot om inget köptes",
+    ]);
     expect(klarLeft({ documents: [d("klar")], sales_waiting: true })).toEqual([
       "svaret på försäljningsbegäran",
     ]);

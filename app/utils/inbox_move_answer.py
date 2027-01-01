@@ -4,15 +4,21 @@ A mail that came in as an item of its own ("Gäller kanske") moved into the item
 The answer becomes a `svar` event there, as if the Gmail reader had put it there, with its text and its photos; the
 item it came in as closes as a duplicate. Only the case number in the subject may have joined the two, so the handler
 is shown who wrote and whom the other item waits for, and decides.
+
+A photo of a corrected certificate goes the same way into the case that waits for it (#878, #851): by itself when it
+was sent from the rabbit's page, for then the rabbit is known, else by the handler's click.
 """
 
+import logging
 from datetime import date, datetime
 from itertools import takewhile
 
-from peewee import fn
+from peewee import PeeweeException, fn
 
 from utils import inbox
-from utils.database import InboxDocument, InboxEvent, InboxItem, Member, Notice, User
+from utils.database import DB_PROXY, Individual, InboxDocument, InboxEvent, InboxItem, Member, Notice, User
+
+logger = logging.getLogger(__name__)
 
 SAVED = "Ett foto i svaret är redan sparat eller avfärdat, eller väntar på en försäljning. Svaret kan inte flyttas."
 CHANGED = "Ärendena har ändrats. Ladda om sidan."
@@ -33,6 +39,44 @@ def maybe_about(item):
     return about.duplicate_of if about is not None and inbox.answer_elsewhere(about) else about
 
 
+def _number_on(item):
+    """
+    The rabbit's number that the interpreter or the sender read off every certificate in the item, or None: also when
+    one shows another or none, for all the photos move together, and when there is a proof, which shows a sale.
+    """
+    found = set()
+    for document in item.documents:
+        if document.doc_type != "intyg":
+            return None
+        numbers = set()
+        for proposal in (document.proposal, document.transcription_proposal):
+            fields = (proposal or {}).get("fields", {})
+            read = [fields.get(key) or {} for key in ("individual", "paper_number")]
+            numbers.add(next((n for field in read if (n := field.get("value") or field.get("number"))), None))
+        found.add(frozenset(numbers - {None}))
+    numbers = set().union(*found)
+    return numbers.pop() if len(numbers) == 1 and frozenset() not in found else None
+
+
+def waiting_case(item):
+    """(the one case that waits for a corrected certificate of the item's rabbit, the rabbit), or None."""
+    if item.ref_type is not None or item.state in inbox.CLOSED_STATES:
+        return None
+    sent_from = (item.ref_data or {}).get(inbox.RABBIT_PAGE)
+    if sent_from is not None:
+        return inbox.paper_case(item, Individual.id == sent_from)
+    number = _number_on(item)
+    return inbox.paper_case(item, Individual.number == number) if number else None
+
+
+def _target(item):
+    """(the item this one may be moved into, the rabbit whose corrected certificate it brings or None), or None."""
+    about = maybe_about(item)
+    if about is not None and about.state not in inbox.CLOSED_STATES:
+        return about, None
+    return waiting_case(item) or (about and (about, None))
+
+
 def _touched(document_ids):
     """Something is saved from one of the documents, or it is dismissed, or a sale request from it waits."""
     documents = InboxDocument.id.in_(document_ids)
@@ -44,15 +88,23 @@ def _touched(document_ids):
     )
 
 
-def refusal(item, target, user):
-    """Why the user may not move the answer `item` into `target`, or None."""
-    if not (inbox.can_handle(user, item.genebank_id) and inbox.can_handle(user, target.genebank_id)):
+def refusal(item, target, user, rabbit=None):
+    """
+    Why the user may not move the answer `item` into `target`, or None. `rabbit`: whose corrected certificate it
+    brings. Without a user it moves by itself (bring_to_waiting_case).
+    """
+    if user is not None and not (
+        inbox.can_handle(user, item.genebank_id) and inbox.can_handle(user, target.genebank_id)
+    ):
         return "Du arbetar inte i genbanken som ärendena hör till."
     if item.genebank_id not in (None, target.genebank_id):
         return "Ärendena hör till olika genbanker."
     if item.state in inbox.CLOSED_STATES or target.state in inbox.CLOSED_STATES:
         return "Båda ärendena måste vara öppna."
-    if item.kind not in inbox.MAILED or item.ref_type is not None or item.ref_data:
+    from_page = rabbit is not None and (item.ref_data or {}).keys() <= {inbox.RABBIT_PAGE}
+    if not (from_page and item.kind == "upload") and (item.kind not in inbox.MAILED or item.ref_data):
+        return "Bara ett mejl kan flyttas in som svar."
+    if item.ref_type is not None:
         return "Bara ett mejl kan flyttas in som svar."
     if target.ref_type in inbox.DECIDED_ELSEWHERE:  # its page shows no such answer, and works no photo
         return "Svar kan inte flyttas in i ett sådant ärende."
@@ -60,7 +112,7 @@ def refusal(item, target, user):
         return "Foton kan inte flyttas in i ett sådant ärende."
     if item.state not in ("ny", "tagen"):  # it waits for something of its own, which would find it closed
         return "Ärendet med svaret väntar på något. Ta det eller arbeta vidare med det först."
-    if item.assigned_to_id not in (None, user.id):
+    if item.assigned_to_id not in (None, user and user.id):
         name = inbox.person_names([item.assigned_to_id])[item.assigned_to_id]
         return f"{name} har ärendet och kan flytta svaret."
     if item.events.where(InboxEvent.kind == "svar").exists():
@@ -74,7 +126,7 @@ def offer(item, user):
     """What the item's page shows before the move: the other item, whom it waits for, and why not when not."""
     if item.state in inbox.CLOSED_STATES or not inbox.can_handle(user, item.genebank_id):
         return None
-    target = maybe_about(item)
+    target, rabbit = _target(item) or (None, None)
     if target is None or not inbox.can_handle(user, target.genebank_id):
         return None
     context = inbox.state_context([target])[target.id]
@@ -87,7 +139,8 @@ def offer(item, user):
             "text": asked.get("text"),
             "address": target.sender_address if asked.get("to") == "avsandaren" else None,
         },
-        "refusal": refusal(item, target, user),
+        "refusal": refusal(item, target, user, rabbit),
+        **({"corrects": rabbit.number} if rabbit else {}),
     }
 
 
@@ -98,27 +151,32 @@ def _give(document_ids, item):
 
 def _lock_both(item_id, target_id):
     """
-    Both items, locked in the order of their ids, as every other lock of several. The mail's sender first, as an
-    erasure does: it would otherwise look for the text in the one item while it goes to the other.
+    Both items, locked in the order of their ids, as every other lock of several. The mail's sender first, and the
+    account that sent the upload, as an erasure does: it would otherwise look for the text and the photos in the one
+    item while they go to the other.
     """
-    member_id = InboxItem.select(InboxItem.member).where(InboxItem.id == item_id).tuples().first()
-    if member_id and member_id[0]:
-        Member.select(Member.id).where(Member.id == member_id[0]).for_update("FOR SHARE").first()
+    sender = InboxItem.select(InboxItem.sender_user, InboxItem.member).where(InboxItem.id == item_id).tuples().first()
+    for model, sender_id in zip((User, Member), sender or ()):
+        if sender_id:
+            model.select(model.id).where(model.id == sender_id).for_update("FOR SHARE").first()
     locked = {each: inbox.lock_item(each) for each in sorted({item_id, target_id})}
-    if member_id != (locked[item_id].member_id,):
+    if sender != (locked[item_id].sender_user_id, locked[item_id].member_id):
         raise inbox.InboxError(409, CHANGED)
     return locked[item_id], locked[target_id]
 
 
-def _question(target, arrived, item):
+def _question(target, arrived, item, rabbit):
     """
     The question of the target the mail answers: the one it was a reply to (`maybe_question`), or else the only one
-    the target waits for, asked before the mail came.
+    the target waits for, asked before the mail came. A corrected certificate of `rabbit` answers the letter about it.
     """
     known = arrived.get("maybe_question")
     if known and target.events.where(InboxEvent.id == known, InboxEvent.kind == "fraga").exists():
         return known
     asked = inbox.waited_for([target.id]).get(target.id) or [] if target.state == "vantar_uppfodare" else []
+    if rabbit is not None:
+        about, others = inbox.letters_about(asked, rabbit.id)
+        asked = about if about or others else asked
     asked = [event.id for event in asked if event.at <= item.received_at]
     return asked[0] if len(asked) == 1 else None
 
@@ -133,15 +191,24 @@ def _sender_marks(item, arrived):
     return marks
 
 
+def _sender(item):
+    """Who sent it: a person, the account that uploaded it, or an address nobody knows."""
+    if item.member_id:
+        return {"sender_member": item.member_id}
+    if item.kind == "upload" and item.sender_user_id:
+        return {"sender_user": item.sender_user_id}
+    return {"unknown_sender": True}
+
+
 def move(item_id, target_id, user):
     """POST …/flytta-svar: returns the item the answer now lies in."""
     if type(target_id) is not int or target_id == item_id:
         raise inbox.InboxError(400, "Ange ärendet som svaret hör till.")
     item, target = _lock_both(item_id, target_id)
-    about = maybe_about(item)
+    about, rabbit = _target(item) or (None, None)
     if about is None or about.id != target.id:
         raise inbox.InboxError(409, "Svaret kan bara flyttas till ärendet det kanske gäller.")
-    if why := refusal(item, target, user):
+    if why := refusal(item, target, user, rabbit):
         raise inbox.InboxError(409, why)
     arrival = _arrival(item)
     arrived = arrival.detail
@@ -151,13 +218,15 @@ def move(item_id, target_id, user):
         "documents": documents,
         **{key: arrived[key] for key in TEXT_KEYS if key in arrived},
         **_sender_marks(item, arrived),
-        "question": _question(target, arrived, item),
+        "question": _question(target, arrived, item, rabbit),
         "received_at": inbox._iso(item.received_at),  # pylint: disable=protected-access
         "moved_from": item.id,
-        "moved_by": user.id,
+        **({"moved_by": user.id} if user else {}),
+        **({"corrects": rabbit.id} if rabbit else {}),
+        **({inbox.RABBIT_PAGE: item.ref_data[inbox.RABBIT_PAGE]} if item.ref_data else {}),
         # Never `uploader`: it is not the other item's sender who wrote it, as far as anyone has checked, so
         # Mina inskick does not show it to them. By the member an erasure finds it.
-        **({"sender_member": item.member_id} if item.member_id else {"unknown_sender": True}),
+        **_sender(item),
         **({"unverified": True} if item.sender_authenticated is False else {}),
         "before": {
             "item": [item.state, inbox._iso(item.state_changed_at)],  # pylint: disable=protected-access
@@ -181,6 +250,25 @@ def move(item_id, target_id, user):
     item.save()
     inbox.log_event(item, user, "svar_flyttat", to_item=target.id)
     return target
+
+
+def bring_to_waiting_case(item_id):
+    """
+    #878: a photo sent from the page of a rabbit goes into the case that waits for its corrected certificate. After
+    the upload is saved, in a transaction of its own: whatever stops it, the photo is a case as before, whose page
+    offers the same move.
+    """
+    try:
+        with DB_PROXY.atomic():
+            item = InboxItem.get_by_id(item_id)
+            if (item.ref_data or {}).get(inbox.RABBIT_PAGE) is None or (found := waiting_case(item)) is None:
+                return
+            move(item.id, found[0].id, None)
+            Notice.delete().where(Notice.item == item.id, Notice.kind == "ny_post").execute()  # "svar" says it
+    except inbox.InboxError as exc:
+        logger.info("The photo in item %s stays there: %s", item_id, exc.detail)
+    except PeeweeException:  # a deadlock, say: the photo is saved, so its sender is not told that it failed
+        logger.exception("The photo in item %s stays there", item_id)
 
 
 def _wait_again(target, state, since, day, answers, *, nothing_else):

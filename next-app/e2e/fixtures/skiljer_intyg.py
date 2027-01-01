@@ -21,7 +21,11 @@ address in the member register.
 
 With {"answer": <item>, "reading": <the certificate>} the breeder's answer to that item's question comes in, with a new
 photo read as that certificate. With {"answer": <item>, "says": <text>} the breeder answers in words only, whoever
-else has been written to since. The mail's own way in is tested in test_inbox_gmail.py."""
+else has been written to since. The mail's own way in is tested in test_inbox_gmail.py.
+
+With {"answer": <item>, "uploaded": true, "reading": <the certificate>} the newest photo in the item, sent from the
+rabbit's page, is read as that certificate. With {"answer": <item>, "post": true, "reading": <the certificate>} the
+corrected certificate came by post: {user} puts it in a case of its own ("item")."""
 
 import json
 import os
@@ -73,18 +77,22 @@ def main(arg):
             photo = Image.new("RGB", (1200, 1600), (238, 225, 215))
             stored = [(*inbox.store_jpeg(photo, "original"), inbox.measure(photo))]
             breeder = {"sender_member": inbox.herd_holder(item.herd_id).id}
-            asked = item.events.where(InboxEvent.kind == "fraga").order_by(InboxEvent.id.desc()).get()
-            answers = {"question": asked.id, "colleague": False}
-            inbox_gmail._attach_reply(
-                item, breeder, "Rättat intyg", "Här är ett rättat intyg.", stored, answers=answers
-            )
+            if arg.get("post"):
+                by = User.get(User.username == arg["user"])
+                item, _ = inbox.create_upload(by, item.herd, "Kom med posten.", stored, notify_workers=False)
+            elif not arg.get("uploaded"):
+                asked = item.events.where(InboxEvent.kind == "fraga").order_by(InboxEvent.id.desc()).get()
+                answers = {"question": asked.id, "colleague": False}
+                inbox_gmail._attach_reply(
+                    item, breeder, "Rättat intyg", "Här är ett rättat intyg.", stored, answers=answers
+                )
             new = item.documents.order_by(InboxDocument.id.desc()).get()
             InboxDocument.update(
                 doc_type="intyg",
                 interpretation_status="klar",
                 proposal=build_proposal(arg["reading"], genebank.id, item.herd_id),
             ).where(InboxDocument.id == new.id).execute()
-            return {"state": InboxItem.get_by_id(item.id).state}
+            return {"item": item.id, "state": InboxItem.get_by_id(item.id).state}
 
         def new_herd(who):
             """A herd with a holder of its own: (code, herd, user)."""
@@ -93,7 +101,9 @@ def main(arg):
             code = next(c for c in iter(lambda: f"G{random.randint(20000, 99999)}", None) if c not in taken)
             herd = Herd.create(genebank=genebank, herd=code, is_active=True, membership=membership.id)
             name = f"{who}-{run}"
-            owner = User.create(uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True)
+            owner = User.create(
+                uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True, v2_prod_access=True
+            )
             owner.add_role("owner", herd.id)
             if arg.get("password"):
                 Authenticators.create(user=owner, auth="password", auth_data=generate_password_hash(arg["password"]))

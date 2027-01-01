@@ -573,6 +573,37 @@ class TestSaleRequestFromItem(SaleRequestCase):
                 db.Individual.update(name=other, breeding=litter.id).where(db.Individual.id == mate.id).execute()
                 self.assertEqual(inbox_proposal.name_against(db.Individual.get(where), read), against)
 
+    def test_a_purchase_the_sender_wrote_is_checked_against_the_holder_911(self):
+        """The sender names another seller than Stamboken's holder: the holder is told of, and is asked."""
+        db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
+        written = {"number": self.rabbit.number, "from_herd": "G3", "date": "2026-09-01"}
+        db.InboxItem.update(ref_data=written).where(db.InboxItem.id == self.queue_item.id).execute()
+        holder = self.detail()["purchase_holder"]
+        self.assertEqual((holder["number"], holder["herd"]), (self.rabbit.number, "G2"))
+        self.assertFalse(holder["certificate_number"])
+        db.InboxItem.update(ref_data=written | {"number": "100533"}).where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.assertTrue(self.detail()["purchase_holder"]["certificate_number"])
+        ht_row("TRANSFER", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 8, 22))
+        ht_row("ATTESTATION", herd=self.seller_herd, individual=self.rabbit, herd_tracking_date=date(2025, 12, 31))
+        self.assertLessEqual(self.detail()["purchase_holder"]["since"], "2025-08-22")  # not the attestation's
+        db.Individual.update(certificate="g 100 533").where(db.Individual.id == self.rabbit.id).execute()
+        db.InboxItem.update(ref_data=written | {"number": "G100533"}).where(
+            db.InboxItem.id == self.queue_item.id
+        ).execute()
+        self.assertTrue(self.detail()["purchase_holder"]["certificate_number"])
+        self.take()
+        response = self.from_item(seller=self.detail()["documents"][0]["held_elsewhere"]["herd"])
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(db.SaleRequest.get().from_herd.herd, "G2")
+
+    def test_a_refused_name_is_said_so_that_a_digital_photo_is_not_just_dismissed_911(self):
+        self.read(individual={"value": self.rabbit.number, "source": "läst"}, name={"value": None, "read": "Peppar"})
+        self.assertTrue(self.detail()["documents"][0]["name_refused"])
+        self.read(individual={"value": self.rabbit.number, "source": "läst"}, name={"value": "Kanel"})
+        self.assertFalse(self.detail()["documents"][0]["name_refused"])
+
     def test_the_handler_finds_a_rabbit_by_number_or_certificate(self):
         db.Individual.update(digital_certificate=100533).where(db.Individual.id == self.rabbit.id).execute()
         self.assertEqual(self.find(self.rabbit.number).status_code, 409)  # take the item first

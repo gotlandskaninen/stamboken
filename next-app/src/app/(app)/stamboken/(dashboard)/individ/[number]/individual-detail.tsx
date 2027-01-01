@@ -1096,11 +1096,13 @@ export function IndividualDetail({
                       // the new certificate has the new details
                       onUpdated={() => setPrinted(null)}
                     />
-                    <PaperCertificatePhoto
-                      key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
-                      individual={individual}
-                    />
                   </>
+                }
+                paperPhoto={
+                  <PaperCertificatePhoto
+                    key={individual.id} // a number passed to another rabbit leaves no photo or tick behind
+                    individual={individual}
+                  />
                 }
               />
               <PedigreeSection

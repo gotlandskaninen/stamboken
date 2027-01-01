@@ -507,7 +507,9 @@ export function MailThread({
       </div>
       {movedTo !== null && (
         <p>
-          {t("queueDetail.move.moved")}{" "}
+          {t(
+            `queueDetail.move.${item.kind === "upload" ? "photoMoved" : "moved"}`,
+          )}{" "}
           <Link
             prefetch={false}
             href={`/stamboken/inkorg/${movedTo}`}
