@@ -529,6 +529,8 @@
       "photosUnknown": "Falls das Kaninchen Bilder hat, werden sie entfernt. Das lässt sich nicht rückgängig machen.",
       "revokeDigital": "Die digitale Bescheinigung Nr. {{number}} wird widerrufen.",
       "keepRoster": "Der Wurf bleibt bestehen. Der Platz in der Wurfliste wird mit derselben Individualnummer wieder frei.",
+      "kitsBack_one": "{{count}} Jungtier in der Wurfliste, das als tot markiert wurde, gilt wieder als lebend.",
+      "kitsBack_other": "{{count}} Jungtiere in der Wurfliste, die als tot markiert wurden, gelten wieder als lebend.",
       "litterOutcome": "Ein bei einer Registrierung angelegter Wurf wird entfernt, wenn er leer und unverändert ist. Ein Wurf, der vor den Registrierungen bestand, bleibt erhalten, ebenso ein Wurf mit weiteren Kaninchen, Einträgen in der Wurfliste oder späteren Änderungen. Eine zu einer Paarung eingetragene Geburt wird nur rückgängig gemacht, wenn sie unverändert und der Wurf leer ist.",
       "reason": "Grund",
       "requiredReason": "Grund (Pflichtfeld)",
@@ -869,6 +871,18 @@
     "footerEuLogoAlt": "EU - Europäischer Landwirtschaftsfonds für die Entwicklung des ländlichen Raums",
     "footerLogoAlt": "Föreningen Gotlandskaninen Logo"
   },
+  "markDead": {
+    "noMail_one": "1 Jungtier in der Wurfliste ist als tot markiert, aber der Bestand {{herd}} hat keine E-Mail-Adresse im Mitgliederverzeichnis. Es geht keine E-Mail an den Züchter. Melden Sie sich auf anderem Weg.",
+    "noMail_other": "{{count}} Jungtiere in der Wurfliste sind als tot markiert, aber der Bestand {{herd}} hat keine E-Mail-Adresse im Mitgliederverzeichnis. Es geht keine E-Mail an den Züchter. Melden Sie sich auf anderem Weg.",
+    "askNote": "Sie können speichern, sobald Sie Weiß nicht durch eine andere Antwort ersetzt haben.",
+    "unsure_one": "Sie haben bei der Frage, welches Jungtier tot ist, Weiß nicht geantwortet. Ändern Sie die Antwort, sobald Sie es wissen.",
+    "unsure_other": "Sie haben bei der Frage, welche Jungtiere tot sind, Weiß nicht geantwortet. Ändern Sie die Antwort, sobald Sie es wissen.",
+    "again": "Noch ist nichts gespeichert. Stimmt das, drücken Sie erneut auf {{button}}.",
+    "chooseAgain": "Noch ist nichts gespeichert. Wählen Sie und drücken Sie erneut auf {{button}}.",
+    "which_one": "Welches Jungtier ist tot?",
+    "which_other": "Welche {{count}} Jungtiere sind tot?",
+    "why": "Die Wurfliste hat {{listed}} lebende Jungtiere, aber der Wurf hatte {{alive}} lebende nach 6 Wochen."
+  },
   "litterRoster": {
     "title": "Wurfliste",
     "countOf": "{{added}} von {{born}}",
@@ -907,7 +921,8 @@
     "notAdded": "Nicht in der Wurfliste",
     "addN": "+ {{count}} hinzufügen",
     "dragTooltip": "Zum Umsortieren ziehen",
-    "syncWarning": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen als tot, bevor eine Urkunde ausgestellt werden kann.",
+    "syncWarning_one": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen hier als tot oder bei der Registrierung des nächsten Kaninchens.",
+    "syncWarning_other": "Der Wurf hat {{alive}} lebende in der Liste, aber {{alive6w}} lebende nach 6 Wochen. Markieren Sie {{count}} Kaninchen hier als tot oder bei der Registrierung des nächsten Kaninchens.",
     "markDeadChoose": "Kaninchen zum Markieren als tot wählen",
     "markDeadHint": "Die letzten unentschiedenen Jungtiere sind vorausgewählt. Ändern Sie die Auswahl, falls andere gestorben sind.",
     "markDeadConfirm": "{{count}} als tot markieren",

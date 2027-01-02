@@ -37,6 +37,8 @@ export type RegistrationStatus = {
   until: string | null;
   blocked: { title: string; detail: string } | null;
   values: CorrectionValues | null;
+  /** Kits marked as dead with the registration, alive again when it is undone (#931). */
+  kits_back?: number;
 };
 
 interface Props {

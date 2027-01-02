@@ -1,5 +1,7 @@
 // The letter that asks the breeder to correct a certificate (#832, #869, #870).
 
+import type { MarkDeadOffer } from "@/lib/markDead";
+
 /** A row the paper has wrong, as the letter says it. */
 export interface WrongRow {
   key: string;
@@ -37,6 +39,20 @@ export const copiedLine = (
   says = "på intyget står",
 ) =>
   `- ${r.label}: ${says} ${r.paper}, samma kanin som ${r.sameAs}. I Stamboken är ${r.label.toLowerCase()} ${r.registry}. Numret är troligen avskrivet från fel ruta.`;
+
+/** #931: which kit of the kullista is dead, when they can be told apart. */
+export const whichIsDead = (
+  subject: string,
+  { count, alive, rows }: MarkDeadOffer,
+) =>
+  [
+    `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Kullen hade ${alive} levande efter 6 veckor, men kullistan har ${alive + count} levande ungar.`,
+    count === 1
+      ? "Vilken av de här ungarna är död?"
+      : `Vilka ${count} av de här ungarna är döda?`,
+    ...(rows ?? []).map((row) => `- ${row.text}`),
+    `Svara på det här mejlet med ${count === 1 ? "ungens" : "ungarnas"} nummer. Lever alla: skriv det, så rättar vi antalet efter 6 veckor.`,
+  ].join("\n");
 
 export const SEND_CORRECTED =
   "Kontrollera hela intyget. Rätta sedan samma papper: stryk eller måla över det som är fel och skriv det rätta. Svara på det här mejlet med ett nytt foto.";

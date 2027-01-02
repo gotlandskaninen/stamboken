@@ -3227,6 +3227,29 @@ describe("WorkView: a saved certificate of a rabbit in another herd (#374)", () 
     expect(screen.queryByText("Försäljningen är registrerad.")).toBeNull();
   });
 
+  it("says when the breeder gets no mail about the kit marked as dead (#931)", () => {
+    const saved = (detail: object) => [
+      {
+        id: 9,
+        at: "2027-01-02T10:00:00Z",
+        kind: "sparad",
+        user: null,
+        detail: { document: 31, individual: "G1-2511", ...detail },
+      },
+    ];
+    const said = () => screen.queryByText(/har ingen e-postadress/);
+    const done = doc({ status: "sparad", individual: "G1-2511" });
+    const marked = { marked_dead: 1 };
+    const unreached = { ...marked, breeder_unreached: "G1" };
+    render(view(item({ documents: [done], events: saved(unreached) })));
+    expect(said()).toHaveTextContent(
+      "1 unge i kullistan är markerad som död, men besättningen G1 har ingen e-postadress i matrikeln.",
+    );
+    cleanup();
+    render(view(item({ documents: [done], events: saved(marked) })));
+    expect(said()).toBeNull();
+  });
+
   it("offers Köpt kanin only where the item may ask for a sale", () => {
     const canBuy = () =>
       (certificateForm.mock.lastCall?.[0] as { canBuy?: boolean }).canBuy;

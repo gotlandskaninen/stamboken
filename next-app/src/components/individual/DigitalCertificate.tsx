@@ -7,6 +7,7 @@ import { PictureAsPdfOutlined } from "@mui/icons-material";
 import type { Individual } from "@/redux/api/apiSlice";
 import { useMode } from "@/lib/mode-context";
 import { useSnackbar } from "@/components/SnackbarProvider";
+import { MarkDead, useMarkDead } from "@/components/herd/MarkDead";
 import { problemText } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 import {
   correctCertificate,
@@ -63,6 +64,7 @@ export function DigitalCertificate({
   const [problem, setProblem] = useState<string | null>(null);
   const [askCount, setAskCount] = useState(false);
   const [count, setCount] = useState("");
+  const markDead = useMarkDead(count); // #931: told when the first issue is refused, and marked with the next
   // The open confirmation of a correction or of its undo, and the reason an undo may need.
   const [step, setStep] = useState<"correct" | "undo" | null>(null);
   const [reason, setReason] = useState("");
@@ -147,12 +149,18 @@ export function DigitalCertificate({
           individual.number!,
           individual.id!,
           mode,
+          ...(markDead.body.mark_dead ? [markDead.body.mark_dead] : []),
         );
         if (result.success) {
           onUpdated?.();
           return showSnackbar(t("individual.certificate.issuedNow"), "success");
         }
         const { error } = result;
+        if (result.markDead) {
+          markDead.tell(result.markDead);
+          if (error !== "roster_alive_exceeds_6w") setProblem(error); // changed since it was told
+          return;
+        }
         if (COUNT_RULES.includes(error)) return setAskCount(true);
         if (LITTER_RULES.includes(error)) setProblem(words(error));
         else showSnackbar(words(error), "error");
@@ -164,6 +172,16 @@ export function DigitalCertificate({
         {litters}
       </div>
     );
+    const kits = (button: string) =>
+      markDead.offer && (
+        <MarkDead
+          offer={markDead.offer}
+          chosen={markDead.chosen}
+          onChange={markDead.setChosen}
+          disabled={isPending}
+          button={t(button)}
+        />
+      );
     const attester = (
       <p className={styles.note}>{t("addRabbit.certificateAttester")}</p>
     );
@@ -199,12 +217,13 @@ export function DigitalCertificate({
             </p>
           </div>
           {refusal}
+          {kits("individual.certificate.saveAndIssue")}
           {attester}
           <div className={styles.actions}>
             <button
               type="submit"
               className="sb-btn sb-btn-sm"
-              disabled={isPending}
+              disabled={isPending || !markDead.ready}
             >
               {t(
                 isPending
@@ -229,11 +248,12 @@ export function DigitalCertificate({
 
     return (
       <div className={styles.root}>
+        {kits("individual.certificate.issue")}
         <button
           type="button"
           className="sb-btn sb-btn-secondary sb-btn-sm"
           onClick={() => issue()}
-          disabled={isPending}
+          disabled={isPending || !markDead.ready}
         >
           {t(
             isPending

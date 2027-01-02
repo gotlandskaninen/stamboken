@@ -1026,6 +1026,8 @@
       "photosUnknown": "Har kaninen bilder tas de bort. Det går inte att ångra.",
       "revokeDigital": "Det digitala intyget nr {{number}} återkallas.",
       "keepRoster": "Kullen står kvar. Raden i kullistan blir ledig igen med samma individnummer.",
+      "kitsBack_one": "{{count}} unge i kullistan som markerades som död blir levande igen.",
+      "kitsBack_other": "{{count}} ungar i kullistan som markerades som döda blir levande igen.",
       "litterOutcome": "En kull som skapades genom en registrering tas bort om den är tom och oförändrad. En kull som fanns före registreringarna står kvar, liksom en kull med andra kaniner, rader i kullistan eller senare ändringar. En födsel som registrerades på en parning ångras bara om den är oförändrad och kullen är tom.",
       "reason": "Anledning",
       "requiredReason": "Anledning (obligatorisk)",
@@ -1465,6 +1467,18 @@
     "footerEuLogoAlt": "EU - Europeiska jordbruksfonden för landsbygdsutveckling",
     "footerLogoAlt": "Föreningen Gotlandskaninen logotype"
   },
+  "markDead": {
+    "noMail_one": "1 unge i kullistan är markerad som död, men besättningen {{herd}} har ingen e-postadress i matrikeln. Inget mejl går till uppfödaren. Hör av dig på något annat sätt.",
+    "noMail_other": "{{count}} ungar i kullistan är markerade som döda, men besättningen {{herd}} har ingen e-postadress i matrikeln. Inget mejl går till uppfödaren. Hör av dig på något annat sätt.",
+    "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar.",
+    "unsure_one": "Du har svarat Vet inte om vilken unge som är död. Byt svar när du vet.",
+    "unsure_other": "Du har svarat Vet inte om vilka ungar som är döda. Byt svar när du vet.",
+    "again": "Inget är sparat än. Stämmer det trycker du på {{button}} igen.",
+    "chooseAgain": "Inget är sparat än. Välj och tryck på {{button}} igen.",
+    "which_one": "Vilken unge är död?",
+    "which_other": "Vilka {{count}} ungar är döda?",
+    "why": "Kullistan har {{listed}} levande ungar, men kullen hade {{alive}} levande efter 6 veckor."
+  },
   "litterRoster": {
     "title": "Kullista",
     "countOf": "{{added}} av {{born}}",
@@ -1503,7 +1517,8 @@
     "notAdded": "Inte tillagd i kullistan",
     "addN": "+ Lägg till {{count}}",
     "dragTooltip": "Dra för att ändra ordning",
-    "syncWarning": "Kullen har {{alive}} levande i kullistan men {{alive6w}} levande vid 6 veckor. Markera {{count}} kaniner som döda innan intyg kan utfärdas.",
+    "syncWarning_one": "Kullen har {{alive}} levande i kullistan men {{alive6w}} levande vid 6 veckor. Markera {{count}} kanin som död här, eller när du registrerar nästa kanin.",
+    "syncWarning_other": "Kullen har {{alive}} levande i kullistan men {{alive6w}} levande vid 6 veckor. Markera {{count}} kaniner som döda här, eller när du registrerar nästa kanin.",
     "markDeadChoose": "Välj kaniner att markera som döda",
     "markDeadHint": "De nedersta obestämda ungarna är förvalda. Ändra valet om det var andra som dog.",
     "markDeadConfirm": "Markera {{count}} som döda",

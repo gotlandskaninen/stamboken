@@ -145,7 +145,7 @@ describe("LitterRoster out of sync with alive at 6 weeks", () => {
     );
 
     await screen.findByText(
-      "Kullen har 5 levande i kullistan men 3 levande vid 6 veckor. Markera 2 kaniner som döda innan intyg kan utfärdas.",
+      "Kullen har 5 levande i kullistan men 3 levande vid 6 veckor. Markera 2 kaniner som döda här, eller när du registrerar nästa kanin.",
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Välj kaniner att markera som döda" }),

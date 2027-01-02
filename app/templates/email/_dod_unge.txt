@@ -1,0 +1,7 @@
+{% set n = marked.kits|length %}{% if marked.registered %}Vi har registrerat {{ marked.number }} i Stamboken{% else %}Vi har lagt in pappersintyget för {{ marked.number }} i Stamboken{% endif %}, i kull {% if marked.litter_number %}{{ marked.litter_number }} {% endif %}år {{ marked.year }}.
+
+Kullen hade {{ marked.alive }} levande efter 6 veckor, men i kullistan stod {{ marked.alive + n }} ungar som levande. För att kunna {% if marked.registered %}registrera kaninen{% else %}lägga in intyget{% endif %} markerade vi {% if n == 1 %}en unge som död{% else %}{{ n }} ungar som döda{% endif %}: {% for kit in marked.kits %}{% if not loop.first %}{{ " och " if loop.last else ", " }}{% endif %}unge {{ kit.nr }}{% if marked.chosen %}{% if kit.number %} ({{ kit.number }}{% for fact in kit.facts %}, {{ fact }}{% endfor %}){% elif kit.facts %} ({{ kit.facts|join(", ") }}){% endif %}{% endif %}{% endfor %}{% if not marked.chosen %}, {% if n == 1 %}den sista{% else %}de sista{% endif %}{% if not marked.last %} utan uppgifter{% endif %} i listan{% endif %}.
+
+Är det fel {{ "unge" if n == 1 else "ungar" }} kan du ändra det här:
+{{ base_url }}/stamboken/min-besattning?herd={{ marked.herd }}&tab=breeding&breeding={{ marked.breeding }}
+Du ändrar Öde med pennan på raden. Byt först till Obestämd på ungen som lever, och sedan till Död på den som dog.

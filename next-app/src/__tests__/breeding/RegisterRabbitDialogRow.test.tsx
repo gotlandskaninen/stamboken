@@ -6,6 +6,7 @@ import {
   cleanup,
   fireEvent,
   waitFor,
+  within,
   act,
 } from "@testing-library/react";
 import "@/i18n";
@@ -83,7 +84,7 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     promoteBunny.mockResolvedValue({
       success: false,
       error:
-        "Kullen har 3 levande i kullistan men 2 levande vid 6 veckor. Markera 1 kaniner som döda innan intyg kan utfärdas.",
+        "Kullen har 3 levande i kullistan men 2 levande vid 6 veckor. Markera 1 kanin som död innan intyg kan utfärdas.",
       errorTitle: "roster_alive_exceeds_6w",
     });
     render(
@@ -126,7 +127,7 @@ describe("RegisterRabbitDialog without alive at 6 weeks", () => {
     fireEvent.change(field()!, { target: { value: "2" } });
     fireEvent.click(save);
 
-    await screen.findByText(/Markera 1 kaniner som döda/);
+    await screen.findByText(/Markera 1 kanin som död/);
     expect(promoteBunny).toHaveBeenCalledWith(
       9,
       expect.objectContaining({
@@ -921,6 +922,92 @@ describe("RegisterRabbitDialog after a registration", () => {
     },
     20000,
   );
+});
+
+describe("RegisterRabbitDialog with more kits alive than at 6 weeks (#931)", () => {
+  const text =
+    "1 unge i kullistan markeras som död, så att kullen har 4 levande efter 6 veckor.";
+  const refused = (rows: unknown[] | null, changes = {}) => ({
+    success: false,
+    error: "Kullen har 5 levande i kullistan …",
+    errorTitle: "roster_alive_exceeds_6w",
+    errorStatus: 422,
+    markDead: { litter: 5, count: 1, alive: 4, rows, text },
+    ...changes,
+  });
+  const open = () =>
+    render(
+      <RegisterRabbitDialog
+        open
+        onClose={() => {}}
+        bunny={undecidedKit}
+        breeding={{ id: 4, litter_size: 5, litter_size6w: 4 }}
+        herdId="G1"
+      />,
+    );
+  // found, not got: it says something else while the last press is out
+  const save = () => screen.findByRole("button", { name: "Registrera" });
+
+  it("tells what it marks at the first press and marks it at the second", async () => {
+    promoteBunny
+      .mockResolvedValueOnce(refused(null))
+      .mockResolvedValueOnce(
+        refused(null, {
+          errorStatus: 409,
+          error: "Kullistan har ändrats sedan du öppnade formuläret.",
+          errorTitle: "mark_dead_changed",
+          markDead: {
+            litter: 5,
+            count: 2,
+            alive: 3,
+            rows: null,
+            text: "2 ungar …",
+          },
+        }),
+      )
+      .mockResolvedValueOnce(promoted());
+    open();
+    fireEvent.click(await save());
+    const told = await screen.findByText(text);
+    expect(told.parentElement!.textContent).toContain(
+      "Inget är sparat än. Stämmer det trycker du på Registrera igen.",
+    );
+    expect(promoteBunny.mock.lastCall?.[1]).not.toHaveProperty("mark_dead");
+    fireEvent.click(await save());
+    await screen.findByText("2 ungar …");
+    screen.getByText(/^Kullistan har ändrats/);
+    expect(promoteBunny.mock.lastCall?.[1]).toMatchObject({
+      mark_dead: { litter: 5, count: 1, alive: 4 },
+    });
+    fireEvent.click(await save());
+    await screen.findByText(/^Kanin registrerad som/);
+    expect(promoteBunny.mock.lastCall?.[1]).toMatchObject({
+      mark_dead: { litter: 5, count: 2, alive: 3 },
+    });
+  }, 20000);
+
+  it("waits for the breeder to choose when the kits can be told apart", async () => {
+    promoteBunny.mockResolvedValue(
+      refused([
+        { id: 11, name: "Unge 2", text: "Unge 2: hona" },
+        { id: 12, name: "Unge 3", text: "Unge 3: hane" },
+      ]),
+    );
+    open();
+    fireEvent.click(await save());
+    const box = await screen.findByRole("group", {
+      name: "Vilken unge är död?",
+    });
+    expect(((await save()) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/Vet inte/)).toBeNull(); // the queue's only
+    fireEvent.click(within(box).getByRole("radio", { name: "Unge 3: hane" }));
+    fireEvent.click(await save());
+    await waitFor(() =>
+      expect(promoteBunny.mock.lastCall?.[1]).toMatchObject({
+        mark_dead: { litter: 5, count: 1, alive: 4, rows: [12] },
+      }),
+    );
+  }, 20000);
 });
 
 describe("RegisterRabbitDialog refusals", () => {

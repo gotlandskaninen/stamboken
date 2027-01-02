@@ -2,6 +2,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { fetchApi, ApiError } from "@/lib/api";
+import {
+  markDeadOf,
+  type MarkDeadBody,
+  type MarkDeadOffer,
+} from "@/lib/markDead";
 import type { Mode } from "@/lib/mode";
 import type { CertificateChange } from "@/redux/api/apiSlice";
 import type { GenebankHerd } from "@/utils/saleRules";
@@ -209,7 +214,7 @@ async function sexAction(
     expectedMode?: Mode;
     timeout?: number;
   } = {},
-): Promise<ActionResult> {
+): Promise<ActionResult & { markDead?: MarkDeadOffer | null }> {
   const {
     url = `/v2/individual/${encodeURIComponent(number)}/kon${path}`,
     method = "POST",
@@ -229,7 +234,12 @@ async function sexAction(
     if (e instanceof ApiError) {
       // 409: the rabbit or the case changed meanwhile, so show the page as it is now.
       if (e.status === 409) revalidatePath(`/stamboken/individ/${number}`);
-      return { success: false, error: e.detail };
+      const markDead = markDeadOf(e);
+      return {
+        success: false,
+        error: e.detail,
+        ...(markDead ? { markDead } : {}),
+      };
     }
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
     console.error(`${label} failed:`, number, e);
@@ -361,13 +371,20 @@ export async function issueCertificate(
   number: string,
   id: number, // the rabbit the page showed: a number can move to another one
   expectedMode: Mode,
-): Promise<ActionResult> {
+  mark_dead?: MarkDeadBody, // the kits of the kullista the page told it marks as dead (#931)
+): Promise<ActionResult & { markDead?: MarkDeadOffer | null }> {
   const url = `/v2/certificates/issue/${encodeURIComponent(number)}`;
-  const result = await sexAction(number, "", { id }, "issueCertificate", {
-    url,
-    expectedMode,
-    timeout: 50000, // the PDF is rendered and signed, as in updateCertificate
-  });
+  const result = await sexAction(
+    number,
+    "",
+    { id, mark_dead },
+    "issueCertificate",
+    {
+      url,
+      expectedMode,
+      timeout: 50000, // the PDF is rendered and signed, as in updateCertificate
+    },
+  );
   // "Finns redan" is a 400, and a timed-out issuance may still finish: show the page as it is now.
   if (!result.success) revalidatePath(`/stamboken/individ/${number}`);
   return result;

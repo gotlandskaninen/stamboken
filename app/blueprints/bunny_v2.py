@@ -38,6 +38,7 @@ from utils.registration import (
     unlisted_individuals,
 )
 from utils.registration_photo import registration_photo
+from utils.roster_deaths import set_by_hand, take_back
 from utils.sex_request import open_request
 
 from .common import check_genebank_access, json_login_required, problem, rex_problem
@@ -180,7 +181,7 @@ def reorder_roster(breeding, ordered_ids, seen_registered=None, restore=False) -
             Bunny.update(slot_order=slot).where(Bunny.id == bunny_id).execute()
 
 
-def patch_bunny(bunny, **fields) -> None:
+def patch_bunny(bunny, actor=None, **fields) -> None:
     """Update allowed fields on a bunny.
 
     Locks the breeding row and re-reads the bunny before the registered-guard,
@@ -208,6 +209,8 @@ def patch_bunny(bunny, **fields) -> None:
             updates[k] = v
         _listed_colour(breeding, updates, bunny.observed_color)
         if updates:
+            if updates.get("fate", bunny.fate) != bunny.fate:
+                set_by_hand(bunny, actor)
             for k, v in updates.items():
                 setattr(bunny, k, v)
             bunny.save(only=[*updates, "updated_at"])
@@ -259,6 +262,7 @@ def promote_registered(
     photo_body=None,
     expected_number=None,
     litter_number=None,
+    mark_dead=None,
 ):
     """Register a roster row's rabbit: register_rabbit with the row named (the owner of the herd, or the genebank's
     manager or admin, may). The certificate follows after the commit, in its own transaction, so a cert failure
@@ -293,6 +297,7 @@ def promote_registered(
             created=created,
             expected_number=expected_number,
             litter_number=litter_number,
+            mark_dead=mark_dead,
         )
     certificate_filename, certificate_error = finish_registration(
         registered.individual, certificate_type, user_id, registered.replayed
@@ -388,6 +393,7 @@ def unpromote_bunny(bunny_id):
         last = Bunny.select(fn.MAX(Bunny.slot_order)).where(Bunny.breeding == bunny.breeding_id).scalar() or 0
         bunny.slot_order = last + 1
         bunny.save()
+        take_back(individual.id, bunny.breeding_id, current_user)
 
     remove_originals(files)
     return individual, bunny
@@ -497,7 +503,7 @@ def patch_bunny_route(id):
 
     fields = {k: body[k] for k in _PATCHABLE_FIELDS if k in body}
     try:
-        patch_bunny(bunny, **fields)
+        patch_bunny(bunny, current_user, **fields)
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
     except ValueError as exc:
@@ -631,6 +637,7 @@ def promote_bunny_route(id):
             photo_body=dict(body),  # a copy: the helper pops the photo's fields
             expected_number=expected_number,
             litter_number=litter_number,
+            mark_dead=body.get("mark_dead"),
         )
     except RosterActionError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)

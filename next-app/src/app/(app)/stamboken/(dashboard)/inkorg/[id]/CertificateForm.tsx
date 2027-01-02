@@ -19,6 +19,8 @@ import type { CorrectionBody, NumberCheck } from "../../min-besattning/actions";
 import { NumberConflictDialog } from "@/components/herd/NumberConflictDialog";
 import { useMode } from "@/lib/mode-context";
 import { CoatChoice } from "@/components/herd/CoatChoice";
+import { MarkDead, useMarkDead } from "@/components/herd/MarkDead";
+import { markDeadOf } from "@/lib/markDead";
 import {
   ProposalChecks,
   RegisterFromCertificate,
@@ -97,9 +99,25 @@ import {
 } from "./SaleRequestFromItem";
 import { SaleDatePicker } from "@/components/individual/SaleDatePicker";
 
-import { SEND_CORRECTED, copiedLine, parentsOf, whoIs } from "./letter";
+import {
+  SEND_CORRECTED,
+  copiedLine,
+  parentsOf,
+  whichIsDead,
+  whoIs,
+} from "./letter";
 import { FormRoutine, type Routine } from "../HandbookLink";
 import styles from "../inkorg.module.css";
+
+/** The rows whose answer decides which litter and count the save goes by (#931). */
+const DEAD_BY: string[] = [
+  "paper_number",
+  "mother",
+  "father",
+  "birth_date",
+  "litter_size",
+  "litter_size6w",
+];
 
 const RECOMPUTE_MS = 250; // after the last keystroke
 // The table looks the registry up through …/avstamning, not number by number.
@@ -712,6 +730,18 @@ function NewCertificateForm({
     () => ({ ...own, ...JSON.parse(asRead) }),
     [own, asRead],
   );
+  // #931: told for this litter, count and number
+  const deadAbout = JSON.stringify([
+    mode,
+    [form.individual, form.paper_number, form.mother, form.father],
+    [form.birth_date, form.litter_size6w],
+    // that the paper's count is wrong leaves Stamboken's, with other kits too many or none
+    answers.filter((a) => DEAD_BY.includes(a.key)).map((a) => [a.id, a.answer]),
+  ]);
+  const markDead = useMarkDead(deadAbout);
+  const { setTold } = markDead;
+  const [unsure, setUnsure] = useState<string | null>(null); // Vet inte, and about what
+  const deadUnsure = unsure === deadAbout;
   // #759: the genebank's letter before the numbers, on until switched off; without a genebank what the paper's says.
   // Only shown: a number already filled in is never rewritten.
   const [letterOff, setLetterOff] = useState(false);
@@ -1098,11 +1128,11 @@ function NewCertificateForm({
     ? subject
     : `${subject}#${last?.rows.eye_color?.rabbit ?? last?.rows.name?.rabbit ?? ""}`;
   // the open letter: the question about the rows with Vet inte, or that the paper needs correcting
-  const [asking, setAsking] = useState<"ask" | "tell" | null>(null);
+  const [asking, setAsking] = useState<"ask" | "tell" | "kits" | null>(null);
   const [letterGone, setLetterGone] = useState(false);
   // why the letter was not sent: the rabbit has moved, so the rows are compared again
   const [notSent, setNotSent] = useState<string | null>(null);
-  const openLetter = (kind: "ask" | "tell") => {
+  const openLetter = (kind: "ask" | "tell" | "kits") => {
     setAsking(kind);
     setLetterGone(false);
     setNotSent(null);
@@ -1518,10 +1548,17 @@ function NewCertificateForm({
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
-        : [
-            wrongNow.length && tellHerd && !last?.sold ? fixDraft : null, // #879: written once it is saved
-            tellHerd,
-          ];
+        : asking === "kits"
+          ? [
+              deadUnsure && markDead.offer?.rows
+                ? whichIsDead(subject, markDead.offer)
+                : null,
+              breederHerd,
+            ]
+          : [
+              wrongNow.length && tellHerd && !last?.sold ? fixDraft : null, // #879: written once it is saved
+              tellHerd,
+            ];
     // it opens at once, held until the advice is there, and closes at once with nothing left to ask
     if (
       (advised || text === null || !letterNow) &&
@@ -1580,6 +1617,7 @@ function NewCertificateForm({
 
   const typed = useRef({
     version: "",
+    deadAbout: "",
     weighed: "",
     resolved: undefined as string | undefined,
     values: {} as Record<string, string>,
@@ -1632,6 +1670,9 @@ function NewCertificateForm({
     if (!result) setAgain(null);
     // a choice made while the trial was out: its plan is not for what is shown now
     if (sent !== typed.current) trial = undefined;
+    // a trial refused for another reason, as the number's dialog, never came to the kullista: what was told stands
+    if (trial && !trial.busy && (trial.mark_dead || !trial.refused))
+      setTold({ about: sent.deadAbout, offer: trial.mark_dead ?? null });
     if (result)
       setAnswer({
         version: sent.version,
@@ -1641,10 +1682,11 @@ function NewCertificateForm({
         result,
         trial,
       });
-  }, [itemId, doc.id, env]);
+  }, [itemId, doc.id, env, setTold]);
   useEffect(() => {
     typed.current = {
       version,
+      deadAbout,
       weighed,
       resolved,
       values: {
@@ -1663,6 +1705,7 @@ function NewCertificateForm({
               seen_wrong: doc.paper_waits?.event, // #870
               ...skiljerBody({ ...form, ...grandparents }),
               ...(sellTo ? { sale: { date: saleDate, buyer: sellTo } } : {}),
+              ...markDead.body,
             }
           : null,
     };
@@ -2134,7 +2177,7 @@ function NewCertificateForm({
             : numberOpen
               ? t("queueDetail.differs.numberFirst")
               : !advised && (!failed || t("queueDetail.ask.notCompared")),
-          asking,
+          asking === "kits" ? "ask" : asking,
           setLetterOwn,
           asking === "tell" && heldRabbit != null
             ? {
@@ -2280,7 +2323,7 @@ function NewCertificateForm({
         rex={rex}
         colors={colors}
         lookup={noLookup}
-        canSave={complete && !comparing}
+        canSave={complete && !comparing && markDead.ready}
         submitLabel={
           sellTo ? "Spara kaninen och försäljningen" : "Spara och nästa"
         }
@@ -2300,6 +2343,7 @@ function NewCertificateForm({
                 seen_wrong: doc.paper_waits?.event, // #870
                 seen_wrong_before: last?.wrong_before,
                 original_gone: (mayBeCopy && originalGone) || undefined,
+                ...markDead.body,
                 ...skiljerBody({ ...form, ...grandparents }),
               }),
               env,
@@ -2311,6 +2355,12 @@ function NewCertificateForm({
           else {
             onRefused?.(res.problem.detail);
             setVersion((v) => v + 1); // the table and the plan may be stale: asked again, no letter meanwhile
+            const told = markDeadOf(res.problem);
+            if (told) {
+              markDead.tell(told); // #931: saved before "När du sparar" had told it, or changed since
+              const detail = `${told.text} Inget är sparat än. Läs under När du sparar och spara igen.`;
+              return { ok: false, problem: { ...res.problem, detail } };
+            }
           }
           return res;
         }}
@@ -2444,6 +2494,44 @@ function NewCertificateForm({
               />
             )}
             {skiljer}
+            {/* a letter written in it locks Spara, and the question stays */}
+            {(complete || asking === "kits") && markDead.offer?.rows && (
+              <MarkDead
+                offer={markDead.offer}
+                chosen={markDead.chosen}
+                onChange={(ids) => {
+                  setVersion((v) => v + 1); // the trial save tells what it marks
+                  markDead.setChosen(ids);
+                  setUnsure(null);
+                }}
+                ask={{
+                  label: t(
+                    `queueDetail.differs.answer.${askBreeder ? "ask" : "unsure"}`,
+                  ),
+                  chosen: deadUnsure,
+                  onChoose: (on) => {
+                    setVersion((v) => v + 1);
+                    markDead.setChosen([]);
+                    setUnsure(on ? deadAbout : null);
+                  },
+                  more: (
+                    <div className={styles.differsNext}>
+                      {askBreeder && (
+                        <button
+                          type="button"
+                          className="sb-btn sb-btn-secondary"
+                          aria-expanded={asking === "kits"}
+                          onClick={() => openLetter("kits")}
+                        >
+                          {t("queueDetail.differs.askBreeder")}
+                        </button>
+                      )}
+                      <p>{t("markDead.askNote")}</p>
+                    </div>
+                  ),
+                }}
+              />
+            )}
             {early && (
               <section
                 className={styles.plan}
@@ -2473,12 +2561,23 @@ function NewCertificateForm({
                 <h3>När du sparar</h3>
                 <ul>
                   {(
-                    trialLines(trial) ?? [
+                    (deadUnsure && trial?.refused && trial.mark_dead?.rows
+                      ? [t("markDead.unsure", { count: trial.mark_dead.count })]
+                      : trialLines(trial)) ?? [
                       "Stamboken kunde inte prova sparandet just nu. Rutan visas igen när du ändrar något.",
                     ]
-                  ).map((line, i) => (
-                    <li key={`${i}-${line}`}>{line}</li>
-                  ))}
+                  )
+                    .concat(
+                      // told before, and not by this trial: refused for another reason, or not done
+                      markDead.offer &&
+                        !markDead.offer.rows &&
+                        !trial?.mark_dead
+                        ? [markDead.offer.text]
+                        : [],
+                    )
+                    .map((line, i) => (
+                      <li key={`${i}-${line}`}>{line}</li>
+                    ))}
                 </ul>
               </section>
             )}

@@ -7,6 +7,7 @@ import type {
   NumberCheck,
   SaleRequest,
 } from "@/app/(app)/stamboken/(dashboard)/min-besattning/actions";
+import type { MarkDeadOffer } from "@/lib/markDead";
 import { OUTSIDE_GENEBANK_HERDS } from "@/utils/saleRules";
 
 export type ItemState =
@@ -922,8 +923,8 @@ export interface ItemMail {
   kind: string;
   at: string;
   status: string;
-  /** The item's sender, or the buyer herd's main member (a sale request's answer). */
-  to: "sender" | "buyer";
+  /** The item's sender, the buyer herd's main member (a sale request's answer), or the litter's breeder (#931). */
+  to: "sender" | "buyer" | "breeder";
   /** The state of the sale request the mail is about, if any. */
   sale: string | null;
   /** The event whose note the mail carries (an incomplete item). */
@@ -1829,6 +1830,8 @@ export type TrialSave = {
   refused: boolean;
   busy?: boolean;
   problem?: { title: string; detail: string };
+  /** #931: the kits of the kullista the save marks as dead, which Spara sends back. */
+  mark_dead?: MarkDeadOffer;
 };
 
 /** The lines of "När du sparar"; null for a trial that could not be had. */
@@ -1837,6 +1840,12 @@ export function trialLines(trial: TrialSave | null): string[] | null {
   if (trial.busy)
     return [
       "Stamboken väntade på en annan ändring i samma besättning. Rutan visas igen när du ändrar något.",
+    ];
+  if (trial.refused && trial.mark_dead)
+    return [
+      trial.mark_dead.count === 1
+        ? "Svara först på vilken unge som är död."
+        : "Svara först på vilka ungar som är döda.",
     ];
   if (trial.problem)
     return [`Spara avvisas: ${problemText({ status: 400, ...trial.problem })}`];
@@ -2139,7 +2148,7 @@ const RULE_TEXT: Record<string, string> = {
   certificate_quota_exceeded:
     "Kullen har inga intyg kvar att ge (antal levande efter 6 veckor).",
   roster_alive_exceeds_6w:
-    "Kullistan har fler levande ungar än antalet levande vid 6 veckor. Markera de döda ungarna i kullistan först.",
+    "Kullen har fler levande kaniner än antalet levande efter 6 veckor. Rätta antalet, eller markera i kullistan vilka som är döda.",
 };
 
 /** The problem's detail for the user: rule keys in words, everything else as the API wrote it. */

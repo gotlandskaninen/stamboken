@@ -5,6 +5,11 @@ import type {
   CorrectionValues,
   RegistrationStatus,
 } from "@/components/individual/RegistrationBox";
+import {
+  markDeadOf,
+  type MarkDeadBody,
+  type MarkDeadOffer,
+} from "@/lib/markDead";
 import type { Mode } from "@/lib/mode";
 import type { AuditLogResponse } from "@/app/(app)/stamboken/(dashboard)/individ/[number]/audit-types";
 
@@ -550,6 +555,8 @@ export async function registerIndividual(
     };
     /** The number the dialog showed (paper: in the question about the row); another one is a 409 number_changed */
     expected_number?: string;
+    /** The kits of the kullista the dialog told it marks as dead (#931) */
+    mark_dead?: MarkDeadBody;
   },
   env: Mode,
 ): Promise<
@@ -575,6 +582,8 @@ export async function registerIndividual(
       errorNumber?: string;
       /** The field a refusal is about ("photo", "attested", "without_photo_reason") */
       errorField?: string;
+      /** The kits too many in the kullista: sent back, they are marked as dead (#931) */
+      markDead?: MarkDeadOffer | null;
     }
 > {
   try {
@@ -616,6 +625,7 @@ export async function registerIndividual(
           typeof e.extensions.field === "string"
             ? e.extensions.field
             : undefined,
+        markDead: markDeadOf(e),
       };
     }
     console.error("registerIndividual failed:", e);
@@ -1014,6 +1024,7 @@ export interface PromotePayload {
   photo_item_id?: number;
   attested?: boolean;
   photo_note?: string;
+  mark_dead?: MarkDeadBody;
   sex?: string;
   name?: string;
   color?: string;
@@ -1041,6 +1052,7 @@ export type PromoteActionResult =
       errorStatus?: number;
       errorNumber?: string;
       errorField?: string;
+      markDead?: MarkDeadOffer | null;
     };
 
 export async function promoteBunny(
@@ -1087,6 +1099,7 @@ export async function promoteBunny(
           typeof e.extensions.field === "string"
             ? e.extensions.field
             : undefined,
+        markDead: markDeadOf(e),
       };
     }
     return { success: false, error: "unexpected_error" };

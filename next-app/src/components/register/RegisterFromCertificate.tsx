@@ -350,7 +350,10 @@ export function RegisterFromCertificate({
         return;
       }
       const problem = res.problem;
-      if (!problem) return;
+      if (!problem) {
+        setConflict(null); // what the caller shows is behind the number's dialog
+        return;
+      }
       setOrderRefused(problem.title === "litter_order_conflict");
       // pappersintyg takes no resolution: there the conflict is only shown.
       const check = mode === "ny_kanin" ? numberCheckOf(problem) : null;

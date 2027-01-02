@@ -16,6 +16,9 @@ nothing else differs. With {"new": true, "misread": true} two digits of the fath
 reading ("misread"), and no rabbit has that number; with "paper" the certificate itself says so, and with "brothers" it
 has no name of his either, and he has a brother ("brother").
 
+With {"new": true, "kits": true} its litter is in Stamboken as on the paper, 5 born and 4 alive at 6 weeks, but all 5
+kits are alive in the kullista ("breeding"): empty rows, or with "kits": "known" each with its sex and colour.
+
 With {"new": true, "bought": true} the one who bought the rabbit ("buyer") sent the photo. With {"password": …} the
 herds' holders ("logins": breeder, buyer) can log in. With {"new": true, "unreachable": true} the breeder has no
 address in the member register.
@@ -50,6 +53,7 @@ def main(arg):
         DB_PROXY,
         Authenticators,
         Breeding,
+        Bunny,
         Genebank,
         Herd,
         HerdTracking,
@@ -103,7 +107,12 @@ def main(arg):
             herd = Herd.create(genebank=genebank, herd=code, is_active=True, membership=membership.id)
             name = f"{who}-{run}"
             owner = User.create(
-                uuid=uuid.uuid4(), username=name, email=f"{name}@example.com", validated=True, v2_prod_access=True
+                uuid=uuid.uuid4(),
+                username=name,
+                fullname="Test Uppfödare",  # who attests a digital certificate
+                email=f"{name}@example.com",
+                validated=True,
+                v2_prod_access=True,
             )
             owner.add_role("owner", herd.id)
             if arg.get("password"):
@@ -154,10 +163,10 @@ def main(arg):
         if arg.get("new"):
             old = [born(n, name, sex) for n, name, sex in (("2011", "Gustav", "male"), ("2012", "Greta", "female"))]
             stamfar = born("1911", "Stamfar", "male")
-            born("2211", "Grundare", "male", old)
+            father = born("2211", "Grundare", "male", old)
             if arg.get("another"):
                 born("2109", "Nils", "male", [stamfar, old[1]])
-            born("2212", "Freja", "female", [stamfar, old[1]] if arg.get("copied") else old)
+            mother = born("2212", "Freja", "female", [stamfar, old[1]] if arg.get("copied") else old)
             if arg.get("second"):
                 Breeding.create(breeding_herd_id=herd, birth_date=date(2025, 9, 1), litter_number=2)
             shown = f"{code}-2511"
@@ -180,6 +189,22 @@ def main(arg):
             reading |= {"far": box("2211"), "farfar": box("1911"), "farmor": box("2012")}
             morfar = "1911" if arg.get("copied") else "2011"
             reading |= {"mor": box("2212"), "morfar": box(morfar), "mormor": box("2012")}
+            if arg.get("kits"):
+                reading |= {"fodda_i_kullen": "5", "levande_efter_6_veckor": "4", "farfar": box("2011")}
+                litter = Breeding.create(
+                    breeding_herd_id=herd,
+                    mother=mother,
+                    father=father,
+                    breed_date=date(2025, 4, 19),
+                    birth_date=date(2025, 5, 20),
+                    litter_number=1,
+                    litter_size=5,
+                    litter_size6w=4,
+                )
+                colours = ("viltgrå", "gul", "viltgrå", "svart", "gul") if arg["kits"] == "known" else (None,) * 5
+                for n, colour in enumerate(colours, start=1):
+                    sex = colour and ("female" if n % 2 else "male")
+                    Bunny.create(breeding=litter, slot_order=n, observed_sex=sex, observed_color=colour)
         near = f"{code[:-1]}{(int(code[-1]) + 1) % 10}"
         if arg.get("near"):
             reading["farfar"] = {"genbanksnr": near, "ar_kull_individ": "20 11", "namn": ""}
@@ -235,6 +260,7 @@ def main(arg):
             "other_father": f"{code}-1911",
             "misread": f"{code}-2121",
             "brother": f"{code}-2210",
+            "breeding": litter.id,
             "reading": reading,
             "read": f"{near}-2011",
         }

@@ -200,6 +200,10 @@ function eventText(e: InboxEvent): string {
   const texts = Array.isArray(d.texts_written)
     ? `. Skrivet på kaninen från intyget: ${(d.texts_written as string[]).map((k) => labelOf(k as RowKey).toLowerCase()).join(", ")}`
     : "";
+  const died =
+    typeof d.marked_dead === "number"
+      ? `. ${d.marked_dead === 1 ? "1 unge i kullistan markerades som död" : `${d.marked_dead} ungar i kullistan markerades som döda`}${d.breeder_unreached ? `. Inget mejl till ${d.breeder_unreached}: e-postadress saknas i matrikeln` : ""}`
+      : "";
   const renamed = d.name_to ? `. Namnet ändrades till ${d.name_to}` : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
   if (e.kind === "lage")
@@ -207,7 +211,7 @@ function eventText(e: InboxEvent): string {
   if (e.kind === "sparad")
     // attested (#463): the breeder ticked in the registration dialog that the data matches the paper; from the
     // rabbit's page (#532, "pappersintyg") the member ticked that the registry's rows match it
-    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}${d.original_gone ? ". Originalet är borta, så en rättad kopia gäller" : ""}`;
+    return `${label}: ${d.individual}${d.action === "overlatelse" ? `, såld till ${d.herd}` : ""}${!d.attested ? "" : d.action === "pappersintyg" ? ". Medlemmen intygade att raderna i Stamboken stämmer med intyget" : ". Den som registrerade kaninen intygade att uppgifterna stämmer med intyget"}${kept}${renamed}${texts}${died}${d.original_gone ? ". Originalet är borta, så en rättad kopia gäller" : ""}`;
   if (e.kind === "paminnelse")
     return d.on ? `${label}: ${formatDay(d.on)}` : "Påminnelsen borttagen";
   if (e.kind === "foralder_inlagd") return `${label}: ${d.individual}`;
@@ -490,7 +494,11 @@ export function WorkView({
     form: RegistrationCorrection;
   } | null>(null);
   const [undoing, setUndoing] = useState<
-    NonNullable<typeof registration> & { docId: number; needsReason: boolean }
+    NonNullable<typeof registration> & {
+      docId: number;
+      needsReason: boolean;
+      kitsBack?: number;
+    }
   >();
   // a late status must not ask about a rabbit the document has left
   const undoCurrent =
@@ -509,6 +517,7 @@ export function WorkView({
           ...registration,
           docId: doc.id,
           needsReason: status.needs_reason,
+          kitsBack: status.kits_back,
         });
       } catch {
         setError(t("individual.registration.loadFailed"));
@@ -701,6 +710,19 @@ export function WorkView({
     !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
       <p>
         <strong>Försäljningen är registrerad.</strong>
+      </p>
+    );
+  // #931: the breeder is to hear which kits the save marked as dead, and has no address
+  const savedLast = item.events.findLast(
+    (e) => e.kind === "sparad" && e.detail?.document === doc?.id,
+  );
+  const unreached = typeof savedLast?.detail?.breeder_unreached === "string" &&
+    doc?.individual && (
+      <p className={styles.note} role="status">
+        {t("markDead.noMail", {
+          count: Number(savedLast.detail.marked_dead),
+          herd: savedLast.detail.breeder_unreached,
+        })}
       </p>
     );
   const saleOnPaper = doc?.status === "sparad" &&
@@ -2083,6 +2105,7 @@ export function WorkView({
                 until: null,
                 blocked: null,
                 needs_reason: undoing.needsReason,
+                kits_back: undoing.kitsBack,
               }}
               busy={pending}
               error={error}
@@ -2254,6 +2277,7 @@ export function WorkView({
                 {docStatusLabel(doc)}
               </OutcomeHeading>
               {doc.status === "klar" && sold}
+              {unreached}
               {doc.individual && (
                 <p>
                   <Link
@@ -2345,6 +2369,7 @@ export function WorkView({
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
                 {sold}
+                {unreached}
                 {digital ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
@@ -2725,6 +2750,7 @@ export function WorkView({
               }
               pending={pending}
             >
+              {unreached}
               {saleOnPaper}
             </PaperWaits>
           ) : doc.doc_type === "intyg" ? (

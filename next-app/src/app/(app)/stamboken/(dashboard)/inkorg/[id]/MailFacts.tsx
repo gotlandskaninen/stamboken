@@ -30,7 +30,14 @@ const MAIL_KIND: Record<string, string> = {
   "inlasning.ofullstandig": "Något saknas i inskicket",
   "inlasning.paminnelse": "Påminnelse om det som saknas",
   "inlasning.kon": "Svar om könet",
+  "inlasning.dod_unge": "Vilken unge som markerades som död",
   "forsaljning.skickad": "Försäljningsbegäran är skickad",
+};
+
+const MAIL_TO: Record<ItemMail["to"], string> = {
+  sender: "avsändaren",
+  buyer: "köparen",
+  breeder: "uppfödaren",
 };
 
 function mailText({ kind, sale }: ItemMail): string {
@@ -50,8 +57,7 @@ export function ItemMails({ mails }: { mails: ItemMail[] }) {
       <ol>
         {mails.map((m, i) => (
           <li key={i}>
-            {formatTime(m.at)} · {mailText(m)} · till{" "}
-            {m.to === "sender" ? "avsändaren" : "köparen"} ·{" "}
+            {formatTime(m.at)} · {mailText(m)} · till {MAIL_TO[m.to]} ·{" "}
             {MAIL_STATUS[m.status] ?? m.status}
           </li>
         ))}

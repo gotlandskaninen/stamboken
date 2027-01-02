@@ -9,6 +9,7 @@ import logging
 
 import utils.data_access as da
 import utils.database as db
+import utils.roster_deaths as roster_deaths
 import utils.settings as settings
 from botocore.exceptions import BotoCoreError, ClientError
 from flask import Blueprint, jsonify, request, session
@@ -49,7 +50,7 @@ from utils.certificates_v2 import (
 )
 from utils.herd_tracking import CONTACT_MANAGER, SOLD_BEFORE_CERTIFICATE, sale_months, sold_before_certificate
 from utils.individual_commands import HAS_PAPER, assign_certificate_number, has_paper
-from utils.individual_number_v2 import RosterAliveExceeds6w
+from utils.individual_number_v2 import RosterActionError, RosterAliveExceeds6w
 
 from .common import json_login_required, problem
 
@@ -77,7 +78,7 @@ class _IndividualUpdateError(Exception):
         self.title = result.get("title", "Bad Request")
         self.rows = result.get("rows", [])
         # roster_alive_exceeds_6w: how many kits the breeder must mark dead
-        self.extra = {key: result[key] for key in ("must_mark_dead",) if key in result}
+        self.extra = {key: result[key] for key in ("must_mark_dead", "mark_dead") if key in result}
 
 
 def _check_certificate_quota(individual_id):
@@ -91,6 +92,23 @@ def _check_certificate_quota(individual_id):
         raise _IndividualUpdateError({"message": str(exc), "must_mark_dead": exc.must_mark_dead}) from exc
     except ValueError as exc:
         raise _IndividualUpdateError({"message": str(exc)}) from exc
+
+
+def _mark_dead(individual, shown, user):
+    """
+    #931: the kits too many in the kullista of the locked litter, as the page told them, before the certificate. Its
+    refusals as _check_certificate_quota's: 400 with the key as detail, and a 409 when the kullista has changed.
+    """
+    if individual.breeding_id is None:
+        return
+    litter = db.Breeding.get_by_id(individual.breeding_id)
+    try:
+        marked, offer = roster_deaths.settle(litter, shown)
+    except RosterActionError as exc:
+        extra = {"problem_status": exc.status, "title": exc.title} if exc.status == 409 else {}
+        message = exc.title if exc.status == 422 else exc.detail
+        raise _IndividualUpdateError({"message": message, **extra, **exc.extra}) from exc
+    roster_deaths.log_marked(individual, litter, user, marked, offer)
 
 
 def _reread_under_lock(individual_id, user, form, *, expected_number=None):
@@ -158,7 +176,8 @@ def issue_certificate(i_number):
         return problem(404, "Not Found", f"Individual {i_number} not found")
 
     # The page names the rabbit it showed: a renumber since then may have given its number to another one (#391).
-    shown_id = (request.get_json(silent=True) or {}).get("id")
+    sent = request.get_json(silent=True) or {}
+    shown_id, mark_dead = sent.get("id"), sent.get("mark_dead")
     if shown_id is not None and shown_id != individual.id:
         return problem(409, "Conflict", RABBIT_SWAPPED)
 
@@ -221,12 +240,14 @@ def issue_certificate(i_number):
                 result = update_breeding_if_changed(ind_dict, form, user_id)
                 if result and result.get("status") == "error":
                     raise _IndividualUpdateError(result)
+                _mark_dead(individual, mark_dead, user)
                 result = da.update_individual(
                     ind_dict, user_id, issue_digital=True, genebank_change_reason=form.get("reason")
                 )
                 if isinstance(result, dict) and result.get("status") == "error":
                     raise _IndividualUpdateError(result)
             else:
+                _mark_dead(individual, mark_dead, user)
                 _check_certificate_quota(individual.id)
                 assign_certificate_number(individual)
             # The form may have registered a sale itself; the same refusal rolls it back.

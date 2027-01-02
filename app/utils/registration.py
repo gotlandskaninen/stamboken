@@ -10,7 +10,7 @@ from typing import NamedTuple
 from peewee import DataError, DoesNotExist, IntegrityError, fn
 
 import utils.data_access as da
-from utils import wrong_certificate
+from utils import roster_deaths, wrong_certificate
 from utils.certificate_lifecycle import CertState
 from utils.database import (
     DATABASE,
@@ -285,6 +285,7 @@ class Registered(NamedTuple):
     litter_created: bool
     number_check: dict | None
     replayed: bool = False  # a retry with a known registration_key: the rabbit it made, nothing written
+    marked_dead: dict | None = None  # the kits of the kullista marked dead with it (roster_deaths.settle, #931)
 
 
 class _Scope:
@@ -330,7 +331,7 @@ class _Scope:
         user cannot mark kits in the kullista (#454)."""
         if self.genebank is None:
             return exc
-        return RosterActionError(exc.status, exc.title, REVIVED_DEAD_ROW_REPORT)
+        return RosterActionError(exc.status, exc.title, REVIVED_DEAD_ROW_REPORT, **exc.extra)
 
     def unusable(self, certificate_type):
         """A taken certificate number: on the report's path the same answer whichever genebank holds it."""
@@ -487,6 +488,7 @@ def registration_args(form):
     keys += ("certificate_type", "paper_certificate", "paper_number", "resolution")
     args.update({key: form[key] for key in keys if key in form})
     args["litter_size"] = _as_int(form.get("litter_size"))
+    args["mark_dead"] = form.get("mark_dead")  # roster_deaths.settle checks its form
     return args
 
 
@@ -720,11 +722,16 @@ NUMBER_CHANGED = (
 )
 
 
-def _first_certificate(breeding, reviving=0):
-    """validate_first_certificate's refusals as RosterActionError; `reviving`: a dead row the registration takes."""
+def _first_certificate(breeding, reviving=0, roster=True):
+    """
+    validate_first_certificate's refusals as RosterActionError; `reviving`: a dead row the registration takes.
+    `roster` False: the kits alive in the kullista are settled later, once the row is known (#931).
+    """
     try:
         validate_first_certificate(breeding, reviving=reviving)
     except RosterAliveExceeds6w as exc:
+        if not roster:
+            return
         raise RosterActionError(422, str(exc), exc.detail, must_mark_dead=exc.must_mark_dead) from exc
     except ValueError as exc:
         missing = str(exc) == "litter_size6w_required"
@@ -908,6 +915,7 @@ def register_rabbit(
     reason=None,
     released=NO_RELEASE,
     paper_waits=False,
+    mark_dead=None,
 ) -> Registered:
     """
     The one way a registered rabbit is created (every way in calls it), with `actor` as the signer and `may(herd)`
@@ -929,6 +937,7 @@ def register_rabbit(
     release the old litter and return its id for the post.
     `paper_waits`: the inbox has found the paper wrong (#870). Every check of a paper registration stands, but the
     rabbit gets no certificate until the breeder has corrected it.
+    `mark_dead`: the kits too many in the kullista, as the form told them (roster_deaths.settle, #931).
 
     Runs in its own DATABASE.atomic(), a savepoint inside a caller's transaction: a refusal leaves nothing written.
     It never commits the outer transaction, touches the cache or issues the certificate: the caller does, after its
@@ -1262,7 +1271,7 @@ def register_rabbit(
                         raise ValueError("max_reached")
             if chosen not in (None, breeding.litter_number):  # numbered by someone else since
                 raise RosterActionError(409, "litter_numbers_changed", LITTER_NUMBERS_CHANGED)
-            _first_certificate(breeding)
+            _first_certificate(breeding, roster=False)
             if row is not None:
                 position = row_position
                 shown = f"{herd.herd}-{breeding.birth_date:%y}{breeding.litter_number}{position}"
@@ -1314,14 +1323,19 @@ def register_rabbit(
                 if row is None and not taken and breeding.litter_size is not None and kits >= breeding.litter_size:
                     detail = NO_ROW_FOR_NUMBER.format(kits=kits, number=shown)
                     raise RosterActionError(409, "no_row_for_number", scope.contact(detail))
+            reviving = 0
             if row is not None and row.fate in DEAD_FATES:  # a dead row the rabbit takes is alive from now on
                 six_weeks = breeding.birth_date + timedelta(weeks=6)
                 alive = Individual.death_date.is_null(True) | (Individual.death_date >= six_weeks)
                 unlisted_alive = unlisted_individuals(breeding).where(alive).count()  # alive kits outside the rows
-                try:
-                    _first_certificate(breeding, reviving=1 + unlisted_alive)
-                except RosterActionError as exc:
-                    raise scope.revived(exc) from exc
+                reviving = 1 + unlisted_alive
+            try:
+                marked, marked_dead = roster_deaths.settle(
+                    breeding, mark_dead, reviving=reviving, taking=row, released=released
+                )
+                _first_certificate(breeding, reviving=reviving)
+            except RosterActionError as exc:
+                raise (scope.revived(exc) if reviving and exc.title == "roster_alive_exceeds_6w" else exc) from exc
 
             # 11. The rabbit is created and linked
             individual = _create_individual_record(
@@ -1342,6 +1356,7 @@ def register_rabbit(
                 registration_key=registration_key,
                 individual=individual,
             )
+            roster_deaths.log_marked(individual, breeding, actor, marked, marked_dead)
             row_before = {"id": row.id, "fate": row.fate} if row is not None else None
             if row is not None:
                 row.individual = individual
@@ -1377,4 +1392,4 @@ def register_rabbit(
         raise scope.unusable(certificate_type) from exc
     except DataError as exc:
         raise RosterActionError(422, "Unprocessable Entity", "Ett fält är för långt.") from exc
-    return Registered(individual, breeding, litter_created, check)
+    return Registered(individual, breeding, litter_created, check, marked_dead=marked_dead)

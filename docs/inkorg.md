@@ -1751,6 +1751,33 @@ Svarets foto blir ett nytt dokument i samma ärende och jämförs för sig. Det 
 felaktiga dokumenten för kaninen i ärendet blir då klara. Är det Stamboken som är fel rättas den först, och sedan
 sparas samma dokument en gång till med `pappersintyg`.
 
+#### Fler ungar än efter 6 veckor
+
+Ett första intyg får inte ge kullen fler levande än `litter_size6w`. Har kullistan fler levande ungar markerar
+sparandet de som är för många som döda, i samma transaktion (#931, `app/utils/roster_deaths.py`). Det gäller `…/spara`
+här och på samma sätt `POST /api/v2/individual`, kullistans `…/promote`, årsrapportens registrering (inloggad
+och via länken) och `POST /api/v2/certificates/issue/…`. Gamla appen och Rätta registreringen skickar inte fältet och
+nekas som förut.
+
+- **Tomma rader** (inget namn, kön, färg eller anteckning, `fate` `undecided` och ingen annons) går inte att skilja
+  åt. Räcker de tas de sista av dem. Annars väljer handläggaren bland alla levande oregistrerade rader. Raden kaninen
+  själv tar markeras aldrig.
+- **`mark_dead` i svaret:** `{"litter": 812, "count": 1, "alive": 4, "rows": null, "text": "1 unge i kullistan …"}`.
+  `litter` är kullens id. `rows` är `[{id, name, text}]` när någon ska väljas; texten säger att ungen har en anteckning
+  men inte vad den säger. Det står i `…/provspara`, och på det nekade sparandet: 422 `roster_alive_exceeds_6w`, för
+  `pappersintyg` och det digitala intyget 400 med samma nyckel i `detail`, som förut.
+- **`mark_dead` i kroppen:** `{litter, count, alive, rows?: [id]}`, det formuläret visade och det som valdes. Gäller det
+  en annan kull, eller stämmer det inte längre, svarar sparandet 409 `mark_dead_changed` med det som gäller nu. En vald
+  unge byts aldrig mot en tom rad. Utan fältet nekas sparandet, så en gammal flik markerar inget.
+- **Är de registrerade ensamma för många** finns inget att markera: 422 som förut, med `must_mark_dead`.
+- **Ångra registreringen** ger raderna det öde de hade. En rad vars öde uppfödaren har ändrat sedan dess lämnas. Är
+  ungen registrerad sedan dess får raden det öde den hade före markeringen när också den registreringen ångras. Flyttar
+  Rätta registreringen kaninen från en död rad till en annan rad i kullen tas markeringen tillbaka direkt.
+  Kommandologgen har `MarkKitsDead` och `UnmarkKitsDead`, och inkorgens händelse `sparad` har antalet i `marked_dead`.
+- **Uppfödaren får veta det** när `…/spara` har markerat ungar: mejlet `inlasning.dod_unge`, se [Mejl](#mejl). Saknas
+  e-postadressen i matrikeln har `sparad` besättningen i `breeder_unreached`, och formuläret säger det till
+  handläggaren. De andra vägarna mejlar inget: där har medlemmen själv sett vad som markeras.
+
 #### Breven när kaninen är såld
 
 Köparen har originalet och uppfödaren vet vad som är rätt (#879). `paper_waits` har då `sold`:
@@ -1869,6 +1896,9 @@ byggs om.
   individnummer öppnas. För `pappersintyg` öppnas ingen ruta, och svaret är ett avslag som ovan.
 - **`busy`** är `true` när provet fick vänta mer än 2 sekunder på ett lås, alltså när någon annan skriver
   i samma besättning just då. Inget visas förrän handläggaren ändrar något.
+
+- **`mark_dead`** (#931): kullistan har fler levande ungar än kullens antal efter 6 veckor, så sparandet markerar de
+  som är för många som döda. Se [Fler ungar än efter 6 veckor](#fler-ungar-än-efter-6-veckor).
 
 Anropet tar samma lås som sparandet och förbrukar id:n i databasen. Ett intygsnummer som redan finns
 loggas som vid sparandet. Gränssnittet frågar bara när inget obligatoriskt fält saknas och handläggaren
@@ -2958,6 +2988,12 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
   [Fråga om en kanin](#fråga-om-en-kanin).
 - **`inlasning.fraga`** till avsändaren eller besättningens innehavare, se
   [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
+- **`inlasning.dod_unge`** till huvudmedlemmen i besättningen kullen är född i, när handläggarens sparande har markerat
+  ungar som döda (#931). Det säger vilka, och länkar till kullen i Min besättning. En unge som handläggaren valde
+  beskrivs med nummer, kön och färg. Har uppfödaren också skickat in ärendet väntar mejlet, och `inlasning.klar` säger
+  det i stället. Är ärendet inte stängt efter ett dygn går det för sig. Det stoppas om registreringen har ångrats eller
+  raderna har ändrats sedan dess, om besättningen har fått en annan huvudmedlem, och skickas inte till en handläggare
+  som själv är uppfödaren.
 - **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se
   [Byte av kön på en kanin med intyg](#byte-av-kön-på-en-kanin-med-intyg). Ämnesraden är "G1-2112 är nu
   hane i Stamboken (ärende 12)" eller "Könet på G1-2112 ändras inte (ärende 12)", och ett avslag har

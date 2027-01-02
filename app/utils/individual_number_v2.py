@@ -442,8 +442,20 @@ class RosterAliveExceeds6w(ValueError):
         self.must_mark_dead = alive - litter_size6w
         self.detail = (
             f"Kullen har {alive} levande i kullistan men {litter_size6w} levande vid 6 veckor. "
-            f"Markera {self.must_mark_dead} kaniner som döda innan intyg kan utfärdas."
+            f"Markera {self.must_mark_dead} {'kanin som död' if self.must_mark_dead == 1 else 'kaniner som döda'} "
+            "innan intyg kan utfärdas."
         )
+
+
+def kits_too_many(breeding: Breeding, reviving: int = 0) -> int:
+    """
+    How many more kits the kullista of a roster litter has alive than litter_size6w says; 0 or less when it agrees.
+    `reviving`: a dead row the registration takes (#454) is alive from now on.
+    """
+    if breeding.litter_number is None or breeding.birth_date is None or breeding.litter_size6w is None:
+        return 0
+    alive = Bunny.select().where((Bunny.breeding == breeding) & Bunny.fate.not_in(DEAD_FATES)).count()
+    return alive + reviving - breeding.litter_size6w
 
 
 def validate_first_certificate(breeding: Breeding, reviving: int = 0) -> None:
@@ -460,11 +472,9 @@ def validate_first_certificate(breeding: Breeding, reviving: int = 0) -> None:
         return
     if breeding.litter_size6w is None:
         raise ValueError("litter_size6w_required")
-    # Which kits died only the breeder knows: refuse until the roster agrees, never mark one here.
-    # `reviving`: a dead row the registration takes (#454) is alive from now on
-    alive = Bunny.select().where((Bunny.breeding == breeding) & Bunny.fate.not_in(DEAD_FATES)).count() + reviving
-    if alive > breeding.litter_size6w:
-        raise RosterAliveExceeds6w(alive, breeding.litter_size6w)
+    # Never marked here: a route whose form has told it does so first (roster_deaths.settle, #931)
+    if (too_many := kits_too_many(breeding, reviving)) > 0:
+        raise RosterAliveExceeds6w(breeding.litter_size6w + too_many, breeding.litter_size6w)
     validate_certificate_allowed(breeding.breeding_herd_id.herd, breeding)
 
 
@@ -2050,6 +2060,15 @@ def _action(conflict, paper, stamboken, litter):
     return {"kind": kind, "text": text, "self_service": link, "manager_message": message}
 
 
+def first_kit(breeding, released=NO_RELEASE):
+    """The Nr of the kullista's first row: the list shows the litter's rabbits without a row before it."""
+    listed = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
+    unlisted = Individual.select().where(
+        Individual.breeding == breeding, not_voided(), ~fn.EXISTS(listed), released.others
+    )
+    return unlisted.count() + 1
+
+
 def _kullista_holder(breeding, position, released=NO_RELEASE):
     """No rabbit has the paper's position: the kullista row that holds it (#454), as {row: its Nr, label}, or
     {free: True}. The Nr counts the litter's rabbits without a row first, as the list shows them."""
@@ -2057,16 +2076,9 @@ def _kullista_holder(breeding, position, released=NO_RELEASE):
         return None
     rows = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
     held = row_positions(breeding, released=released)
-    listed = Bunny.select().where((Bunny.individual == Individual.id) & (Bunny.breeding == breeding))
-    first = (
-        Individual.select()
-        .where(Individual.breeding == breeding, not_voided(), ~fn.EXISTS(listed), released.others)
-        .count()
-        + 1
-    )
-    for n, row in enumerate(rows):
+    for n, row in enumerate(rows, first_kit(breeding, released)):
         if held.get(row.id) == position:
-            return {"row": first + n, "label": row.label}
+            return {"row": n, "label": row.label}
     return {"free": True}
 
 

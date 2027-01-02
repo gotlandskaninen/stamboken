@@ -13,7 +13,7 @@ from typing import NamedTuple
 from peewee import IntegrityError, fn
 
 import utils.data_access as da
-from utils import annonser, number_assets, rabbit_photo, wrong_certificate
+from utils import annonser, number_assets, rabbit_photo, roster_deaths, wrong_certificate
 from utils.cert_service_v2 import (
     ATTESTER_GONE,
     ATTESTER_NAME_MISSING,
@@ -71,6 +71,7 @@ from utils.individual_commands import (
 )
 from utils.individual_correction import CORRECTED, corrected_since
 from utils.individual_number_v2 import (
+    DEAD_FATES,
     ReleasedRabbit,
     RosterActionError,
     litter_year,
@@ -124,7 +125,7 @@ def release_rabbit(individual, post, user):
     void_all_for_unpromote(individual, user, files=[], items=set())
     # Back in its place in the kullista: slot_order is not touched, so the row holds the position it held before
     row = post.after["row"]
-    Bunny.update(individual=None, fate=row["fate"] if row else "undecided").where(
+    Bunny.update(individual=None, fate=roster_deaths.fate_before(row, post) if row else "undecided").where(
         Bunny.individual == individual.id
     ).execute()
     old, individual.number = individual.number, tombstone(individual.id)
@@ -356,6 +357,7 @@ def registration_status(user, individual, grant=None, item=None):
         status["blocked"] = {"title": block[0], "detail": block[1]}
         return status
     status["can_undo"] = True
+    status["kits_back"] = roster_deaths.kits_back(individual.id, individual.breeding_id)
     status["can_correct"] = not _paper_to_correct(individual)  # correct_registration's rule
     status["values"] = _form_values(individual, posts[-1])
     return status
@@ -453,6 +455,7 @@ def _undo(user, individual_id, shown_number, reason, grant, item):
         old_number = individual.number
         rabbit_photo.remove_all(individual)
         release_rabbit(individual, last, user)
+        roster_deaths.take_back(individual.id, litter_id, user)
         released = release_litter(litter_id, user)
         freed = litter_id if released.released else None
         IndividualCommand.create(
@@ -581,9 +584,12 @@ def correct_registration(
             def after_registration(row):
                 if check is not None:
                     check(row)
-                if old_id != row.breeding_id and release_litter(old_id, user).released:
-                    return old_id
-                return None
+                if old_id == row.breeding_id:
+                    if left is not None and Bunny.get_by_id(left.id).fate in DEAD_FATES:
+                        roster_deaths.take_back_surplus(row.id, old_id, user)
+                    return None
+                roster_deaths.take_back(row.id, old_id, user)
+                return old_id if release_litter(old_id, user).released else None
 
             active = individual.is_active
             left = Bunny.get_or_none(Bunny.individual == individual.id)
