@@ -16,6 +16,10 @@ import { draftKey } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit
 import { view } from "./fixtures";
 
 const refresh = vi.fn();
+vi.mock(
+  "@/components/register/PaperNumberBoxes",
+  () => import("../paperNumberStub"),
+);
 vi.mock("@/redux/api/apiSlice", () => ({
   useFetchIndividualsQuery: vi.fn(() => ({ isFetching: false })),
 }));

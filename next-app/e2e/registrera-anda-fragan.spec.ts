@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "../e2e-shared/test";
+import { writePaperNumber } from "../e2e-shared/paperNumber";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // #548: "Registrera ändå" gäller bara det som frågan visade. Klickar man Registrera innan Stamboken har kontrollerat
@@ -123,7 +124,7 @@ test("Registrera ändå skickar inget när numret ändrats medan frågan var öp
     else if (body.includes(paper)) await asked;
     await route.continue();
   });
-  await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
+  await writePaperNumber(dialog, paper);
   await register.click();
   await expect(question).toContainText(
     `${paper} hör till rad 1, Prov (hane, Svart).`,

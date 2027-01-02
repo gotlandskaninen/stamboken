@@ -29,7 +29,7 @@ import {
   findRabbit,
   getFormSetup,
   registerRabbit,
-  suggestNumber,
+  checkNumber,
   uploadPhoto,
   type Registered,
 } from "./rabbitActions";
@@ -357,8 +357,8 @@ export function AddRabbitDialog({
     }),
     [search],
   );
-  const suggest = React.useCallback(
-    (litterId: number) => suggestNumber(herd, year, litterId, env),
+  const check = React.useCallback(
+    (body: Record<string, unknown>) => checkNumber(herd, year, body, env),
     [herd, year, env],
   );
 
@@ -604,7 +604,7 @@ export function AddRabbitDialog({
               colors={colors}
               lookup={lookup}
               searchParents={searchParents}
-              suggest={suggest}
+              checkNumber={check}
               onSave={save}
               canSave
               beforeSubmit={photoReady}

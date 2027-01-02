@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  NumberVerdict,
+  PaperNumberBoxes,
+} from "@/components/register/PaperNumberBoxes";
 import { netFailed } from "@/lib/net-failed";
 import React, {
   useState,
@@ -384,6 +388,7 @@ function NewRegistrationDialog({
   );
   // Another mother can move the litter out of the user's herds; a paper choice stays when it moves back
   if (!mayAttest && certificateType === "digital") setCertificateType("paper");
+  const litterYear = (breeding?.birth_date ?? birthDateIso)?.slice(2, 4);
   const [paperCertificate, setPaperCertificate] = useState("");
   // What the paper says, typed by the breeder before Stamboken's number is shown; never prefilled
   const [paperNumber, setPaperNumber] = useState("");
@@ -643,6 +648,8 @@ function NewRegistrationDialog({
             birth_date: birthDateIso,
           }
         : null;
+    // the verdict of another litter or number is not shown while this one is asked
+    setNumberCheck(null);
     if (!paper || !paperNumberReady || litter === null) return;
     const req = ++checkReq.current;
     const result = await checkIndividualNumber(
@@ -2109,27 +2116,26 @@ function NewRegistrationDialog({
               </Box>
             )}
             {certificateType === "paper" && (
-              <TextField
-                label={t("numberConflict.paperNumber")}
+              <PaperNumberBoxes
+                // the herd at the birth is in the server's suggestion; a mother who has moved since is elsewhere now
+                prefix={
+                  litterYear
+                    ? `${suggestion?.suggested?.split("-")[0] ?? litterHerd}-${litterYear}`
+                    : null
+                }
                 value={paperNumber}
-                onChange={(e) => {
-                  setPaperNumber(e.target.value);
+                onChange={(number) => {
+                  setPaperNumber(number);
                   setNumberCheck(null); // the check of the previous text
                   setNumberRefusal(null);
                 }}
-                error={!!numberRefusal || bareCertificateNumber}
-                helperText={
+                error={
                   numberRefusal ??
-                  t(
-                    bareCertificateNumber
-                      ? "numberConflict.isCertificateNumber"
-                      : "numberConflict.paperNumberHelp",
-                  )
+                  (bareCertificateNumber
+                    ? t("numberConflict.isCertificateNumber")
+                    : null)
                 }
-                placeholder={numberForm(herdId)}
-                size="small"
-                fullWidth
-                required
+                note={<NumberVerdict check={numberCheck} typed={paperNumber} />}
               />
             )}
 
@@ -3245,27 +3251,42 @@ export function RegistrationCorrectionForm({
                 onChange={(e) => set("paper_certificate", e.target.value)}
               />
             </label>
-            <label className="sb-label">
-              {t("numberConflict.paperNumber")}
-              <input
-                className="sb-input"
-                required
-                value={paper_number ?? ""}
-                onChange={(e) => {
-                  const number = e.target.value.toUpperCase().trim();
-                  setValues((v) => ({
-                    ...v,
-                    paper_number: number,
-                    ...(onTrial && {
-                      bunny_id:
-                        ownLitter && number === shown.paper_number
-                          ? shown.bunny_id
-                          : null,
-                    }),
-                  }));
-                }}
-              />
-            </label>
+            <PaperNumberBoxes
+              prefix={`${correct.number.split("-")[0]}-${
+                selectedLitter?.birth_date?.slice(2, 4) ??
+                correct.number.split("-")[1].slice(0, 2)
+              }`}
+              value={paper_number ?? ""}
+              note={
+                <NumberVerdict
+                  typed={paper_number ?? ""}
+                  check={
+                    previewNumber && paper_number
+                      ? {
+                          status:
+                            previewNumber === paper_number
+                              ? "match"
+                              : "conflict",
+                          stamboken_number: previewNumber,
+                        }
+                      : null
+                  }
+                />
+              }
+              onChange={(text) => {
+                const number = text.toUpperCase().trim();
+                setValues((v) => ({
+                  ...v,
+                  paper_number: number,
+                  ...(onTrial && {
+                    bunny_id:
+                      ownLitter && number === shown.paper_number
+                        ? shown.bunny_id
+                        : null,
+                  }),
+                }));
+              }}
+            />
           </>
         )}
         {(correct.needsReason || optionalReason) && (
