@@ -162,7 +162,7 @@ for (const width of [375, 1280]) {
         // #809: one answer for each row that differs
         const paperIsWrong = async () => {
           for (const row of ["Namn", "Födelsedatum"])
-            await answer(page, row, "Stamboken stämmer: intyget är fel");
+            await answer(page, row, /^Intyget är fel: rätt är/);
         };
         await paperIsWrong();
         // from the second time on its certificate is wrong until a corrected one is checked, also once the case is
@@ -186,7 +186,7 @@ for (const width of [375, 1280]) {
         await noSideScroll(page);
         // the letter follows the answers: the name is out of it, and in it again
         await expect(letter).toHaveValue(/- Namn: på intyget Fel Namn/);
-        await answer(page, "Namn", /^Stamboken stämmer: fotot lästes fel/);
+        await answer(page, "Namn", /^Fotot lästes fel: på intyget står/);
         await expect(letter).not.toHaveValue(/- Namn:/);
         await expect(letter).toHaveValue(/Födelsedatum: på intyget 2019-06-10/);
         await paperIsWrong();

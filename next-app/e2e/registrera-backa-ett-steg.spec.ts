@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "../e2e-shared/test";
+import { writePaperNumber } from "../e2e-shared/paperNumber";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // drift #165: on a phone, Back while registering a rabbit lost everything typed. Back now steps back inside the
@@ -76,7 +77,7 @@ test("Tillbaka backar ett steg när numret på pappret är fel", async ({
     await dialog.getByRole("combobox").filter({ hasText: "Digitalt" }).click();
     await page.getByRole("option", { name: "Papper" }).click();
     await certificate.fill("E2E-BACKA");
-    await paperNumber.fill("G1274-2311"); // born 2024: the paper's 23 is the typo
+    await writePaperNumber(dialog, "G1274-2311"); // born 2024: the paper's 23 is the typo
     await attachCertificatePhoto(page, dialog);
     await dialog
       .getByRole("button", { name: "Registrera", exact: true })

@@ -211,10 +211,10 @@ test("a row that differs is decided before the sale is registered", async ({
   await expect(register(page)).toBeDisabled();
   // the row is raised once the field is left
   await page.getByLabel("Antal födda", { exact: true }).blur();
-  await answer(page, "Antal födda", /^Stamboken stämmer: fotot lästes fel/);
+  await answer(page, "Antal födda", /^Fotot lästes fel: på intyget står/);
   await expect(register(page)).toBeEnabled();
   // #870: or the paper is wrong, and it is saved as such before the sale
-  await answer(page, "Antal födda", "Stamboken stämmer: intyget är fel");
+  await answer(page, "Antal födda", /^Intyget är fel: rätt är/);
   await expect(register(page)).toHaveCount(0);
   await page
     .getByRole("button", { name: "Spara intyget på kaninen först" })

@@ -32,12 +32,15 @@ class TestPaperNumber927(NumberCheckMixin, DatabaseTest):
         self._rabbit("G1-250101", litter)
         self.assertEqual([r.number for r in rabbits_numbered("G1-2511")], ["G1-250101"])
 
-    def test_an_unnumbered_litter_takes_nothing_from_another_years_number(self):
+    def test_an_unnumbered_litter_takes_only_the_kit_from_another_years_number(self):
         litter = self._litter(date(2025, 4, 3), None, **self._parents())
         self._login()
         for typed in ("G1-23121", "G1-24441"):  # another herd is refused before the check
             data = self._check(breeding_id=litter.id, paper_number=typed, paper_certificate="P-1").get_json()
             self.assertEqual(data.get("stamboken_number"), "G1-2511", data)
+        # the last digit is still the kit: a wrong year alone keeps it. The two boxes send this litter's year.
+        data = self._check(breeding_id=litter.id, paper_number="G1-23999", paper_certificate="P-1").get_json()
+        self.assertEqual(data.get("stamboken_number"), "G1-2519", data)
 
     def test_an_unnumbered_litter_still_takes_the_papers_number_of_its_year(self):
         litter = self._litter(date(2025, 4, 3), None, **self._parents())

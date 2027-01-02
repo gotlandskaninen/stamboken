@@ -432,7 +432,12 @@ class TestAHandTypedNumber(BuyerTest):
         for name, status, read, line in (
             ("no reading", "av", None, HAND),
             ("nothing read", "klar", None, f"{HAND} Bildtolkningen läste inget nummer."),
-            ("read unsure", "klar", "G9001 2521", f"{HAND} Bildtolkningen läste G9001 2521."),
+            (
+                "read unsure",
+                "klar",
+                "G9001 2521",
+                "Bildtolkningen läste G9001 2521, inte G9001-2511. Kontrollera numret mot intyget.",
+            ),
         ):
             with self.subTest(name):
                 if read is None:

@@ -29,6 +29,10 @@ const actions = vi.hoisted(() => ({
   registerIndividual: vi.fn(),
 }));
 vi.mock(
+  "@/components/register/PaperNumberBoxes",
+  () => import("../paperNumberStub"),
+);
+vi.mock(
   "@/app/(app)/stamboken/(dashboard)/min-besattning/actions",
   () => actions,
 );
@@ -315,7 +319,7 @@ it("opens the litter controls when a save fails", async () => {
 it("shows the litter controls and paper number hint for an invalid paper number", () => {
   open();
   expect(screen.queryByLabelText("Kull")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Individnummer på pappret"), {
+  fireEvent.change(screen.getByLabelText(/^Individnummer på pappret/), {
     target: { value: "G" },
   });
   expect(
@@ -338,7 +342,7 @@ it("shows the previewed number when the paper number changes on the same row", a
     success: true,
     data: { stamboken_number: "G1-2613" },
   });
-  fireEvent.change(screen.getByLabelText("Individnummer på pappret"), {
+  fireEvent.change(screen.getByLabelText(/^Individnummer på pappret/), {
     target: { value: "G1-2614" },
   });
   expect(await screen.findByText("Numret blir G1-2613.")).toBeVisible();

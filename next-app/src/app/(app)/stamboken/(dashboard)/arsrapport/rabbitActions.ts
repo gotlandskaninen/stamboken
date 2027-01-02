@@ -5,7 +5,7 @@ import { fetchApi, ApiError } from "@/lib/api";
 import { MODE_COOKIE, parseMode, type Mode } from "@/lib/mode";
 import type { Found } from "@/components/register/RegisterFromCertificate";
 import type { ActionResult } from "../inkorg/actions";
-import type { ColorOption } from "../min-besattning/actions";
+import type { ColorOption, NumberCheck } from "../min-besattning/actions";
 import { reportLinkPath } from "./lib";
 
 // Registration from the report: the certificate's photo, the registration and the form's lookups. `env` is
@@ -150,18 +150,23 @@ export async function getFormSetup(herd: string, year: number, env?: Mode) {
   }>(env, path(herd, year, "/kanin-formular"), { method: "GET" });
 }
 
-/** The individual number Stamboken would give a certificate of the litter, or null when it cannot tell. */
-export async function suggestNumber(
+/** What Stamboken says about the number copied from the paper (the dry run): its refusal, or null when it cannot tell. */
+export async function checkNumber(
   herd: string,
   year: number,
-  breedingId: number,
+  body: Record<string, unknown>,
   env?: Mode,
-): Promise<string | null> {
-  if (!Number.isSafeInteger(breedingId) || breedingId <= 0) return null;
-  const res = await call<{ suggested?: string }>(
+): Promise<NumberCheck | string | null> {
+  const res = await call<NumberCheck>(
     env,
-    path(herd, year, `/nummerforslag?breeding_id=${breedingId}`),
-    { method: "GET" },
+    path(herd, year, "/nummerkontroll"),
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
   );
-  return res.ok ? (res.data.suggested ?? null) : null;
+  if (res.ok) return res.data;
+  return [400, 422].includes(res.problem.status)
+    ? (res.problem.detail ?? null)
+    : null;
 }

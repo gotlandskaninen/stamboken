@@ -42,6 +42,10 @@ const {
   renumberLitters: vi.fn(),
 }));
 
+vi.mock(
+  "@/components/register/PaperNumberBoxes",
+  () => import("../paperNumberStub"),
+);
 vi.mock("@/app/(app)/stamboken/(dashboard)/min-besattning/actions", () => ({
   askFirstLitter,
   suggestIndividualNumber,
