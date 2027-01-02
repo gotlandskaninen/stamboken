@@ -541,8 +541,11 @@
       "mayNot": "You may not change this in Stamboken. If the certificate is right, leave the case to the gene bank manager.",
       "answer": {
         "change": "The certificate is right: change Stamboken",
-        "wrong": "Stamboken is right: the certificate is wrong",
-        "misread": "Stamboken is right: the photo was misread, the certificate says the same",
+        "wrong": "The certificate is wrong",
+        "misread": {
+          "photo": "The photo was misread: the certificate says the same as Stamboken",
+          "sender": "The sender wrote it wrong: the certificate says the same as Stamboken"
+        },
         "ask": "I do not know: ask the breeder",
         "unsure": "I do not know"
       },
@@ -558,6 +561,9 @@
           "mother": "The certificate is wrong: ask the breeder who the mother is"
         }
       },
+      "numberFirst": "Answer about the individual number first, so that the mail has the right number.",
+      "numberRight": "The certificate is right: show what to change in Stamboken",
+      "countRight": "Is Stamboken wrong? Correct the litter first, then open the case again.",
       "askBreeder": "Write the question to the breeder",
       "askNote": "You can save once you have changed I do not know to another answer. If Stamboken is wrong, correct it on the rabbit's page.",
       "tell": {
@@ -1714,7 +1720,19 @@
     "copied": "Copied",
     "paperNumber": "Individual number on the paper",
     "paperNumberHelp": "The individual number starts with the herd, for example G1274-2611. The certificate number goes in the field Certificate number.",
-    "isCertificateNumber": "This is the certificate number. Write the individual number here, for example G1274-2611."
+    "isCertificateNumber": "This is the certificate number. Write the individual number here, for example G1274-2611.",
+    "number": "Individual number",
+    "litterBox": "Litter",
+    "kitBox": "Kit",
+    "litterRange": "Litter is 1–99.",
+    "kitRange": "Kit is 1–9.",
+    "boxesHelp": "Does the certificate say {{year}} 01 01? That is litter 1, kit 1. In {{year}}11, {{year}} is the year, then the litter (1) and last the kit (1).",
+    "boxesWait": "Choose the litter or fill in the birth date first.",
+    "somethingElse": "The certificate says something else",
+    "backToBoxes": "Write litter and kit",
+    "pasteRefused": "This cannot be pasted here. Write the litter and kit from the certificate.",
+    "fits": "It fits, {{number}}",
+    "differs": "It does not fit. Stamboken gives {{number}}."
   },
   "tour": {
     "start": "Show me around",

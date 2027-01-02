@@ -1356,6 +1356,11 @@ betyder nämligen inte alltid "lika" (Jonas 2026-11-30: "stämmer med vad då?")
   ett pappersintyg kräver samma skrivsätt. `"numret är redan använt"`: en makulerad kanin har haft
   numret och håller platsen. `registry` är då numret Stamboken ger i stället, eller
   `"används redan"`. Att ångra själva registreringen frigör numret så att det kan ges ut igen.
+  Passar numret inte kullen, och går Stambokens nummer att ta utan någon annan fråga, har raden `conflict`: samma svar
+  som `POST /v2/individual/number-check` ger. Då svarar handläggaren på raden i stället för i rutan efter Spara (#787).
+  `typed` är numret som det stod i rutan. Sparandet skickar med konflikternas `kind` som `resolution.kinds`: har det
+  tillkommit en annan sedan raden besvarades blir det 409 `number_conflict`, och rutan frågar.
+  Saknas det (fel år eller besättning, eller ett syskon utan intyg som kan vara samma kanin) frågar rutan.
 - `"hör till en annan genbank"`: ett inskrivet nummer, till exempel en förälder, vars bokstav är den andra genbankens.
   Det söks inte där, och raden säger aldrig `"finns inte"` (#600).
 - `"ledigt"`, `"används redan"`, `"ersätter det digitala"`, `"digitalt intyg"`, `"för långt"` och
@@ -1599,9 +1604,9 @@ annan i `registry_kept` och en tredje också i `paper_wrong`. Formuläret fråga
 
 | Svar | Fält |
 |---|---|
+| Fotot lästes fel: på intyget står … (Stambokens uppgift) | `registry_kept` |
+| Intyget är fel: rätt är … (Stambokens uppgift) | `registry_kept` och `paper_wrong` |
 | Intyget stämmer: ändra i Stamboken | `registry_changed` (namnet och fritexterna, när raden har `may_change`) |
-| Stamboken stämmer: intyget är fel | `registry_kept` och `paper_wrong` |
-| Stamboken stämmer: fotot lästes fel, på intyget står samma sak | `registry_kept` |
 | Vet inte: fråga uppfödaren | inget. Spara är låst, och raden kommer med i frågan |
 
 `compared` och `paper_wrong` har alltid det som står i radens ruta. För en kanin som finns fyller formuläret
@@ -1872,8 +1877,8 @@ byggs om.
 - **`ny_kanin`:**
   - vilket nummer och intyg kaninen får;
   - om individnumret på pappret är inskrivet för hand, alltså varken det bildtolkningen läste eller det insändaren skrev: `Numret G1-2511 är
-    inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning vad den läste eller att den inte
-    läste något (#602). Stambokens nummer som valts i nummerrutan räknas inte;
+    inskrivet för hand. Kontrollera det mot intyget.`, och med en tolkning att den inte läste något (#602). Läste den ett
+    annat nummer står det `Bildtolkningen läste G1-2521, inte G1-2511. Kontrollera numret mot intyget.`. Stambokens nummer som valts i nummerrutan räknas inte;
   - om den läggs i en kull som finns, eller om en ny kull skapas, med besättning, kullnummer och
     parningsdatum;
   - kullens antal efter sparandet;

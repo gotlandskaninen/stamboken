@@ -90,6 +90,8 @@ const whole = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : 0);
 export const DATA_ROWS = ROWS.map(([key]) => key).filter(
   (key) => !["individual", "paper_number", "paper_certificate"].includes(key),
 );
+/** The litter's counts: compared, and never changed from here. */
+export const COUNTS: RowKey[] = ["litter_size", "litter_size6w"];
 export const labelOf = (key: RowKey) => ROWS.find(([k]) => k === key)![1];
 
 /** A row that differs from the registry, with what the paper and Stamboken say, as the table shows them. */
@@ -174,6 +176,28 @@ function lacks(
       return !value;
   }
 }
+
+/**
+ * The values with Stamboken's counts where the handler has let them stand: they hold, not the paper's. A paper with the
+ * wrong count born says nothing of how many were alive either: that count is not used, so it need not fit.
+ */
+export const withKept = (
+  values: CertForm & Grandparents,
+  questions: Question[],
+) => {
+  const kept = questions.filter(
+    (q) =>
+      COUNTS.includes(q.key) &&
+      (q.answer === "misread" || q.answer === "wrong"),
+  );
+  const born = kept.find((q) => q.key === "litter_size");
+  return {
+    ...values,
+    ...(born?.answer === "wrong" &&
+      values.litter_size6w.trim() && { litter_size6w: born.raw }),
+    ...Object.fromEntries(kept.map((q) => [q.key, q.raw])),
+  };
+};
 
 /** The labels of the mandatory rows still to fill in, in the table's order: Spara waits for none. */
 export const missingRows = (
@@ -377,6 +401,7 @@ export function ReconcileTable({
   questions,
   onAnswer,
   onSuggested,
+  onPaperRight,
   locked,
   canEdit,
   canAsk,
@@ -431,6 +456,8 @@ export function ReconcileTable({
     number?: string,
     paper?: string,
   ) => void;
+  /** #787: the number on the paper is right: what has to be changed in Stamboken is shown. */
+  onPaperRight?: (row: Question) => void;
   /** A sale waits for its answer: the answers are not changed now. */
   locked: "sent" | "waiting" | null;
   canEdit: (key: RowKey) => boolean;
@@ -462,6 +489,7 @@ export function ReconcileTable({
   const { t } = useTranslation();
   const ownId = useId();
   const id = idPrefix ?? ownId;
+  const kept = withKept(values, questions);
 
   // The first part's rows, in the order they were raised to it.
   const [raised, setRaised] = useState<RowKey[]>([]);
@@ -585,8 +613,10 @@ export function ReconcileTable({
         }
         min={key === "litter_size" || key === "litter_size6w" ? 1 : undefined}
         max={
-          key === "litter_size6w" && whole(values.litter_size) >= 1
-            ? whole(values.litter_size)
+          key === "litter_size6w" &&
+          whole(kept.litter_size) >= 1 &&
+          kept.litter_size6w === values.litter_size6w
+            ? whole(kept.litter_size)
             : undefined
         }
         maxLength={
@@ -649,7 +679,7 @@ export function ReconcileTable({
       typing.includes(key) ||
       sidesOf(key)?.pending ||
       (q && !q.answer) ||
-      (!q?.askWho && lacks(mode, key, values, colors)) ||
+      (!q?.askWho && lacks(mode, key, kept, colors)) ||
       (doubtful(key) && !isPassed(key)) ||
       errorOf(key)
     );
@@ -724,11 +754,11 @@ export function ReconcileTable({
   /** Klar, or Enter in its field: what the field has is the handler's word, also when it was not changed. */
   const finish = (key: RowKey) => {
     const both = sidesOf(key);
-    if (both?.pending && !lacks(mode, key, values, colors))
+    if (both?.pending && !lacks(mode, key, kept, colors))
       onChoose?.(both, values[key]);
     setPassed((all) => ({ ...all, [key]: values[key] }));
     const q = questionOf(key);
-    if (q?.askWho && !lacks(mode, key, values, colors))
+    if (q?.askWho && !lacks(mode, key, kept, colors))
       onSuggested?.(key === "mother" ? "mother" : "father", null);
     if (q && !q.answer) stay(key);
     else done(key);
@@ -988,6 +1018,45 @@ export function ReconcileTable({
     );
   };
 
+  /** Who had it wrong when the paper says what Stamboken says. */
+  const misreadBy = (q: Question) => {
+    if (q.source !== "paper")
+      return q.source === "written" ? "sender" : "photo";
+    const value = values[q.key].trim();
+    const has = (who: "sender" | "reading") => {
+      const text = says(q.key)[who];
+      return !!text && takes(who, q.key, text) === value;
+    };
+    return has("sender") && !has("reading") ? "sender" : "photo";
+  };
+  /** The answers to a question in their order, the same for every row: what was misread, what is wrong, or not known. */
+  const answersOf = (q: Question): [Answer | "right", string][] => {
+    // of a rabbit its number only, and none to say is right when it is voided or not there
+    const number =
+      !q.conflict && (NUMBER_FIELDS.includes(q.key) || GRANDPARENTS.has(q.key))
+        ? (answer ?? seen)?.rows[q.key]?.link
+        : q.registry;
+    const from = `queueDetail.differs.${number ? "parent" : "answer"}`;
+    return [
+      ["misread", t(`${from}.misread.${misreadBy(q)}`, { number })],
+      ...(q.empty
+        ? []
+        : [["wrong", t(`${from}.wrong`, { number })] as ["wrong", string]]),
+      ...(q.conflict
+        ? [["right", t("queueDetail.differs.numberRight")] as ["right", string]]
+        : []),
+      ...(q.mayChange
+        ? [
+            ["change", t("queueDetail.differs.answer.change")] as [
+              "change",
+              string,
+            ],
+          ]
+        : []),
+      ["ask", t(`queueDetail.differs.answer.${canAsk ? "ask" : "unsure"}`)],
+    ];
+  };
+
   /** A settled row's line: the result, and where it is from. */
   const result = (key: RowKey): [string, string] => {
     const q = questionOf(key);
@@ -1004,7 +1073,10 @@ export function ReconcileTable({
     if (q?.answer === "wrong")
       return [q.registry, `Intyget är fel: där står ${q.typed}.`];
     if (q?.answer === "misread")
-      return [q.registry, `Fotot lästes fel: ${q.typed}.`];
+      return [
+        q.registry,
+        `${misreadBy(q) === "sender" ? "Insändaren skrev" : "Fotot lästes"} fel: ${q.typed}.`,
+      ];
     if (q?.answer === "change")
       return [q.typed, `Ändras i Stamboken, som har ${q.registry}.`];
     if (q?.answer === "ask")
@@ -1034,9 +1106,13 @@ export function ReconcileTable({
         ? `Från ${from.join(" och ")}.${remark}`
         : value && String(theirs?.value ?? "") === value
           ? "Samma som i Stamboken."
-          : value && edited.includes(key)
-            ? `Du skrev det.${remark}`
-            : remark.trim(),
+          : key === "paper_number" &&
+              value &&
+              theirs?.registry === `Stamboken ger ${value}`
+            ? "Numret som Stamboken ger."
+            : value && edited.includes(key)
+              ? `Du skrev det.${remark}`
+              : remark.trim(),
     ];
   };
 
@@ -1046,7 +1122,7 @@ export function ReconcileTable({
       "data-row": label,
       "data-question": q ? true : undefined,
       "data-grandparent": GRANDPARENTS.has(key) || undefined,
-      "data-missing": lacks(mode, key, values, colors) || undefined,
+      "data-missing": lacks(mode, key, kept, colors) || undefined,
     };
     if (settled(key)) {
       const [value, from] = result(key);
@@ -1123,8 +1199,9 @@ export function ReconcileTable({
   };
 
   const openRow = (key: RowKey, label: string) => {
-    const row = answer?.rows[key];
     const q = questionOf(key);
+    // a question stays while the next answer is awaited, with all it says: its buttons do not move under a click
+    const row = (answer ?? (q && seen))?.rows[key];
     const both = sidesOf(key);
     const gp = GRANDPARENTS.has(key);
     const error = errors[key as keyof CertForm];
@@ -1298,7 +1375,7 @@ export function ReconcileTable({
         data-row={label}
         data-question={q ? true : undefined}
         data-grandparent={gp || undefined}
-        data-missing={lacks(mode, key, values, colors) || undefined}
+        data-missing={lacks(mode, key, kept, colors) || undefined}
         onFocus={() => {
           setPicked(key);
           tell(key);
@@ -1356,36 +1433,31 @@ export function ReconcileTable({
           <>
             {q.mayChange === false && <p>{t("queueDetail.differs.mayNot")}</p>}
             <div className={styles.answers}>
-              {(
-                [
-                  q.mayChange && "change",
-                  !q.empty && "wrong",
-                  "misread",
-                  "ask",
-                ] as const
-              ).map(
-                (a) =>
-                  a && (
-                    <button
-                      key={a}
-                      type="button"
-                      className="sb-btn sb-btn-secondary"
-                      aria-pressed={q.answer === a}
-                      disabled={!!locked}
-                      onClick={() => {
-                        onAnswer(q, a);
-                        done(key);
-                      }}
-                    >
-                      {t(
-                        a === "ask" && !canAsk
-                          ? "queueDetail.differs.answer.unsure"
-                          : `queueDetail.differs.answer.${a}`,
-                      )}
-                    </button>
-                  ),
-              )}
+              {answersOf(q).map(([a, text]) => (
+                <button
+                  key={a}
+                  type="button"
+                  className="sb-btn sb-btn-secondary"
+                  aria-pressed={a === "right" ? undefined : q.answer === a}
+                  aria-haspopup={a === "right" ? "dialog" : undefined}
+                  disabled={!!locked}
+                  onClick={() => {
+                    if (a === "right") return onPaperRight?.(q);
+                    if (a === "misread" && q.conflict) {
+                      // the paper has Stamboken's number: nothing differs, and the certificate is saved as usual
+                      change(key, q.registry);
+                      setPassed((all) => ({ ...all, [key]: q.registry }));
+                    } else onAnswer(q, a);
+                    done(key);
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
             </div>
+            {COUNTS.includes(key) && (
+              <p>{t("queueDetail.differs.countRight")}</p>
+            )}
           </>
         )}
         {!field_ && !fieldless(key) && !fixed.includes(key) && (
@@ -1402,7 +1474,7 @@ export function ReconcileTable({
         )}
         {(typed ||
           reopened === key ||
-          (field_ && !lacks(mode, key, values, colors))) &&
+          (field_ && !lacks(mode, key, kept, colors))) &&
           (both?.pending || !(q && !q.answer)) && (
             <button
               type="button"
@@ -1459,7 +1531,7 @@ export function ReconcileTable({
         data-row={label}
         data-wide={key === "father" || key === "mother" || undefined}
         data-grandparent={gp || undefined}
-        data-missing={lacks(mode, key, values, colors) || undefined}
+        data-missing={lacks(mode, key, kept, colors) || undefined}
         onFocus={() => {
           setFocused(key);
           tell(key);
@@ -1528,11 +1600,17 @@ export function ReconcileTable({
     <div className={styles.reconcile}>
       <div className={styles.decide}>
         <p className={styles.reconcileSummary} aria-live="polite">
-          {answer
-            ? summaryText(answer, mode)
-            : waiting
-              ? "Jämför med registret …"
-              : null}
+          {answer ? (
+            summaryText(answer, mode)
+          ) : waiting ? (
+            <>
+              <span>Jämför med registret …</span>
+              {/* keeps the height, so that the rows below do not move under a click */}
+              {seen && (
+                <span aria-hidden="true">{summaryText(seen, mode)}</span>
+              )}
+            </>
+          ) : null}
         </p>
         {genebankLetter && onLetter && (
           <label className={styles.letter}>

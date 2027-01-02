@@ -3,6 +3,7 @@
 import { useTranslation } from "react-i18next";
 import type { Differing } from "./ReconcileTable";
 import type { ReadAs, ReconciledRow, RowKey } from "../lib";
+import type { NumberCheck } from "../../min-besattning/actions";
 import styles from "../inkorg.module.css";
 
 /** The rows the certificate's save may write on the rabbit (#701, #729), as a sentence names them. */
@@ -39,6 +40,8 @@ export type Question = Differing & {
   asks?: ReadAs[];
   /** #874: several fit, so the breeder is asked who the father or mother is. */
   askWho?: boolean;
+  /** #787: a new rabbit's number (`typed`) is not the one Stamboken gives (`registry`). */
+  conflict?: NumberCheck;
 };
 
 /**
@@ -55,6 +58,7 @@ export function SkiljerBox({
   tellTo,
   sold = false,
   numbers,
+  numberOpen = false,
   onNumber,
   newName,
   naming,
@@ -79,6 +83,8 @@ export function SkiljerBox({
    * neither is a number. Null when the number is known.
    */
   numbers: { from: "photo" | "sender"; number: string }[] | null;
+  /** #787: the question about the number has no answer yet, and a letter would name it. */
+  numberOpen?: boolean;
   onNumber: (number: string) => void;
   /** The paper's name, for a rabbit Stamboken has none of. */
   newName: string | null;
@@ -128,7 +134,8 @@ export function SkiljerBox({
       )}
       {has("ask") && (
         <div className={styles.differsNext}>
-          {onAsk && !numbers && (
+          {onAsk && numberOpen && <p>{t("queueDetail.differs.numberFirst")}</p>}
+          {onAsk && !numbers && !numberOpen && (
             <button
               type="button"
               className="sb-btn sb-btn-secondary"

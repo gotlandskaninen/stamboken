@@ -31,7 +31,7 @@ import {
   findRabbit,
   getFormSetup,
   registerRabbit,
-  suggestNumber,
+  checkNumber,
   uploadPhoto,
   type Registered,
 } from "./rabbitActions";
@@ -359,8 +359,8 @@ export function AddRabbitDialog({
     }),
     [search],
   );
-  const suggest = React.useCallback(
-    (litterId: number) => suggestNumber(herd, year, litterId, env),
+  const check = React.useCallback(
+    (body: Record<string, unknown>) => checkNumber(herd, year, body, env),
     [herd, year, env],
   );
 
@@ -624,7 +624,7 @@ export function AddRabbitDialog({
               colors={colors}
               lookup={lookup}
               searchParents={searchParents}
-              suggest={suggest}
+              checkNumber={check}
               onSave={save}
               // Spara is not greyed out here: the browser asks for one kit, as for the other required fields
               canSave={markDead.ready || markDead.offer?.count === 1}

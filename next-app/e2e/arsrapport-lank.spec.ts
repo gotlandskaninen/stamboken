@@ -420,7 +420,6 @@ test("9. A kit and its mother from their certificates, then the report", async (
     .getByRole("dialog")
     .getByRole("button", { name: "Fortsätt" })
     .click();
-  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2521");
   await sendPhoto();
   await field(/^Intygsnummer/).fill("E2E-2521");
   await field(/^Namn/).fill("Ungen");
@@ -432,6 +431,9 @@ test("9. A kit and its mother from their certificates, then the report", async (
   await page.getByRole("option", { name: /M9202-2412/ }).click();
   await field(/^Antal födda/).fill("4");
   await field(/^Levande i kullen/).fill("3");
+  // the number typed before followed along, once the birth date gave the year (#927)
+  await expect(dialog.getByRole("textbox", { name: /^Kull/ })).toHaveValue("2");
+  await expect(field(/^Unge/)).toHaveValue("1");
   await mother.fill("M9202-2421");
   await expect(dialog.getByText("Finns inte i Stamboken.")).toBeVisible();
   await dialog
@@ -439,12 +441,14 @@ test("9. A kit and its mother from their certificates, then the report", async (
     .click();
 
   // the mother, from her own certificate
-  await expect(field(/^Individnummer på pappret/)).toHaveValue("M9202-2421");
   await sendPhoto();
   await field(/^Intygsnummer/).fill("E2E-2421");
   await dialog.getByRole("combobox", { name: /^Färg/ }).fill("Albino");
   await page.getByRole("option", { name: "Albino", exact: true }).click();
   await field(/^Födelsedatum/).fill("2024-12-01");
+  // the number typed before followed along, once the birth date gave the year (#927)
+  await expect(dialog.getByRole("textbox", { name: /^Kull/ })).toHaveValue("2");
+  await expect(field(/^Unge/)).toHaveValue("1");
   await mother.fill("M9202-2411");
   await page.getByRole("option", { name: /M9202-2411/ }).click();
   await father.fill("M9202-2412");

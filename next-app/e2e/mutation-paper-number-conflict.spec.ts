@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "../e2e-shared/test";
+import { writePaperNumber } from "../e2e-shared/paperNumber";
 import { attachCertificatePhoto } from "./fixtures/intygsfoto";
 
 // Pappersintygets individnummer mot Stambokens (spec 2026-10-30), mot den seedade
@@ -72,7 +73,7 @@ async function fillWrongPaper(page: Page) {
   await dialog
     .getByRole("textbox", { name: /^Intygsnummer/ })
     .fill(`E2E-PN-${Date.now() % 1e10}`);
-  await dialog.getByLabel(/Individnummer på pappret/).fill(paper);
+  await writePaperNumber(dialog, paper);
   await attachCertificatePhoto(page, dialog);
   await expect(
     page.getByRole("dialog", { name: `Registrera kanin — ${stamboken}` }),

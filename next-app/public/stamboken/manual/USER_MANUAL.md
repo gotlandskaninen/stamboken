@@ -586,9 +586,12 @@ kullnummer, och skälet står under knappen.
      namn står som intygare på intyget." Har du inte valt om ditt namn ska stå på
      intygets kontrollsida står det också, med länken **Välj under Min profil**, se
      [Uppdatera din profil](#uppdatera-din-profil).
-   - **Papper** – skriv numret från det tryckta intyget i **Intygsnummer** och
-     individnumret som står på pappret i **Individnummer på pappret**. Först då visar
-     dialogen Stambokens individnummer. Är de olika, se
+   - **Papper** – skriv numret från det tryckta intyget i **Intygsnummer**. Under
+     **Individnummer** står besättningen och året, till exempel G1274 - 26. Skriv **Kull** och
+     **Unge** från intyget: står det 26 01 01 är det kull 1, unge 1. Står en annan
+     besättning eller ett annat år på intyget klickar du **Det står något annat på intyget**
+     och skriver hela numret. När båda rutorna är ifyllda står **Stämmer**, eller vad
+     Stamboken ger. Är de olika, se
      [När pappret och Stamboken har olika individnummer](#när-pappret-och-stamboken-har-olika-individnummer).
      Fotografera också pappersintyget med **Ta foto av intyget** (eller **Välj en fil**)
      och bocka i **Uppgifterna jag har fyllt i stämmer med pappersintyget**; utan
@@ -722,8 +725,8 @@ utfärdas det direkt.
 4. Välj **Kön** (**Hona** är förvalt) och **Färg**, och **Päls** om kaninen är rex. Fyll gärna i **Namn**;
    övriga fält är frivilliga.
 5. Välj **Intyg**. **Digitalt** är förvalt och utfärdas direkt. Väljer du **Papper**
-   skriver du numret från det tryckta intyget i **Intygsnummer** och individnumret som
-   står på pappret i **Individnummer på pappret**.
+   skriver du numret från det tryckta intyget i **Intygsnummer**, och **Kull** och
+   **Unge** från intyget under **Individnummer**.
    Fotografera pappersintyget med **Ta foto av intyget** och bocka i **Uppgifterna jag
    har fyllt i stämmer med pappersintyget**. Står något fel på intyget eller i
    Stamboken skriver du i **Stämmer något inte? (frivilligt)** vad som är fel och vad som är rätt.
