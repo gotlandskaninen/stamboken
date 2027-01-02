@@ -370,6 +370,7 @@ class TestTheBreederIsTold(KitsInInbox):
             body,
         )
         self.assertIn(f"/stamboken/min-besattning?herd=G9001&tab=breeding&breeding={self.kits.id}\n", body)
+        self.assertIn("Byt först till Obestämd på ungen som lever, och sedan till Död på den som dog.", body)
         self.assertNotIn("breeder_unreached", self.detail())
 
     def test_the_kit_the_handler_chose_is_described(self):

@@ -4,3 +4,4 @@ Kullen hade {{ marked.alive }} levande efter 6 veckor, men i kullistan stod {{ m
 
 Är det fel {{ "unge" if n == 1 else "ungar" }} kan du ändra det här:
 {{ base_url }}/stamboken/min-besattning?herd={{ marked.herd }}&tab=breeding&breeding={{ marked.breeding }}
+Du ändrar Öde med pennan på raden. Byt först till Obestämd på ungen som lever, och sedan till Död på den som dog.

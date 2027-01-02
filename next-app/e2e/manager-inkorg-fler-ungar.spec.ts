@@ -21,7 +21,7 @@ type Made = {
 };
 const password = "fler-ungar";
 
-function fixture(kits: true | "known"): Made {
+function fixture(kits: true | "known", more = {}): Made {
   const output = execFileSync(
     "docker",
     [
@@ -35,6 +35,7 @@ function fixture(kits: true | "known"): Made {
         new: true,
         password,
         kits,
+        ...more,
       }),
     ],
     {
@@ -91,7 +92,7 @@ for (const width of [375, 1280]) {
     page,
     baseURL,
   }, info) => {
-    const made = fixture(true);
+    const made = fixture(true, { unreachable: true });
     await login(page, baseURL!, TEST_USERS.manager, width);
     await openItem(page, made);
     await expect(plan(page)).toContainText(ONE);
@@ -101,6 +102,9 @@ for (const width of [375, 1280]) {
     await page.screenshot({ path: info.outputPath("tomma-rader.png") });
     await save(page).click();
     await expect(page.getByText(/är sparad\./)).toBeVisible();
+    await expect(
+      page.getByText(`besättningen ${made.herd} har ingen e-postadress`),
+    ).toBeVisible();
     expect(await fates(page, made)).toEqual([
       "registered",
       "undecided",
@@ -151,14 +155,20 @@ for (const width of [375, 1280]) {
     );
     // another count: the kit is chosen anew, also when the count is put back
     const count = page.getByLabel("Levande efter 6 veckor", { exact: true });
-    for (const alive of ["3", "4"]) {
-      await count.fill(alive);
-      await expect(plan(page)).toContainText(
-        "Svara först på vilken unge som är död.",
-      );
-      await expect(which(page).getByLabel(/^Unge 3 /)).not.toBeChecked();
-      await expect(save(page)).toBeDisabled();
-    }
+    // another count than Stamboken's is answered first, and the kit is chosen anew
+    await count.fill("3");
+    await expect(plan(page)).toContainText(
+      "Svara först på vad som gäller för levande efter 6 veckor.",
+    );
+    await expect(which(page)).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await page
+      .getByRole("button", {
+        name: "Samma som Stamboken: Levande efter 6 veckor",
+      })
+      .click();
+    await expect(which(page).getByLabel(/^Unge 3 /)).not.toBeChecked();
+    await expect(save(page)).toBeDisabled();
     await which(page)
       .getByLabel(/^Unge 3 /)
       .check();
@@ -181,11 +191,14 @@ for (const width of [375, 1280]) {
     test.setTimeout(120000);
     const made = fixture("known");
     await login(page, baseURL!, { username: made.logins[0], password }, width);
-    await page.goto("/stamboken/min-besattning?tab=breeding");
+    // the link in the mail to the breeder opens the litter
+    await page.goto(
+      `/stamboken/min-besattning?herd=${made.herd}&tab=breeding&breeding=${made.breeding}`,
+    );
     const card = page
       .getByTestId("breeding-card")
       .filter({ hasText: "Född 2025-05-20" });
-    await card.getByRole("button", { name: "Detaljer" }).click();
+    await expect(card.getByTestId("kit-row")).toHaveCount(5);
     await expect(card).toContainText(
       "Markera 1 kanin som död här, eller när du registrerar nästa kanin.",
     );

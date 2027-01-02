@@ -657,7 +657,11 @@ en i årsrapporten eller utfärdar ett digitalt intyg. Du får alltid veta det f
    tillräckligt många rader där inget är ifyllt tas de sista av dem, utan fråga.
 3. Stämmer det, tryck på knappen igen. Är antalet efter 6 veckor fel rättar du det i stället.
 
-Blev det fel unge ändrar du **Öde** på raderna i kullistan. Ångrar du registreringen blir
+Lägger genbanken in ett intyg åt dig kan den också behöva markera en unge. Då får du ett mejl som
+säger vilken, med en länk till kullen.
+
+Blev det fel unge ändrar du **Öde** med pennan på raden i kullistan: först till Obestämd på ungen
+som lever, sedan till Död på den som dog. Ångrar du registreringen blir
 ungarna som markerades levande igen.
 
 ### Ångra eller rätta en registrering

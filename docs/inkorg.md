@@ -1774,6 +1774,9 @@ nekas som förut.
   ungen registrerad sedan dess får raden det öde den hade före markeringen när också den registreringen ångras. Flyttar
   Rätta registreringen kaninen från en död rad till en annan rad i kullen tas markeringen tillbaka direkt.
   Kommandologgen har `MarkKitsDead` och `UnmarkKitsDead`, och inkorgens händelse `sparad` har antalet i `marked_dead`.
+- **Uppfödaren får veta det** när `…/spara` har markerat ungar: mejlet `inlasning.dod_unge`, se [Mejl](#mejl). Saknas
+  e-postadressen i matrikeln har `sparad` besättningen i `breeder_unreached`, och formuläret säger det till
+  handläggaren. De andra vägarna mejlar inget: där har medlemmen själv sett vad som markeras.
 
 #### Breven när kaninen är såld
 
@@ -2985,6 +2988,12 @@ Mejlen går genom mejlkön ([mejl.md](mejl.md)) och köas i samma transaktion so
   [Fråga om en kanin](#fråga-om-en-kanin).
 - **`inlasning.fraga`** till avsändaren eller besättningens innehavare, se
   [Svara avsändaren och fråga uppfödaren](#svara-avsändaren-och-fråga-uppfödaren).
+- **`inlasning.dod_unge`** till huvudmedlemmen i besättningen kullen är född i, när handläggarens sparande har markerat
+  ungar som döda (#931). Det säger vilka, och länkar till kullen i Min besättning. En unge som handläggaren valde
+  beskrivs med nummer, kön och färg. Har uppfödaren också skickat in ärendet väntar mejlet, och `inlasning.klar` säger
+  det i stället. Är ärendet inte stängt efter ett dygn går det för sig. Det stoppas om registreringen har ångrats eller
+  raderna har ändrats sedan dess, om besättningen har fått en annan huvudmedlem, och skickas inte till en handläggare
+  som själv är uppfödaren.
 - **`inlasning.kon`** till avsändaren av ett ärende om kön när det är avgjort, se
   [Byte av kön på en kanin med intyg](#byte-av-kön-på-en-kanin-med-intyg). Ämnesraden är "G1-2112 är nu
   hane i Stamboken (ärende 12)" eller "Könet på G1-2112 ändras inte (ärende 12)", och ett avslag har

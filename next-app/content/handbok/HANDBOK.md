@@ -281,6 +281,10 @@ kommer ingen fråga. Då säger **När du sparar** hur många som markeras som d
 4. **Spara och nästa** är grå tills du har valt en unge. När svaret har kommit: välj ungen och
    klicka **Spara och nästa**.
 
+Uppfödaren får ett mejl om vilken unge som markerades, med en länk till kullen. Har besättningen
+ingen e-postadress i matrikeln säger Stamboken det när du har sparat. Hör då av dig på något annat
+sätt.
+
 **Klart när:** intyget är sparat, eller frågan är skickad och ärendet väntar.
 
 **Lämna över när:** uppfödaren svarar att alla lever. Då är antalet efter 6 veckor fel.
@@ -1463,7 +1467,7 @@ direkt till genbanksansvarig. Är du själv genbanksansvarig heter knappen då *
 försäljningen**, och försäljningen registreras direkt utan något nytt ärende i inkorgen. Avsändaren får
 ett mejl om att kaninen är registrerad. Väntar ärendet på svar och har fler intyg, skickar du
 begäran för nästa intyg på samma sätt, utan **Arbeta vidare**. Ärendet väntar tills alla begäranden
-är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren och köparen har fått.
+är besvarade. Under ärendet listar **Mejl från Stamboken** vad avsändaren, köparen och uppfödaren har fått.
 Ett intyg vars begäran är besvarad har statusen **Försäljningen registrerad** eller **Försäljningen
 avvisad**, och ett godkänt intyg kan inte öppnas igen, om det inte är markerat som fel. Ett godkänt pappersintyg i ett öppet ärende
 står i stället som **Inlagt, maskning kvar** tills kopian är gjord. Ligger en begäran som ärendet har skickat hos
