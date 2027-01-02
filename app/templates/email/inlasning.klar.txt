@@ -14,6 +14,10 @@ Inlagt i Stamboken:
 {% for number in numbers %}
 {{ number }}{% endfor %}
 {% else %}Vi har gått igenom det du skickade in.
+{% endif %}{% for marked in marked_kits %}
+{% include "_dod_unge.txt" %}{% endfor %}{% if marked_kits %}
+
+Kan du inte ändra själv, svara på det här mejlet och behåll ärendenumret i ämnesraden.
 {% endif %}{% if account %}
 Du ser dina inskick här:
 {{ base_url }}/stamboken/inskick{% endif %}

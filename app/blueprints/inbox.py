@@ -1442,7 +1442,7 @@ def _mark_dead(body, individual, user, grant):
         if exc.status == 422:  # as the certificate's own refusal (_command_problem)
             raise _Refused(problem(400, "Ogiltig begäran", exc.title, **exc.extra)) from None
         raise _Refused(problem(exc.status, exc.title, exc.detail, **exc.extra)) from None
-    roster_deaths.log_marked(individual, litter, user, marked)
+    roster_deaths.log_marked(individual, litter, user, marked, told)
     return told
 
 
@@ -1707,6 +1707,7 @@ def _save(item_id, document_id, body, user):
         result = {**result[0], "paper_wrong": wrong}, result[1]
     written = result[0].get("written") or {}
     marked_dead = result[0].get("marked_dead")  # the preview tells it (_written)
+    unreached = inbox.tell_breeder(item, user, result[1], action) if marked_dead else None
     inbox.saved(
         item,
         document,
@@ -1721,6 +1722,7 @@ def _save(item_id, document_id, body, user):
         on_paper={**inbox_reconcile.held_back(body), **parents} if wrong else None,
         original_gone=bool(before) and not wrong and body.get("original_gone") is True,
         marked_dead=marked_dead and marked_dead["count"],
+        breeder_unreached=unreached,
     )
     if not wrong:
         inbox.replace_wrong_papers(item, document)

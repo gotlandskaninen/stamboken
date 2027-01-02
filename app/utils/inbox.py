@@ -25,6 +25,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageStat
 
 import utils.inbox_interpreter as interpreter
 import utils.inbox_transcription as transcription
+import utils.roster_deaths as roster_deaths
 import utils.settings as settings
 import utils.wrong_certificate as wrong_certificate
 from utils.buyer_mail import sv_date
@@ -67,6 +68,7 @@ from utils.individual_number_v2 import NUMBER_PATTERN, lock_litter, parse_number
 from utils.individual_policy import Role
 from utils.log_masking import mask_tokens
 from utils.mail import (
+    Later,
     MAIL_NO_LONGER_RELEVANT,
     _normalize,
     enqueue_mail,
@@ -3522,11 +3524,12 @@ def item_mails(item):
             "kind": row.kind,
             "at": _iso(row.sent_at or row.created_at),
             "status": row.status,
-            "to": "sender" if row.ref_type == "inbox_item" else "buyer",
+            "to": "breeder" if row.kind == KITS_MAIL else "sender" if row.ref_type == "inbox_item" else "buyer",
             "sale": states.get((row.params or {}).get("request_id")),
             "event": (row.params or {}).get("event_id"),  # the event whose note it carries, for an incomplete item
         }
         for row in MailMessage.select().where(about).order_by(MailMessage.id)
+        if (row.kind, row.status) != (KITS_MAIL, "cancelled")  # told in inlasning.klar instead, or nothing to tell
     ]
 
 
@@ -4251,6 +4254,69 @@ def breeder_herd(item, document):
     return found if again is not None and again.id == found.id else None
 
 
+KITS_MAIL = "inlasning.dod_unge"
+TELL_WITHIN = timedelta(days=1)  # the sender's "klar" mail says it if the item is closed by then
+
+
+def _sends_as(item, holder):
+    """The mails to the item's sender go to `holder`, a herd's main member."""
+    recipient = sender_recipient(item)
+    if recipient is None:
+        return False
+    return (
+        recipient in (("member", holder.id), ("user", holder.user_id))
+        or recipient[0] == "inbox_sender"
+        and _normalize(item.sender_address) == _normalize(holder.email)
+    )
+
+
+def tell_breeder(item, user, individual, action):
+    """
+    #931: queues the mail to the breeder about the kits the handler's save marked as dead. Returns the herd's code when
+    its holder has no address in the member register. Nothing when the handler is the breeder.
+    """
+    herd = individual.breeding.breeding_herd_id
+    holder = herd_holder(herd.id)
+    if holder is not None and holder.user_id == user.id:
+        return None
+    if not mail_reaches(herd.id):
+        return herd.herd
+    enqueue_mail(
+        KITS_MAIL,
+        "member",
+        holder.id,
+        {
+            "item_id": item.id,
+            "mark_id": roster_deaths.latest_mark(individual.id),
+            "herd_id": herd.id,
+            "holder": holder.id,
+            "registered": action == "ny_kanin",
+            "sender": _sends_as(item, holder),
+        },
+        ref=("inbox_item", item.id),
+        herd=herd.id,
+        genebank=item.genebank_id,
+        created_by=user.id,
+    )
+    return None
+
+
+def _kits_told(params):
+    """What the template says of the kits (_dod_unge.txt), or None once there is nothing to tell."""
+    told = roster_deaths.marked_kits(params["mark_id"])
+    if told is None or getattr(herd_holder(params["herd_id"]), "id", None) != params["holder"]:
+        return None
+    litter = told.pop("litter")
+    return {
+        **told,
+        "herd": litter.breeding_herd_id.herd,
+        "breeding": litter.id,
+        "litter_number": litter.litter_number,
+        "year": litter.birth_date.year,
+        "registered": bool(params["registered"]),
+    }
+
+
 def herd_holder(herd_id):
     """The herd's holder per the member register: the active main member of the membership that owns it."""
     if herd_id is None:
@@ -4597,6 +4663,7 @@ def saved(
     on_paper=None,
     original_gone=False,
     marked_dead=None,
+    breeder_unreached=None,
 ):
     """
     The rabbit a certificate document registered or certified, with the certificate number it was saved as and
@@ -4635,6 +4702,8 @@ def saved(
         extra["original_gone"] = True
     if marked_dead:  # #931: how many kits of the kullista the save marked as dead
         extra["marked_dead"] = marked_dead
+        if breeder_unreached:  # the herd whose holder has no address to tell it to
+            extra["breeder_unreached"] = breeder_unreached
     event = log_event(item, user, "sparad", document=document.id, action=action, individual=individual.number, **extra)
     if paper_wrong:
         wrong_certificate.mark(document, individual, on_paper["paper_certificate"], event)
@@ -5126,7 +5195,52 @@ def _item_done_mail(params):
     )
     numbers = list(dict.fromkeys(number for (number,) in query.tuples()))
     dismissed = dismissed_lines([item]).get(item.id, [])
-    return {"item_id": item.id, "numbers": numbers, "dismissed": dismissed, "account": item.sender_user_id is not None}
+    return {
+        "item_id": item.id,
+        "numbers": numbers,
+        "dismissed": dismissed,
+        "account": item.sender_user_id is not None,
+        "marked_kits": _kits_for_sender(item),
+    }
+
+
+def _kits_mails(item):
+    return MailMessage.select().where(
+        MailMessage.kind == KITS_MAIL, MailMessage.ref_type == "inbox_item", MailMessage.ref_id == item.id
+    )
+
+
+def _kits_for_sender(item):
+    """#931: what the sender, who is also the breeder, has not been told in a mail of its own."""
+    unsent = MailMessage.status.in_(("queued", "sending")) | (MailMessage.last_error == MAIL_NO_LONGER_RELEVANT)
+    rows = _kits_mails(item).where(unsent).order_by(MailMessage.id)
+    return [told for row in rows if row.params["sender"] and (told := _kits_told(row.params))]
+
+
+@mail_kind(KITS_MAIL, priority=1, category="T")
+def _marked_kits_mail(params):
+    """
+    #931: to the breeder, which kits the handler's save marked as dead. To one who also sent the item in it waits for
+    "klar", whose mail says it instead, a day at most. Stopped once the mark is taken back or changed.
+    """
+    told = _kits_told(params)
+    item = InboxItem.get_or_none(InboxItem.id == params["item_id"])
+    if told is None or item is None:
+        return None
+    if params["sender"]:
+        marked_at = IndividualCommand.get_by_id(params["mark_id"]).created_at
+        closing = MailMessage.select().where(
+            MailMessage.kind == "inlasning.klar",
+            MailMessage.ref_type == "inbox_item",
+            MailMessage.ref_id == item.id,
+            MailMessage.created_at >= marked_at,
+            MailMessage.status != "cancelled",
+        )
+        if closing.exists():
+            return None
+        if item.state not in CLOSED_STATES and now() < marked_at + TELL_WITHIN:
+            raise Later(now() + timedelta(hours=1), "väntar på mejlet om att ärendet är klart")
+    return {"item_id": item.id, "marked": told}
 
 
 @mail_kind("inlasning.kon", priority=1, category="T")

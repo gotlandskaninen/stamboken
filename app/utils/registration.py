@@ -1356,7 +1356,7 @@ def register_rabbit(
                 registration_key=registration_key,
                 individual=individual,
             )
-            roster_deaths.log_marked(individual, breeding, actor, marked)
+            roster_deaths.log_marked(individual, breeding, actor, marked, marked_dead)
             row_before = {"id": row.id, "fate": row.fate} if row is not None else None
             if row is not None:
                 row.individual = individual

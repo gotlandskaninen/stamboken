@@ -202,7 +202,7 @@ function eventText(e: InboxEvent): string {
     : "";
   const died =
     typeof d.marked_dead === "number"
-      ? `. ${d.marked_dead === 1 ? "1 unge i kullistan markerades som död" : `${d.marked_dead} ungar i kullistan markerades som döda`}`
+      ? `. ${d.marked_dead === 1 ? "1 unge i kullistan markerades som död" : `${d.marked_dead} ungar i kullistan markerades som döda`}${d.breeder_unreached ? `. Inget mejl till ${d.breeder_unreached}: e-postadress saknas i matrikeln` : ""}`
       : "";
   const renamed = d.name_to ? `. Namnet ändrades till ${d.name_to}` : "";
   const label = EVENT_LABEL[e.kind] ?? e.kind;
@@ -710,6 +710,19 @@ export function WorkView({
     !item.sale_missing?.rabbits.some((r) => r.document === doc.id) && (
       <p>
         <strong>Försäljningen är registrerad.</strong>
+      </p>
+    );
+  // #931: the breeder is to hear which kits the save marked as dead, and has no address
+  const savedLast = item.events.findLast(
+    (e) => e.kind === "sparad" && e.detail?.document === doc?.id,
+  );
+  const unreached = typeof savedLast?.detail?.breeder_unreached === "string" &&
+    doc?.individual && (
+      <p className={styles.note} role="status">
+        {t("markDead.noMail", {
+          count: Number(savedLast.detail.marked_dead),
+          herd: savedLast.detail.breeder_unreached,
+        })}
       </p>
     );
   const saleOnPaper = doc?.status === "sparad" &&
@@ -2264,6 +2277,7 @@ export function WorkView({
                 {docStatusLabel(doc)}
               </OutcomeHeading>
               {doc.status === "klar" && sold}
+              {unreached}
               {doc.individual && (
                 <p>
                   <Link
@@ -2355,6 +2369,7 @@ export function WorkView({
                       : "Dölj säljare och köpare"}
                 </OutcomeHeading>
                 {sold}
+                {unreached}
                 {digital ? (
                   <p className={styles.muted}>
                     {doc.individual} är sparad. Ett digitalt intyg finns redan i
@@ -2735,6 +2750,7 @@ export function WorkView({
               }
               pending={pending}
             >
+              {unreached}
               {saleOnPaper}
             </PaperWaits>
           ) : doc.doc_type === "intyg" ? (

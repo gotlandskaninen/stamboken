@@ -923,8 +923,8 @@ export interface ItemMail {
   kind: string;
   at: string;
   status: string;
-  /** The item's sender, or the buyer herd's main member (a sale request's answer). */
-  to: "sender" | "buyer";
+  /** The item's sender, the buyer herd's main member (a sale request's answer), or the litter's breeder (#931). */
+  to: "sender" | "buyer" | "breeder";
   /** The state of the sale request the mail is about, if any. */
   sale: string | null;
   /** The event whose note the mail carries (an incomplete item). */

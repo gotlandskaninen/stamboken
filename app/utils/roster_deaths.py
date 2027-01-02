@@ -165,10 +165,18 @@ def _log(command, individual_id, breeding_id, actor, rows, undoes=None, **more):
     )
 
 
-def log_marked(individual, breeding, actor, marked):
-    """Remember what was marked for this rabbit's certificate, for take_back."""
+def log_marked(individual, breeding, actor, marked, offer):
+    """Remember what settle marked for this rabbit's certificate, for take_back and the mail to the breeder."""
     if marked:
-        _log(MARKED, individual.id, breeding.id, actor, marked)
+        _log(
+            MARKED,
+            individual.id,
+            breeding.id,
+            actor,
+            marked,
+            alive=offer["alive"],
+            chosen=offer["rows"] is not None,
+        )
 
 
 def _active(individual_id, breeding_id):
@@ -207,6 +215,56 @@ def take_back(individual_id, breeding_id, actor, most=None):
                 most = most - 1 if most is not None else None
         if back or held:
             _log(TAKEN_BACK, individual_id, breeding_id, actor, back, undoes=mark.operation_id, held=held)
+
+
+def latest_mark(individual_id):
+    """The id of the newest mark made for the rabbit's certificate."""
+    return (
+        IndividualCommand.select(IndividualCommand.id)
+        .where(IndividualCommand.individual == individual_id, IndividualCommand.command == MARKED)
+        .order_by(IndividualCommand.id.desc())
+        .scalar()
+    )
+
+
+def marked_kits(mark_id):
+    """
+    What the breeder is told of a mark: {litter, number, alive, kits, last}, each kit as {nr, text} with its Nr in the
+    kullista. None once it is taken back, or a kit has been changed or registered since: then they know.
+    """
+    mark = IndividualCommand.get_or_none(IndividualCommand.id == mark_id)
+    if mark is None:
+        return None
+    breeding = Breeding.get_or_none(Breeding.id == mark.after["litter"])
+    active = {m.id: kits for m, kits in _active(mark.individual_id, mark.after["litter"])}
+    if breeding is None or active.get(mark.id) != mark.after["rows"]:
+        return None
+    ids = {kit["id"] for kit in mark.after["rows"]}
+    listed = list(Bunny.select().where(Bunny.breeding == breeding).order_by(Bunny.slot_order, Bunny.id))
+    places = {row.id: n for n, row in enumerate(listed, first_kit(breeding))}
+    positions = row_positions(breeding) if breeding.litter_number else {}
+    rows = [row for row in listed if row.id in ids and row.fate == "died" and row.individual_id is None]
+    if len(rows) != len(ids):
+        return None
+    kits = []
+    for row in rows:
+        number = f"{breeding.breeding_herd_id.herd}-{breeding.birth_date:%y}{breeding.litter_number}"
+        facts = (_SEX.get(row.observed_sex), row.observed_color)
+        kits.append(
+            {
+                "nr": places[row.id],
+                "number": f"{number}{positions[row.id]}" if positions.get(row.id) else None,
+                "facts": [fact for fact in facts if fact] if mark.after["chosen"] else [],
+            }
+        )
+    return {
+        "litter": breeding,
+        "number": mark.individual.number,
+        "alive": mark.after["alive"],
+        "chosen": mark.after["chosen"],
+        "kits": kits,
+        "last": {row.id for row in listed[-len(rows) :]} == ids,
+    }
 
 
 def kits_back(individual_id, breeding_id):

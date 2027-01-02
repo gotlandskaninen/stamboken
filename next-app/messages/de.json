@@ -872,6 +872,8 @@
     "footerLogoAlt": "Föreningen Gotlandskaninen Logo"
   },
   "markDead": {
+    "noMail_one": "1 Jungtier in der Wurfliste ist als tot markiert, aber der Bestand {{herd}} hat keine E-Mail-Adresse im Mitgliederverzeichnis. Es geht keine E-Mail an den Züchter. Melden Sie sich auf anderem Weg.",
+    "noMail_other": "{{count}} Jungtiere in der Wurfliste sind als tot markiert, aber der Bestand {{herd}} hat keine E-Mail-Adresse im Mitgliederverzeichnis. Es geht keine E-Mail an den Züchter. Melden Sie sich auf anderem Weg.",
     "askNote": "Sie können speichern, sobald Sie Weiß nicht durch eine andere Antwort ersetzt haben.",
     "unsure_one": "Sie haben bei der Frage, welches Jungtier tot ist, Weiß nicht geantwortet. Ändern Sie die Antwort, sobald Sie es wissen.",
     "unsure_other": "Sie haben bei der Frage, welche Jungtiere tot sind, Weiß nicht geantwortet. Ändern Sie die Antwort, sobald Sie es wissen.",

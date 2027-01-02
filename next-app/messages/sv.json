@@ -1462,6 +1462,8 @@
     "footerLogoAlt": "Föreningen Gotlandskaninen logotype"
   },
   "markDead": {
+    "noMail_one": "1 unge i kullistan är markerad som död, men besättningen {{herd}} har ingen e-postadress i matrikeln. Inget mejl går till uppfödaren. Hör av dig på något annat sätt.",
+    "noMail_other": "{{count}} ungar i kullistan är markerade som döda, men besättningen {{herd}} har ingen e-postadress i matrikeln. Inget mejl går till uppfödaren. Hör av dig på något annat sätt.",
     "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar.",
     "unsure_one": "Du har svarat Vet inte om vilken unge som är död. Byt svar när du vet.",
     "unsure_other": "Du har svarat Vet inte om vilka ungar som är döda. Byt svar när du vet.",

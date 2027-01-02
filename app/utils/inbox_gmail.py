@@ -835,7 +835,7 @@ def _reply_identity(msg, sender, item, mailed):
         if account is not None and mail.writes_from(account, sender):
             return {"sender_user": account.id}
     asked = MailMessage.select(MailMessage.recipient_id).where(
-        (MailMessage.kind == "inlasning.fraga")
+        MailMessage.kind.in_(("inlasning.fraga", inbox.KITS_MAIL))
         & (MailMessage.ref_type == "inbox_item")
         & (MailMessage.ref_id == item.id)
     )

@@ -5,10 +5,13 @@ isort:skip_file
 
 import os
 from datetime import date, timedelta
+from unittest import mock
 
 os.environ.setdefault("AUTHCONFIGFILE", os.path.join(os.path.dirname(__file__), "auth.ini.test"))
 
 import utils.database as db  # noqa: E402
+import utils.inbox as inbox  # noqa: E402
+import utils.mail as mail  # noqa: E402
 
 from tests.test_annonser_migration import make_ad  # noqa: E402
 from tests.test_arsrapport_add_rabbit import AddRabbitTest  # noqa: E402
@@ -265,7 +268,7 @@ class TestTheReport(AddRabbitTest):
                 self.assertEqual(db.Bunny.get_by_id(rows[4].id).fate, "died")
 
 
-class TestTheInbox(TrialTest):
+class KitsInInbox(TrialTest):
     def setUp(self):
         super().setUp()
         self.kits = self.litter("G9001", "G9001-2211", "G9003-2311", date(2025, 5, 10), [], size=5)[0]
@@ -278,6 +281,8 @@ class TestTheInbox(TrialTest):
     def detail(self):
         return db.InboxEvent.select().where(db.InboxEvent.kind == "sparad").get().detail
 
+
+class TestTheInbox(KitsInInbox):
     def test_a_new_rabbit_tells_it_first_and_saves_what_it_told(self):
         trial = self.trial(self.body())
         self.assertFalse(trial["refused"], trial)
@@ -321,6 +326,125 @@ class TestTheInbox(TrialTest):
         self.assertEqual(saved.status_code, 200, saved.get_json())
         self.assertEqual(self.fates(), ["registered", *ALIVE[:3], "died"])
         self.assertEqual(self.detail()["marked_dead"], 1)
+
+
+class TestTheBreederIsTold(KitsInInbox):
+    """The mail to the breeder about the kits a handler's save marked."""
+
+    def setUp(self):
+        super().setUp()
+        self.holder = inbox.herd_holder(self.h["G9001"].id) or self.member_of("G9001")
+        db.Member.update(email="uppfodare@example.com", user=None).where(db.Member.id == self.holder.id).execute()
+
+    def member_of(self, herd):
+        membership = db.Membership.create(membership_id=f"M-{herd}", status="active")
+        db.Herd.update(membership=membership).where(db.Herd.id == self.h[herd].id).execute()
+        return db.Member.create(membership=membership, first_name="Una", last_name="Uppfödare", role="huvudmedlem")
+
+    def sent_by(self, **sender):
+        fields = {"sender_user": None, "member": None, "sender_address": None, "sender_authenticated": None}
+        db.InboxItem.update({**fields, **sender}).where(db.InboxItem.id == self.queue_item.id).execute()
+
+    def save_it(self, **chosen):
+        trial = self.trial(self.body())
+        saved = self.call("spara", self.body(mark_dead={**trial["mark_dead"], **chosen}))
+        self.assertEqual(saved.status_code, 201, saved.get_json())
+        return saved.get_json()["individual"]
+
+    def mails(self, kind=inbox.KITS_MAIL):
+        return list(db.MailMessage.select().where(db.MailMessage.kind == kind))
+
+    def text(self, row):
+        return mail.render(row.kind, mail.MAIL_KINDS[row.kind].build(row.params))
+
+    def test_the_last_empty_row(self):
+        self.save_it()
+        (row,) = self.mails()
+        self.assertEqual((row.recipient_kind, row.recipient_id), ("member", self.holder.id))
+        subject, body = self.text(row)
+        self.assertEqual(subject, f"En unge i din kull är markerad som död (ärende {self.queue_item.id})")
+        self.assertIn("Vi har registrerat G9001-2511 i Stamboken, i kull 1 år 2025.", body)
+        self.assertIn(
+            "Kullen hade 4 levande efter 6 veckor, men i kullistan stod 5 ungar som levande. För att kunna registrera "
+            "kaninen markerade vi en unge som död: unge 5, den sista i listan.",
+            body,
+        )
+        self.assertIn(f"/stamboken/min-besattning?herd=G9001&tab=breeding&breeding={self.kits.id}\n", body)
+        self.assertNotIn("breeder_unreached", self.detail())
+
+    def test_the_kit_the_handler_chose_is_described(self):
+        db.Bunny.update(**KIT).where(db.Bunny.breeding == self.kits).execute()
+        self.save_it(rows=[self.rows[3].id])
+        _, body = self.text(self.mails()[0])
+        self.assertIn("en unge som död: unge 4 (G9001-2514, hona, bleighe).", body)
+        self.assertNotIn("i listan.", body)
+
+    def test_an_empty_row_that_is_not_the_last_is_not_called_so(self):
+        db.Bunny.update(**KIT).where(db.Bunny.id == self.rows[4].id).execute()
+        self.save_it()
+        self.assertIn("unge 4, den sista utan uppgifter i listan.", self.text(self.mails()[0])[1])
+
+    def test_a_trial_and_a_litter_that_agrees_tell_nothing(self):
+        self.trial(self.body())
+        db.Bunny.update(fate="died").where(db.Bunny.id == self.rows[4].id).execute()
+        self.assertEqual(self.call("spara", self.body()).status_code, 201)
+        self.assertEqual(self.mails(), [])
+
+    def nothing_to_tell(self, done):
+        self.assertEqual(done.status_code, 200, done.get_json())
+        (row,) = self.mails()
+        self.assertIsNone(mail.MAIL_KINDS[row.kind].build(row.params))
+
+    def test_nothing_to_tell_once_undone(self):
+        rabbit = self.save_it()
+        body = {"number": rabbit["number"], "reason": "Fel kanin"}
+        self.nothing_to_tell(self.client.post(f"{URL}/{rabbit['id']}/undo-registration", json=body))
+
+    def test_nothing_to_tell_once_the_breeder_has_changed_the_kit(self):
+        self.save_it()
+        self.nothing_to_tell(self.client.patch(f"/api/v2/bunny/{self.rows[4].id}", json={"fate": "undecided"}))
+
+    def test_a_breeder_without_an_address_is_told_to_the_handler(self):
+        db.Member.update(email=None).where(db.Member.id == self.holder.id).execute()
+        self.save_it()
+        self.assertEqual((self.mails(), self.detail()["breeder_unreached"]), ([], "G9001"))
+
+    def test_the_handler_who_is_the_breeder_gets_no_mail(self):
+        db.Member.update(user=self.manager).where(db.Member.id == self.holder.id).execute()
+        self.save_it()
+        self.assertEqual(self.mails(), [])
+        self.assertNotIn("breeder_unreached", self.detail())
+
+    def test_a_breeder_who_sent_it_in_hears_it_once_in_the_mail_that_it_is_done(self):
+        self.sent_by(sender_address="Uppfodare@example.com", sender_authenticated=True, herd=self.h["G9001"])
+        self.save_it()
+        (row,) = self.mails()
+        with self.assertRaises(mail.Later):
+            mail.MAIL_KINDS[row.kind].build(row.params)
+        item = db.InboxItem.get_by_id(self.queue_item.id)
+        db.InboxDocument.update(done_at=inbox.now()).where(db.InboxDocument.item == item).execute()
+        inbox.close_if_done(item, self.manager)
+        (closing,) = self.mails("inlasning.klar")
+        self.assertIsNone(mail.MAIL_KINDS[row.kind].build(row.params))
+        # as the queue leaves it, also when its turn comes before the other's
+        db.MailMessage.update(status="cancelled", last_error=mail.MAIL_NO_LONGER_RELEVANT).where(
+            db.MailMessage.id == row.id
+        ).execute()
+        _, body = self.text(closing)
+        self.assertIn("G9001-2511", body)
+        self.assertIn("markerade vi en unge som död: unge 5, den sista i listan.", body)
+        self.assertEqual([m["kind"] for m in inbox.item_mails(item)], ["inlasning.klar"])
+
+    def test_a_breeder_who_sent_it_in_waits_a_day_at_most(self):
+        self.sent_by(sender_address="uppfodare@example.com", sender_authenticated=True)
+        self.save_it()
+        (row,) = self.mails()
+        later = inbox.now() + inbox.TELL_WITHIN
+        with mock.patch.object(inbox, "now", return_value=later):
+            self.assertIn("unge 5", self.text(row)[1])
+        self.assertEqual(inbox.item_mails(self.queue_item)[0]["to"], "breeder")
+        db.MailMessage.update(status="sent").where(db.MailMessage.id == row.id).execute()
+        self.assertEqual(inbox._kits_for_sender(self.queue_item), [])  # told
 
 
 class TestTheDigitalCertificate(CertV2Mixin, RosterDeathsTest):

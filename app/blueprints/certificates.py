@@ -103,12 +103,12 @@ def _mark_dead(individual, shown, user):
         return
     litter = db.Breeding.get_by_id(individual.breeding_id)
     try:
-        marked, _ = roster_deaths.settle(litter, shown)
+        marked, offer = roster_deaths.settle(litter, shown)
     except RosterActionError as exc:
         extra = {"problem_status": exc.status, "title": exc.title} if exc.status == 409 else {}
         message = exc.title if exc.status == 422 else exc.detail
         raise _IndividualUpdateError({"message": message, **extra, **exc.extra}) from exc
-    roster_deaths.log_marked(individual, litter, user, marked)
+    roster_deaths.log_marked(individual, litter, user, marked, offer)
 
 
 def _reread_under_lock(individual_id, user, form, *, expected_number=None):

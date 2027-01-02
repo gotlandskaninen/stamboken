@@ -1278,6 +1278,8 @@
     "zoom": "Zoom"
   },
   "markDead": {
+    "noMail_one": "1 kit on the litter roster is marked as dead, but herd {{herd}} has no email address in the member register. No email goes to the breeder. Contact them some other way.",
+    "noMail_other": "{{count}} kits on the litter roster are marked as dead, but herd {{herd}} has no email address in the member register. No email goes to the breeder. Contact them some other way.",
     "askNote": "You can save once you have changed Do not know to another answer.",
     "unsure_one": "You answered Do not know about which kit is dead. Change the answer when you know.",
     "unsure_other": "You answered Do not know about which kits are dead. Change the answer when you know.",

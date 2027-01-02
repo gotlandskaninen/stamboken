@@ -1,0 +1,9 @@
+{% block subject %}{% if marked.kits|length == 1 %}En unge i din kull är markerad som död{% else %}{{ marked.kits|length }} ungar i din kull är markerade som döda{% endif %} (ärende {{ item_id }}){% endblock %}
+
+{% block body %}
+Hej!
+
+{% include "_dod_unge.txt" %}
+
+Kan du inte ändra själv, svara på det här mejlet och behåll ärendenumret i ämnesraden.
+{% endblock %}
