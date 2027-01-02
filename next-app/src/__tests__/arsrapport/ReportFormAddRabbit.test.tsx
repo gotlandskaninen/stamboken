@@ -44,10 +44,7 @@ import {
   ReportForm,
   forgetTabWrites,
 } from "@/app/(app)/stamboken/(dashboard)/arsrapport/ReportForm";
-import {
-  ADD_FROM_CERTIFICATE,
-  RABBIT_SAVED,
-} from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
+import { ADD_FROM_CERTIFICATE } from "@/app/(app)/stamboken/(dashboard)/arsrapport/AddRabbit";
 import { view } from "./fixtures";
 
 // The tab is in the testmiljö: demo takes an explicit sb_mode cookie (#320).
@@ -172,7 +169,9 @@ describe("registration from the report", () => {
     render(<ReportForm env="demo" view={view()} actions={actions()} />);
     await registerRabbit();
     expect(refresh).toHaveBeenCalled();
-    expect(screen.getByText(RABBIT_SAVED)).toHaveAttribute("role", "status");
+    expect(
+      screen.getByText(/^G[0-9]+-[0-9]+ är registrerad\. Den finns kvar/),
+    ).toHaveAttribute("role", "status");
     const row = document.getElementById("rabbit-2")!;
     expect(
       within(row).getByRole("radio", { name: "Finns kvar" }),

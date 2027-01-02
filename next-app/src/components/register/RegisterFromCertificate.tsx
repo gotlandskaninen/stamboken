@@ -12,6 +12,7 @@ import {
 import {
   NumberConflictDialog,
   PAPER_NUMBER,
+  needsLogin,
   numberForm,
 } from "@/components/herd/NumberConflictDialog";
 import { RenumberExplanation } from "@/components/herd/RenumberExplanation";
@@ -233,6 +234,7 @@ const litterLabel = (l: ParentLitter) =>
 export function RegisterFromCertificate({
   mode,
   variant,
+  linked,
   herd,
   form,
   onChange,
@@ -260,6 +262,8 @@ export function RegisterFromCertificate({
 }: {
   mode: SaveMode;
   variant?: Variant;
+  /** The report's personal link: no login, so nothing may lead to a page that asks for one. */
+  linked?: boolean;
   /** The herd registered for, when known: its genebank shows in the empty number fields. */
   herd?: string;
   form: CertForm;
@@ -363,6 +367,10 @@ export function RegisterFromCertificate({
           : Object.keys(form).filter((k) => k !== "individual");
       if (field && shown.includes(field))
         setErrors({ [field]: problemText(problem) });
+      else if (linked && needsLogin(problemText(problem)))
+        setFormError(
+          "Kullarnas nummer behöver rättas först. Kontakta genbanksansvarig.",
+        );
       else setFormError(problemText(problem));
     });
   };
@@ -741,7 +749,7 @@ export function RegisterFromCertificate({
           {formError}
         </p>
       )}
-      {orderRefused && explainLitter && (
+      {orderRefused && explainLitter && !linked && (
         <RenumberExplanation litter={explainLitter} inbox={!member} />
       )}
       {errors.paper_number && <p className={styles.muted}>{conflictHint}</p>}
@@ -765,6 +773,7 @@ export function RegisterFromCertificate({
           check={conflict.check}
           litter={explainLitter}
           inbox={!member}
+          linked={linked}
           isSaving={pending}
           onUseStambokenNumber={() =>
             submit({

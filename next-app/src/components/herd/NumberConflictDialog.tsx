@@ -26,6 +26,9 @@ import { BackDialog } from "@/components/BackDialog";
 // The form of an individual number (G1274-2512): checked against Stamboken once typed
 // the server also reads year, litter and kit in pairs: 26 01 01 (#927)
 export const PAPER_NUMBER = /^[A-Za-z]+\d+-(\d{4,}|\d{2} ?\d{2} ?0\d)$/;
+/** A server text that sends the reader to a page behind the login (#937). */
+export const needsLogin = (text: string) =>
+  text.includes("Kullar och parningar");
 // An empty number field shows the form, never a number that looks saved (#444); the genebank from a herd's code
 export const numberForm = (herd?: string | null) =>
   `${herd?.match(/^[GM]/)?.[0] ?? "G/M"}XXXX-XXXX`;
@@ -40,6 +43,8 @@ interface NumberConflictDialogProps {
   litter?: RenumberLitterRef;
   /** A genebank helper registering through an inbox item */
   inbox?: boolean;
+  /** The report's personal link: the links here ask for a login, so they are left out. */
+  linked?: boolean;
   /** Opened with "Pappret stämmer" already chosen (#787: on the inbox's row) */
   paperRight?: boolean;
   /** Where Kullar och parningar returns to (individ:<id>, or a /stamboken/ path); this page when absent */
@@ -59,6 +64,7 @@ export function NumberConflictDialog({
   isSaving,
   litter: litterRef,
   inbox,
+  linked,
   paperRight = false,
   tillbaka,
 }: NumberConflictDialogProps) {
@@ -139,6 +145,7 @@ export function NumberConflictDialog({
               return (
                 <Typography component="li" variant="body2" key={i}>
                   {litterRef &&
+                  !linked &&
                   (c.kind === "litter_order" ||
                     c.kind === "litter_number_taken") ? (
                     <RenumberExplanation
@@ -218,8 +225,10 @@ export function NumberConflictDialog({
                   key={i}
                   sx={{ display: "flex", flexDirection: "column", gap: 1 }}
                 >
-                  <Typography variant="body2">{action.text}</Typography>
-                  {action.self_service && (
+                  {!(linked && needsLogin(action.text)) && (
+                    <Typography variant="body2">{action.text}</Typography>
+                  )}
+                  {action.self_service && !linked && (
                     <Button
                       component={Link}
                       href={action.self_service}
@@ -252,6 +261,21 @@ export function NumberConflictDialog({
                   )}
                 </Box>
               ))}
+              {/* the personal link: an action that lost its link or its text, with no message to copy */}
+              {linked &&
+                check.actions.some(
+                  (a) =>
+                    !a.manager_message &&
+                    (a.self_service || needsLogin(a.text)) &&
+                    !(
+                      !needsLogin(a.text) &&
+                      a.text.includes("Kontakta genbanksansvarig")
+                    ),
+                ) && (
+                  <Typography variant="body2">
+                    {t("numberConflict.contactManager")}
+                  </Typography>
+                )}
             </Box>
           )}
         </Box>

@@ -723,7 +723,7 @@ function ReportFormBody({
     false,
   );
   const [rabbitNumber, setRabbitNumber] = React.useState<string | null>(null);
-  const [rabbitSaved, setRabbitSaved] = React.useState(false);
+  const [savedNumbers, setSavedNumbers] = React.useState<string[]>([]);
   const [confirming, setConfirming] = React.useState<Litter | null>(null);
   const [buying, setBuying] = React.useState(false);
   // The colour list of the two dialogs' transcription (#786), read when one opens; without it the colour is typed.
@@ -2995,7 +2995,7 @@ function ReportFormBody({
               <div className={styles.detail}>
                 <AddRabbitPrompt
                   lead={rabbits.length > 0}
-                  saved={rabbitSaved}
+                  saved={savedNumbers}
                   onOpen={() => setBuying(true)}
                 />
               </div>
@@ -3592,7 +3592,7 @@ function ReportFormBody({
           onClose={(registered) => {
             setRabbitNumber(null);
             if (!registered.length) return;
-            setRabbitSaved(true);
+            setSavedNumbers(registered.map(([rabbit]) => rabbit.number));
             wrote(key); // registered in the dialog, already answered
             refreshView(); // the list, with the new rabbits
             // "var är kaninen nu" as the row's choice, for those on the list; a sale opens its dialog, as the row's
@@ -3654,7 +3654,7 @@ function ReportFormBody({
         onRegister={
           canAddRabbit
             ? (number) => {
-                setRabbitSaved(false);
+                setSavedNumbers([]);
                 setBuying(false);
                 setRabbitNumber(number);
               }
