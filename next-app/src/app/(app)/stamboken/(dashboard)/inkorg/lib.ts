@@ -1780,6 +1780,10 @@ export type ReconciledRow = {
   note?: string;
   /** A new rabbit's number already in the registry: that rabbit, to switch to. */
   existing?: string;
+  /** #787: a new rabbit's number that is not its litter's, where Stamboken's may be taken: answered on the row. */
+  conflict?: NumberCheck;
+  /** And the number it is about, as it was typed. */
+  typed?: string;
   /** A number not in the registry: those one character off, to pick from. */
   near?: NearRabbit[];
   /** #874: a new rabbit's father or mother: who it may be by the rest of the paper, and how many more as likely. */
@@ -1954,6 +1958,8 @@ const count = (s: string) => (/^\d+$/.test(s.trim()) ? Number(s) : undefined);
 export type NumberResolution = {
   expected_number: string | null;
   choice: "use_stamboken_number";
+  /** The conflicts the handler was shown: another one since is asked about (#787). */
+  kinds?: string[];
 };
 
 /** #729: optional free text on a genebank certificate: a row each in the table, never required. */

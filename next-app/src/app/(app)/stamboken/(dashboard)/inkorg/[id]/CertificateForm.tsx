@@ -15,7 +15,8 @@ import {
   RegistrationCorrectionForm,
   type RegistrationCorrection,
 } from "@/components/herd/RegisterRabbitDialog";
-import type { CorrectionBody } from "../../min-besattning/actions";
+import type { CorrectionBody, NumberCheck } from "../../min-besattning/actions";
+import { NumberConflictDialog } from "@/components/herd/NumberConflictDialog";
 import { useMode } from "@/lib/mode-context";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import {
@@ -51,6 +52,7 @@ import {
   type CertForm,
   type Grandparents,
   type InboxDocument,
+  type NumberResolution,
   type Proposal,
   type ProposedField,
   type ReadAs,
@@ -69,6 +71,7 @@ import {
   type Reading,
 } from "../../inskick/ny/TranscriptionFields";
 import {
+  COUNTS,
   DATA_ROWS,
   differingRows,
   GRANDPARENTS,
@@ -78,6 +81,7 @@ import {
   ReconcileTable,
   type ReconcileHandle,
   type Sides,
+  withKept,
 } from "./ReconcileTable";
 import {
   isWritable,
@@ -513,6 +517,8 @@ function NewCertificateForm({
   // #602: the sale to the item's herd, saved with a new rabbit born in another herd; the photo's date if read.
   // the date read off the photo is offered, never filled by itself: the handler fills the sale with a click
   const [saleDate, setSaleDate] = useState("");
+  // the number the date was filled in beside, which need not have been typed (#787)
+  const [saleFor, setSaleFor] = useState("");
   const readSaleDate = latest?.sale?.date ?? null;
   // "Köpt kanin" (#374): first when the rabbit is in another herd, or the photo is of a digital certificate
   // (as PR #446 reads the formats: the rabbit is registered, so most likely bought), until the handler chooses or
@@ -551,6 +557,10 @@ function NewCertificateForm({
   };
   const [answer, setAnswer] = useState<{
     version: string;
+    /** The values the answers of a new rabbit depend on (#787). */
+    weighed: string;
+    /** The answer about a new rabbit's number that `trial` was run with. */
+    resolved?: string;
     misread?: string;
     result: Reconciliation;
     /** Undefined when the form was not complete; null when the trial failed. */
@@ -566,7 +576,13 @@ function NewCertificateForm({
   const last = answer?.result ?? null;
   // #870: where the rabbit's last certificate was wrong, a number one character off is not taken for the registry's
   const wrongBefore = `${effective === "pappersintyg" ? (last?.wrong_before ?? []).join() : ""}`;
-  const letter = own.paper_number.trim().charAt(0).toUpperCase();
+  // the number's, or of one shown because it does not fit its litter: then Stamboken gives one of the same herd (#787)
+  const letter = (
+    own.paper_number.trim() ||
+    String(filledWith?.fields.paper_number?.registry ?? "")
+  )
+    .charAt(0)
+    .toUpperCase();
   const numberLetter =
     `${own.individual} ${own.paper_number}`.match(/[GM](?=\s*\d)/i)?.[0] ??
     genebankLetter ??
@@ -578,7 +594,8 @@ function NewCertificateForm({
   // #809: a rabbit in Stamboken, and what was read is not what Stamboken has. The proposal leaves such a row empty;
   // here its box has the reading (or what the sender wrote, once the form is filled with that) until the handler
   // types there, and the row is asked about below. In Ny kanin only a parent that is in Stamboken with other
-  // parents than the paper's, for those are asked about; never in Köpt kanin.
+  // parents than the paper's, the litter's counts, and a number of the litter's herd (#787), for those are asked
+  // about; never in Köpt kanin.
   const senders =
     filledFrom === "transcription" ? enteredKeys(doc.transcription) : [];
   // #809: one answer per row where the paper differs from the registry. It holds only for the rabbit and the two
@@ -642,7 +659,8 @@ function NewCertificateForm({
           ? numberRead({ ...near, value: null }, numberLetter)
           : takeRead(key, String(near.read), colors);
     }
-    if (key === "paper_number" || own[key as keyof CertForm]) return null;
+    if (own[key as keyof CertForm]) return null;
+    if (key === "paper_number" && effective !== "ny_kanin") return null;
     const source = (senders as RowKey[]).includes(key)
       ? doc.transcription_proposal
       : filledWith; // a later one is offered, not filled in
@@ -655,6 +673,19 @@ function NewCertificateForm({
       taken && NUMBER_FIELDS.includes(key)
         ? numberRead(field, numberLetter)
         : taken;
+    if (key === "paper_number") {
+      const herd = String(field?.registry ?? "").split("-")[0];
+      return field?.source === "avviker" &&
+        herd &&
+        text?.split("-")[0] === herd &&
+        !(saleDate && text !== saleFor)
+        ? text
+        : null;
+    }
+    if (effective === "ny_kanin" && COUNTS.includes(key))
+      return field?.source === "avviker" && last?.rows[key]?.value !== undefined
+        ? text
+        : null;
     if (effective === "ny_kanin")
       // `registry` is there only for the parent of a rabbit in Stamboken, which this one then is not
       return (key === "father" || key === "mother") &&
@@ -871,7 +902,6 @@ function NewCertificateForm({
   });
   // A grandparent is only compared, so the two are chosen between where the one the form has is Stamboken's: where it
   // is not, the row is a question already. Not known when the comparison failed: then chosen between all the same.
-  let kinOpen = false;
   for (const key of ["farfar", "farmor", "morfar", "mormor"] as const) {
     const { sender, reading: photo } = grandparentsBy;
     if (buying || !reading || !sender[key] || !photo[key]) continue;
@@ -881,7 +911,6 @@ function NewCertificateForm({
     )
       continue;
     const id = `${key}|${sender[key]}|${photo[key]}`;
-    if (isPending(key, id)) kinOpen = true;
     const compared = answer?.version === version || !failed;
     // a choice already made can be changed, also when it became a question
     if (
@@ -903,6 +932,15 @@ function NewCertificateForm({
   const unchosen = sides.filter((s) => s.pending);
   /** Typed by hand: no longer a choice between the two. */
   const type = (key: RowKey, value: string, id?: string) => {
+    // an answer about the number or a count is for what the box had then, not for when the same is typed once more;
+    // a count Stamboken has lost since is still held back (heldAnswers)
+    if (
+      key === "paper_number" ||
+      (effective === "ny_kanin" &&
+        COUNTS.includes(key) &&
+        last?.rows[key]?.registry != null)
+    )
+      setAnswers((all) => all.filter((a) => a.key !== key));
     setChosen((all) => [
       ...all.filter((c) => !c.startsWith(`${key}|`)),
       ...(id ? [id] : []),
@@ -923,7 +961,7 @@ function NewCertificateForm({
   const isAnother = (number: string) => {
     const mine = rabbitPicked
       ? own.individual.trim()
-      : saleDate && own.paper_number;
+      : saleDate && (own.paper_number || saleFor);
     return !!mine && normalNumber(number) !== normalNumber(mine);
   };
   /** The number says which rabbit it is: one in Stamboken, or a new one. As when all of hers are used. */
@@ -939,8 +977,13 @@ function NewCertificateForm({
    * Puts in what the sources say, everywhere it is done for the handler: what the handler has typed, chosen or emptied
    * stays. A number that names another rabbit than the one picked by hand is left empty, so that it is asked for.
    */
-  const putIn = (values: Partial<CertForm>, from: Proposal | null) => {
-    const numbered = edited.includes("paper_number");
+  const putIn = (
+    values: Partial<CertForm>,
+    from: Proposal | null,
+    /** An answer holds the number: it says which rabbit it is, as one typed by hand. */
+    answeredNumber = false,
+  ) => {
+    const numbered = answeredNumber || edited.includes("paper_number");
     const stays = (key: string) =>
       key === "individual"
         ? rabbitPicked || numbered
@@ -1064,10 +1107,18 @@ function NewCertificateForm({
     setLetterGone(false);
     setNotSent(null);
   };
-  // In Ny kanin only the parents of a mother or father who is in Stamboken: the other rows have their own checks.
+  // A new rabbit's counts are its litter's (#787): an answer about one holds for another number, not for another litter.
+  const litter = [
+    normalNumber(form.mother) ?? form.mother,
+    normalNumber(form.father) ?? form.father,
+    form.birth_date,
+  ].join("/");
+  // In Ny kanin only the parents of a mother or father who is in Stamboken, and the counts its litter has (#787): the
+  // other rows have their own checks.
   const kin = differingRows(last, { ...form, ...grandparents }, comparedAs)
     .filter(({ key }) => {
       if (effective === "pappersintyg") return true;
+      if (COUNTS.includes(key)) return last?.rows[key]?.value !== undefined;
       const parent = /^far/.test(key) ? "father" : "mother";
       return (
         GRANDPARENTS.has(key) &&
@@ -1075,7 +1126,14 @@ function NewCertificateForm({
         last.rows[parent]?.status === "stammer"
       );
     })
-    .map((r) => ({ ...r, empty: !r.typed, ...onPaper(r.key, r.typed) }));
+    .map((r) => ({
+      ...r,
+      ...(isNew && COUNTS.includes(r.key)
+        ? { id: `${litter}${r.id.slice(comparedAs.length)}` }
+        : {}),
+      empty: !r.typed,
+      ...onPaper(r.key, r.typed),
+    }));
   // #874: a new rabbit's father or mother who is another than the one read, and one the breeder is asked about.
   const parentId = (key: RowKey, asks: ReadAs[], number: string) =>
     `${comparedAs}|${key}|${asks.map((a) => a.number).join("+")}|${number}`;
@@ -1116,7 +1174,29 @@ function NewCertificateForm({
         : [];
     },
   );
+  // #787: a new rabbit's number that is not its litter's, asked about for the number it was compared with.
+  const conflict = isNew ? last?.rows.paper_number?.conflict : undefined;
+  const numberAsked: Question[] =
+    conflict?.stamboken_number &&
+    last?.rows.paper_number?.typed === form.paper_number.trim()
+      ? [
+          {
+            key: "paper_number",
+            label: "Individnummer",
+            typed: normalNumber(form.paper_number) ?? conflict.paper_number,
+            registry: conflict.stamboken_number,
+            raw: conflict.stamboken_number,
+            // with what is wrong: something more that is wrong is another question
+            id: `${comparedAs}|paper_number|${conflict.stamboken_number}|${conflict.conflicts.map((c) => c.kind).join("+")}`,
+            source: "paper",
+            conflict,
+            answer: null,
+          },
+        ]
+      : [];
+  const [paperRight, setPaperRight] = useState<NumberCheck | null>(null);
   const differs: (Omit<Question, "answer"> & { empty?: boolean })[] = [
+    ...numberAsked,
     ...parents,
     ...kin,
   ];
@@ -1153,12 +1233,15 @@ function NewCertificateForm({
       return null;
     return given?.answer ?? null;
   };
+  // #787: until the handler has said which number is right, a letter would name the one that may be misread
+  const numberOpen = numberAsked.some((r) => !answerOf(r));
   const rowsWith = (...wanted: (Answer | null)[]) =>
     differs.filter((r) => wanted.includes(answerOf(r)));
   const changeRows = rowsWith("change");
   const keptNow = rowsWith("misread", "wrong");
   const wrongNow = rowsWith("wrong");
   const readRows = keptNow.filter((r) => r.asks);
+  const keptKin = keptNow.filter((r) => !r.asks && !r.conflict);
   const misreadRows = rowsWith("misread")
     .filter((r) => !r.asks)
     .map((r) => r.key)
@@ -1202,7 +1285,7 @@ function NewCertificateForm({
       const id = answers.findLast(
         (a) =>
           (a.answer === "misread" || a.answer === "wrong") &&
-          a.id.startsWith(`${subject}#`) &&
+          a.id.startsWith(isNew ? `${litter}|` : `${subject}#`) &&
           a.id.includes(row),
       )?.id;
       return id
@@ -1224,7 +1307,7 @@ function NewCertificateForm({
     JSON.stringify(latest) !== JSON.stringify(filledWith)
   ) {
     const now = { ...own, ...ownGrandparents } as CertForm & Grandparents;
-    const said = DATA_ROWS.flatMap((key) => {
+    const said = [...DATA_ROWS, "paper_number" as const].flatMap((key) => {
       const last = answers.findLast(
         (a) =>
           a.key === key &&
@@ -1245,6 +1328,7 @@ function NewCertificateForm({
         Object.entries(values).filter(([key]) => !isSaid(key)),
       ),
       "individual" in written ? theirs : latest,
+      isSaid("paper_number"),
     );
     for (const { key, value } of said)
       if (GRANDPARENTS.has(key))
@@ -1262,7 +1346,7 @@ function NewCertificateForm({
   }
   const keptRows = Object.fromEntries([
     ...heldAnswers.map(({ row }) => row),
-    ...keptNow.filter((r) => !r.asks).map((r) => [r.key, r.raw]),
+    ...keptKin.map((r) => [r.key, r.raw]),
   ]);
   const parentsRead = Object.fromEntries(
     readRows.map((r) => [r.key, { read: r.typed, answer: answerOf(r) }]),
@@ -1286,8 +1370,18 @@ function NewCertificateForm({
     Object.fromEntries(
       DATA_ROWS.map((key) => [key, (values[key] ?? "").trim()]),
     );
-  const wrongKin = wrongNow.filter((r) => !r.asks).map((r) => r.key);
+  const wrongKin = keptKin
+    .filter((r) => answerOf(r) === "wrong")
+    .map((r) => r.key);
   const paperWrong = wrongKin.length ? { paper_wrong: wrongKin } : {};
+  // #787: the number is wrong on the paper: as the same answer in NumberConflictDialog
+  const wrongNumber = wrongNow.find((r) => r.conflict);
+  const resolution: NumberResolution | undefined = wrongNumber && {
+    expected_number: wrongNumber.registry,
+    choice: "use_stamboken_number",
+    kinds: wrongNumber.conflict!.conflicts.map((c) => c.kind),
+  };
+  const resolved = JSON.stringify(resolution);
   const skiljerBody = (values: Record<string, string>) =>
     effective === "pappersintyg"
       ? {
@@ -1311,9 +1405,7 @@ function NewCertificateForm({
         }
       : {
           compared: comparedRows(values),
-          registry_kept: Object.fromEntries(
-            keptNow.filter((r) => !r.asks).map((r) => [r.key, r.raw]),
-          ),
+          registry_kept: keptRows,
           ...paperWrong,
           ...(readRows.length ? { parents_read: parentsRead } : {}),
         };
@@ -1347,7 +1439,13 @@ function NewCertificateForm({
   const askWho = askRows.filter(mayBeAnother);
   const askWhat = askRows.filter((r) => !mayBeAnother(r));
   const draft = [
-    `Hej! Vi lägger in pappersintyget för ${subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
+    // the rabbit's right number, and what its paper has instead (#787)
+    `Hej! Vi lägger in pappersintyget för ${wrongNumber?.registry ?? subject} i Stamboken. Intyget och Stamboken skiljer sig åt:`,
+    ...(wrongNumber
+      ? [
+          `- ${wrongNumber.label}: ${quoted(wrongNumber)}, rätt är ${wrongNumber.registry}`,
+        ]
+      : []),
     ...askRows.map((r) =>
       r.askWho
         ? `- ${r.label}: på intyget står ${r.typed}. Det stämmer inte med Stamboken.`
@@ -1369,7 +1467,7 @@ function NewCertificateForm({
       : []),
     ...(askWhat.length
       ? [
-          `Vilket är rätt${askWho.length ? ` för ${named(askWhat)}` : ""}? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
+          `Vilket är rätt${askWho.length || wrongNumber ? ` för ${named(askWhat)}` : ""}? Kontrollera hela intyget. Är det fel: rätta samma papper och svara på det här mejlet med ett nytt foto. Är Stamboken fel: skriv vad som är rätt.`,
         ]
       : []),
   ].join("\n");
@@ -1416,7 +1514,7 @@ function NewCertificateForm({
   if (!asking && letterNow) setLetterNow(null);
   // #869: the advice, and so the letter, is for the rows said to be misread when it was asked for
   const advised = !!shown && answer?.misread === misreadRows;
-  if (asking && shown && !needsNumber) {
+  if (asking && shown && !needsNumber && !numberOpen) {
     const [text, herd] =
       asking === "ask"
         ? [askRows.length ? draft : null, breederHerd]
@@ -1432,9 +1530,20 @@ function NewCertificateForm({
       setLetterNow({ text, herd });
   }
   const blockedBy = locked.length
-    ? `Vad som gäller för ${locked.map((r) => r.label.toLowerCase()).join(" och ")}`
+    ? `Vad som gäller för ${listed(locked.map((r) => r.label.toLowerCase()))}`
     : null;
-  const missing = missingRows(effective, { ...form, ...grandparents }, colors);
+  const questions = differs.map((r) => ({
+    ...r,
+    answer: answerOf(r),
+    tip: tipOf(r.key),
+    mayChange:
+      writes && isWritable(r.key) ? !!last?.rows[r.key]?.may_change : undefined,
+  }));
+  const missing = missingRows(
+    effective,
+    withKept({ ...form, ...grandparents }, questions),
+    colors,
+  );
   // #870: what was wrong on the last certificate is not saved unread
   const compared = comparedRows({ ...form, ...grandparents });
   const unreadWrong = DATA_ROWS.filter(
@@ -1444,7 +1553,8 @@ function NewCertificateForm({
       !String(compared[key] ?? "").trim(),
   );
   const lacking = [
-    ...missing,
+    // a row that is asked about is named once, with its question
+    ...missing.filter((l) => !locked.some((r) => labelOf(r.key) === l)),
     ...unreadWrong.map(labelOf).filter((l) => !missing.includes(l)),
     ...unchosen.map((s) => labelOf(s.key)).filter((l) => !missing.includes(l)),
     ...(blockedBy ? [blockedBy] : []),
@@ -1454,20 +1564,24 @@ function NewCertificateForm({
   // With nothing left to fill in, the same recompute also runs the save and
   // rolls it back (…/provspara), so "När du sparar" says what Spara writes.
   const complete = canSave && lacking.length === 0 && !waiting;
-  // #874: another father or mother than one read: what the save then wants answered is known once they are compared
-  const parentRead = (["father", "mother"] as const).some((key) =>
-    [reading, theirs].some((from) => {
-      const number = numberRead(from?.fields[key], numberLetter);
-      return !!number && number !== normalNumber(form[key]);
-    }),
-  );
-  // A new rabbit with a grandparent that differed in the table's last answer: not saved with the answer given for that
-  // one (the server would refuse, and ask for the page to be loaded anew).
-  const comparing =
-    isNew && !shown && !failed && (differs.length > 0 || kinOpen || parentRead);
+  // A new rabbit: what the save wants answered is known once the values are compared (#787), and an answer is for the
+  // ones it was given for. When they cannot be compared the save itself asks.
+  const weighed = JSON.stringify([
+    effective,
+    latest,
+    theirs,
+    form.paper_number.trim(),
+    litter,
+    form.litter_size,
+    form.litter_size6w,
+    grandparents,
+  ]);
+  const comparing = isNew && answer?.weighed !== weighed && !failed;
 
   const typed = useRef({
     version: "",
+    weighed: "",
+    resolved: undefined as string | undefined,
     values: {} as Record<string, string>,
     payload: null as Record<string, unknown> | null,
   });
@@ -1521,6 +1635,8 @@ function NewCertificateForm({
     if (result)
       setAnswer({
         version: sent.version,
+        weighed: sent.weighed,
+        resolved: sent.resolved,
         misread: sent.values.misread,
         result,
         trial,
@@ -1529,6 +1645,8 @@ function NewCertificateForm({
   useEffect(() => {
     typed.current = {
       version,
+      weighed,
+      resolved,
       values: {
         mode: effective,
         ...form,
@@ -1539,7 +1657,7 @@ function NewCertificateForm({
       payload:
         complete && !buying
           ? {
-              ...asMatched(buildSavePayload(mode, form, undefined, rex)),
+              ...asMatched(buildSavePayload(mode, form, resolution, rex)),
               seen_undo: doc.registration_undone?.id, // #803
               seen_new_paper_asked: doc.new_paper_asked, // #832
               seen_wrong: doc.paper_waits?.event, // #870
@@ -1564,6 +1682,8 @@ function NewCertificateForm({
     latest,
     ask,
     complete,
+    weighed,
+    resolved,
     rex,
     sellTo,
     saleDate,
@@ -1599,7 +1719,10 @@ function NewCertificateForm({
       )}
     </div>
   );
-  const trial = answer?.version === version ? answer.trial : undefined;
+  const trial =
+    answer?.version === version && answer.resolved === resolved
+      ? answer.trial
+      : undefined;
   // #762: before everything is answered the trial cannot be run (…/provspara refuses): "När du sparar" then says
   // what is left, and what the table already knows is added.
   const adds =
@@ -1779,13 +1902,6 @@ function NewCertificateForm({
     (tellHerd || needsNumber)
       ? () => openLetter("tell")
       : undefined;
-  const questions = differs.map((r) => ({
-    ...r,
-    answer: answerOf(r),
-    tip: tipOf(r.key),
-    mayChange:
-      writes && isWritable(r.key) ? !!last?.rows[r.key]?.may_change : undefined,
-  }));
   const senderSays =
     doc.transcription_proposal || doc.transcription
       ? (key: RowKey) => {
@@ -1862,6 +1978,12 @@ function NewCertificateForm({
       setLetterGone(false);
       setNotSent(null);
       dropTrial(); // "När du sparar" is asked again
+    },
+    onPaperRight: (r: Question) => {
+      // an answer given before no longer holds: what is wrong is in Stamboken
+      setAnswers((all) => all.filter((a) => a.key !== r.key));
+      dropTrial();
+      setPaperRight(r.conflict ?? null);
     },
     locked:
       buying && bought?.waiting
@@ -1954,6 +2076,7 @@ function NewCertificateForm({
           : "holder"
       }
       sold={!buying && !isNew && !!last?.sold}
+      numberOpen={numberOpen}
       numbers={
         needsNumber
           ? numbersRead.flatMap(({ from, number }) =>
@@ -2008,7 +2131,9 @@ function NewCertificateForm({
           },
           needsNumber
             ? t("queueDetail.ask.numberFirst")
-            : !advised && (!failed || t("queueDetail.ask.notCompared")),
+            : numberOpen
+              ? t("queueDetail.differs.numberFirst")
+              : !advised && (!failed || t("queueDetail.ask.notCompared")),
           asking,
           setLetterOwn,
           asking === "tell" && heldRabbit != null
@@ -2168,6 +2293,7 @@ function NewCertificateForm({
               itemId,
               doc.id,
               withSale({
+                resolution, // the dialog's own goes before it
                 ...asMatched(payload),
                 seen_undo: doc.registration_undone?.id, // #803
                 seen_new_paper_asked: doc.new_paper_asked, // #832
@@ -2241,6 +2367,7 @@ function NewCertificateForm({
                   onChange={(date) => {
                     setVersion((v) => v + 1);
                     setSaleDate(date);
+                    setSaleFor(form.paper_number);
                     setTouched(true); // a later reading must not put another rabbit beside the date (#726)
                   }}
                 />
@@ -2251,6 +2378,7 @@ function NewCertificateForm({
                     onClick={() => {
                       setVersion((v) => v + 1);
                       setSaleDate(readSaleDate);
+                      setSaleFor(form.paper_number);
                       setTouched(true);
                     }}
                   >
@@ -2399,6 +2527,22 @@ function NewCertificateForm({
         }
       />
       {askForm}
+      {paperRight && (
+        <NumberConflictDialog
+          check={paperRight}
+          litter={{
+            herd: paperRight.paper_number.split("-")[0],
+            birthDate: form.birth_date,
+            mother: form.mother.trim() || null,
+            father: form.father.trim() || null,
+            litterSize: Number(form.litter_size) || null,
+          }}
+          inbox
+          paperRight
+          isSaving={false}
+          onClose={() => setPaperRight(null)}
+        />
+      )}
     </>
   );
 }

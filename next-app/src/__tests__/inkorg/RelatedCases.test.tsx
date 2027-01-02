@@ -20,6 +20,7 @@ import {
   type InboxDetail,
   type InboxDocument,
   type OtherCases as Cases,
+  initialCertForm,
 } from "@/app/(app)/stamboken/(dashboard)/inkorg/lib";
 
 const { rabbitCard, searchRabbits } = vi.hoisted(() => ({
@@ -253,11 +254,10 @@ describe("links in the table and the facts (#268)", () => {
       <ModeProvider mode="prod">
         <ReconcileTable
           mode="ny_kanin"
-          values={
-            new Proxy({}, { get: () => "" }) as unknown as Parameters<
-              typeof ReconcileTable
-            >[0]["values"]
-          }
+          values={{
+            ...initialCertForm(null),
+            ...{ farfar: "", farmor: "", morfar: "", mormor: "" },
+          }}
           onChange={() => {}}
           proposal={null}
           answer={{

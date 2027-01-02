@@ -541,8 +541,11 @@
       "mayNot": "Du får inte ändra det här i Stamboken. Stämmer intyget, lämna ärendet till genbanksansvarig.",
       "answer": {
         "change": "Intyget stämmer: ändra i Stamboken",
-        "wrong": "Stamboken stämmer: intyget är fel",
-        "misread": "Stamboken stämmer: fotot lästes fel, på intyget står samma sak",
+        "wrong": "Intyget är fel",
+        "misread": {
+          "photo": "Fotot lästes fel: på intyget står samma sak som i Stamboken",
+          "sender": "Insändaren skrev fel: på intyget står samma sak som i Stamboken"
+        },
         "ask": "Vet inte: fråga uppfödaren",
         "unsure": "Vet inte"
       },
@@ -558,6 +561,9 @@
           "mother": "Intyget är fel: fråga uppfödaren vem som är mor"
         }
       },
+      "numberFirst": "Svara på individnumret först, så att rätt nummer står i mejlet.",
+      "numberRight": "Intyget stämmer: visa vad som ska ändras i Stamboken",
+      "countRight": "Är det Stamboken som är fel? Rätta kullen först och öppna sedan ärendet igen.",
       "askBreeder": "Skriv frågan till uppfödaren",
       "askNote": "Du kan spara när du har bytt Vet inte mot ett annat svar. Är det Stamboken som är fel rättas den på kaninens sida.",
       "tell": {

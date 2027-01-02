@@ -1095,6 +1095,15 @@ dl.foldWarning:empty {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.reconcileSummary:has([aria-hidden]) {
+  display: grid;
+}
+.reconcileSummary > span {
+  grid-area: 1 / 1;
+}
+.reconcileSummary > [aria-hidden] {
+  visibility: hidden;
+}
 .requiredMark {
   margin-left: 2px;
   color: var(--sb-ink-3);
