@@ -3589,6 +3589,20 @@ function ReportFormBody({
           year={year}
           env={link ? undefined : env}
           initialNumber={rabbitNumber}
+          tellByPost={
+            actions.askForHelp &&
+            !isPaper &&
+            view.access !== "manager" &&
+            view.access !== "admin"
+              ? (text) =>
+                  actions.askForHelp!(
+                    herd.herd,
+                    year,
+                    { text, post: true },
+                    env,
+                  )
+              : undefined
+          }
           onClose={(registered) => {
             setRabbitNumber(null);
             if (!registered.length) return;

@@ -6072,9 +6072,12 @@ def _pending_litter_case(herd, pending, year, access, actor):
 
 HELP_LIMIT = 5
 HELP_MAX_TEXT = inbox.MAX_NOTE
+# #939: "Jag skickar intyget med post", a help item of its own: one per rabbit, so more of them than questions
+POST_SUBJECT = "Intyg kommer med post"
+POST_LIMIT = 30
 
 
-def report_help(herd, round_, access, user, *, text):
+def report_help(herd, round_, access, user, *, text, post=False):
     """
     #473, "Få hjälp": the member's question about the report to the genebank's queue, as a text item like
     report_missing_parent's, with the report year and the page it came from. It can be sent through a
@@ -6097,20 +6100,32 @@ def report_help(herd, round_, access, user, *, text):
             raise ArsrapportError(409, "Pappersrapporten skickar inga frågor.")
         code = access.code
         sender = (None, code.member_id) if code else (user.id, None)  # create_upload's sender_user and member below
-        message = f"Årsrapport {year}, fråga från {page}: {text}"
+        about = "intyg med post" if post else "fråga"
+        message = f"Årsrapport {year}, {about} från {page}: {text}"
         sent = list(
             InboxItem.select(
-                InboxItem.id, InboxItem.state, InboxItem.message, InboxItem.sender_user, InboxItem.member
+                InboxItem.id,
+                InboxItem.state,
+                InboxItem.message,
+                InboxItem.sender_user,
+                InboxItem.member,
+                InboxItem.ref_data,
             ).where(InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.HELP: {"year": year}}))
         )
         for item in sent:  # the sender's own question again, as after an answer lost on the way: its open case
             same = (item.sender_user_id, item.member_id if code else None) == sender
             if same and item.state in inbox.OPEN_STATES and item.message == mask_tokens(message):
                 return {"id": item.id}
-        if len(sent) >= HELP_LIMIT:
+        # the notices of post and the questions are counted apart
+        if sum(bool(item.ref_data[inbox.HELP].get("post")) == post for item in sent) >= (
+            POST_LIMIT if post else HELP_LIMIT
+        ):
             raise ArsrapportError(
                 409,
-                "Du har redan skickat fem frågor för den här rapporten. Svara på kvittot om du vill lägga till något.",
+                "Du har redan skickat många sådana meddelanden. Svara på kvittot om du vill lägga till något."
+                if post
+                else "Du har redan skickat fem frågor för den här rapporten. "
+                "Svara på kvittot om du vill lägga till något.",
             )
         detail = {"via": user.username, "access_code_id": code.id} if code else {}
         item, _ = inbox.create_upload(
@@ -6119,7 +6134,14 @@ def report_help(herd, round_, access, user, *, text):
             message,
             [],
             kind="meddelande",
-            ref_data={inbox.HELP: {"year": year, "page": "lanksida" if code else "arsrapport"}},
+            ref_data={
+                inbox.HELP: {
+                    "year": year,
+                    "page": "lanksida" if code else "arsrapport",
+                    **({"post": True} if post else {}),
+                }
+            },
+            **({"subject": POST_SUBJECT} if post else {}),
             member=code.member_id if code else resolve_own_membership(user),
             **detail,
         )
@@ -6137,7 +6159,7 @@ def _text_receipt(item, access, user):
 _HELP_LOCK = 0x48424846  # "HBHF": classid of the advisory lock on a herd's registration help items
 
 
-def registration_help(user, herd, mother, father, birth_date, *, text=""):
+def registration_help(user, herd, mother, father, birth_date, *, text="", post=False):
     """
     "Få hjälp" at registration (#484): the litter needs a number that is taken and registered rabbits get new numbers,
     so the genebank's manager renumbers. A text item in the genebank's queue, as report_help's but with no report
@@ -6160,16 +6182,22 @@ def registration_help(user, herd, mother, father, birth_date, *, text=""):
     )
     if text.strip():
         message += f" Uppfödaren skriver: {text.strip()}"
+    key, limit = inbox.REGISTRATION_HELP, HELP_LIMIT
+    if post:
+        if not text.strip():
+            raise ArsrapportError(422, "Skriv vilket intyg det gäller.", field="text")
+        message = f"Registrering i {herd.herd}, intyg med post: {text.strip()}"
+        key, limit = inbox.POSTED_CERTIFICATE, POST_LIMIT
     with DB_PROXY.atomic():
         DB_PROXY.execute_sql("SELECT pg_advisory_xact_lock(%s, %s)", (_HELP_LOCK, herd.id))
-        sent = InboxItem.select().where(
-            InboxItem.herd == herd, InboxItem.ref_data.contains({inbox.REGISTRATION_HELP: litter})
-        )
-        if sent.count() >= HELP_LIMIT:
+        sent = InboxItem.select().where(InboxItem.herd == herd, InboxItem.ref_data.contains({key: litter}))
+        if sent.count() >= limit:
             raise ArsrapportError(
                 409,
-                "Du har redan bett om hjälp fem gånger för den här kullen. "
-                "Svara på kvittot om du vill lägga till något.",
+                "Du har redan skickat många sådana meddelanden för den här kullen. "
+                if post
+                else "Du har redan bett om hjälp fem gånger för den här kullen. "
+                + "Svara på kvittot om du vill lägga till något.",
             )
         item, _ = inbox.create_upload(
             user,
@@ -6177,7 +6205,8 @@ def registration_help(user, herd, mother, father, birth_date, *, text=""):
             message,
             [],
             kind="meddelande",
-            ref_data={inbox.REGISTRATION_HELP: litter},
+            ref_data={key: litter},
+            **({"subject": POST_SUBJECT} if post else {}),
             member=resolve_own_membership(user),
         )
         _text_receipt(item, Access(role="owner"), user)

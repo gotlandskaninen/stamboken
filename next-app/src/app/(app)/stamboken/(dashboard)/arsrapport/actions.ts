@@ -478,7 +478,7 @@ export async function reportMissingParent(
 export async function askForHelp(
   herd: string,
   year: number,
-  body: { text: string },
+  body: { text: string; post?: boolean },
   env: Mode,
 ) {
   return call<{ id: number }>(env, path(herd, year, "/hjalp"), "POST", body);

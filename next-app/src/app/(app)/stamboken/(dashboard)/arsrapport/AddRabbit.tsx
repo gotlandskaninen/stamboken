@@ -33,6 +33,8 @@ import {
   uploadPhoto,
   type Registered,
 } from "./rabbitActions";
+import type { ActionResult } from "../inkorg/actions";
+import { PostCertificate } from "@/components/herd/PostCertificate";
 import { useLeaveWarning } from "./useLeaveWarning";
 import { ReportWatch, reportError } from "./reportError";
 import type { ParentSex } from "./lib";
@@ -186,6 +188,7 @@ export function AddRabbitDialog({
   year,
   env,
   initialNumber,
+  tellByPost,
   search,
   onClose,
 }: {
@@ -193,6 +196,8 @@ export function AddRabbitDialog({
   year: number;
   env?: Mode; // undefined: the personal link
   initialNumber?: string;
+  /** "Jag skickar intyget med post" (#939); none where the report takes no questions */
+  tellByPost?: (text: string) => Promise<ActionResult<{ id: number }>>;
   search: (text: string, sex: ParentSex) => ReturnType<IndividualSearch>;
   /** On closing: the rabbits registered meanwhile, each with "var är kaninen nu". */
   onClose: (registered: [Registered, Where | null][]) => void;
@@ -482,6 +487,28 @@ export function AddRabbitDialog({
         <p id="kanin-photo-ask" className={styles.errorText} role="alert">
           {photoAsk}
         </p>
+      )}
+      {top.photo.status !== "klar" && (
+        <>
+          <p className={styles.meta}>
+            Kan du inte fotografera intyget? Skicka det med post och säg till.
+          </p>
+          {tellByPost && (
+            <PostCertificate
+              key={top.id}
+              linked={env === undefined}
+              facts={[
+                ["Besättning", herd],
+                ["Kull född", top.form.birth_date],
+                ["Mor", top.form.mother],
+                ["Far", top.form.father],
+                ["Individnummer på pappret", top.form.paper_number],
+                ["Intygsnummer", top.form.paper_certificate],
+              ]}
+              send={tellByPost}
+            />
+          )}
+        </>
       )}
       <p className={styles.meta}>Fotot laddas upp medan du fyller i resten.</p>
       {restored && top.photo.status === "tom" && (

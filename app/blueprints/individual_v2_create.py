@@ -450,7 +450,9 @@ def registration_help_route():
         except LookupError:
             return problem(404, "Not Found", "Kaninen finns inte.", field=key)
     try:
-        sent = registration_help(user, herd, *parents, birth_date, text=body.get("text", ""))
+        sent = registration_help(
+            user, herd, *parents, birth_date, text=body.get("text", ""), post=body.get("post") is True
+        )
     except ArsrapportError as exc:
         return problem(exc.status, exc.title, exc.detail, **exc.extra)
     return jsonify(sent), 200

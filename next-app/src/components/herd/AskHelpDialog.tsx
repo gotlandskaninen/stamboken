@@ -25,14 +25,28 @@ interface Props {
   onClose: () => void;
   /** The case says enough without a line (the registration names the litter) */
   optional?: boolean;
+  /** Another matter than a question: its words, and what the field holds from the start */
+  words?: {
+    title: string;
+    label: string;
+    initial: string;
+    sent: (id: number) => React.ReactNode;
+  };
 }
 
 // "Få hjälp" (#473, texts Jonas 2026-12-16): the member's question becomes a case in the genebank's queue, and the
 // genebank's manager answers by mail. Shared by the yearly report and the registration (#484).
-function Body({ intro, failed, send, onClose, optional = false }: Props) {
+function Body({
+  intro,
+  failed,
+  send,
+  onClose,
+  optional = false,
+  words,
+}: Props) {
   const theme = useTheme();
   const mobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const [text, setText] = React.useState("");
+  const [text, setText] = React.useState(words?.initial ?? "");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<React.ReactNode>(null);
   const [sent, setSent] = React.useState<number | null>(null);
@@ -58,29 +72,35 @@ function Body({ intro, failed, send, onClose, optional = false }: Props) {
     <BackDialog
       open
       busy={busy}
-      dirty={sent === null && text.trim() !== ""}
+      dirty={sent === null && text.trim() !== (words?.initial.trim() ?? "")}
       onClose={onClose}
       fullScreen={mobile}
       fullWidth
       maxWidth="sm"
       aria-labelledby="help-title"
     >
-      <DialogTitle id="help-title">Få hjälp</DialogTitle>
+      <DialogTitle id="help-title">{words?.title ?? "Få hjälp"}</DialogTitle>
       <DialogContent dividers={mobile} className={styles.detail}>
         {sent !== null ? (
           <p role="status">
-            Tack! Vi har fått din fråga (ärende {sent}). Genbanksansvarig svarar
-            dig via mejl.
+            {words ? (
+              words.sent(sent)
+            ) : (
+              <>
+                Tack! Vi har fått din fråga (ärende {sent}). Genbanksansvarig
+                svarar dig via mejl.
+              </>
+            )}
           </p>
         ) : (
           <>
             {intro}
             <label className={styles.label}>
-              Din fråga
+              {words?.label ?? "Din fråga"}
               <textarea
                 className={styles.field}
                 style={{ width: "100%", boxSizing: "border-box" }}
-                rows={5}
+                rows={words ? 8 : 5}
                 maxLength={MAX_TEXT}
                 readOnly={busy} // what is typed while it is sent would be lost with the answer
                 value={text}

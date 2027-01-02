@@ -598,7 +598,10 @@ kullnummer, och skälet står under knappen.
      till exempel farfar, skriver du i **Stämmer något inte? (frivilligt)** vad som är fel och vad som
      är rätt. Genbanksansvarig kontrollerar intyget mot fotot, läser det du skrev, och
      kopian visas på kaninen när kontrollen är gjord. Kan du inte
-     fotografera intyget skickar du det med post.
+     fotografera intyget klickar du **Jag skickar intyget med post**. Rutan **Intyg kommer
+     med post** är ifylld med det du har skrivit; klicka **Skicka** och posta intyget till
+     genbanksansvarig (adressen står på sida 1 på pappersblanketten). Ingen kanin
+     registreras förrän intyget har kommit. Knappen finns också i årsrapporten.
 5. Saknar kullen uppgift om antal levande vid sex veckor, eller är den bara preliminär, visas
    fältet **Levande i kullen efter 6 veckor**, och saknas antal födda visas **Antal födda**. Fyll i dem;
    uppgifterna sparas på kullen först när registreringen lyckas. Har kullen inget

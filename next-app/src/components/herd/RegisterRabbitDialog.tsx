@@ -1,5 +1,6 @@
 "use client";
 
+import { PostCertificate } from "@/components/herd/PostCertificate";
 import {
   NumberVerdict,
   PaperNumberBoxes,
@@ -76,6 +77,7 @@ import { MAX_BYTES } from "@/lib/inkorg";
 import { CoatChoice } from "@/components/herd/CoatChoice";
 import { ColorPicker, colorsFor } from "@/components/herd/ColorPicker";
 import {
+  askRegistrationHelp,
   checkIndividualNumber,
   correctRegistration,
   getCorrectionLitters,
@@ -2214,6 +2216,31 @@ function NewRegistrationDialog({
                 >
                   {t("addRabbit.photoNote")}
                 </Typography>
+                {(breeding?.birth_date ?? birthDateIso) && (
+                  <PostCertificate
+                    facts={[
+                      ["Besättning", litterHerd],
+                      ["Kull född", breeding?.birth_date ?? birthDateIso],
+                      ["Mor", motherNumber],
+                      ["Far", fatherNumber],
+                      ["Individnummer på pappret", paperNumber],
+                      ["Intygsnummer", paperCertificate],
+                    ]}
+                    send={(text) =>
+                      askRegistrationHelp(
+                        {
+                          herd: litterHerd,
+                          birth_date: (breeding?.birth_date ?? birthDateIso)!,
+                          mother: motherNumber,
+                          father: fatherNumber,
+                          text,
+                          post: true,
+                        },
+                        mode,
+                      )
+                    }
+                  />
+                )}
                 <FormControlLabel
                   sx={{ mt: 1, alignItems: "flex-start" }}
                   control={

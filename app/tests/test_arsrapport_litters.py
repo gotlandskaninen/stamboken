@@ -560,6 +560,16 @@ class TestHelp(LitterApiTest):
         self.assertIsNone(item.ref_type)
         return item
 
+    def test_a_certificate_by_post_is_titled_and_counted_apart(self):  # #939
+        self.open_link()
+        for n in range(5):
+            self.assertEqual(self.ask(f"Fråga {n}").status_code, 200)
+        response = self.api("POST", "/besattning/G9001/2025/hjalp", text="Intygsnummer: 23999", post=True)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        item = db.InboxItem.get_by_id(response.get_json()["id"])
+        self.assertEqual(item.events.get().detail["subject"], "Intyg kommer med post")
+        self.assertEqual(item.message, "Årsrapport 2025, intyg med post från länksidan: Intygsnummer: 23999")
+
     def test_a_link_asks_as_its_member_and_gets_the_receipt(self):
         self.open_link()
         item = self.asked("länksidan")

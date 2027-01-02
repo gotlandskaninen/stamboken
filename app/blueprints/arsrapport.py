@@ -641,7 +641,11 @@ def report_help(herd, year):
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         raise ArsrapportError(400, "Skicka frågan som JSON.")
-    return jsonify(arsrapport.report_help(herd, round_, access, _actor(access), text=body.get("text")))
+    return jsonify(
+        arsrapport.report_help(
+            herd, round_, access, _actor(access), text=body.get("text"), post=body.get("post") is True
+        )
+    )
 
 
 # [Next.js] A litter's counts, confirmed (the 6-week count) or changed; the dialog's "Ja, ändra den" after samma_kull.

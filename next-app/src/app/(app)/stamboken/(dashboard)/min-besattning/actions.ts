@@ -1361,6 +1361,7 @@ export async function askRegistrationHelp(
     mother?: string | null;
     father?: string | null;
     text?: string;
+    post?: boolean;
   },
   env: Mode,
 ): Promise<

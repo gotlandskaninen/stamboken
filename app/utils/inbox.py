@@ -189,6 +189,7 @@ RABBIT_PAGE = "kaninens_sida"  # ref_data's key on a photo sent from the page of
 MISSING_PARENT = "foralder"  # ref_data's key on a report's missing-parent text item (#551): number, year, reason
 HELP = "hjalp"  # ref_data's key on a report's "Få hjälp" question (#473): year, page
 REGISTRATION_HELP = "registreringshjalp"  # "Få hjälp" at registration (#484): the litter's mother, father, born
+POSTED_CERTIFICATE = "intyg_med_post"  # a certificate sent by post from Registrera kanin (#939): the litter
 RABBIT_QUESTION = "kaninfraga"  # "Skriv till genbanksansvarig" on a rabbit's page (#676): individual_id
 PURPOSES = ("kop", "inskick")
 HELD_RABBIT = "kanin"  # PURPOSE of a photo for "Lägg till kanin", held until Spara registers the rabbit (not sent)
